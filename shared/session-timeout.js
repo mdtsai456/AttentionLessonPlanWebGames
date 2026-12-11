@@ -98,7 +98,10 @@
     return Promise.all(collectTokens().map(function (token) {
       const controller = typeof AbortController === "function" ? new AbortController() : null;
       // 用原生計時器：遊戲暫停時 setTimeout 會被 game-runtime.js 一起暫停，逾時不能跟著停。
-      const setTimer = (global.WebGameRuntime && global.WebGameRuntime.nativeSetTimeout) || global.setTimeout;
+      const runtime = global.WebGameRuntime;
+      const setTimer = (runtime && runtime.nativeSetTimeout) || global.setTimeout;
+      // 清除要和設定用同一組：原生計時器的編號交給 game-runtime 的 clearTimeout，會刪到同號的遊戲排程。
+      const clearTimer = (runtime && runtime.nativeClearTimeout) || global.clearTimeout;
       const timer = controller ? setTimer(function () { controller.abort(); }, REQUEST_TIMEOUT_MS) : 0;
       return fetch(base + path, {
         method: method,
@@ -108,7 +111,7 @@
       }).then(function (res) {
         return res.ok ? res.json() : { status: res.status };
       }).finally(function () {
-        global.clearTimeout(timer);
+        clearTimer(timer);
       });
     }));
   }
