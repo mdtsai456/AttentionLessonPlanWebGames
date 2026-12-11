@@ -1,0 +1,11 @@
+# Zeabur 靜態部署的回應標頭（語法同 Netlify _headers）：https://zeabur.com/docs/en-US/guides/static
+#
+# 所有檔案都要求瀏覽器每次先向伺服器確認是否有新版（Cache-Control: no-cache），
+# 沒有變動時伺服器只回 304，不會重新下載整個檔案。
+#
+# 沒有這行時，伺服器不送 Cache-Control，瀏覽器會依 Last-Modified 自行猜一段快取時間
+#（約為「距上次修改時間」的 10%），期間直接用舊檔、不問伺服器。
+# 很多 JS（例如 shared/*.js、各遊戲的 app.js）網址沒有 ?v= 版號，部署後學生可能好幾天都跑舊程式，
+# 甚至拿到新 HTML 配舊 JS。
+/*
+  Cache-Control: no-cache
