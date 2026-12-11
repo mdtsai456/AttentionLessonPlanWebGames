@@ -291,11 +291,12 @@ function bindEvents() {
   document.addEventListener("keydown", (event) => {
     // 遊戲暫停時（例如確定離開、成績還在送）不收操作，免得存檔期間還能撿東西、過關。
     if (inputPaused()) return;
-    if (event.key === "ArrowLeft" || event.key === "a" || event.key === "A") {
+    // 用 event.code 判斷實體按鍵：開著注音等輸入法時，按 A 的 event.key 不是 "a"（例如「ㄇ」），用 key 會收不到。
+    if (event.code === "ArrowLeft" || event.code === "KeyA") {
       keys.left = true;
       state.walkTarget = null; // 手動移動時，取消自動靠近。
       event.preventDefault();
-    } else if (event.key === "ArrowRight" || event.key === "d" || event.key === "D") {
+    } else if (event.code === "ArrowRight" || event.code === "KeyD") {
       keys.right = true;
       state.walkTarget = null;
       event.preventDefault();
@@ -308,9 +309,9 @@ function bindEvents() {
   });
 
   document.addEventListener("keyup", (event) => {
-    if (event.key === "ArrowLeft" || event.key === "a" || event.key === "A") {
+    if (event.code === "ArrowLeft" || event.code === "KeyA") {
       keys.left = false;
-    } else if (event.key === "ArrowRight" || event.key === "d" || event.key === "D") {
+    } else if (event.code === "ArrowRight" || event.code === "KeyD") {
       keys.right = false;
     }
   });
