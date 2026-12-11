@@ -468,7 +468,8 @@ export function createPlayer(element, bindings, answerCodes, answerLabel, player
 
     $('pause').disabled = true;
     $('final-score').textContent = `${score} / ${answered} 分`;
-    $('summary').textContent = `累計誤按 ${wrong} 題・未瞄準 ${offTarget} 題・漏答 ${timedOut} 題`;
+    // wrong 含漏答（成績與題數都以它計算，不能改），畫面上的「誤按」要扣掉漏答。
+    $('summary').textContent = `累計誤按 ${wrong - timedOut} 題・未瞄準 ${offTarget} 題・漏答 ${timedOut} 題`;
     $('accuracy').textContent = `總得分率 ${Math.round(accuracyValue * 100)}%`;
     $('results').hidden = false;
     window.WebGameAudio?.playComplete();

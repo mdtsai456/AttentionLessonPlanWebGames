@@ -118,6 +118,27 @@ describe('DAT_single 單人版', () => {
     }
   });
 
+  // 漏答也會累加 wrong（成績用），結算畫面的「誤按」要扣掉漏答，不能把漏答算兩次。
+  test('練習結算：誤按與漏答分開計算，漏答不算進誤按', async () => {
+    const session = await openGame(browser, server.origin, { game: 'single', mode: 'practice' });
+    try {
+      const messages = [];
+      for (let i = 0; i < 2; i++) {
+        const [r] = await session.driver.playQuestion('miss');
+        messages.push(r.message);
+      }
+      await session.driver.waitFor(() => !document.querySelector('#results').hidden, '練習結束');
+      const timedOut = messages.filter((m) => m.startsWith('漏答')).length;
+      const pressed = messages.filter((m) => m.startsWith('誤按')).length;
+      assert.equal(timedOut + pressed, 2, `兩題都答錯：${messages}`);
+      const summary = await session.page.locator('#summary').textContent();
+      assert.equal(summary, `誤按 ${pressed} 題・判斷正確但未瞄準 0 題・漏答 ${timedOut} 題`);
+      expectNoErrors(session);
+    } finally {
+      await session.context.close();
+    }
+  });
+
   // 亂數固定偏低（原本兩題都是顏色題）或偏高（原本兩題都是數學題），練習仍要顏色、數學各 1 題
   for (const randomValue of [0.25, 0.75]) {
     test(`練習模式：2 題固定為顏色、數學各 1 題（亂數 ${randomValue}）`, async () => {

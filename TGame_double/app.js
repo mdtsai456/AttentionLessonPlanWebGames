@@ -243,16 +243,17 @@ document.addEventListener("keydown", (event) => {
   // 遊戲時鐘暫停時（例如確定離開、存檔中）不作答
   if (event.repeat || !session.playing || session.paused || window.WebGameRuntime.paused) return;
 
-  if (event.key === "a" || event.key === "A") {
+  // 用 event.code 判斷實體按鍵：開著注音等輸入法時，按 A 的 event.key 不是 "a"（例如「ㄇ」），用 key 會收不到。
+  if (event.code === "KeyA") {
     event.preventDefault();
     chooseDirection(players.p1, "left");
-  } else if (event.key === "d" || event.key === "D") {
+  } else if (event.code === "KeyD") {
     event.preventDefault();
     chooseDirection(players.p1, "right");
-  } else if (event.key === "ArrowLeft") {
+  } else if (event.code === "ArrowLeft") {
     event.preventDefault();
     chooseDirection(players.p2, "left");
-  } else if (event.key === "ArrowRight") {
+  } else if (event.code === "ArrowRight") {
     event.preventDefault();
     chooseDirection(players.p2, "right");
   }

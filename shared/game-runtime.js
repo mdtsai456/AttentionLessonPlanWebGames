@@ -8,7 +8,10 @@
   const perfNow = global.performance.now.bind(global.performance);
   const tasks = new Map();
   const offsets = [];
-  let serial = 0;
+  // 編號從 10 億起算，不與瀏覽器原生計時器的編號（從 1 起算的小整數）重疊。
+  // 否則用 nativeSetTimeout 拿到的編號交給 clearTimeout 時，會誤刪同號的遊戲排程，
+  // 例如雙人賽道攔截其中一位玩家的 requestAnimationFrame，那一側畫面就整個停住。
+  let serial = 1e9;
   let paused = false;
   // 暫停原因：每個暫停者各自掛一個，全部解除才真正恢復。
   // 例如離開確認框開著時，登入驗證完成的 resume() 不能讓遊戲繼續跑。
@@ -41,17 +44,18 @@
     const task = { id, callback, args, frame, interval, delay: Math.max(0, Number(delay) || 0), remaining: Math.max(0, Number(delay) || 0) };
     tasks.set(id, task); arm(task); return id;
   }
-  function remove(id) {
+  // fallback：不是這裡排的編號（例如 nativeSetTimeout 的回傳值），交給原生的清除函式。
+  function remove(id, fallback) {
     const task = tasks.get(id);
-    if (!task) return;
+    if (!task) { if (id != null) fallback(id); return; }
     if (task.frame) cancelRaf(task.native); else clear(task.native);
     tasks.delete(id);
   }
   global.setTimeout = (fn, delay, ...args) => schedule(fn, delay, false, args);
   global.setInterval = (fn, delay, ...args) => schedule(fn, delay, true, args);
-  global.clearTimeout = global.clearInterval = remove;
+  global.clearTimeout = global.clearInterval = (id) => remove(id, clear);
   global.requestAnimationFrame = (fn) => schedule(fn, 0, false, [], true);
-  global.cancelAnimationFrame = remove;
+  global.cancelAnimationFrame = (id) => remove(id, cancelRaf);
   global.WebGameRuntime = {
     // 不受暫停影響的原生計時器：給網路請求的逾時用（例如確認離開後遊戲暫停、成績照常送出）。
     nativeSetTimeout: (fn, delay, ...args) => timeout(fn, delay, ...args),

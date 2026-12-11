@@ -533,7 +533,8 @@ function finishGame() {
   $('stage-clear-modal').hidden = true;
   const answered = Math.max(index, 1);
   $('final-score').textContent = `${score} / ${index} 分`;
-  $('summary').textContent = `誤按 ${wrong} 題・判斷正確但未瞄準 ${offTarget} 題・漏答 ${timedOut} 題`;
+  // wrong 含漏答（成績與題數都以它計算，不能改），畫面上的「誤按」要扣掉漏答。
+  $('summary').textContent = `誤按 ${wrong - timedOut} 題・判斷正確但未瞄準 ${offTarget} 題・漏答 ${timedOut} 題`;
   $('accuracy').textContent = `得分率 ${Math.round(score / answered * 100)}%`;
 
   const $startGameBtn =$('btn-start-game');
