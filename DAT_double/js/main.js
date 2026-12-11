@@ -1,5 +1,5 @@
 // js/main.js
-import { createPlayer } from './game.js?v=13';
+import { createPlayer } from './game.js?v=14';
 
 let playerPracticeFinished = [false, false];
 let currentGamePairId = "";
