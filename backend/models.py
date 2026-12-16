@@ -169,3 +169,26 @@ class AttentionResponse(BaseModel):
     subject: str | None = None  # 傳給手錶平台的受試者編號，例如 S001。
     reason: str | None = None
     source: str | None = None  # "mock" 表示 WATCH_PREDICT_MOCK 提供的模擬資料。
+
+
+class AnalysisRecord(PlayRecord):
+    pairId: str | None = None  # 雙人局的識別碼，同一局的兩位學生相同；單人為 None。
+
+
+class AnalysisStudent(BaseModel):
+    studentKey: str  # grade_caseId，例 G1_S01
+    grade: str
+    caseId: str
+    sessionCount: int
+    records: list[AnalysisRecord] = Field(default_factory=list)  # 開始時間由新到舊
+
+
+class AnalysisExport(BaseModel):
+    """GET /api/analysis/{老師帳號}+統編/records 的回應。不含老師姓名。"""
+
+    probeId: str  # 老師帳號+統編，例 T001+02750963
+    school: str
+    generatedAt: str  # UTC，ISO 8601
+    studentCount: int
+    totalSessions: int
+    students: list[AnalysisStudent] = Field(default_factory=list)

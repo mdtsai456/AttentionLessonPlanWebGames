@@ -65,6 +65,24 @@ def fetch_assessment_rows(
             return list(cursor.fetchall())
 
 
+def fetch_school_session_rows(school: str) -> list[dict[str, Any]]:
+    """某個場域全部學生的場次索引，供分析匯出一次取完（不逐位學生查詢）。
+
+    先依學生、再依開始時間由新到舊；同一位學生內的順序和 fetch_assessment_rows 相同。
+    """
+    sql = """
+        SELECT grade, case_id, uuid, game_type, mode, pair_id,
+               current_day, start_time, end_time
+        FROM assessment_result
+        WHERE school = %s
+        ORDER BY grade, case_id, start_time DESC
+    """
+    with get_read_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(sql, [school])
+            return list(cursor.fetchall())
+
+
 def fetch_game_stats_by_uuids(
     table_name: str,
     uuids: list[str],
