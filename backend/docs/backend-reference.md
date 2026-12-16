@@ -94,6 +94,23 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 | POST | `/api/game-lock/heartbeat` | 學生 | 遊玩中定期延長鎖，成功回 `204` |
 | POST | `/api/game-lock/release` | 學生 | 離開遊戲時釋放鎖，回 `204` |
 | GET | `/api/attention/me` | 學生 | 轉發手錶服務的專心判定（`routers/attention.py`）。手錶服務連不上時仍回 `200`，只在伺服器日誌記一行警告 |
+| GET | `/api/analysis/{probeId}/records` | 通關碼 | 外部分析平台用的整批匯出，見下方「分析匯出」 |
+
+#### 分析匯出（`routers/analysis.py`）
+
+外部分析平台規定用「老師帳號+統編」識別要取哪位老師的資料，例如 `GET /api/analysis/T001+02750963/records`。
+回傳這位老師所屬場域（`teacher.school`）的全部學生，連沒玩過的也列出，每位學生附上每一場的
+`sessionId`、`gameType`、`mode`、`currentDay`、`startTime`、`endTime` 與 `stats`（欄位同 `/report` 的 `records`）。
+
+- **通關碼**：每個請求要帶 `X-Analysis-Key: <通關碼>`。通關碼只放在伺服器環境變數 `ANALYSIS_API_KEY`，
+  不寫進程式碼（repo 是公開的）。統編是公開資訊、老師帳號是連號，「老師帳號+統編」本身不能當密碼。
+- **沒設定 `ANALYSIS_API_KEY`，或少於 32 個字元**：整個端點回 `404`，等於沒有這個功能。
+- **通關碼錯誤**：`401`。識別格式不對、統編不符、查無老師：一律 `404`。
+- 回應帶 `Cache-Control: no-store`。
+
+```bash
+curl -H "X-Analysis-Key: $ANALYSIS_API_KEY" https://<API 網址>/api/analysis/T001+02750963/records
+```
 
 ### 1.8 通用錯誤
 
@@ -230,6 +247,7 @@ student ──┘
 | `routers/auth.py` | 登入／登出端點 |
 | `routers/game_lock.py` | `/api/game-lock/acquire`、`heartbeat`、`release` |
 | `routers/attention.py` | `/api/attention/me`（轉發手錶專心判定） |
+| `routers/analysis.py` | `/api/analysis/{老師帳號}+統編/records`（外部分析平台整批匯出，通關碼驗證） |
 | `routers/identity.py` | 「每次 API 呼叫都驗身份」的 dependency（`Identity`/`get_current_identity`/`require_teacher`/授權檢查），獨立成模組是為了避免 `routers/auth.py` 和 `routers/students.py` 互相 import 造成循環匯入 |
 | `seed.py` | 灌假成績到 `_test`（`--prod` 才碰正式庫），假學生密碼固定 `test1234` |
 | `seed_directory.py` | 冪等灌注 `school`／`teacher`，順便幫還沒帳號的老師指派 `account`+密碼並印出 |
