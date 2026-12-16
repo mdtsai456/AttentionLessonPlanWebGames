@@ -74,7 +74,7 @@ test('IM 後半：打完第 6 關只送一筆 stage 6，成績只算第 4～6 �
   expect(stat(body, 'levelAccuracy')).toBe('1,0,1');
   expect(stat(body, 'correct')).toBe(2);
   expect(stat(body, 'wrong')).toBe(1);
-  expect(stat(body, 'accuracy')).toBe(0.67);
+  expect(stat(body, 'accuracy')).toBe(2 / 3);
   const { lastElapsed, avg } = await page.evaluate(() => ({
     lastElapsed: state.stageResults[2].elapsedMs,
     avg: (state.stageResults.reduce((sum, item) => sum + item.timeUsage, 0) / 3) * 1000,

@@ -1141,7 +1141,8 @@ function sendStageResult(stage) {
     endTime: window.WebGameRuntime.toWallTime(endClock),
     score: passed,
     wrong: records.length - passed,
-    accuracy: Math.round((passed / answered) * 100),
+    // 0–1 的原始比例，與其他遊戲一致，不先四捨五入。
+    accuracy: passed / answered,
     duration,
     stage,
     levelAccuracy: state.levelAccuracies.slice(0, stage).join(","),
@@ -1392,7 +1393,7 @@ async function submitResult(data) {
       stats: [
         { apiname: "IM_correct", value: data.score },
         { apiname: "IM_wrong", value: data.wrong },
-        { apiname: "IM_accuracy", value: data.accuracy / 100 },
+        { apiname: "IM_accuracy", value: data.accuracy },
         { apiname: "IM_duration", value: data.duration },
         { apiname: "IM_stage", value: data.stage },
         { apiname: "IM_levelAccuracy", value: data.levelAccuracy },
