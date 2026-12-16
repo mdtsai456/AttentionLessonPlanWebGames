@@ -14,6 +14,8 @@
 | POST | `/api/auth/teacher/login` / `/api/auth/student/login` | 公開 | 帳密登入，回 `token`（見 `docs/adr/0004`） |
 | GET | `/api/me/students` | 老師 | 登入中老師名下的學生概況 |
 | GET | `/api/students/{studentKey}/report` | 老師或學生 | ★主要端點：場次明細＋各遊戲彙總＋趨勢 |
+| POST | `/api/auth/heartbeat` | 老師或學生 | 使用者仍在操作時延長登入，回 `{expiresAt, expiresIn}` |
+| POST | `/api/game-lock/acquire` / `heartbeat` / `release` | 學生 | 同帳號同款遊戲擋掉第二個分頁同時玩（見 [ADR-0006](docs/adr/0006-game-lock.md)） |
 
 `studentKey` 的格式是 `grade_caseId`，例如 `G1_S03`。學生的唯一鍵是
 `(grade, case_id, school)` —— 不同場域的 `G1_S03` 是不同的學生。
