@@ -60,7 +60,7 @@
 | 確認測試庫 `AttentionLessonPlan_test` **已存在且可外部連線**（名稱須以 `_test` 結尾） | 跑測試的前提；不存在需請有 root 者建立或給 `CREATE` 權限 | 🔴 擋開工 |
 | `app_ro` 帳號的密碼 | `.env` 的 `DB_PASSWORD`，線上 GET | 🟡 正式串接前 |
 | `game_writer` 帳號的密碼 | `.env` 的 `DB_WRITE_PASSWORD`，POST 寫入 | 🟡 正式串接前 |
-| 確認對外連線位址與埠（現記載 `43.163.233.40:31913`）、`DB_NAME`（`AttentionLessonPlan`）是否仍正確 | | 🟡 |
+| 確認對外連線位址與埠（現記載 `203.0.113.10:31913`）、`DB_NAME`（`AttentionLessonPlan`）是否仍正確 | | 🟡 |
 
 **為什麼 `app_ro`／`game_writer` 不夠跑測試**：依 ADR-0001，`app_ro` 只有 `SELECT`、
 `game_writer` 只有特定表的 `INSERT`。測試要 `CREATE TABLE`／`DELETE`／`INSERT` 到
@@ -71,7 +71,7 @@
 跑測試時的 `.env` 設法（read/write 都指向 `seeder`）：
 
 ```ini
-DB_HOST=43.163.233.40
+DB_HOST=203.0.113.10
 DB_PORT=31913
 DB_USER=seeder
 DB_PASSWORD=<seeder 密碼>
@@ -90,7 +90,7 @@ TEST_DB_NAME=AttentionLessonPlan_test
 > 3. `seeder` 帳號的帳號與密碼（跑測試與灌假資料用）。依 ADR-0001 只綁測試庫、
 >    具 SELECT/INSERT/DELETE/CREATE；若尚未建立，煩請依 ADR-0001 建立
 > 4. 確認測試資料庫 `AttentionLessonPlan_test` 已存在且可從外部連線；若不存在煩請協助建立
-> 5. 確認目前對外的 DB 連線位址與埠號（現有文件記載為 `43.163.233.40:31913`）是否仍正確
+> 5. 確認目前對外的 DB 連線位址與埠號（現有文件記載為 `203.0.113.10:31913`）是否仍正確
 >
 > 第 3、4 項是開始跑測試的必要條件，會優先需要；第 1、2 項可在正式串接前提供即可。
 

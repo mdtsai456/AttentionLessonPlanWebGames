@@ -39,8 +39,8 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 
 | 方法 | 路徑 | 驗證 | 說明 |
 |---|---|---|---|
-| POST | `/api/auth/teacher/login` | 公開 | body `{account, password}`。成功回 `{token, teacherId, teacherName, school, expiresAt, expiresIn}`；失敗 `401` |
-| POST | `/api/auth/student/login` | 公開 | body `{account, password}`。成功回 `{token, studentKey, grade, caseId, school, expiresAt, expiresIn}`；失敗 `401` |
+| POST | `/api/auth/teacher/login` | 公開 | body `{account, password}`。成功回 `{token, teacherId, teacherName, school, expiresAt, expiresIn}`；失敗 `401`；同帳號 15 分鐘內錯 10 次 `429` |
+| POST | `/api/auth/student/login` | 公開 | body `{account, password}`。成功回 `{token, studentKey, grade, caseId, school, expiresAt, expiresIn}`；失敗 `401`；同帳號 15 分鐘內錯 10 次 `429` |
 | POST | `/api/auth/logout` | 公開（帶 token 才有作用） | 登出當前 token；找不到 token 也回 `204`（冪等） |
 | GET | `/api/auth/me` | 老師或學生 | 由 token 查身分：`{role, school, expiresAt, expiresIn, …}`，`Cache-Control: no-store` |
 | POST | `/api/auth/heartbeat` | 老師或學生 | 使用者仍在操作時延長登入：到期時間延到「現在 + 30 分鐘」，最多到登入後 8 小時，不會縮短。回 `{expiresAt, expiresIn}`；無效或已過期 `401` |
@@ -101,6 +101,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 | 狀況 | HTTP | body |
 |---|---|---|
 | 帳號或密碼錯 | `401` | `{"detail":"帳號或密碼錯誤"}` |
+| 同帳號密碼錯太多次 | `429` | `{"detail":"密碼錯誤次數太多，請 N 分鐘後再試"}`，`Retry-After` 標頭為秒數 |
 | 沒帶 token／token 過期或無效 | `401` | `{"detail":"請重新登入"}` |
 | 查到不屬於自己的資料 | `403` | `{"detail":"無權查看其他場域資料"}` |
 | `studentKey` 格式錯 | `400` | `{"detail":"studentKey 格式應為 G1_S03（grade_caseId）"}` |
@@ -250,7 +251,7 @@ student ──┘
 ### 3.3 資料庫帳號
 
 依最小權限拆分（見 [ADR-0001](adr/0001-least-privilege-db-accounts.md)）：`app_ro`（讀，正式庫）、
-`game_writer`（寫 7 張表，正式庫）、`seeder`（全權，只能 `_test`）、`root`（全權，人工維運用）。
+`game_writer`（成績、登入、遊戲鎖的寫入，正式庫；權限表見 `README.md`「資料庫帳號與權限」）、`seeder`（全權，只能 `_test`）、`root`（全權，人工維運用）。
 Railway 的部署沒有拆分，讀寫都用同一個 `webgames` 帳號（見 `README.md`「Railway 站登入帳號」）。
 
 ### 3.4 怎麼幫一個人設密碼／查帳號

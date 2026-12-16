@@ -52,16 +52,16 @@ test("帳號密碼欄位帶有防止瀏覽器自動帶入前次帳號的 autocom
   await expect(page.locator('[name="password-0"]')).toHaveAttribute("autocomplete", "new-password");
 });
 
-test("後端擋掉同帳號重複登入（409）時，顯示後端給的訊息", async ({ page }) => {
+test("密碼錯太多次被暫停登入（429）時，顯示後端給的等待訊息", async ({ page }) => {
   await page.route("**/api/auth/student/login", (route) => route.fulfill({
-    status: 409, contentType: "application/json",
-    body: JSON.stringify({ detail: "此帳號已在別處登入中，請先登出" }),
+    status: 429, contentType: "application/json", headers: { "Retry-After": "900" },
+    body: JSON.stringify({ detail: "密碼錯誤次數太多，請 15 分鐘後再試" }),
   }));
   await openSingleStudentForm(page);
 
   await page.locator('#login-form [type="submit"]').click();
 
-  await expect(page.locator("#error-msg")).toHaveText("此帳號已在別處登入中，請先登出");
+  await expect(page.locator("#error-msg")).toHaveText("密碼錯誤次數太多，請 15 分鐘後再試");
 });
 
 // 登入成功後才登出舊 token：先登出的話，密碼打錯時另一個分頁正在玩的遊戲會被作廢（見 Home/app.js）。

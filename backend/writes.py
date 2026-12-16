@@ -195,7 +195,7 @@ def replace_login_session(
     見 docs/adr/0005-block-duplicate-login.md。原本的分頁下次呼叫 API 會拿到 401、回登入頁；
     沒按登出就關掉分頁的學生，也不會被自己留下的舊登入擋在外面。
     學生另外清掉遊戲鎖（game_lock），新裝置不用等舊分頁的鎖逾時才能進同一款遊戲；
-    舊分頁的遊戲鎖心跳會拿到 409、顯示已在別處繼續。
+    舊分頁的 token 已刪除，下一次呼叫 API 會先拿到 401、回登入頁。
     created_at 和 insert_login_session 一樣存 Python 算的 UTC 時間（8 小時上限要用）。
     """
     created_at = datetime.now(timezone.utc)

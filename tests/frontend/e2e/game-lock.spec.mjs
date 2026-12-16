@@ -91,6 +91,47 @@ test("心跳逾時被換掉後，下一次心跳回 409 會顯示提示並暫停
   await expect(page.locator("#webgame-lock-blocked p")).toHaveText("已在另一個分頁繼續這款遊戲。");
 });
 
+test("遊戲暫停時（例如離開確認框開著）心跳照常送出，鎖不會被別的分頁拿走", async ({ page }) => {
+  await page.clock.install();
+  const calls = await stubGameLock(page);
+  await loginAs(page, STUDENT);
+
+  await page.goto("IM_single/index.html");
+  await page.waitForFunction(() => typeof state !== "undefined" && state.task);
+  await expect.poll(() => calls.some((c) => c.path === "acquire")).toBe(true);
+  await page.evaluate(() => window.WebGameRuntime.pause("test"));
+
+  for (let beat = 1; beat <= 3; beat += 1) {
+    await page.clock.runFor(10001);
+    await expect.poll(() => calls.filter((c) => c.path === "heartbeat").length).toBe(beat);
+  }
+});
+
+test("取鎖回應回來前就離開頁面，鎖一回來就立刻放掉", async ({ page }) => {
+  const calls = [];
+  let answerAcquire;
+  await page.route("**/api/game-lock/acquire", (route) => {
+    calls.push({ path: "acquire" });
+    answerAcquire = () => route.fulfill({ status: 200, contentType: "application/json", body: '{"lockId":"lock-late"}' });
+  });
+  await page.route("**/api/game-lock/release", (route) => {
+    calls.push({ path: "release", body: route.request().postDataJSON() });
+    return route.fulfill({ status: 204, body: "" });
+  });
+  await page.route("**/api/game-lock/heartbeat", (route) => route.fulfill({ status: 204, body: "" }));
+  await loginAs(page, STUDENT);
+
+  await page.goto("IM_single/index.html");
+  await expect.poll(() => typeof answerAcquire).toBe("function");
+  await page.evaluate(() => window.WebGameLock.release());
+  await answerAcquire();
+
+  await expect.poll(() => calls.find((c) => c.path === "release")).toEqual({
+    path: "release",
+    body: { gameId: "IM", lockId: "lock-late" },
+  });
+});
+
 test("確定離開時會送 release，帶正確的 gameId 與 lockId", async ({ page }) => {
   const calls = await stubGameLock(page);
   await loginAs(page, STUDENT);

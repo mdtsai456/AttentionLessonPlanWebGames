@@ -184,4 +184,4 @@ def test_directory_db_error_returns_500_without_leaking(client, db, break_query)
 
     assert response.status_code == 500
     assert response.json() == {"detail": "資料庫查詢失敗"}
-    assert "43.163.233.40" not in response.text
+    assert "203.0.113.10" not in response.text

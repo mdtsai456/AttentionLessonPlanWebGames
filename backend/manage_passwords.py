@@ -66,6 +66,11 @@ def set_teacher_password(connection, school: str, name: str, new_password: str) 
             "UPDATE teacher SET password_hash = %s, account = %s WHERE teacher_id = %s",
             [hash_password(new_password), account, row["teacher_id"]],
         )
+        # 換密碼就是要讓舊密碼（和用它拿到的 token）失效：同一個交易內登出所有現有登入。
+        cursor.execute(
+            "DELETE FROM login_session WHERE subject_type = 'teacher' AND teacher_id = %s",
+            [row["teacher_id"]],
+        )
     connection.commit()
     return account
 
@@ -92,6 +97,11 @@ def set_student_password(
             "UPDATE student SET password_hash = %s, account = %s "
             "WHERE grade = %s AND case_id = %s AND school = %s",
             [hash_password(new_password), account, grade, case_id, school],
+        )
+        cursor.execute(
+            "DELETE FROM login_session WHERE subject_type = 'student' "
+            "AND grade = %s AND case_id = %s AND school = %s",
+            [grade, case_id, school],
         )
     connection.commit()
     return account

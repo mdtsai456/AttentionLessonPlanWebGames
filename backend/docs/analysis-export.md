@@ -94,7 +94,7 @@ curl -H "X-Analysis-Key: $ANALYSIS_API_KEY" \
 
 ## 存取紀錄
 
-每次匯出與每次被拒絕，都會在服務日誌寫一行（logger 名稱 `analysis.access`），例如：
+端點啟用後，每次匯出與每次被拒絕（通關碼錯誤、識別格式或統編不符、查無老師），都會在服務日誌寫一行（logger 名稱 `analysis.access`）。端點未啟用時回 404，不寫紀錄。例如：
 
 ```
 2026-12-16 08:30:00,123 analysis.access INFO 匯出 ip=203.0.113.7 account=T001 school=KMU students=6 sessions=41

@@ -232,3 +232,14 @@ def test_rejected_key_is_logged_without_either_key(api, caplog):
     lines = [r.getMessage() for r in caplog.records if r.name == analysis.access_log.name]
     assert len(lines) == 1 and "通關碼錯誤" in lines[0]
     assert attempt not in caplog.text and SECRET not in caplog.text
+
+
+@pytest.mark.parametrize("probe", ["T001+99999999", "T001", "+02750963"])
+def test_malformed_probe_is_logged_without_echoing_it(api, caplog, probe):
+    with caplog.at_level(logging.INFO, logger=analysis.access_log.name):
+        response = call(api, path=f"/api/analysis/{probe}/records")
+
+    assert response.status_code == 404
+    lines = [r.getMessage() for r in caplog.records if r.name == analysis.access_log.name]
+    assert len(lines) == 1 and "識別格式或統編不符" in lines[0]
+    assert f"probe_len={len(probe)}" in lines[0]
