@@ -1,0 +1,103 @@
+# 分析匯出 API
+
+外部分析平台用這個端點，一次取得一位老師所屬場域全部學生的全部遊玩紀錄。
+
+```
+GET /api/analysis/{老師帳號}+02750963/records
+X-Analysis-Key: <通關碼>
+```
+
+```bash
+curl -H "X-Analysis-Key: $ANALYSIS_API_KEY" \
+  "https://webgames-production-a67122fc.up.railway.app/api/analysis/T001+02750963/records"
+```
+
+- 路徑裡的 `T001+02750963` 是「老師帳號+統編」，只用來指定要哪位老師的資料。老師帳號是流水號
+  （`T001`、`T002`…），統編是公開資訊，所以**這串不是密碼**。
+- 通關碼才是憑證，只能放在 `X-Analysis-Key` 標頭。放在網址上不會被接受（網址會留在各種紀錄裡）。
+- 目前是一組通關碼，可以取任何一位老師的資料。
+
+## 取到的範圍
+
+「老師底下的學生」是老師所屬場域（`teacher.school`）的全部學生，和老師登入後台看到的名單相同。
+同一個場域的兩位老師（例如 KMU 的 `T001`、`T002`）會取到同一批資料，合併多位老師的結果時
+請用 `school` + `studentKey` + `sessionId` 去重。
+
+## 回應
+
+```json
+{
+  "probeId": "T001+02750963",
+  "school": "KMU",
+  "generatedAt": "2026-12-16T08:30:00+00:00",
+  "studentCount": 2,
+  "totalSessions": 1,
+  "students": [
+    {
+      "studentKey": "G1_S01",
+      "grade": "G1",
+      "caseId": "S01",
+      "sessionCount": 1,
+      "records": [
+        {
+          "sessionId": "0b6f…",
+          "gameType": "EFT",
+          "mode": "double",
+          "currentDay": 3,
+          "startTime": "2026-12-01 01:00:00",
+          "endTime": "2026-12-01 01:06:12",
+          "pairId": "5d1c…",
+          "stats": {
+            "correctCount": 52, "wrongCount": 8, "accuracy": 0.8667,
+            "duration": 372000, "stage": 6,
+            "levelAccuracy": [0.9, 0.9, 0.85, 0.85, 0.8, 0.9],
+            "avgReactionMs": 812.5, "questionCount": 60,
+            "aimRatio": null, "focusMs": null
+          }
+        }
+      ]
+    },
+    { "studentKey": "G1_S02", "grade": "G1", "caseId": "S02", "sessionCount": 0, "records": [] }
+  ]
+}
+```
+
+- 回應不含老師姓名與學生姓名。學生以 `studentKey`（`年級_個案編號`）識別，每次匯出都相同。
+- 沒玩過的學生也會列出（`records` 是空陣列）。有場次但不在名冊裡的學生排在最後。
+- 每位學生的 `records` 依開始時間由新到舊。
+- `startTime`／`endTime` 的時區與格式和 `/api/students/{studentKey}/report` 相同。
+- `pairId`：雙人局的識別碼，同一局的兩位學生相同，用它配對搭檔。單人場次是 `null`；
+  早期少數雙人場次沒有送出這個值，也會是 `null`。
+- `stats` 的欄位和 `/report` 的 `records[].stats` 相同（定義見
+  [`backend-reference.md`](backend-reference.md)）。沒有明細的舊場次是 `null`。
+- 同一個課次分兩次玩完時會有兩場：`stage` 3（第 1–3 關）與 `stage` 6 且 `levelAccuracy`
+  只有 3 個值（第 4–6 關）。
+
+## 錯誤
+
+| HTTP | 意思 |
+|---|---|
+| `401` | 沒帶通關碼，或通關碼不對 |
+| `404` | 識別認不得（少了 `+`、統編不對、查無這位老師），或伺服器沒有開啟這個端點。不會說明是哪一項 |
+| `500` | 資料庫查詢失敗 |
+
+## 開啟、更換、關閉（專案管理者）
+
+1. 產生通關碼：`python -c "import secrets; print(secrets.token_urlsafe(32))"`
+2. 在 Railway 專案 `WebGames` 的 `webgames` 服務設定環境變數 `ANALYSIS_API_KEY`，重新部署。
+3. 用非公開的管道把通關碼交給分析平台。這個 repo 是公開的，不要貼在這裡、issue 或 PR。
+4. 更換：改成新的值重新部署，舊的立刻失效。關閉：刪掉這個環境變數。
+
+少於 32 個字元的值視同沒設定。
+
+## 存取紀錄
+
+每次匯出與每次被拒絕，都會在服務日誌寫一行（logger 名稱 `analysis.access`），例如：
+
+```
+2026-12-16 08:30:00,123 analysis.access INFO 匯出 ip=203.0.113.7 account=T001 school=KMU students=6 sessions=41
+2026-12-16 08:31:10,456 analysis.access WARNING 拒絕：通關碼錯誤 ip=203.0.113.7 path=/api/analysis/T001+02750963/records
+```
+
+紀錄不含通關碼。`ip` 是服務看到的連線來源；經過平台的代理時，可能是代理的位址。
+這個端點沒有限流：通關碼是 32 個字元以上的亂數，猜不到；懷疑外流時請直接更換。
