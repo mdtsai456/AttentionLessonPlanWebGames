@@ -415,6 +415,63 @@ for(const game of ['TGame_single','TGame_double']){
       assert.deepEqual(t.dialogs,[],'不得出現瀏覽器原生對話框');
     }finally{await t.close();}
   });
+  // 重送第 3 關要用中場當下的快照：第 4、5 關的作答、反應時間與遊玩時間都不能算進去。
+  const stat=(save,name)=>save.data.stats.find(x=>x.apiname===name).value;
+  await test(`leave ${game} 中場第 3 關沒送成，打到第 5 關才離開：重送內容與中場那次相同`,async()=>{
+    const t=await gamePage(game);const failed=[];try{
+      await t.context.route('**/sessions',async route=>{
+        if(route.request().method()!=='POST')return route.fallback();
+        const body=JSON.parse(route.request().postData()||'{}');
+        if(!failed.some(f=>f.data.caseId===body.data.caseId)){failed.push(body);return route.fulfill({status:500,contentType:'application/json',body:'{}'});}
+        return route.fallback();
+      });
+      await t.toMidBreak();await until(t,()=>failed.length===saveCount,'中場應自動送第 3 關');
+      await t.page.click(next);await t.ready();await t.answer();await t.advance(60100);
+      await t.page.click('.shared-stage-clear-btn');await t.ready();await t.answer();await t.advance(2600);
+      assert.ok((await t.snapshot()).players.every(p=>p.answers.length===5),'第 4、5 關已有作答');
+      await t.page.click('#leave-btn');await confirmBox(t).waitFor({state:'visible',timeout:2000});
+      await Promise.all([t.page.waitForURL('**/Select/index.html',{timeout:5000}),go(t).click()]);
+      assert.equal(t.saves.length,saveCount);
+      for(const save of t.saves){
+        const original=failed.find(f=>f.data.caseId===save.data.caseId);
+        assert.deepEqual(save.data,original.data,'重送第 3 關要和中場那次一模一樣');
+        assert.equal(stat(save,'TGame_stage'),3);
+        assert.equal(stat(save,'TGame_questionCount'),3);assert.equal(stat(save,'TGame_correct'),3);assert.equal(stat(save,'TGame_wrong'),0);
+        assert.equal(stat(save,'TGame_levelAccuracy'),'1,1,1');
+        const duration=stat(save,'TGame_duration');
+        assert.ok(duration>=180000&&duration<190000,`duration 只算到第 3 關結束：${duration}`);
+        assert.equal(save.data.endTime-save.data.startTime,duration,'endTime 是第 3 關結束當下');
+      }
+      assert.deepEqual(t.dialogs,[],'不得出現瀏覽器原生對話框');
+    }finally{await t.close();}
+  });
+  // 第 6 關送失敗後在結算畫面停了 5 分鐘才按返回重送：時間只算到第 6 關結束。
+  await test(`flow ${game} 第 6 關沒送成，結算畫面停 5 分鐘才重送：內容與打完當下相同`,async()=>{
+    const t=await gamePage(game);let allow=true;const failed=[];try{
+      await t.context.route('**/sessions',async route=>{
+        if(route.request().method()!=='POST'||allow)return route.fallback();
+        failed.push(JSON.parse(route.request().postData()||'{}'));
+        return route.fulfill({status:500,contentType:'application/json',body:'{}'});
+      });
+      await t.toMidBreak();await t.page.click(next);await t.ready();
+      allow=false;await playToEnd(t);
+      await t.page.locator('#result').waitFor({state:'visible',timeout:5000});
+      await until(t,()=>failed.length===saveCount,'打完應自動送第 6 關');
+      await t.advance(300000);allow=true;
+      await Promise.all([t.page.waitForURL('**/Select/index.html',{timeout:5000}),t.page.click('#back-btn')]);
+      const sixes=t.saves.filter(s=>stat(s,'TGame_stage')===6);
+      assert.equal(sixes.length,saveCount);
+      for(const save of sixes){
+        const original=failed.find(f=>f.data.caseId===save.data.caseId);
+        assert.deepEqual(save.data,original.data,'重送第 6 關要和打完當下一模一樣');
+        assert.equal(stat(save,'TGame_questionCount'),6);assert.equal(stat(save,'TGame_levelAccuracy'),'1,1,1,1,1,1');
+        const duration=stat(save,'TGame_duration');
+        assert.ok(duration>=360000&&duration<375000,`duration 不含停在結算畫面的時間：${duration}`);
+        assert.equal(save.data.endTime-save.data.startTime,duration,'endTime 是第 6 關結束當下');
+      }
+      assert.deepEqual(t.dialogs,[],'不得出現瀏覽器原生對話框');
+    }finally{await t.close();}
+  });
   // 離開時存檔失敗不能默默丟掉：提示「成績還沒存好」，再試一次成功才導頁，用同一個 submissionId。
   await test(`leave ${game} 離開時存檔失敗：提示可再試一次，重試成功才導頁`,async()=>{
     const t=await gamePage(game);const failed=[];let allow=false;try{

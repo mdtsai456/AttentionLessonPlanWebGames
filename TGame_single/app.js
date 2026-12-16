@@ -208,6 +208,7 @@ function startGame(rules = buildStageRules(), firstLevel = 1) {
   state.endReason = "";
   savedStage = 0;
   savePromise = Promise.resolve();
+  stageSnapshots = {};
   playId = window.WebGameApi.uuid();
   stageRules = rules;
   state.firstLevel = firstLevel;
@@ -408,6 +409,7 @@ function endLevel() {
 
   if (finishedLevel === MID_STAGE) {
     // 到中場就先送第 3 關，之後直接關掉頁面也保得住前三關。
+    recordStageSnapshot(MID_STAGE);
     void saveCurrentRun(MID_STAGE);
     showLocalStageClear(true);
     return;
@@ -453,6 +455,7 @@ function finishGame(reason) {
   resultHint.textContent = "六關都結束了，看看這次的得分";
   resultEl.classList.remove("is-hidden");
   window.WebGameAudio?.playComplete();
+  recordStageSnapshot(STAGE_COUNT);
   void saveCurrentRun(STAGE_COUNT);
 }
 
@@ -461,6 +464,24 @@ let savedStage = 0;
 let savePromise = Promise.resolve();
 // 這一局的 submissionId：中場先送的第 3 關與打完的第 6 關共用，後端用較高關卡更新同一列。
 let playId = "";
+// 第 3、6 關結束當下的成績快照。存檔與之後的每次重送都用快照，
+// 例如中場那次沒送成、第 4、5 關離開時重送第 3 關，不能把第 4、5 關的作答與時間算進去；
+// 第 6 關在結算畫面停了幾分鐘才重送，時間也只算到第 6 關結束。
+let stageSnapshots = {};
+
+function takeSnapshot() {
+  return {
+    score: state.score,
+    wrong: state.wrong,
+    answers: state.answers.slice(),
+    reactionSamples: state.reactionSamples.slice(),
+    endedAt: window.WebGameRuntime.now(),
+  };
+}
+
+function recordStageSnapshot(stage) {
+  stageSnapshots[stage] = takeSnapshot();
+}
 
 function completedStage() {
   const midOpen = !stageClearModal.classList.contains("is-hidden");
@@ -505,17 +526,22 @@ function saveCurrentRun(stage) {
   return savePromise;
 }
 
+// 有該關結束快照就用快照；沒有（照理不會發生）才用現在的成績。
+// endTime 是牆上時間：快照的結束當下，endTime − startTime 才會等於 duration。
 function sendStageResult(stage) {
-  const total = Math.max(state.score + state.wrong, 1);
+  const snapshot = stageSnapshots[stage] || takeSnapshot();
+  const total = Math.max(snapshot.score + snapshot.wrong, 1);
   return submitResult({
-    score: state.score,
-    wrong: state.wrong,
-    accuracy: Math.round(state.score / total * 100),
-    duration: window.WebGameRuntime.now() - state.startedAt,
+    score: snapshot.score,
+    wrong: snapshot.wrong,
+    // 0–1 的原始比例，與雙人版及其他遊戲一致，不先四捨五入。
+    accuracy: snapshot.score / total,
+    duration: snapshot.endedAt - state.startedAt,
     stage,
-    levelAccuracy: levelAccuracyText(stage),
-    avgReactionMs: average(state.reactionSamples),
-    questionCount: state.answers.length,
+    levelAccuracy: levelAccuracyText(snapshot.answers, stage),
+    avgReactionMs: average(snapshot.reactionSamples),
+    questionCount: snapshot.answers.length,
+    endTime: window.WebGameRuntime.toWallTime(snapshot.endedAt),
   });
 }
 
@@ -525,10 +551,10 @@ function average(values) {
   return values.reduce((sum, value) => sum + value, 0) / values.length;
 }
 
-function levelAccuracyText(stageCount) {
+function levelAccuracyText(answers, stageCount) {
   const values = [];
   for (let level = state.firstLevel; level <= stageCount; level += 1) {
-    const mine = state.answers.filter((answer) => answer.level === level);
+    const mine = answers.filter((answer) => answer.level === level);
     const ratio = mine.length
       ? mine.filter((answer) => answer.correct).length / mine.length
       : 0;
@@ -974,13 +1000,14 @@ async function submitResult(data) {
       school,
       currentDay,
       startTime: window.WebGameRuntime.toWallTime(state.startedAt),
-      endTime: Date.now(),
+      // 該關結束當下，endTime − startTime 才會等於 TGame_duration。
+      endTime: data.endTime ?? Date.now(),
       mode: "single",
       submissionId: playId,
       stats: [
         { apiname: "TGame_correct", value: data.score },
         { apiname: "TGame_wrong", value: data.wrong },
-        { apiname: "TGame_accuracy", value: data.accuracy / 100 },
+        { apiname: "TGame_accuracy", value: data.accuracy },
         { apiname: "TGame_duration", value: data.duration },
         { apiname: "TGame_stage", value: data.stage },
         { apiname: "TGame_levelAccuracy", value: data.levelAccuracy },
