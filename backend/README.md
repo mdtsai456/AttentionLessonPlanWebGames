@@ -16,7 +16,7 @@
 | GET | `/api/students/{studentKey}/report` | 老師或學生 | ★主要端點：場次明細＋各遊戲彙總＋趨勢 |
 | POST | `/api/auth/heartbeat` | 老師或學生 | 使用者仍在操作時延長登入，回 `{expiresAt, expiresIn}` |
 | POST | `/api/game-lock/acquire` / `heartbeat` / `release` | 學生 | 同帳號同款遊戲擋掉第二個分頁同時玩（見 [ADR-0006](docs/adr/0006-game-lock.md)） |
-| GET | `/api/analysis/{老師帳號}+02750963/records` | 通關碼（`X-Analysis-Key`） | 外部分析平台用：老師所屬場域全部學生的遊玩紀錄，見 `docs/backend-reference.md` 1.7 |
+| GET | `/api/analysis/{老師帳號}+02750963/records` | 通關碼（`X-Analysis-Key`） | 外部分析平台用：老師所屬場域全部學生的遊玩紀錄，使用方式見 [`docs/analysis-api-guide.md`](docs/analysis-api-guide.md) |
 
 `studentKey` 的格式是 `grade_caseId`，例如 `G1_S03`。學生的唯一鍵是
 `(grade, case_id, school)` —— 不同場域的 `G1_S03` 是不同的學生。

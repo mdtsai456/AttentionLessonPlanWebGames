@@ -99,6 +99,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 #### 分析匯出（`routers/analysis.py`）
 
 外部分析平台規定用「老師帳號+統編」識別要取哪位老師的資料，例如 `GET /api/analysis/T001+02750963/records`。
+給分析平台的完整使用說明（呼叫範例、回傳欄位、錯誤、通關碼管理）見 [`analysis-api-guide.md`](analysis-api-guide.md)。
 回傳這位老師所屬場域（`teacher.school`）的全部學生，連沒玩過的也列出，每位學生附上每一場的
 `sessionId`、`gameType`、`mode`、`currentDay`、`startTime`、`endTime` 與 `stats`（欄位同 `/report` 的 `records`）。
 
