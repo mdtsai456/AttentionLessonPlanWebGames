@@ -95,8 +95,21 @@ replayBtn.addEventListener("click", () => {
   startGame();
 });
 
-backBtn.addEventListener("click", () => {
-  window.leaveTo("../Select/index.html");
+// 結果畫面的「返回」：第 6 關成績還在送就等它送完，上次送失敗就再送一次，
+// 否則一離開頁面請求會被取消，選單進度停在 50%。最多等 10 秒，後端沒回應也能離開。
+backBtn.addEventListener("click", async () => {
+  backBtn.disabled = true;
+  try {
+    await Promise.race([
+      saveBoth(STAGE_COUNT),
+      new Promise((resolve) => window.WebGameRuntime.nativeSetTimeout(resolve, 10000)),
+    ]);
+  } catch (error) {
+    console.error(error);
+  } finally {
+    window.leaveTo("../Select/index.html");
+    backBtn.disabled = false;
+  }
 });
 
 // 已開始、還沒打完六關就關掉頁面時，先跳瀏覽器的離開詢問。

@@ -201,15 +201,38 @@ function handleContinue() {
 async function handleMidBreakLobby() {
     $('btn-continue').disabled = true;
     $('btn-lobby').disabled = true;
-    await saveCurrentRun(MID_STAGE);
-    returnToLobby();
+    try {
+        await saveCurrentRun(MID_STAGE);
+        returnToLobby();
+    } finally {
+        // 從上一頁（bfcache）回來時兩個按鈕要能再按。
+        $('btn-continue').disabled = false;
+        $('btn-lobby').disabled = false;
+    }
+}
+
+// 結果畫面的「返回」：第 6 關成績還在送就等它送完，上次送失敗就再送一次，
+// 否則一離開頁面請求會被取消，選單進度停在 50%。最多等 10 秒，後端沒回應也能離開。
+async function handleFinishLobby() {
+    $('btn-lobby-finish').disabled = true;
+    try {
+        await Promise.race([
+            saveCurrentRun(STAGE_COUNT),
+            new Promise((resolve) => window.WebGameRuntime.nativeSetTimeout(resolve, 10000)),
+        ]);
+    } catch (error) {
+        console.error(error);
+    } finally {
+        returnToLobby();
+        $('btn-lobby-finish').disabled = false;
+    }
 }
 
 function bindEvents() {
     document.addEventListener('keydown', handleKeydown);
     $('leave-btn').addEventListener('click', leaveGame);
     $('restart').addEventListener('click', () => startGame());
-    $('btn-lobby-finish').addEventListener('click', returnToLobby);
+    $('btn-lobby-finish').addEventListener('click', handleFinishLobby);
     $('btn-continue').addEventListener('click', handleContinue);
     $('btn-lobby').addEventListener('click', handleMidBreakLobby);
 }
