@@ -122,6 +122,14 @@ CORS_ALLOW_ORIGINS=https://attention-webgames.zeabur.app
 
 只填 origin，不含路徑或結尾斜線。已有其他網域時，用逗號接在後面。改完後重新部署後端。
 
+### Railway
+
+Railway 專案 `WebGames` 另有一套部署，`webgames` 服務跟著 `main` 分支，由後端同時提供前端頁面與 API，資料庫是同專案的 `mariadb` 服務：
+
+- 登入頁：<https://webgames-production-a67122fc.up.railway.app/app/Home/index.html>
+- 頁面在 `/app/` 底下，API 走同一個網域的 `/api`，不需要設定 `CORS_ALLOW_ORIGINS`。
+- 資料庫裡是 demo 用的假資料。登入帳號與維運方式見 [`backend/README.md`](backend/README.md) 的「Railway 站登入帳號」。
+
 ## 測試
 
 | 範圍 | 位置 | 怎麼跑 |

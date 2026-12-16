@@ -7,6 +7,9 @@ MariaDB。11 張表：3 張「參照 / 名冊」+ 1 張「登入憑證」+ 1 張
 - 2026-11-13：新增 `game_lock`（同帳號兩個分頁不能同時玩同一款遊戲），**已在測試庫與正式庫建立**。
   SQL 見下方「2026-11-13：新增 `game_lock`」；決策脈絡見 [`adr/0006`](adr/0006-game-lock.md)。
 - API 層的濃縮總覽（含端點）：[`backend-reference.md`](backend-reference.md)
+- 2026-09-29：五張 `*_result` 各加 5 個共同欄位（`level_accuracy`、`avg_reaction_ms`、
+  `question_count`、`aim_ratio`、`focus_ms`）。Railway 的庫到 2026-12-16 才補上。
+  SQL 見下方「2026-09-29：五張 `*_result` 各加 5 欄」。
 - 2026-09-11：`teacher`/`student` 各加 `account`（全域唯一登入帳號）/
   `password_hash`；`student` 另加代理鍵 `student_id`；新增 `login_session`
   （登入 token）。決策脈絡見 [`adr/0004`](adr/0004-teacher-student-password-login.md)。
@@ -108,6 +111,9 @@ erDiagram
 
 > 每張 `*_result` 的主鍵都是 `(grade, case_id, school, uuid)` 四欄複合，同時是指向
 > `assessment_result` 的外鍵。上圖為了好讀把這 4 欄縮成一列表示。
+>
+> 圖上的「共同 5 欄」之後，五張表還各有 5 個可為 NULL 的共同欄位：`level_accuracy`、
+> `avg_reaction_ms`、`question_count`、`aim_ratio`、`focus_ms`（2026-09-29 加入，圖上沒畫）。
 
 ---
 
@@ -127,6 +133,34 @@ erDiagram
 > 若日後要「每位老師各帶一部分學生」，才需要 `student.teacher_id` 或 `teacher_student` 表。
 
 ---
+
+## 2026-09-29：五張 `*_result` 各加 5 欄
+
+`dat_result`、`dccs_result`、`eft_result`、`im_result`、`tgame_result` 在 `stage` 後面各加
+5 個可為 NULL 的欄位。`/report` 會讀這些欄位，`POST /api/sessions` 會寫入；少了任何一欄，
+`/report` 會回 500（`Unknown column 'level_accuracy'`）。
+
+| 欄位 | 型別 | 說明 |
+|---|---|---|
+| `level_accuracy` | varchar(64) | 第 1 關起每一關的正確率，逗號分隔，例如 `1.0000,0.5000` |
+| `avg_reaction_ms` | double | 平均反應時間（毫秒） |
+| `question_count` | int | 題數；指令出擊不送 |
+| `aim_ratio` | double | 動物追擊令：準心瞄準時間 ÷ 有效遊戲時間 |
+| `focus_ms` | double | 動物追擊令：準心與目標重疊的累計時間（毫秒） |
+
+`tests/schema.sql` 用 `CREATE TABLE IF NOT EXISTS`，不會幫已存在的表補欄位。舊庫要對五張表
+各執行一次（把表名換掉）：
+
+```sql
+ALTER TABLE dccs_result
+  ADD COLUMN IF NOT EXISTS level_accuracy  varchar(64) DEFAULT NULL AFTER stage,
+  ADD COLUMN IF NOT EXISTS avg_reaction_ms double      DEFAULT NULL AFTER level_accuracy,
+  ADD COLUMN IF NOT EXISTS question_count  int(11)     DEFAULT NULL AFTER avg_reaction_ms,
+  ADD COLUMN IF NOT EXISTS aim_ratio       double      DEFAULT NULL AFTER question_count,
+  ADD COLUMN IF NOT EXISTS focus_ms        double      DEFAULT NULL AFTER aim_ratio;
+```
+
+Railway 的 `AttentionLessonPlan` 在 2026-12-16 用上面的 SQL 補齊，既有資料不受影響。
 
 ## 2026-11-13：新增 `game_lock`
 
