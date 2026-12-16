@@ -10,6 +10,8 @@
     POST /api/auth/teacher/login
     POST /api/auth/student/login
     POST /api/auth/logout
+    GET /api/auth/me                                 老師或學生 token
+    POST /api/auth/heartbeat                         老師或學生 token，延長登入
     GET /api/schools                                公開端點
     GET /api/schools/{school}/teachers               公開端點
     GET /api/me/students                             老師 token
@@ -19,6 +21,8 @@
     GET /api/teachers/{teacherId}/students            老師本人 token
     GET /api/games                                   公開的靜態遊戲清單
     GET /api/attention/me                            學生 token，轉發手錶專心判定
+    POST /api/game-lock/acquire|heartbeat|release    學生 token，同帳號同遊戲只能一個分頁
+    GET /api/analysis/{老師帳號}+{統編}/records       X-Analysis-Key 通關碼，整批匯出
     GET /demo                                       轉至 /app/Teacher_platform/index.html
 
 正式前端位於專案根目錄。Zeabur 依 zbpack.json 部署為靜態網站。
@@ -90,9 +94,23 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# 所有回應都帶的安全標頭。不設完整 CSP：遊戲頁有行內 script，素材來自另一個網域，
+# 要逐頁盤點才能訂出不會擋掉遊戲的規則。這裡只擋最確定沒有副作用的幾項：
+# 不准別的網站用 iframe 嵌入（老師頁被嵌入可做點擊劫持；本站沒有任何頁面用 iframe）、
+# 不准瀏覽器猜檔案類型、跨站連結只送出網域不送完整網址。
+_SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Content-Security-Policy": "frame-ancestors 'none'",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+}
+
+
 @app.middleware("http")
-async def uncached_identity(request, call_next):
+async def add_response_headers(request, call_next):
     response = await call_next(request)
+    for name, value in _SECURITY_HEADERS.items():
+        response.headers.setdefault(name, value)
     if request.url.path == "/api/auth/me":
         response.headers["Cache-Control"] = "no-store"
         response.headers["Pragma"] = "no-cache"

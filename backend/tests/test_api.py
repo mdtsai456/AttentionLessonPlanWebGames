@@ -237,7 +237,7 @@ def test_sessions_db_error_returns_500_without_leaking_exception(
 
     assert response.status_code == 500
     assert response.json() == {"detail": "資料庫查詢失敗"}
-    assert "43.163.233.40" not in response.text
+    assert "203.0.113.10" not in response.text
     assert "root" not in response.text
 
 
@@ -253,7 +253,7 @@ def test_report_db_error_returns_500_without_leaking_exception(
 
     assert response.status_code == 500
     assert response.json() == {"detail": "資料庫查詢失敗"}
-    assert "43.163.233.40" not in response.text
+    assert "203.0.113.10" not in response.text
 
 
 # --- GET /api/students ---
@@ -386,7 +386,7 @@ def test_list_students_db_error_returns_500_without_leaking_exception(
 
     assert response.status_code == 500
     assert response.json() == {"detail": "資料庫查詢失敗"}
-    assert "43.163.233.40" not in response.text
+    assert "203.0.113.10" not in response.text
 
 
 def test_report_includes_trends_ascending_by_time(client, db, login_as_teacher):

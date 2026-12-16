@@ -59,6 +59,16 @@ def _schema_statements() -> list[str]:
     return [stmt.strip() for stmt in "\n".join(lines).split(";") if stmt.strip()]
 
 
+@pytest.fixture(autouse=True)
+def reset_login_throttle() -> Any:
+    """登入失敗次數是模組層級的記憶體狀態，每個測試前後清空，避免前一個測試的失敗把帳號鎖住。"""
+    import login_throttle
+
+    login_throttle.reset()
+    yield
+    login_throttle.reset()
+
+
 @pytest.fixture(scope="session", autouse=True)
 def point_app_at_test_db() -> Any:
     """將 DB_NAME 指向測試資料庫。
@@ -477,7 +487,7 @@ def break_query(monkeypatch: Any) -> Any:
         import queries
 
         def boom(*args: Any, **kwargs: Any) -> None:
-            raise RuntimeError("連線失敗 host=43.163.233.40 user=root")
+            raise RuntimeError("連線失敗 host=203.0.113.10 user=root")
 
         monkeypatch.setattr(queries, function_name, boom)
 

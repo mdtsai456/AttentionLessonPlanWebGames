@@ -7,7 +7,7 @@ X-Analysis-Key 標頭裡的通關碼，只存在伺服器環境變數 ANALYSIS_A
 - 環境變數沒設或太短：端點不存在（404），不會因為漏設定而變成公開。
 - 通關碼不符：401，不查資料庫。
 - 識別認不得（格式、統編、查無老師）：一律 404，不說是哪一項。
-- 每次放行或拒絕都寫一行存取紀錄；紀錄裡不出現通關碼。
+- 端點啟用後，每次放行或拒絕都寫一行存取紀錄；紀錄裡不出現通關碼。端點未啟用（404）時不記錄。
 - 回應不含老師姓名；學生只以「年級_個案編號」識別。
 """
 
@@ -94,7 +94,14 @@ def group_by_student(rows: list[dict], stats_by_uuid: dict) -> dict[tuple[str, s
 )
 def export_records(probe_id: str, request: Request, response: Response) -> AnalysisExport:
     response.headers["Cache-Control"] = "no-store"
-    account = account_from_probe(probe_id)
+    try:
+        account = account_from_probe(probe_id)
+    except HTTPException:
+        # 只記長度，不記內容：識別字串是呼叫端給的，可能很長或夾帶換行，不原樣寫進紀錄。
+        access_log.warning(
+            "拒絕：識別格式或統編不符 ip=%s probe_len=%d", _caller(request), len(probe_id)
+        )
+        raise
 
     try:
         teacher = queries.fetch_teacher_by_account(account)

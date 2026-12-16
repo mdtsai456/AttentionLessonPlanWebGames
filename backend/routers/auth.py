@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response
 
+import login_throttle
 import queries
 import writes
 from auth import (
@@ -42,6 +43,23 @@ def _login_failed() -> HTTPException:
     return HTTPException(status_code=401, detail="帳號或密碼錯誤")
 
 
+def _too_many_attempts(retry_after: int) -> HTTPException:
+    minutes = max(1, -(-retry_after // 60))
+    return HTTPException(
+        status_code=429,
+        detail=f"密碼錯誤次數太多，請 {minutes} 分鐘後再試",
+        headers={"Retry-After": str(retry_after)},
+    )
+
+
+def _check_password(role: str, account_name: str, account: dict | None, password: str) -> None:
+    """密碼錯誤記一次失敗並回 401；正確就清掉失敗紀錄。鎖定檢查在查資料庫之前就做完。"""
+    if not _password_matches(account, password):
+        login_throttle.record_failure(role, account_name)
+        raise _login_failed()
+    login_throttle.record_success(role, account_name)
+
+
 def _password_matches(account: dict | None, password: str) -> bool:
     """每次登入都恰好跑一次 PBKDF2，失敗原因不同、回應時間一致。
 
@@ -62,13 +80,16 @@ def _token_lifetime_seconds() -> int:
 
 @router.post("/api/auth/teacher/login", response_model=TeacherLoginResponse)
 def teacher_login(payload: TeacherLoginRequest) -> TeacherLoginResponse:
+    account_name = payload.account.strip()
+    retry_after = login_throttle.retry_after_seconds("teacher", account_name)
+    if retry_after:
+        raise _too_many_attempts(retry_after)
     try:
-        teacher = queries.fetch_teacher_by_account(payload.account.strip())
+        teacher = queries.fetch_teacher_by_account(account_name)
     except Exception as exc:
         raise db_error(exc) from exc
 
-    if not _password_matches(teacher, payload.password):
-        raise _login_failed()
+    _check_password("teacher", account_name, teacher, payload.password)
 
     token = generate_token()
     expires_at = datetime.now(timezone.utc) + TOKEN_TTL
@@ -92,13 +113,16 @@ def teacher_login(payload: TeacherLoginRequest) -> TeacherLoginResponse:
 
 @router.post("/api/auth/student/login", response_model=StudentLoginResponse)
 def student_login(payload: StudentLoginRequest) -> StudentLoginResponse:
+    account_name = payload.account.strip()
+    retry_after = login_throttle.retry_after_seconds("student", account_name)
+    if retry_after:
+        raise _too_many_attempts(retry_after)
     try:
-        student = queries.fetch_student_by_account(payload.account.strip())
+        student = queries.fetch_student_by_account(account_name)
     except Exception as exc:
         raise db_error(exc) from exc
 
-    if not _password_matches(student, payload.password):
-        raise _login_failed()
+    _check_password("student", account_name, student, payload.password)
 
     grade, case_id, school = student["grade"], student["case_id"], student["school"]
 

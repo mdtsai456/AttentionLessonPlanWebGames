@@ -5,6 +5,8 @@
 (function (global) {
   const HEARTBEAT_MS = 10000;
   const holders = [];
+  // 每次 release() 加一；用來認出「取鎖途中就已經放掉」的回應。
+  let releaseCount = 0;
 
   /** 後端位址統一由 shared/api-base.js 決定（各頁在 <head> 最先載入），不在這裡另寫一份。 */
   function apiBase() {
@@ -73,17 +75,41 @@
     overlay.querySelector("p").textContent = message;
   }
 
+  // 心跳用不受遊戲暫停影響的原生計時器：game-runtime.js 會把 setInterval 換成「暫停就停」的版本，
+  // 離開確認框、成績未存好的提示、視窗太小暫停時心跳會停掉，30 秒後鎖被別的分頁拿走，
+  // 回到遊戲反而看到「已在另一個分頁繼續」。
+  function nativeTimeout(fn, ms) {
+    const runtime = global.WebGameRuntime;
+    return runtime ? runtime.nativeSetTimeout(fn, ms) : global.setTimeout(fn, ms);
+  }
+
+  function nativeClear(id) {
+    const runtime = global.WebGameRuntime;
+    if (runtime) runtime.nativeClearTimeout(id);
+    else global.clearTimeout(id);
+  }
+
+  function stopHeartbeat(holder) {
+    holder.stopped = true;
+    nativeClear(holder.timerId);
+  }
+
   function scheduleHeartbeat(holder) {
-    holder.timerId = global.setInterval(function () {
+    holder.timerId = nativeTimeout(function () {
+      if (holder.stopped) return;
       callLock("heartbeat", holder.token, { gameId: holder.gameId, lockId: holder.lockId })
         .then(function (res) {
+          if (holder.stopped) return;
           if (res.status === 409) {
-            global.clearInterval(holder.timerId);
+            stopHeartbeat(holder);
             showBlocked("已在另一個分頁繼續這款遊戲。");
+            return;
           }
+          scheduleHeartbeat(holder);
         })
         .catch(function () {
           // 單次心跳失敗先不處理，下次再試；網路短暫斷線不該擋住正在玩的人。
+          if (!holder.stopped) scheduleHeartbeat(holder);
         });
     }, HEARTBEAT_MS);
   }
@@ -107,27 +133,39 @@
 
   /** 進入遊戲時呼叫一次。gameId 需與後端 KNOWN_GAME_NAMES 一致（DCCS/DAT/EFT/IM/TGame）。 */
   function start(gameId) {
+    const startedIn = releaseCount;
     tokensInUse().forEach(function (token) {
       acquireFor(token, gameId).then(function (lockId) {
         if (!lockId) return;
-        const holder = { token, gameId, lockId, timerId: 0 };
+        const holder = { token, gameId, lockId, timerId: 0, stopped: false };
+        // 取鎖回應還沒回來就已經離開或結算（例如剛進頁面馬上重新整理）：立刻放掉，
+        // 不然鎖要等 30 秒逾時，重新載入的頁面會被自己擋住。
+        if (releaseCount !== startedIn) {
+          sendRelease(holder);
+          return;
+        }
         holders.push(holder);
         scheduleHeartbeat(holder);
       });
     });
   }
 
+  function sendRelease(holder) {
+    fetch(apiBase() + "/game-lock/release", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + holder.token },
+      body: JSON.stringify({ gameId: holder.gameId, lockId: holder.lockId }),
+      keepalive: true,
+    }).catch(function () {});
+  }
+
   /** 離開或結算成功時呼叫；beforeunload/pagehide 時也會呼叫，用 keepalive 盡量送達。 */
   function release() {
+    releaseCount += 1;
     const releasing = holders.splice(0, holders.length);
     releasing.forEach(function (holder) {
-      global.clearInterval(holder.timerId);
-      fetch(apiBase() + "/game-lock/release", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: "Bearer " + holder.token },
-        body: JSON.stringify({ gameId: holder.gameId, lockId: holder.lockId }),
-        keepalive: true,
-      }).catch(function () {});
+      stopHeartbeat(holder);
+      sendRelease(holder);
     });
   }
 
