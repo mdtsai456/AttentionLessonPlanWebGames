@@ -361,6 +361,7 @@ for(const game of ['TGame_single','TGame_double']){
     }finally{await t.close();}
   });
   // 確定離開後遊戲維持暫停到導頁（review R3）：存檔慢時第 6 關倒數不能跑完、不能作答，不能多送第 6 關成績。
+  // 存檔請求 10 秒沒回應會逾時：中場自動送的那次在打第 4、5 關時已逾時，離開時用同一筆重送。
   await test(`leave ${game} 確定離開時中場的第 3 關還沒送完：計時凍結、不能作答，送完才導頁`,async()=>{
     const t=await gamePage(game);const gate=[];const sent=[];try{
       // 存檔請求卡住，直到斷言完成才回覆（模擬很慢的網路）；中場先送的第 3 關也一直卡著。
@@ -372,19 +373,22 @@ for(const game of ['TGame_single','TGame_double']){
       await t.toMidBreak();await t.page.click(next);await t.ready();
       for(let level=4;level<=5;level++){await t.answer();await t.advance(60100);await t.page.click('.shared-stage-clear-btn');await t.ready();}
       await t.startTimer();await t.answer();await t.advance(2600);
+      const base=sent.length;assert.equal(base,saveCount,'中場應已自動送過第 3 關（卡住後逾時）');
       const clock=()=>t.page.evaluate(g=>{const s=g==='TGame_single'?state:session;return {level:s.level,playing:s.playing,leftMs:s.levelDeadline-window.WebGameRuntime.now()};},game);
       const before=await clock();const scores=(await t.snapshot()).players.map(p=>p.score);
       await t.page.click('#leave-btn');await confirmBox(t).waitFor({state:'visible',timeout:2000});await go(t).click();
-      await until(t,()=>sent.length===saveCount,'中場應已送出第 3 關檢查點');
+      await until(t,()=>sent.length===base+saveCount,'離開時應重送第 3 關檢查點');
       assert.equal(await t.page.evaluate(()=>window.WebGameRuntime.paused),true,'存檔期間遊戲應維持暫停');
-      await t.advance(61000);
+      // 加上後面作答的 2.6 秒仍在 10 秒逾時內，確認的是「還在等後端」的這段時間。
+      await t.advance(5000);
       const during=await clock();
       assert.equal(during.level,6);assert.equal(during.playing,true,'存檔期間第 6 關不得因倒數結束');assert.equal(during.leftMs,before.leftMs,'存檔期間倒數應凍結');
       assert.equal(await t.page.locator('#result').isVisible(),false,'存檔期間不得進入結算');
       await t.answer();await t.advance(2600);assert.deepEqual((await t.snapshot()).players.map(p=>p.score),scores,'存檔期間按鍵不得作答');
-      assert.equal(sent.length,saveCount,'存檔期間不得多送成績');
+      assert.equal(sent.length,base+saveCount,'存檔期間不得多送成績');
       await Promise.all([t.page.waitForURL('**/Select/index.html',{timeout:5000}),Promise.resolve().then(()=>gate.forEach(r=>r()))]);
-      assert.deepEqual(sent.map(s=>s.data.stats.find(x=>x.apiname==='TGame_stage').value),Array(saveCount).fill(3),'只送已完成的第 3 關');
+      assert.deepEqual(sent.map(s=>s.data.stats.find(x=>x.apiname==='TGame_stage').value),Array(base+saveCount).fill(3),'只送已完成的第 3 關');
+      assert.equal(new Set(sent.map(s=>s.data.caseId+s.data.submissionId)).size,saveCount,'重送沿用同一個 submissionId');
       assert.equal(t.saves.length,0,'不得有其他成績送出');
       assert.deepEqual(t.dialogs,[],'不得出現瀏覽器原生對話框');
     }finally{gate.forEach(r=>r());await t.close();}
@@ -408,6 +412,80 @@ for(const game of ['TGame_single','TGame_double']){
         const original=failed.find(f=>f.data.caseId===save.data.caseId);
         assert.equal(save.data.submissionId,original.data.submissionId,'重送沿用同一個 submissionId');
       }
+      assert.deepEqual(t.dialogs,[],'不得出現瀏覽器原生對話框');
+    }finally{await t.close();}
+  });
+  // 離開時存檔失敗不能默默丟掉：提示「成績還沒存好」，再試一次成功才導頁，用同一個 submissionId。
+  await test(`leave ${game} 離開時存檔失敗：提示可再試一次，重試成功才導頁`,async()=>{
+    const t=await gamePage(game);const failed=[];let allow=false;try{
+      await t.context.route('**/sessions',async route=>{
+        if(route.request().method()!=='POST')return route.fallback();
+        if(allow)return route.fallback();
+        failed.push(JSON.parse(route.request().postData()||'{}'));
+        return route.fulfill({status:500,contentType:'application/json',body:'{}'});
+      });
+      await t.toMidBreak();await until(t,()=>failed.length===saveCount,'中場應自動送第 3 關');
+      await t.page.click(next);await t.ready();await t.startTimer();
+      await t.page.click('#leave-btn');await confirmBox(t).waitFor({state:'visible',timeout:2000});await go(t).click();
+      const box=t.page.getByRole('alertdialog',{name:'成績還沒存好'});
+      await box.waitFor({state:'visible',timeout:5000});
+      assert.ok(t.page.url().includes(`/${game}/`),'存檔失敗時應留在遊戲頁');
+      assert.equal(t.saves.length,0,'還沒有存好的成績');
+      assert.equal(await t.page.evaluate(()=>window.WebGameRuntime.paused),true,'提示開著時遊戲維持暫停');
+      // 再試一次仍失敗：提示留著。
+      const before=failed.length;await box.getByRole('button',{name:'再試一次',exact:true}).click();
+      await until(t,()=>failed.length===before+saveCount,'再試一次應重送');
+      await box.getByRole('button',{name:'再試一次',exact:true}).waitFor({state:'visible',timeout:2000});
+      allow=true;
+      await Promise.all([t.page.waitForURL('**/Select/index.html',{timeout:5000}),box.getByRole('button',{name:'再試一次',exact:true}).click()]);
+      assert.deepEqual(stages(t),Array(saveCount).fill(3),'重試成功後存到第 3 關');
+      for(const save of t.saves){
+        const original=failed.find(f=>f.data.caseId===save.data.caseId);
+        assert.equal(save.data.submissionId,original.data.submissionId,'重送沿用同一個 submissionId');
+      }
+      assert.deepEqual(t.dialogs,[],'不得出現瀏覽器原生對話框');
+    }finally{await t.close();}
+  });
+  // 後端一直不回應：10 秒逾時後出現提示，不會卡在按鈕都停用的畫面；可以放棄這次成績離開。
+  await test(`leave ${game} 中場回大廳時後端沒回應：10 秒後提示，可放棄離開`,async()=>{
+    const t=await gamePage(game);const gate=[];const sent=[];try{
+      await t.context.route('**/sessions',async route=>{
+        if(route.request().method()!=='POST')return route.fallback();
+        sent.push(1);await new Promise(r=>gate.push(r));await route.abort().catch(()=>{});
+      });
+      await t.toMidBreak();await until(t,()=>sent.length===saveCount,'中場應自動送第 3 關');
+      await t.page.click(lobby);await t.advance(5000);
+      const box=t.page.getByRole('alertdialog',{name:'成績還沒存好'});
+      assert.equal(await box.isVisible(),false,'10 秒內還在等後端');
+      assert.ok(t.page.url().includes(`/${game}/`));
+      await t.advance(5200);await box.waitFor({state:'visible',timeout:5000});
+      await Promise.all([t.page.waitForURL('**/Select/index.html',{timeout:5000}),box.getByRole('button',{name:'不存了，離開',exact:true}).click()]);
+      assert.equal(t.saves.length,0,'放棄時沒有存到成績');
+      assert.deepEqual(t.dialogs,[],'不得出現瀏覽器原生對話框');
+    }finally{gate.forEach(r=>r());await t.close();}
+  });
+  // 打完六關成績送失敗，按「再玩一次」不能直接開新局把這一局丟掉。
+  await test(`flow ${game} 第 6 關成績送失敗時按再玩一次：先提示，重試成功才開新局`,async()=>{
+    const t=await gamePage(game);let allow=true;const failed=[];try{
+      await t.context.route('**/sessions',async route=>{
+        if(route.request().method()!=='POST'||allow)return route.fallback();
+        failed.push(JSON.parse(route.request().postData()||'{}'));
+        return route.fulfill({status:500,contentType:'application/json',body:'{}'});
+      });
+      await t.toMidBreak();await t.page.click(next);await t.ready();
+      allow=false;
+      for(let level=4;level<=6;level++){await t.answer();await t.advance(60100);if(level<6){await t.page.click('.shared-stage-clear-btn');await t.ready();}}
+      await t.page.locator('#result').waitFor({state:'visible',timeout:5000});
+      await until(t,()=>failed.length===saveCount,'打完應自動送第 6 關');
+      await t.page.click('#replay-btn');
+      const box=t.page.getByRole('alertdialog',{name:'成績還沒存好'});
+      await box.waitFor({state:'visible',timeout:5000});
+      assert.equal(await t.page.locator('#result').isVisible(),true,'還沒存好不得開新局');
+      allow=true;
+      await box.getByRole('button',{name:'再試一次',exact:true}).click();
+      await box.waitFor({state:'hidden',timeout:5000});
+      await until(t,async()=>!(await t.page.locator('#result').isVisible()),'存好後應開新局');
+      assert.deepEqual(stages(t).slice(-saveCount),Array(saveCount).fill(6),'第 6 關成績已存');
       assert.deepEqual(t.dialogs,[],'不得出現瀏覽器原生對話框');
     }finally{await t.close();}
   });

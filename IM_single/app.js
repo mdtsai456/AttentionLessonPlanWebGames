@@ -279,7 +279,7 @@ function bindEvents() {
     continueBtn.disabled = true;
     midwayBackBtn.disabled = true;
     try {
-      await saveCurrentRun(MIDWAY_STAGE);
+      await window.saveBeforeLeave(() => saveCurrentRun(MIDWAY_STAGE));
       window.leaveTo("../Select/index.html");
     } finally {
       // 從上一頁（bfcache）回來時兩個按鈕要能再按。
@@ -287,18 +287,24 @@ function bindEvents() {
       midwayBackBtn.disabled = false;
     }
   });
-  replayBtn.addEventListener("click", () => startGame());
+  // 「再玩一次」會換新的一局；上一局的第 6 關成績還沒存好就先存，失敗時提示，不直接丟掉。
+  replayBtn.addEventListener("click", async () => {
+    replayBtn.disabled = true;
+    try {
+      if (state.finishedStages >= 6) {
+        await window.saveBeforeLeave(() => saveCurrentRun(6), { giveUpText: "不存了，再玩一次" });
+      }
+    } finally {
+      replayBtn.disabled = false;
+    }
+    startGame();
+  });
   // 結果畫面的「返回」：第 6 關成績還在送就等它送完，上次送失敗就再送一次，
-  // 否則一離開頁面請求會被取消，選單進度停在 50%。最多等 10 秒，後端沒回應也能離開。
+  // 否則一離開頁面請求會被取消，選單進度停在 50%。送失敗或 10 秒沒回應會提示，可再試一次。
   backBtn.addEventListener("click", async () => {
     backBtn.disabled = true;
     try {
-      await Promise.race([
-        saveCurrentRun(6),
-        new Promise((resolve) => window.WebGameRuntime.nativeSetTimeout(resolve, 10000)),
-      ]);
-    } catch (error) {
-      console.error(error);
+      await window.saveBeforeLeave(() => saveCurrentRun(6));
     } finally {
       window.leaveTo("../Select/index.html");
       backBtn.disabled = false;
@@ -1097,7 +1103,8 @@ async function leaveGame() {
   // 後半局沒有前半的紀錄，第 4、5 關離開什麼都不送，只有打完第 6 關才送。
   const midway = firstStage < SECOND_HALF_STAGE && completed >= MIDWAY_STAGE;
   const stage = completed >= 6 ? 6 : midway ? MIDWAY_STAGE : 0;
-  if (stage) await saveCurrentRun(stage);
+  // 存檔失敗或後端 10 秒沒回應會提示，可再試一次；不會默默丟掉成績。
+  if (stage) await window.saveBeforeLeave(() => saveCurrentRun(stage));
   window.leaveTo("../Select/index.html");
   // 從上一頁（bfcache）回來時按鈕要能再按；已送過的檢查點不會重送。
   leaveBtn.disabled = false;
@@ -1395,7 +1402,7 @@ async function submitResult(data) {
   };
 
   try {
-    const res = await window.WebGameApi.submitSession(payload);
+    const res = await window.WebGameApi.submitSession(payload, { timeoutMs: window.WebGameApi.SAVE_TIMEOUT_MS });
     if (res.status !== 201) {
       const errData = await res.json().catch(() => ({}));
       console.error(`成績送出失敗 ${res.status}:`, errData.detail || "寫入失敗");
