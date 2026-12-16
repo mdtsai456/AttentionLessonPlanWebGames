@@ -65,8 +65,15 @@ def _finite_number(value: Any, cast: Callable[[Any], Any]) -> Any:
     return result
 
 
+# MariaDB INT 欄位的範圍。超過時資料庫會拒絕寫入並回 500，這裡先擋成 ValueError（400）。
+INT_MIN, INT_MAX = -(2**31), 2**31 - 1
+
+
 def to_int(value: Any) -> int:
-    return _finite_number(value, int)
+    result = _finite_number(value, int)
+    if not INT_MIN <= result <= INT_MAX:
+        raise ValueError(f"整數超出範圍：{value!r}")
+    return result
 
 
 def to_float(value: Any) -> float:

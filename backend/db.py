@@ -54,6 +54,10 @@ def _get_db_config(user_variable: str, password_variable: str) -> dict:
         "database": os.getenv("DB_NAME", "AttentionLessonPlan"),
         "charset": "utf8mb4",
         "cursorclass": pymysql.cursors.DictCursor,
+        # 資料庫沒回應時不要無限期佔住處理請求的執行緒。
+        "connect_timeout": 10,
+        "read_timeout": 30,
+        "write_timeout": 30,
     }
 
 

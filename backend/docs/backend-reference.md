@@ -12,7 +12,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
   [`adr/0004-teacher-student-password-login.md`](adr/0004-teacher-student-password-login.md)
 - Unity 對接細節：[`unity-integration-guide.md`](unity-integration-guide.md)
 
-最後更新：2026-09-12（帳密登入上線後）。
+最後更新：2026-12-16。
 
 ---
 
@@ -25,7 +25,6 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 | 公開 | 不用帶 `Authorization`，誰都能打 |
 | 老師 | 要帶 `Authorization: Bearer <token>`，且該 token 必須是老師登入拿到的；查別場域一律 `403` |
 | 老師或學生 | 老師 token（限自己場域）或學生 token（限自己）都可以，403 規則同上 |
-| 無 | 機對機端點，Unity 用，不走人的登入 |
 
 ### 1.1 系統
 
@@ -34,7 +33,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 | GET | `/health` | 公開 | 存活檢查，回 `{"status":"ok"}` |
 | GET | `/` | 公開 | 根路徑，回基本資訊 + `/docs` 連結 |
 | GET | `/docs` | 公開 | Swagger UI 互動式文件 |
-| GET | `/demo` | 公開 | 開發／驗收用簡易檢視頁（`demo/index.html`）。**帳密登入上線後這頁會壞**（還沒接登入態），非正式前端，不用管它 |
+| GET | `/demo` | 公開 | 舊入口，轉址（`307`）到 `/app/Teacher_platform/index.html` |
 
 ### 1.2 帳密登入（`routers/auth.py`）
 
@@ -63,7 +62,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 | GET | `/api/schools` | 公開 | 場域清單（`school` 代碼 + `displayName`），依 `sort_order` 排序 |
 | GET | `/api/schools/{school}/teachers` | 公開 | 某場域的老師清單（`teacherId` + `name`）。未知場域回 `200` + 空陣列，不是 `404` |
 | GET | `/api/me/students` | 老師 | **登入後請用這支**：老師名下（＝其場域全部）學生概況，身份完全來自 token，不接受任何參數 |
-| GET | `/api/teachers/{teacherId}/students` | 老師（限本人） | 同上，舊端點，保留給相容用途（`/demo`、舊測試）。`teacherId` 不是自己的 token → `403`；查無此老師 → `404`（理論上打不到，因為 token 一定對應存在的老師） |
+| GET | `/api/teachers/{teacherId}/students` | 老師（限本人） | 同上，舊端點，保留給相容用途（舊測試）。`teacherId` 不是自己的 token → `403`；查無此老師 → `404`（理論上打不到，因為 token 一定對應存在的老師） |
 
 ### 1.4 學生資料（`routers/students.py`）
 
@@ -104,7 +103,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 | 沒帶 token／token 過期或無效 | `401` | `{"detail":"請重新登入"}` |
 | 查到不屬於自己的資料 | `403` | `{"detail":"無權查看其他場域資料"}` |
 | `studentKey` 格式錯 | `400` | `{"detail":"studentKey 格式應為 G1_S03（grade_caseId）"}` |
-| 資料庫查詢／寫入失敗 | `500` | `{"detail":"資料庫查詢失敗"}`（不含細節，完整例外只寫進 server log） |
+| 資料庫查詢／寫入失敗 | `500` | `{"detail":"資料庫查詢失敗"}`（`POST /api/sessions` 寫入失敗時是 `資料庫寫入失敗`；不含細節，完整例外只寫進 server log） |
 | 少必填 query | `422` | FastAPI 內建驗證錯誤結構 |
 
 ---
@@ -193,7 +192,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 | `aim_ratio` | double NULL | 動物追擊令的瞄準比例 → `aimRatio` |
 | `focus_ms` | double NULL | 動物追擊令的準心重疊時間（毫秒）→ `focusMs` |
 
-專屬欄位數：`dat_result` +12、`dccs_result` +7、`eft_result` +9、`im_result` +10、
+專屬欄位數：`dat_result` +13、`dccs_result` +7、`eft_result` +10、`im_result` +11、
 `tgame_result` +1（`TGame_obstacleHitCount`）。目前 API 不回傳這些專屬欄位，只回
 上表的核心 5 欄與 5 個共同欄位（見 `models.GameStats`）。
 
@@ -244,7 +243,7 @@ student ──┘
 | `DCCS` | `DCCS` | `dccs_result` | 有 |
 | `EFT` | `EFT` | `eft_result` | 有 |
 | `IM` | `IM` | `im_result` | 沒有 |
-| `TGame` | `TGAME`（DB 全大寫） | `tgame_result` | 沒有 |
+| `TGame` | `TGAME`（DB 全大寫） | `tgame_result` | 有 |
 
 ### 3.3 資料庫帳號
 

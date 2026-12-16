@@ -23,6 +23,13 @@ const DAY_PROMPT = "請選擇第幾天，查看當天成績。";
 const DAY_PROMPT_LOADING = "成績載入中…";
 const DAY_PROMPT_ERROR = "成績讀取失敗，請檢查網路後重試。";
 
+/** 後端資料放進 innerHTML 前先跳脫，不把欄位內容當成標籤。 */
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (ch) => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]
+  ));
+}
+
 /** 每次換學生加一；回應回來時編號不同就是舊學生的，直接丟掉。 */
 let reportRequestId = 0;
 
@@ -163,10 +170,10 @@ function renderStudents() {
         .sort((a, b) => Number(b.sessionCount > 0) - Number(a.sessionCount > 0))
         .map(
           (student) =>
-            `<option value="${student.id}">個案 ${student.name}（已測 ${student.sessionCount} 場）</option>`
+            `<option value="${escapeHtml(student.id)}">個案 ${escapeHtml(student.name)}（已測 ${escapeHtml(student.sessionCount)} 場）</option>`
         )
         .join("");
-      return `<optgroup label="${grade}">${options}</optgroup>`;
+      return `<optgroup label="${escapeHtml(grade)}">${options}</optgroup>`;
     })
     .join("");
 
@@ -279,13 +286,13 @@ function renderRecords() {
     const mode = sessionMode(session);
     return `
       <tr>
-        <td><strong>${gameLabel(session.gameType)}</strong></td>
-        <td><span class="mode-tag ${mode}">${mode === "double" ? "雙人" : "單人"}</span></td>
+        <td><strong>${escapeHtml(gameLabel(session.gameType))}</strong></td>
+        <td><span class="mode-tag ${mode === "double" ? "double" : "single"}">${mode === "double" ? "雙人" : "單人"}</span></td>
         <td><strong>${formatAccuracy(stats.accuracy)}</strong></td>
-        <td>${stats.correctCount ?? "—"} / ${stats.wrongCount ?? "—"}</td>
+        <td>${escapeHtml(stats.correctCount ?? "—")} / ${escapeHtml(stats.wrongCount ?? "—")}</td>
         <td>${formatDuration(stats.duration)}</td>
-        <td>${isSecondHalf(session) ? "6（第 4～6 關）" : stats.stage ?? "—"}</td>
-        <td>${formatUtcTimestamp(session.startTime) || "—"}</td>
+        <td>${isSecondHalf(session) ? "6（第 4～6 關）" : escapeHtml(stats.stage ?? "—")}</td>
+        <td>${escapeHtml(formatUtcTimestamp(session.startTime) || "—")}</td>
       </tr>
     `;
   }).join("");

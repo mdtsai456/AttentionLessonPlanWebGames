@@ -37,7 +37,8 @@
   後，改 `display_name` 即可 —— 這**不是** join key，`UPDATE school SET display_name=...`
   一行就好，不影響任何既有資料。
 - **16 位老師的實際姓名**：目前是佔位（吳老師、林老師…）。廠商給實際名單後，清 `teacher`
-  表重灌。`teacher_id` 會變，但目前沒有任何資料參照 `teacher_id`，無妨。
+  表重灌。`teacher_id` 會變：登入帳號（`T001`…）跟著重編，既有的登入 token 會被清掉
+  （`login_session` 的外鍵），要重新發帳密。
 
 ## 為什麼用代碼不用中文
 

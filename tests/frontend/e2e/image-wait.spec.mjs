@@ -1,6 +1,6 @@
 // shared/image-wait.js：漂浮泡泡、指令出擊要等圖片全部載完才開局，慢也不能先開始計時。
 import { test, expect } from '@playwright/test';
-import { DOUBLE, STUDENT, loginAs } from './helpers.mjs';
+import { DOUBLE, STUDENT, loginAs, stubAssetServer } from './helpers.mjs';
 
 /** 攔住符合 pattern 的請求，直到呼叫回傳的 release() 才放行。 */
 async function holdRequests(page, pattern) {
@@ -27,6 +27,8 @@ for (const game of [
 ]) {
   test(`${game.name}：泡泡圖還沒載完不開局，載完才出第一題`, async ({ page }) => {
     const bubble = await holdRequests(page, '**/assets/arrow/%E7%A9%BA%E6%B3%A1%E6%B3%A1.png*');
+    // 不依賴外網：素材平台連不上時要等 5 秒逾時才知道圖片清單，載入畫面會停在「正在準備」。
+    await stubAssetServer(page);
     await loginAs(page, game.session);
     await page.goto(game.path, { waitUntil: 'domcontentloaded' });
 

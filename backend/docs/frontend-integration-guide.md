@@ -49,11 +49,8 @@
 - `GET /api/schools`、`GET /api/schools/{school}/teachers` 維持公開，但**不再是
   登入流程的一部分**——登入頁不用呼叫這兩支。
 
-登入端點見 §2.0。前端狀態機（§6）也一併更新——`dms.html` 現在直接信任登入結果，
+登入端點見 §2.0。前端狀態機（§6）也一併更新——`Teacher_platform/` 現在直接信任登入結果，
 不再有「選場域→選老師」兩層下拉。
-
-> ⚠️ `/demo`（後端組員自己的驗收頁）目前還沒跟著改，帳密登入上線後會壞掉。
-> 這**不是正式前端的一部分**，壞了不影響你，忽略即可。
 
 ### 0.3 CORS（已設定，但你要告訴後端你的網址）
 
@@ -96,7 +93,7 @@
 之後廠商可能微調。
 
 登入後的回應（`TeacherLoginResponse.school`／`StudentLoginResponse.school`）給的是
-**代碼**（例如 `KMU`），不是 `displayName`。目前的參考實作（`dms.html`）直接顯示代碼，
+**代碼**（例如 `KMU`），不是 `displayName`。目前的老師頁（`Teacher_platform/`）直接顯示代碼，
 沒有另外轉成中文顯示名稱——如果你想顯示更友善的名稱，可以自己呼叫 `GET /api/schools`
 （公開端點）把代碼對照成 `displayName`，**不要在前端寫死對照表**，場域字串之前就
 翻過一次盤，別重演。
@@ -111,11 +108,11 @@
 POST /api/auth/student/login {account, password}
     → 拿到 token + studentKey/grade/caseId/school（顯示用）
     → 雙人模式兩位都要各自成功登入才算完成
-    → 進遊戲大廳（games.html），不再是進度頁
+    → 進遊戲大廳（Select/），不再是進度頁
 ```
 
-小朋友端目前的落地頁是遊戲大廳，不是進度頁——後者仍然存在（`/report`），但這次
-沒有 UI 入口去看，見 §2.6 的備註。
+小朋友端的落地頁是遊戲大廳（`Select/`），不是進度頁。大廳用 `/report` 算同一個課次各遊戲的
+進度，見 §2.6 的備註。
 
 ### 1.2 老師端
 
@@ -189,7 +186,7 @@ GET  /api/students/{studentKey}/report?school={school}  （帶 Authorization）
 #### 之後怎麼用 `token`
 
 拿到 `token` 後，**除了 `/api/schools`、`/api/schools/{school}/teachers`、
-`/api/auth/*`、`/api/games` 之外的所有端點都要帶**：
+`/api/auth/*/login`、`/api/games` 之外的所有端點都要帶**：
 
 ```js
 fetch(url, { headers: { Authorization: `Bearer ${token}` } })
@@ -280,7 +277,7 @@ const url = `${BASE}/api/schools/${encodeURIComponent(school)}/teachers`;
 
 跟 2.3 資料形狀相同，差別是路徑帶 `teacherId`。**新前端請直接用 2.3
 的 `/api/me/students`**，不用查自己的 `teacherId` 再組這支 URL。保留這支只是
-不讓舊呼叫端（`/demo`、既有測試）馬上壞掉。
+不讓舊呼叫端（既有測試）馬上壞掉。
 
 **Request**：`{teacherId}` 是路徑參數（整數），**且必須帶 token、且 token 的
 `teacherId` 要等於這個路徑參數**——查別人的 `teacherId` 會 `403`，不是查到別人資料。
@@ -386,8 +383,8 @@ const url = `${BASE}/api/schools/${encodeURIComponent(school)}/teachers`;
 單一學生的**完整進度報告**：場次明細 + 各遊戲彙總 + 趨勢序列。老師檢視頁靠這支。
 **須登入**，授權規則同 2.5。
 
-> 這次學生登入後的落地頁是遊戲大廳（§1.1），沒有 UI 入口叫這支——但端點本身沒拿掉，
-> 學生 token 一樣能查自己的報告，之後如果要把進度頁加回學生端，直接照這份規格接即可。
+> 學生登入後的落地頁是遊戲大廳（§1.1）。大廳（`Select/`）用學生自己的 token 叫這支，
+> 算同一個課次各遊戲的進度；遊戲頁也用它判斷要不要從第 4 關開始（`shared/second-half.js`）。
 
 **Request**：帶 `Authorization`。
 
@@ -464,6 +461,10 @@ const url = `${BASE}/api/schools/${encodeURIComponent(school)}/teachers`;
 | `stats.accuracy` | float | **0–1 的小數**（0.85 = 85%）。要顯示百分比自己 `×100` |
 | `stats.duration` | number | **毫秒** |
 | `stats.stage` | int | 本場實際作答題數／關卡數 |
+| `stats.levelAccuracy` | number[] \| null | 第 1 關起每一關的正確率（0–1）；沒有時為 `null` |
+| `stats.avgReactionMs` | number \| null | 平均反應時間（毫秒） |
+| `stats.questionCount` | int \| null | 題數；指令出擊不送 |
+| `stats.aimRatio` / `stats.focusMs` | number \| null | 只有動物追擊令：準心瞄準比例（0–1）／準心與目標重疊的累計時間（毫秒） |
 
 `records` 依 `startTime` 由新到舊。
 
@@ -473,7 +474,7 @@ const url = `${BASE}/api/schools/${encodeURIComponent(school)}/teachers`;
   `single` + `double` 兩列。
 - 排序：先 `gameType`（字母序），再 `mode`（**`single` 一定排在 `double` 前面**）。
 - 某遊戲只有單人版紀錄，就只有一列 `mode: "single"`，**不會硬生一列空的 double**。
-- `IM`、`TGame` 永遠只有 `single`。
+- `IM` 永遠只有 `single`。
 - `avgAccuracy` 是該組所有場次 accuracy 的平均（0–1，四捨五入到小數第 2 位）。
 - 前端把 `(gameType, mode)` 當成**一個顯示單位**，例如卡片標題「DAT（雙人）」。
 
@@ -505,13 +506,13 @@ const url = `${BASE}/api/schools/${encodeURIComponent(school)}/teachers`;
     { "gameType": "DCCS",  "doubleCapable": true },
     { "gameType": "EFT",   "doubleCapable": true },
     { "gameType": "IM",    "doubleCapable": false },
-    { "gameType": "TGame", "doubleCapable": false }
+    { "gameType": "TGame", "doubleCapable": true }
   ]
 }
 ```
 
 - 依 `gameType` 字母序排列，固定 5 項。
-- `doubleCapable: false` 的遊戲（`IM`、`TGame`）在雙人模式下**不要顯示**卡片
+- `doubleCapable: false` 的遊戲（`IM`）在雙人模式下**不要顯示**卡片
   （目前沒有雙人版）。
 - 用這支動態拿清單，**不要在前端另外寫死一份**——`school` 曾經被前端寫死、後端
   一改前端就跟著壞，這支就是為了不重演那次。
@@ -520,7 +521,7 @@ const url = `${BASE}/api/schools/${encodeURIComponent(school)}/teachers`;
 
 ## 3. `mode`（單／雙人版）你需要知道的
 
-- DAT / DCCS / EFT 各有「單人版」與「雙人版」（一台裝置兩個小孩一起玩）。
+- DAT / DCCS / EFT / TGame 各有「單人版」與「雙人版」（一台裝置兩個小孩一起玩）。
 - 雙人版成績欄位與單人版**完全一樣**，沒有合作／對戰新指標。
 - 每位學生記自己一筆，所以在「單一學生」的報告頁裡，一場雙人局也只看到這位學生那筆。
 - 對前端的唯一影響：**凡是標示遊戲的地方都多一個 `mode`**，`summaryByGame` / `trends`
@@ -541,7 +542,7 @@ const url = `${BASE}/api/schools/${encodeURIComponent(school)}/teachers`;
 | 各遊戲場次數 | `summaryByGame[].sessionCount` |
 | 遊玩時長 | `summaryByGame[].totalDuration`（毫秒） |
 
-> 第 4 頁「五個遊戲平均表現比較」圖：加入雙人版後最多會有 **8 條**（5 單人 + 3 雙人）。
+> 第 4 頁「五個遊戲平均表現比較」圖：加入雙人版後最多會有 **9 條**（5 單人 + 4 雙人）。
 > 版面請預留。
 
 ---
@@ -551,7 +552,7 @@ const url = `${BASE}/api/schools/${encodeURIComponent(school)}/teachers`;
 | 狀況 | HTTP | body | 前端該做的 |
 |---|---|---|---|
 | 正常 | `200` | 資料 | — |
-| 建立場次成功（Unity 用，前端不會呼叫） | `201` | — | — |
+| 建立場次成功（`POST /api/sessions`，遊戲頁經 `shared/api.js` 送出） | `201` | — | — |
 | 帳號或密碼錯（登入端點） | `401` | `{"detail":"帳號或密碼錯誤"}` | 顯示在登入表單上，**不要**指出是帳號還是密碼錯 |
 | 沒帶 token / token 無效或過期（受保護端點） | `401` | `{"detail":"請重新登入"}` | 清掉本地登入狀態，導回登入頁 |
 | 查到不屬於自己的資料（老師查別場域、學生查別人） | `403` | `{"detail":"無權查看其他場域資料"}` | 顯示「無權限」，不是「查無資料」 |
@@ -572,25 +573,25 @@ const url = `${BASE}/api/schools/${encodeURIComponent(school)}/teachers`;
 老師：
   填帳號+密碼 → POST /api/auth/teacher/login {account, password}
             → state.token / state.teacherId / state.teacherName / state.school
-  進 dms.html → GET /api/me/students（帶 token）→ 選學生 → GET /report（帶 token）
+  進 Teacher_platform/ → GET /api/me/students（帶 token）→ 選學生 → GET /report（帶 token）
 學生（單人）：
   選模式=單人
   填帳號+密碼 → POST /api/auth/student/login {account, password}
             → state.token / state.studentKey / state.school
-  進 games.html → GET /api/games → 點卡片（目前顯示「即將推出」）
+  進 Select/ → 選遊戲 → Tutorial/ 說明頁 → 遊戲
 學生（雙人）：
   選模式=雙人
   兩組帳號+密碼，各自 POST /api/auth/student/login（都要成功）
             → state.student1Token / state.student2Token（各自的 token/身份）
-  進 games.html → 只顯示 doubleCapable 的遊戲
+  進 Select/ → 只顯示有雙人版的遊戲
 ```
 
 - `token` 是之後每支受保護 API 都要帶的東西，`sessionStorage` 存最合理——重新整理
   頁面後還在，關掉分頁/瀏覽器就消失，跟伺服器端的閒置過期時間搭配剛好。
-- 收到 `401` → 清掉 `sessionStorage` 裡的登入狀態、導回 `index.html`（token 過期了）。
+- 收到 `401` → 清掉 `sessionStorage` 裡的登入狀態、導回 `Home/`（token 過期了）。
 - 「登出」＝呼叫 `POST /api/auth/logout`（best-effort，失敗也沒關係）＋清掉
   `sessionStorage`＋導回登入頁。
-- `dms.html` 不再需要「選場域→選老師」兩層下拉——登入那一刻身份就確定了。
+- `Teacher_platform/` 不再需要「選場域→選老師」兩層下拉——登入那一刻身份就確定了。
 
 ---
 
@@ -636,14 +637,12 @@ Windows PowerShell 環境用 curl 傳中文/JSON body 容易被殼層引號吃�
 
 | 項目 | 影響 | 現況 |
 |---|---|---|
-| 8 個場域正式字串 | 無 —— 前端從 `/api/schools` 動態取得 | 佔位代碼，後端重灌時前端不用改 |
+| 8 個場域正式字串 | 無 —— 前端從 `/api/schools` 動態取得 | ✅ 已定案（見 `school-directory.md`） |
 | 16 位老師正式名單 | 無 —— 從 API 動態取得 | 佔位名字（吳老師…） |
 | CORS 設定 | 本機常見埠開箱即用；正式網域要通知後端 | ✅ 已設定，見 §0.3 |
 | 後端整合測試跑綠 | 低 —— 契約已固定 | ✅ 已跑綠（含帳密登入） |
 | 登入頁 repo / 分支歸屬 | 專案管理 | 跟後端／PM 講定 |
 | 學生密碼怎麼實際發放給小朋友 | 中 —— 影響學生端能不能真的開始用 | 後端能設密碼（`manage_passwords.py`），但「紙本？email？」這個流程還沒跟廠商定案 |
-| 遊戲大廳點卡片後要導去哪 | 中 —— 目前只顯示「即將推出」 | 等 Unity 遊戲組的實際網址/整合方式 |
-| `/demo` 驗收頁 | 低，非正式前端 | 帳密登入上線後會壞（沒登入態），暫不修 |
 
 ## 功能頁與成績寫入授權
 

@@ -283,8 +283,10 @@ AttentionLessonPlanWebGames/
     ├── manifest.json                                ← 由 build_manifest.py 產生
     ├── assets/                                      ← 唯讀，遊戲素材
     ├── css/style.css
+    ├── tests/                                       ← 單元與瀏覽器測試
     └── js/
         ├── config.js
+        ├── debugParams.js                           ← 開發用的場次秒數覆寫
         ├── dccs.js                                  ← 公開 API（main 專案的進入點，見 4.15）
         ├── main.js                                  ← 獨立執行用的殼（見 4.14）
         ├── ui/overlays.js                           ← 遊戲自帶的畫面層（見 4.16）
@@ -829,7 +831,6 @@ export async function flushPendingResults({ url = resolveSubmitUrl() } = {}) -> 
 ### 4.13b `js/net/apiBase.js`
 
 ```js
-export function resolveApiBase() -> string    // 不含結尾斜線
 export function resolveSubmitUrl() -> string
 ```
 
@@ -837,9 +838,8 @@ export function resolveSubmitUrl() -> string
 `resolveSubmitUrl()` 的優先序：
 
 1. `window.DCCS_SUBMIT_URL`——整支端點覆寫。
-2. `window.API_BASE_URL`——只換 API 前綴，端點仍是 `<base>/sessions`。
-   與根目錄前端 `shared/api.js` 同名同義。
-3. 同源：`${window.location.origin}/api`。
+2. `window.resolveApiBase()`（`shared/api-base.js`）加上 `/sessions`。API 位址的判斷
+   （`window.API_BASE_URL`、`/app/` 同源、本機 `5001`、正式後端）只寫在那一支。
 
 > **（已過時）** 下列舊版大廳路徑已移除。正式前端是 repo 根目錄；後端 /app 以目錄白名單提供現行頁。下段描述的同源前提已不成立。
 

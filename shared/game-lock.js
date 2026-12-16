@@ -38,7 +38,9 @@
 .webgame-lock-blocked{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;background:rgba(30,20,10,.7);font-family:inherit}
 .webgame-lock-blocked__card{max-width:min(26rem,86vw);padding:1.8rem 2rem;border-radius:1.2rem;background:#fffaf0;color:#4a3420;text-align:center;box-shadow:0 12px 32px rgba(0,0,0,.3)}
 .webgame-lock-blocked__card h2{margin:0 0 .6rem;font-size:1.4rem}
-.webgame-lock-blocked__card p{margin:0;font-size:1.05rem;line-height:1.5}`;
+.webgame-lock-blocked__card p{margin:0;font-size:1.05rem;line-height:1.5}
+.webgame-lock-blocked__actions{display:flex;gap:.8rem;justify-content:center;margin-top:1.2rem}
+.webgame-lock-blocked__actions button{padding:.55rem 1.2rem;border:0;border-radius:.8rem;background:#e89a3c;color:#fff;font:inherit;font-size:1rem;cursor:pointer}`;
     document.head.appendChild(style);
   }
 
@@ -53,7 +55,19 @@
       overlay.className = "webgame-lock-blocked";
       overlay.innerHTML =
         '<div class="webgame-lock-blocked__card" role="alertdialog" aria-modal="true">' +
-        "<h2>無法繼續</h2><p></p></div>";
+        "<h2>無法繼續</h2><p></p>" +
+        '<div class="webgame-lock-blocked__actions">' +
+        '<button type="button" data-action="reload">重新載入</button>' +
+        '<button type="button" data-action="back">返回選遊戲</button>' +
+        "</div></div>";
+      // 另一個分頁已關閉、或上一個分頁當掉後鎖逾時，重新載入就能再取鎖；不留在沒有出口的畫面。
+      overlay.querySelector('[data-action="reload"]').addEventListener("click", function () {
+        global.location.reload();
+      });
+      overlay.querySelector('[data-action="back"]').addEventListener("click", function () {
+        if (typeof global.leaveTo === "function") global.leaveTo("../Select/index.html");
+        else global.location.href = "../Select/index.html";
+      });
       document.body.appendChild(overlay);
     }
     overlay.querySelector("p").textContent = message;

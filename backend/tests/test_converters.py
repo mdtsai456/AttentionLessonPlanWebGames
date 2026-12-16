@@ -142,3 +142,15 @@ def test_normalize_school(given, expected):
 )
 def test_normalize_mode_for_db(given, expected):
     assert normalize_mode_for_db(given) == expected
+
+
+@pytest.mark.parametrize("value", [1e30, 2**31, -(2**31) - 1, "99999999999"])
+def test_to_int_rejects_values_outside_db_int_range(value):
+    """超出 MariaDB INT 範圍時在這裡擋成 ValueError（400），不要等資料庫回錯變 500。"""
+    with pytest.raises(ValueError):
+        to_int(value)
+
+
+def test_to_int_accepts_db_int_bounds():
+    assert to_int(2**31 - 1) == 2**31 - 1
+    assert to_int(-(2**31)) == -(2**31)

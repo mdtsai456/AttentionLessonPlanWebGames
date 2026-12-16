@@ -4,7 +4,8 @@ import { DOUBLE, loginAs } from './helpers.mjs';
 
 // Playwright 預設使用 --disable-back-forward-cache。
 test.use({
-  channel: 'chromium',
+  // 有些公司電腦不准執行 Playwright 下載的 chrome.exe；E2E_BFCACHE_CHANNEL=chrome 改用已安裝的 Chrome。
+  channel: process.env.E2E_BFCACHE_CHANNEL || 'chromium',
   launchOptions: { ignoreDefaultArgs: ['--disable-back-forward-cache'] },
 });
 

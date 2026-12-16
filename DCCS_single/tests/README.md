@@ -1,6 +1,6 @@
 # DCCS 瀏覽器回歸測試
 
-測試根目錄的 `DCCS_single/`，與 `zbpack.json` 的靜態部署路徑一致。需要 Node.js 18 以上及 Python 3。
+測試根目錄的 `DCCS_single/`，與 `zbpack.json` 的靜態部署路徑一致。需要 Node.js 18 以上及 Python 3（測試用的靜態伺服器在 Windows 用 `python` 指令，其他系統用 `python3`）。
 
 ```bash
 cd DCCS_single/tests
@@ -26,6 +26,8 @@ npm run test:full -- --grep '共用遮罩關閉|打完全場'
 ```
 
 若要讓所有流程都跑正式長度，使用 `npm run test:full`。
+
+`test:full` 用 `DCCS_FULL_LENGTH=1 playwright test` 的寫法設定環境變數，Windows 要在 Git Bash 執行。
 
 ## 驗證內容
 

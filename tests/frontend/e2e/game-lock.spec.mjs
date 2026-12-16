@@ -49,6 +49,35 @@ test("acquire 回 409 時顯示提示並暫停遊戲，不能繼續作答", asyn
   expect(await page.evaluate(() => window.WebGameRuntime.paused)).toBe(true);
 });
 
+test("acquire 回 409 的提示有出口：可重新載入再取鎖，或返回選遊戲", async ({ page }) => {
+  let acquireStatus = 409;
+  await page.route("**/api/game-lock/acquire", (route) =>
+    acquireStatus === 409
+      ? route.fulfill({ status: 409, contentType: "application/json", body: '{"detail":"此遊戲已在另一個分頁進行中"}' })
+      : route.fulfill({ status: 200, contentType: "application/json", body: '{"lockId":"lock-abc"}' }));
+  await page.route("**/api/game-lock/release", (route) => route.fulfill({ status: 204, body: "" }));
+  await page.route("**/api/game-lock/heartbeat", (route) => route.fulfill({ status: 204, body: "" }));
+  await loginAs(page, STUDENT);
+  await page.goto("IM_single/index.html");
+  const blocked = page.locator("#webgame-lock-blocked");
+  await expect(blocked.getByRole("button", { name: "返回選遊戲" })).toBeVisible();
+
+  // 另一個分頁關掉後，重新載入就能進遊戲。
+  acquireStatus = 200;
+  await blocked.getByRole("button", { name: "重新載入" }).click();
+  await page.waitForFunction(() => typeof state !== "undefined" && state.task);
+  await expect(blocked).toHaveCount(0);
+});
+
+test("acquire 回 409 時按「返回選遊戲」回到選遊戲頁", async ({ page }) => {
+  await stubGameLock(page, { acquireStatus: 409 });
+  await loginAs(page, STUDENT);
+  await page.goto("IM_single/index.html");
+
+  await page.locator("#webgame-lock-blocked").getByRole("button", { name: "返回選遊戲" }).click();
+  await expect(page).toHaveURL(/Select\/index\.html/);
+});
+
 test("心跳逾時被換掉後，下一次心跳回 409 會顯示提示並暫停", async ({ page }) => {
   await page.clock.install();
   await stubGameLock(page, { heartbeatStatus: 409 });

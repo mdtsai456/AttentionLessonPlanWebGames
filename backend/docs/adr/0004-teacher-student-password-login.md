@@ -98,3 +98,9 @@ mockup 隱含的需求，所以改成另外發一組**全域唯一**的帳號。
 3. 學生帳密視廠商決定的發放流程，逐位用 `manage_passwords.py --prod` 設定
    （沒有 account 的學生會順便補一個）。
 4. `uv run pytest` 全綠。
+
+## 補註（2026-12-16）
+
+決策第 4 點的「1 小時過期」已改：token 閒置 30 分鐘過期，有操作時靠 `/api/auth/heartbeat` 延長，
+最多到登入後 8 小時（`auth.py` 的 `SESSION_IDLE_TIMEOUT`／`SESSION_MAX_LIFETIME`）。同帳號再次登入的
+處理見 [ADR-0005](0005-block-duplicate-login.md)。
