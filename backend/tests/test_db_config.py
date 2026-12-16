@@ -28,6 +28,10 @@ def test_read_and_write_configs_use_distinct_credentials(monkeypatch):
     assert read_config["host"] == write_config["host"] == "db.example.test"
     assert read_config["port"] == write_config["port"] == 3307
     assert read_config["database"] == write_config["database"]
+    for config in (read_config, write_config):
+        assert config["connect_timeout"] > 0
+        assert config["read_timeout"] > 0
+        assert config["write_timeout"] > 0
 
 
 def test_validate_db_settings_lists_all_missing_credentials_without_values(monkeypatch):

@@ -9,6 +9,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = process.env.DCCS_TEST_ROOT || path.resolve(here, '../..');
 const port = Number(process.env.DCCS_TEST_PORT || 8790);
 const fullLength = process.env.DCCS_FULL_LENGTH === '1';
+// Windows 的 Python 安裝沒有 python3 這個指令。
+const python = process.platform === 'win32' ? 'python' : 'python3';
 
 export default defineConfig({
   testDir: '.',
@@ -26,7 +28,7 @@ export default defineConfig({
     trace: fullLength ? 'off' : 'retain-on-failure',
   },
   webServer: {
-    command: `python3 -m http.server ${port} --directory "${root}"`,
+    command: `${python} -m http.server ${port} --directory "${root}"`,
     url: `http://localhost:${port}/DCCS_single/index.html`,
     reuseExistingServer: false,
     stdout: 'ignore',
