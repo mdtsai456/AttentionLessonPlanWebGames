@@ -91,21 +91,25 @@ const players = {
   p2: createPlayer("p2"),
 };
 
-replayBtn.addEventListener("click", () => {
+// 「再玩一次」會換新的一局；上一局兩人的第 6 關成績還沒存好就先存，失敗時提示，不直接丟掉。
+replayBtn.addEventListener("click", async () => {
+  replayBtn.disabled = true;
+  try {
+    if (session.endReason === "complete") {
+      await window.saveBeforeLeave(() => saveBoth(STAGE_COUNT), { giveUpText: "不存了，再玩一次" });
+    }
+  } finally {
+    replayBtn.disabled = false;
+  }
   startGame();
 });
 
 // 結果畫面的「返回」：第 6 關成績還在送就等它送完，上次送失敗就再送一次，
-// 否則一離開頁面請求會被取消，選單進度停在 50%。最多等 10 秒，後端沒回應也能離開。
+// 否則一離開頁面請求會被取消，選單進度停在 50%。送失敗或 10 秒沒回應會提示，可再試一次。
 backBtn.addEventListener("click", async () => {
   backBtn.disabled = true;
   try {
-    await Promise.race([
-      saveBoth(STAGE_COUNT),
-      new Promise((resolve) => window.WebGameRuntime.nativeSetTimeout(resolve, 10000)),
-    ]);
-  } catch (error) {
-    console.error(error);
+    await window.saveBeforeLeave(() => saveBoth(STAGE_COUNT));
   } finally {
     window.leaveTo("../Select/index.html");
     backBtn.disabled = false;
@@ -146,7 +150,8 @@ async function leaveGame() {
       const completed = completedStage();
       // 後半那一局沒有前三關的成績，中途離開什麼都不送，下次進來仍從第 4 關開始
       const stage = completed >= STAGE_COUNT ? STAGE_COUNT : session.firstLevel === 1 && completed >= MID_STAGE ? MID_STAGE : 0;
-      if (stage) await saveBoth(stage);
+      // 存檔失敗或後端 10 秒沒回應會提示，可再試一次；不會默默丟掉成績。
+      if (stage) await window.saveBeforeLeave(() => saveBoth(stage));
       window.leaveTo("../Select/index.html");
     } catch (err) {
       console.error("離開失敗：", err);
@@ -233,7 +238,7 @@ async function savePlayer(player, index, stage) {
           { apiname: "TGame_questionCount", value: player.answers.length },
         ],
       },
-  }, { player: index + 1 }).then((response) => response.status === 201).catch((error) => {
+  }, { player: index + 1, timeoutMs: window.WebGameApi.SAVE_TIMEOUT_MS }).then((response) => response.status === 201).catch((error) => {
     console.error(error);
     return false;
   });
@@ -243,7 +248,7 @@ document.getElementById("mid-lobby").addEventListener("click", async () => {
   document.getElementById("mid-continue").disabled = true;
   document.getElementById("mid-lobby").disabled = true;
   try {
-    await saveBoth(MID_STAGE);
+    await window.saveBeforeLeave(() => saveBoth(MID_STAGE));
     window.leaveTo("../Select/index.html");
   } finally {
     // 中場回大廳是明確選擇，不再確認。萬一導向沒有發生，恢復按鈕避免卡在中場畫面；已存過不會重送

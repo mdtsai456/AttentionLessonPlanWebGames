@@ -180,18 +180,40 @@
   }
 
   /** 雙人模式的每筆成績使用本人與搭檔的 token。payload 不包含 token。 */
-  async function submitSession(payload, { player, url, signal } = {}) {
+  /**
+   * timeoutMs：後端這麼久沒回應就中斷請求並 reject，呼叫端當成送出失敗（可重送，submissionId 相同不會多一列）。
+   * 逾時用 WebGameRuntime.nativeSetTimeout：確定離開後遊戲時鐘是暫停的，一般的 setTimeout 不會走。
+   */
+  async function submitSession(payload, { player, url, signal, timeoutMs } = {}) {
     const index = sessionPlayer(payload, player);
     if (index < 0) throw Object.assign(new Error('登入未驗證或成績身分不符'), { status: 401 });
     const session = global.WebGameAuth.session;
     const headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.tokens[index] };
     if (payload.data.mode === 'double') headers['X-Partner-Authorization'] = 'Bearer ' + session.tokens[1 - index];
-    const res = await fetch(url || `${global.resolveApiBase()}/sessions`, {
-      method: 'POST', headers, body: JSON.stringify(payload), signal,
-    });
-    if (res.status === 401) global.WebGameAuth.invalidate();
-    return res;
+    let cancelTimer = null;
+    if (timeoutMs && !signal) {
+      const runtime = global.WebGameRuntime;
+      const native = runtime && runtime.nativeSetTimeout;
+      const controller = new AbortController();
+      signal = controller.signal;
+      const timer = native
+        ? runtime.nativeSetTimeout(() => controller.abort(), timeoutMs)
+        : global.setTimeout(() => controller.abort(), timeoutMs);
+      cancelTimer = () => (native ? runtime.nativeClearTimeout(timer) : global.clearTimeout(timer));
+    }
+    try {
+      const res = await fetch(url || `${global.resolveApiBase()}/sessions`, {
+        method: 'POST', headers, body: JSON.stringify(payload), signal,
+      });
+      if (res.status === 401) global.WebGameAuth.invalidate();
+      return res;
+    } finally {
+      if (cancelTimer) cancelTimer();
+    }
   }
+
+  /** 漂浮泡泡、勇闖迷宮、指令出擊送成績時等後端的上限（同動物追擊令的 10 秒）。 */
+  const SAVE_TIMEOUT_MS = 10000;
 
   /** UUID v4（成績的 submissionId、雙人局的 pairId 共用）。非 https 的區網網址沒有 randomUUID，改用 getRandomValues。 */
   function uuid() {
@@ -205,6 +227,7 @@
 
   global.WebGameApi = {
     uuid,
+    SAVE_TIMEOUT_MS,
     submitSession,
     sessionPlayer,
     loginStudent,

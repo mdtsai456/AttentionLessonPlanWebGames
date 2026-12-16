@@ -1,6 +1,6 @@
 // 遊戲內的離開確認。先問、確定後才存檔並離開：
 //   if (!(await window.confirmLeave())) return;  // 取消：什麼都不送，遊戲照常繼續
-//   await 存檔();
+//   await window.saveBeforeLeave(存檔);          // 存檔失敗會提示，可再試一次或放棄
 //   window.leaveTo('../Select/index.html');
 // 以前是先存檔再跳出瀏覽器的離開詢問；瀏覽器不會告訴頁面使用者按了取消，
 // 取消後已經送出的檢查點會跟之後打完的成績各留一筆。
@@ -109,6 +109,85 @@
   /** 確定離開後流程沒走完（例如存檔失敗、留在頁面）：解除離開確認的暫停，遊戲繼續。 */
   window.cancelLeave = function () {
     if (window.WebGameRuntime) window.WebGameRuntime.resume('leave-confirm');
+  };
+
+  /**
+   * 離開（或再玩一次）前把成績存好：save() 回傳 Promise<boolean>，false 或 reject 算失敗。
+   * 存好就回傳 true。失敗時顯示提示，可以「再試一次」，或放棄這次成績（回傳 false）；
+   * 不會無聲無息地丟掉成績，也不會卡在沒有按鈕的畫面。呼叫端拿到結果後照常導頁。
+   * giveUpText 是放棄按鈕的文字，例如再玩一次時用「不存了，再玩一次」。
+   */
+  window.saveBeforeLeave = async function (save, { giveUpText = '不存了，離開' } = {}) {
+    const attempt = async () => {
+      try {
+        return (await save()) !== false;
+      } catch (error) {
+        console.error('成績送出失敗：', error);
+        return false;
+      }
+    };
+    if (await attempt()) return true;
+
+    ensureStyle();
+    const runtime = window.WebGameRuntime;
+    if (runtime) runtime.pause('save-failed');
+    const overlay = document.createElement('div');
+    overlay.className = 'webgame-leave-confirm webgame-save-failed';
+    overlay.innerHTML = `
+      <div class="webgame-leave-confirm__card" role="alertdialog" aria-modal="true"
+           aria-labelledby="webgame-save-failed-title" aria-describedby="webgame-save-failed-text">
+        <h2 class="webgame-leave-confirm__title" id="webgame-save-failed-title">成績還沒存好</h2>
+        <p class="webgame-leave-confirm__text" id="webgame-save-failed-text" aria-live="polite"></p>
+        <div class="webgame-leave-confirm__actions">
+          <button type="button" class="webgame-leave-confirm__stay">再試一次</button>
+          <button type="button" class="webgame-leave-confirm__leave"></button>
+        </div>
+      </div>`;
+    const text = overlay.querySelector('p');
+    const retry = overlay.querySelector('.webgame-leave-confirm__stay');
+    const giveUp = overlay.querySelector('.webgame-leave-confirm__leave');
+    giveUp.textContent = giveUpText;
+    const buttons = [retry, giveUp];
+    const FAILED = '可能是網路不穩。請按「再試一次」，還是不行的話請找老師。';
+    text.textContent = FAILED;
+
+    // 擷取階段攔下按鍵：方向鍵、空白鍵等不能傳到遊戲；按鈕本身的 Enter／空白鍵照常觸發。
+    function onKeydown(event) {
+      event.stopPropagation();
+      if (event.key !== 'Tab') return;
+      event.preventDefault();
+      const current = buttons.indexOf(document.activeElement);
+      const step = event.shiftKey ? -1 : 1;
+      buttons[(current + step + buttons.length) % buttons.length].focus();
+    }
+    function onFocusin(event) {
+      if (!overlay.contains(event.target)) retry.focus();
+    }
+    window.addEventListener('keydown', onKeydown, true);
+    document.addEventListener('focusin', onFocusin, true);
+    document.body.appendChild(overlay);
+    retry.focus();
+
+    try {
+      for (;;) {
+        const again = await new Promise((resolve) => {
+          retry.onclick = () => resolve(true);
+          giveUp.onclick = () => resolve(false);
+        });
+        if (!again) return false;
+        buttons.forEach((button) => { button.disabled = true; });
+        text.textContent = '成績儲存中，請稍等…';
+        if (await attempt()) return true;
+        text.textContent = FAILED;
+        buttons.forEach((button) => { button.disabled = false; });
+        retry.focus();
+      }
+    } finally {
+      window.removeEventListener('keydown', onKeydown, true);
+      document.removeEventListener('focusin', onFocusin, true);
+      overlay.remove();
+      if (runtime) runtime.resume('save-failed');
+    }
   };
 
   // 確定離開後按上一頁回來（bfcache）時，不沿用離開流程的暫停，也恢復離開詢問。

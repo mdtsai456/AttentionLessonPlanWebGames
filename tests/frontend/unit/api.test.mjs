@@ -68,3 +68,28 @@ test('uuid() 產生 UUID v4；沒有 randomUUID（非 https 區網）時改用 g
   assert.equal(ids.size, 50);
   for (const id of ids) assert.match(id, V4);
 });
+test('timeoutMs：後端沒回應時中斷請求並 reject，用的是不受遊戲暫停影響的計時器', async () => {
+  const first = { role: 'student', grade: 'G1', caseId: 'S01', school: 'A' };
+  const timers = [];
+  let cleared = 0;
+  const window = {
+    location: { hostname: 'localhost', protocol: 'http:', pathname: '/app/Select/index.html', origin: 'http://localhost:5001' },
+    WebGameAuth: { active: true, session: { mode: 'single', bodies: [first], tokens: ['one'] }, invalidate() {} },
+    WebGameRuntime: {
+      nativeSetTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
+      nativeClearTimeout: () => { cleared += 1; },
+    },
+  };
+  vm.runInNewContext(API_BASE, { window });
+  // 卡住的請求：只有被中斷才結束。
+  const hang = (url, { signal }) => new Promise((resolve, reject) => {
+    signal.addEventListener('abort', () => reject(new Error('aborted')));
+  });
+  vm.runInNewContext(fs.readFileSync(`${SITE_ROOT}/shared/api.js`, 'utf8'), { window, fetch: hang, AbortController });
+  const pending = window.WebGameApi.submitSession({ data: first }, { timeoutMs: window.WebGameApi.SAVE_TIMEOUT_MS });
+  assert.equal(timers.length, 1);
+  assert.equal(timers[0].ms, 10000);
+  timers[0].fn();
+  await assert.rejects(pending, /aborted/);
+  assert.equal(cleared, 1, '結束後清掉計時器');
+});

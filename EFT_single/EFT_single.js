@@ -139,7 +139,7 @@ async function saveGameDataToBackend(data) {
     };
 
     try {
-        const res = await window.WebGameApi.submitSession(payload);
+        const res = await window.WebGameApi.submitSession(payload, { timeoutMs: window.WebGameApi.SAVE_TIMEOUT_MS });
         if (res.status !== 201) {
             const errData = await res.json().catch(() => ({}));
             console.error(`成績送出失敗 ${res.status}:`, errData.detail || '寫入失敗');
@@ -187,7 +187,8 @@ async function leaveGame() {
         : state.stage - 1;
     // 後半那一局沒有第 3 關可送：第 4、5 關離開什麼都不送，stage 3 那列留著，下次還是從第 4 關開始。
     const checkpoint = completed >= STAGE_COUNT ? STAGE_COUNT : completed >= MID_STAGE && !secondHalf ? MID_STAGE : 0;
-    if (checkpoint) await saveCurrentRun(checkpoint);
+    // 存檔失敗或後端 10 秒沒回應會提示，可再試一次；不會卡在暫停畫面，也不會默默丟掉成績。
+    if (checkpoint) await window.saveBeforeLeave(() => saveCurrentRun(checkpoint));
     window.leaveTo('../Select/index.html');
     // 從上一頁（bfcache）回來時按鈕要能再按；已送過的檢查點不會重送。
     $('leave-btn').disabled = false;
@@ -202,7 +203,7 @@ async function handleMidBreakLobby() {
     $('btn-continue').disabled = true;
     $('btn-lobby').disabled = true;
     try {
-        await saveCurrentRun(MID_STAGE);
+        await window.saveBeforeLeave(() => saveCurrentRun(MID_STAGE));
         returnToLobby();
     } finally {
         // 從上一頁（bfcache）回來時兩個按鈕要能再按。
@@ -212,26 +213,34 @@ async function handleMidBreakLobby() {
 }
 
 // 結果畫面的「返回」：第 6 關成績還在送就等它送完，上次送失敗就再送一次，
-// 否則一離開頁面請求會被取消，選單進度停在 50%。最多等 10 秒，後端沒回應也能離開。
+// 否則一離開頁面請求會被取消，選單進度停在 50%。送失敗或 10 秒沒回應會提示，可再試一次。
 async function handleFinishLobby() {
     $('btn-lobby-finish').disabled = true;
     try {
-        await Promise.race([
-            saveCurrentRun(STAGE_COUNT),
-            new Promise((resolve) => window.WebGameRuntime.nativeSetTimeout(resolve, 10000)),
-        ]);
-    } catch (error) {
-        console.error(error);
+        await window.saveBeforeLeave(() => saveCurrentRun(STAGE_COUNT));
     } finally {
         returnToLobby();
         $('btn-lobby-finish').disabled = false;
     }
 }
 
+// 「再玩一次」會換新的一局；上一局的第 6 關成績還沒存好就先存，失敗時提示，不直接丟掉。
+async function handleRestart() {
+    $('restart').disabled = true;
+    try {
+        if (player.getState().phase === 'finished') {
+            await window.saveBeforeLeave(() => saveCurrentRun(STAGE_COUNT), { giveUpText: '不存了，再玩一次' });
+        }
+    } finally {
+        $('restart').disabled = false;
+    }
+    startGame();
+}
+
 function bindEvents() {
     document.addEventListener('keydown', handleKeydown);
     $('leave-btn').addEventListener('click', leaveGame);
-    $('restart').addEventListener('click', () => startGame());
+    $('restart').addEventListener('click', handleRestart);
     $('btn-lobby-finish').addEventListener('click', handleFinishLobby);
     $('btn-continue').addEventListener('click', handleContinue);
     $('btn-lobby').addEventListener('click', handleMidBreakLobby);

@@ -71,7 +71,7 @@ function savePlayerRun(player, playerIndex, stage) {
                 submissionId: playId,
                 stats: buildEftStats(checkpoint),
             },
-        }, { player: playerIndex + 1 }).catch((error) => console.error(error));
+        }, { player: playerIndex + 1, timeoutMs: window.WebGameApi.SAVE_TIMEOUT_MS }).catch((error) => console.error(error));
 }
 
 function createPlayer(element, keyBindings, playerIndex) {
@@ -104,7 +104,7 @@ function createPlayer(element, keyBindings, playerIndex) {
         onStageEnd: (state) => handlePlayerStageEnd(playerIndex, state),
         onFinished: () => handlePlayerFinished(playerIndex),
     });
-    element.querySelector('[data-ui="restart"]').addEventListener('click', () => startSession());
+    element.querySelector('[data-ui="restart"]').addEventListener('click', restartSession);
     return {
         startGame,
         isPlaying: () => !['intro', 'finished'].includes(player.getState().phase),
@@ -192,6 +192,25 @@ function saveBoth(stage) {
     return Promise.all(players.map((player) => player.saveRun(stage)));
 }
 
+// 兩人的成績都存好才算成功；給 saveBeforeLeave 用，失敗時會提示並可再試一次（只重送沒存好的那位）。
+function saveBothOk(stage) {
+    if (!stage) return Promise.resolve(true);
+    return saveBoth(stage).then((responses) => responses.every((response) => response && response.ok));
+}
+
+// 「再玩一次」會換新的一局；上一局兩人的第 6 關成績還沒存好就先存，失敗時提示，不直接丟掉。
+async function restartSession() {
+    restartButtons.forEach((button) => { button.disabled = true; });
+    try {
+        if (finished.every(Boolean)) {
+            await window.saveBeforeLeave(() => saveBothOk(STAGE_COUNT), { giveUpText: '不存了，再玩一次' });
+        }
+    } finally {
+        restartButtons.forEach((button) => { button.disabled = false; });
+    }
+    startSession();
+}
+
 const leaveButton = document.getElementById('leave-btn');
 // 先在頁面內確認，確定後才送兩人的檢查點並回大廳；取消什麼都不送，遊戲照常繼續。
 leaveButton.addEventListener('click', async () => {
@@ -200,12 +219,8 @@ leaveButton.addEventListener('click', async () => {
         leaveButton.disabled = false;
         return;
     }
-    try {
-        await saveBoth(checkpointStage());
-    } catch (error) {
-        // 存檔出錯也要能離開，否則畫面會停在暫停狀態。
-        console.error(error);
-    }
+    // 存檔失敗或後端 10 秒沒回應會提示，可再試一次；不會卡在暫停畫面，也不會默默丟掉成績。
+    await window.saveBeforeLeave(() => saveBothOk(checkpointStage()));
     window.leaveTo('../Select/index.html');
     // 從上一頁（bfcache）回來時按鈕要能再按；已送過的檢查點不會重送。
     leaveButton.disabled = false;
@@ -216,7 +231,7 @@ const midButtons = ['mid-continue', 'mid-lobby'].map((id) => document.getElement
 document.getElementById('mid-lobby').addEventListener('click', async () => {
     midButtons.forEach((button) => { button.disabled = true; });
     try {
-        await saveBoth(MID_STAGE);
+        await window.saveBeforeLeave(() => saveBothOk(MID_STAGE));
         window.leaveTo('../Select/index.html');
     } finally {
         // 導頁沒有發生時（例如頁面被攔下）恢復按鈕；已送過的檢查點不會重送。
