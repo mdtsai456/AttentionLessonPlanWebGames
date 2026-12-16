@@ -4,10 +4,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { SITE_ROOT } from '../site.mjs';
 
 test('_headers 與 tools/build_headers.mjs 產生的內容一致（新增檔案後請執行 node tools/build_headers.mjs）', async () => {
-  const { buildHeaders } = await import(path.join(SITE_ROOT, 'tools/build_headers.mjs'));
+  // Windows 的絕對路徑要轉成 file:// 網址才能 import。
+  const { buildHeaders } = await import(pathToFileURL(path.join(SITE_ROOT, 'tools/build_headers.mjs')).href);
   const current = fs.readFileSync(path.join(SITE_ROOT, '_headers'), 'utf8');
   assert.equal(current, buildHeaders(SITE_ROOT));
 });

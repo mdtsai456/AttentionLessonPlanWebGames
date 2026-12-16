@@ -88,9 +88,11 @@ uv run pytest -q
 
 ## 假資料（seed）
 
-`seed.py` 灌一批可重現的假資料，供本機開發／demo 肉眼看 API（3 校 × 6 生 ×
-5 遊戲 × 2 梯次，2,160 場單人版 + 324 場 DAT/DCCS/EFT 雙人版，含撐起 trends 折線
-的進步趨勢）。先清空再灌、固定亂數種子，重跑結果一致。設計見
+`seed.py` 灌一批可重現的假資料，供本機開發／demo 肉眼看 API：3 校 × 6 生共 18 位學生，
+施測日是第 1～24 天（A 梯次 1–12、B 梯次 13–24）。每位學生從所有可能場次（每天 5 款
+單人版，加上指定日的 DAT/DCCS/EFT 雙人版）抽出 10～20 場，共 254 場，含撐起 trends
+折線的進步趨勢。每人場數由 `seed.py` 的 `MIN_SESSIONS_PER_STUDENT`／
+`MAX_SESSIONS_PER_STUDENT` 決定。先清空再灌、固定亂數種子，重跑結果一致。設計見
 [`docs/superpowers/plans/2026-07-10-seed-mock-data.md`](docs/superpowers/plans/2026-07-10-seed-mock-data.md)。
 
 ```bash
@@ -165,6 +167,51 @@ KMU 老師登入後，`/api/me/students` 只會看到該場域學生（S001～S0
 
 （要改正式庫才加 `--prod`。測試庫不要加。）
 
+## Railway 站登入帳號（`AttentionLessonPlan`）
+
+Railway 專案 `WebGames` 的 `webgames` 服務同時提供前端與 API：
+<https://webgames-production-a67122fc.up.railway.app/app/Home/index.html>。
+它連的是同專案 `mariadb` 服務裡的 `AttentionLessonPlan`。**裡面全部是 demo 用的假資料，
+正式收案前要清掉。**
+
+2026-12-16 建立。**密碼不寫在這個公開的 repo 裡**，請向專案管理者索取；忘記或要更換時用下面的
+`manage_passwords.py` 重設。8 個場域各 6 位學生、2 位老師；
+每個場域的前 3 位學生是 G1（個案 S01–S03），後 3 位是 G2（個案 S04–S06）。
+老師登入後只看得到自己場域的 6 位學生。
+
+| 場域 | 學生帳號 | 老師帳號 |
+|---|---|---|
+| KMU | S001–S006 | T001 吳老師、T002 林老師 |
+| NTHU-01 | S007–S012 | T003 王老師、T004 陳老師 |
+| NTHU-02 | S013–S018 | T005 張老師、T006 李老師 |
+| NTHU-03 | S019–S024 | T007 黃老師、T008 劉老師 |
+| NTHU-04 | S025–S030 | T009 蔡老師、T010 楊老師 |
+| NTHU-05 | S031–S036 | T011 許老師、T012 鄭老師 |
+| NTHU-06 | S037–S042 | T013 謝老師、T014 郭老師 |
+| NTHU-07 | S043–S048 | T015 洪老師、T016 曾老師 |
+
+假成績共 974 場，每位學生 15～25 場（平均約 20 場），比 `seed.py` 預設的 10～20 場多：
+
+- S001–S018 先用 `seed.py --prod` 灌入，再補場次到 15～25 場。
+- S019–S048 與其成績是把 `seed.py` 的 `SCHOOLS` 換成 NTHU-03～07 另外產生的。
+- 之後若在這個庫重跑 `seed.py --prod`，會清空全部學生與成績，只留下預設的 18 位、254 場；
+  學生帳號也不會從 `S001` 重新編號，因為 `student_id` 是 `AUTO_INCREMENT`。
+
+要在這個庫執行腳本，用 Railway CLI 連進服務。容器裡的指令是 `python3`，程式在 `/app/backend`：
+
+```bash
+railway ssh --project WebGames --environment production --service webgames
+cd /app/backend
+python3 manage_passwords.py teacher KMU 林老師 <新密碼> --prod
+```
+
+密碼只存 PBKDF2 雜湊，從資料庫或 Railway 後台都讀不回明碼，忘記只能重設。
+
+這個庫建表時間較早，`CREATE TABLE IF NOT EXISTS` 不會幫舊表補欄位。2026-12-16 已手動幫
+五張 `*_result` 補上 `level_accuracy` 等 5 欄（SQL 見
+[`docs/database-schema.md`](docs/database-schema.md)）。日後 `tests/schema.sql` 再加欄位時，
+這個庫要另外執行 `ALTER TABLE`，否則 `/report` 會回 500、選單頁顯示「進度讀取失敗」。
+
 ## 資料庫帳號與權限
 
 依最小權限拆分帳號，不再到處用 root（決策與取捨見
@@ -183,6 +230,8 @@ KMU 老師登入後，`/api/me/students` 只會看到該場域學生（S001～S0
   `seeder`。
 - App 啟動時會檢查 `DB_USER`、`DB_PASSWORD`、`DB_WRITE_USER`、
   `DB_WRITE_PASSWORD`，缺少或空白就拒絕啟動。
+- Railway 的 `webgames` 服務沒有照這張表拆分：`DB_USER` 與 `DB_WRITE_USER` 都是同一個
+  `webgames` 帳號，讀、寫、改表結構都用它。
 - host 目前皆 `'@%'`；取得固定對外 IP 後再收緊。
 - 密碼須在上線前輪換，各帳號各自一組。
 
@@ -206,6 +255,8 @@ KMU 老師登入後，`/api/me/students` 只會看到該場域學生（S001～S0
 | `routers/directory.py` | `/api/schools`、`/api/me/students`、`/api/teachers/...` |
 | `routers/auth.py` | 登入／登出端點 |
 | `routers/identity.py` | token 驗證與授權檢查（`Depends`） |
+| `routers/game_lock.py` | `/api/game-lock/*`：同帳號兩個分頁不能同時玩同一款遊戲 |
+| `routers/attention.py` | `/api/attention/me`：轉發手錶專心判定 |
 | `seed.py` | 灌假資料到 `_test`（`--prod` 才碰正式庫）。獨立 dev 工具 |
 | `seed_directory.py` | 冪等灌注 `school`／`teacher` 參照資料 + 指派帳密。獨立工具 |
 | `manage_passwords.py` | 手動重設單一老師/學生密碼的 CLI |

@@ -230,7 +230,9 @@ def generate() -> tuple[list, list, dict[str, list]]:
 
 
 def _assert_test_database(name: str) -> None:
-    assert name.endswith("_test"), f"拒絕在非測試資料庫上執行:{name}"
+    # 不用 assert：python -O 會把 assert 拿掉，這道防線就沒了。
+    if not name.endswith("_test"):
+        raise SystemExit(f"拒絕在非測試資料庫上執行:{name}")
 
 
 def _schema_statements() -> list[str]:

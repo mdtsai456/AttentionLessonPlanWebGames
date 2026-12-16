@@ -87,7 +87,16 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 |---|---|---|---|
 | POST | `/api/sessions` | 學生（本人） | 接收 Unity GameData，寫入一場遊戲結果，成功回 `201 {sessionId}`。`data.grade`／`caseId`／`school` 必須是 Authorization 本人；雙人另帶 `X-Partner-Authorization`（見 `unity-integration-guide.md`）。核心 stat 不是有限數字（`NaN`／`Infinity`／陣列／物件）回 `400` |
 
-### 1.7 通用錯誤
+### 1.7 遊戲鎖與手錶專心判定
+
+| 方法 | 路徑 | 驗證 | 說明 |
+|---|---|---|---|
+| POST | `/api/game-lock/acquire` | 學生 | 取得某款遊戲的鎖；同帳號另一個分頁正在玩時拿不到（`routers/game_lock.py`，見 [ADR-0006](adr/0006-game-lock.md)） |
+| POST | `/api/game-lock/heartbeat` | 學生 | 遊玩中定期延長鎖，成功回 `204` |
+| POST | `/api/game-lock/release` | 學生 | 離開遊戲時釋放鎖，回 `204` |
+| GET | `/api/attention/me` | 學生 | 轉發手錶服務的專心判定（`routers/attention.py`）。手錶服務連不上時仍回 `200`，只在伺服器日誌記一行警告 |
+
+### 1.8 通用錯誤
 
 | 狀況 | HTTP | body |
 |---|---|---|
@@ -100,7 +109,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 
 ---
 
-## 2. 資料庫結構總覽（MariaDB，10 張表）
+## 2. 資料庫結構總覽（MariaDB，11 張表）
 
 完整 ER 圖見 [`database-schema.md`](database-schema.md)；這裡列出每張表現在的完整欄位。
 
@@ -146,6 +155,14 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 | `grade`,`case_id`,`school` FK→`student` | varchar NULL | 學生登入才填 |
 | `created_at`／`expires_at` | datetime | 閒置 30 分鐘過期（heartbeat 延長，最多到 `created_at` + 8 小時） |
 
+**`game_lock`** — 同一位學生的同一款遊戲，同時只讓一個分頁玩（見 [ADR-0006](adr/0006-game-lock.md)）
+
+| 欄位 | 型別 | 說明 |
+|---|---|---|
+| `grade`,`case_id`,`school`,`game_id` PK | varchar | 前三欄 FK→`student`，`ON DELETE CASCADE` |
+| `lock_id` | varchar(64) | 持有鎖的分頁 |
+| `acquired_at`／`heartbeat_at` | datetime | 取得時間／最後一次心跳 |
+
 ### 2.3 遊戲資料
 
 **`assessment_result`** — 場次索引（一場 = 一列）
@@ -161,7 +178,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 
 **`dat_result`／`dccs_result`／`eft_result`／`im_result`／`tgame_result`** — 各遊戲細部成績
 
-五張表結構相同的核心 5 欄 + 各自專屬欄位：
+五張表結構相同的核心 5 欄 + 5 個可為 NULL 的共同欄位 + 各自專屬欄位：
 
 | 共同欄位 | 型別 | 說明 |
 |---|---|---|
@@ -170,10 +187,15 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 | `accuracy` | double | 0–1 |
 | `duration` | double | 毫秒 |
 | `stage` | int | 實際作答題數／關卡數 |
+| `level_accuracy` | varchar(64) NULL | 每一關的正確率，逗號分隔；API 回成 `levelAccuracy` 陣列 |
+| `avg_reaction_ms` | double NULL | 平均反應時間（毫秒）→ `avgReactionMs` |
+| `question_count` | int NULL | 題數 → `questionCount`；指令出擊不送 |
+| `aim_ratio` | double NULL | 動物追擊令的瞄準比例 → `aimRatio` |
+| `focus_ms` | double NULL | 動物追擊令的準心重疊時間（毫秒）→ `focusMs` |
 
 專屬欄位數：`dat_result` +12、`dccs_result` +7、`eft_result` +9、`im_result` +10、
 `tgame_result` +1（`TGame_obstacleHitCount`）。目前 API 不回傳這些專屬欄位，只回
-共同 5 欄（見 `models.GameStats`）。
+上表的核心 5 欄與 5 個共同欄位（見 `models.GameStats`）。
 
 ### 2.4 關係一句話版
 
@@ -207,6 +229,8 @@ student ──┘
 | `routers/students.py` | `/api/students`、`/sessions`、`/report` |
 | `routers/directory.py` | `/api/schools`、`/api/me/students`、`/api/teachers/{id}/students` |
 | `routers/auth.py` | 登入／登出端點 |
+| `routers/game_lock.py` | `/api/game-lock/acquire`、`heartbeat`、`release` |
+| `routers/attention.py` | `/api/attention/me`（轉發手錶專心判定） |
 | `routers/identity.py` | 「每次 API 呼叫都驗身份」的 dependency（`Identity`/`get_current_identity`/`require_teacher`/授權檢查），獨立成模組是為了避免 `routers/auth.py` 和 `routers/students.py` 互相 import 造成循環匯入 |
 | `seed.py` | 灌假成績到 `_test`（`--prod` 才碰正式庫），假學生密碼固定 `test1234` |
 | `seed_directory.py` | 冪等灌注 `school`／`teacher`，順便幫還沒帳號的老師指派 `account`+密碼並印出 |
@@ -226,6 +250,7 @@ student ──┘
 
 依最小權限拆分（見 [ADR-0001](adr/0001-least-privilege-db-accounts.md)）：`app_ro`（讀，正式庫）、
 `game_writer`（寫 7 張表，正式庫）、`seeder`（全權，只能 `_test`）、`root`（全權，人工維運用）。
+Railway 的部署沒有拆分，讀寫都用同一個 `webgames` 帳號（見 `README.md`「Railway 站登入帳號」）。
 
 ### 3.4 怎麼幫一個人設密碼／查帳號
 

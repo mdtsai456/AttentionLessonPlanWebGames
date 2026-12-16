@@ -86,7 +86,8 @@ function createPlayer(element, keyBindings, playerIndex) {
             // 送失敗時允許下次離開再送。有 submissionId，就算上次其實已寫入，重送也不會多一列。
             if (!response || !response.ok) {
                 currentRun.delete(stage);
-                console.error(`成績送出失敗 ${response.status}`);
+                // 連不上後端時 savePlayerRun 回 undefined，不能直接讀 status。
+                console.error(`成績送出失敗 ${response ? response.status : '連線失敗'}`);
             }
             return response;
         }));
@@ -199,7 +200,12 @@ leaveButton.addEventListener('click', async () => {
         leaveButton.disabled = false;
         return;
     }
-    await saveBoth(checkpointStage());
+    try {
+        await saveBoth(checkpointStage());
+    } catch (error) {
+        // 存檔出錯也要能離開，否則畫面會停在暫停狀態。
+        console.error(error);
+    }
     window.leaveTo('../Select/index.html');
     // 從上一頁（bfcache）回來時按鈕要能再按；已送過的檢查點不會重送。
     leaveButton.disabled = false;

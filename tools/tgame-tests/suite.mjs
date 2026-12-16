@@ -112,7 +112,7 @@ async function gamePage(game, { stall = false, width = 1440, height = 810, noCsv
   };
   const answer = async ({ repeat=false }={}) => {
     const keys = await page.evaluate(g=>g==='TGame_single'?[state.currentQuestion.correct==='left'?'a':'d']:[players.p1.currentQuestion.correct==='left'?'a':'d',players.p2.currentQuestion.correct==='left'?'ArrowLeft':'ArrowRight'],game);
-    await page.evaluate(({keys,repeat})=>keys.forEach(key=>document.dispatchEvent(new KeyboardEvent('keydown',{key,repeat,bubbles:true}))),{keys,repeat});
+    await page.evaluate(({keys,repeat})=>keys.forEach(key=>document.dispatchEvent(new KeyboardEvent('keydown',{key,code:key==='a'?'KeyA':key==='d'?'KeyD':key,repeat,bubbles:true}))),{keys,repeat});
   };
   const resize=async(size)=>{await page.setViewportSize(size);await page.evaluate(()=>window.dispatchEvent(new Event('resize')));};
   const close=async()=>{held.forEach(resolve=>resolve());await context.close();assert.deepEqual(errors,[], '頁面不得發生 JS 錯誤');};
@@ -215,7 +215,7 @@ for(const game of ['TGame_single','TGame_double']){
         ps.forEach((p,i)=>{
           const left=p.currentQuestion.correct!=='left';
           const key=i===0?(left?'a':'d'):(left?'ArrowLeft':'ArrowRight');
-          document.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true}));
+          document.dispatchEvent(new KeyboardEvent('keydown',{key,code:key==='a'?'KeyA':key==='d'?'KeyD':key,bubbles:true}));
         });
       },game);
       await t.advance(1080);await t.advance(5000);await t.resize({width:320,height:400});await t.advance(20000);
@@ -434,9 +434,9 @@ for(const game of ['TGame_single','TGame_double']){
 await test('round TGame_double 按鍵開始前的等待不計入反應時間',async()=>{
   const t=await gamePage('TGame_double');try{
     await t.ready();await t.advance(30000);
-    await t.page.evaluate(()=>document.dispatchEvent(new KeyboardEvent('keydown',{key:players.p1.currentQuestion.correct==='left'?'a':'d',bubbles:true})));
+    await t.page.evaluate(()=>document.dispatchEvent(new KeyboardEvent('keydown',{code:players.p1.currentQuestion.correct==='left'?'KeyA':'KeyD',bubbles:true})));
     await t.advance(3000);
-    await t.page.evaluate(()=>document.dispatchEvent(new KeyboardEvent('keydown',{key:players.p2.currentQuestion.correct==='left'?'ArrowLeft':'ArrowRight',bubbles:true})));
+    await t.page.evaluate(()=>document.dispatchEvent(new KeyboardEvent('keydown',{code:players.p2.currentQuestion.correct==='left'?'ArrowLeft':'ArrowRight',bubbles:true})));
     const [p1,p2]=await t.page.evaluate(()=>[players.p1.reactionSamples.slice(),players.p2.reactionSamples.slice()]);
     assert.ok([...p1,...p2].every(ms=>ms<30000),`開始前的等待被算進反應時間：${p1} / ${p2}`);
     assert.equal(p2.length,1);assert.ok(p2[0]>=2900&&p2[0]<=3100,`玩家二應從開始計時起算約 3000 ms：${p2}`);

@@ -64,7 +64,8 @@ test("後端擋掉同帳號重複登入（409）時，顯示後端給的訊息",
   await expect(page.locator("#error-msg")).toHaveText("此帳號已在別處登入中，請先登出");
 });
 
-test("送出新登入前，先登出這台瀏覽器已存的舊 token，避免被自己的舊 session 擋下來", async ({ page }) => {
+// 登入成功後才登出舊 token：先登出的話，密碼打錯時另一個分頁正在玩的遊戲會被作廢（見 Home/app.js）。
+test("新登入成功後，才登出這台瀏覽器已存的舊 token", async ({ page }) => {
   const calls = [];
   await page.route("**/api/auth/logout", (route) => {
     calls.push("logout");
@@ -87,7 +88,7 @@ test("送出新登入前，先登出這台瀏覽器已存的舊 token，避免�
   await page.locator('#login-form [type="submit"]').click();
   await page.waitForURL(/\/Select\/index\.html/);
 
-  expect(calls).toEqual(["logout", "login"]);
+  await expect.poll(() => calls).toEqual(["login", "logout"]);
 });
 
 for (const [label, change] of [

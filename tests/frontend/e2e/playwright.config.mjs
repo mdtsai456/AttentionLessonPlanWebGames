@@ -1,5 +1,6 @@
 // 前端 E2E：使用 Python 的 http.server 提供專案根目錄，與 Zeabur 靜態部署相同。
 import { defineConfig } from "@playwright/test";
+import { fileURLToPath } from "node:url";
 import { SITE_ROOT } from "../site.mjs";
 
 // 避免預設使用 8000／8765 等常用連接埠，以免連至其他工作區的伺服器。
@@ -18,7 +19,8 @@ export default defineConfig({
     viewport: { width: 1280, height: 800 },
   },
   webServer: {
-    command: `node "${new URL("../server.mjs", import.meta.url).pathname}"`,
+    // fileURLToPath：Windows 上 URL 的 pathname 是 /C:/…，node 找不到這個路徑。
+    command: `node "${fileURLToPath(new URL("../server.mjs", import.meta.url))}"`,
     url: `http://127.0.0.1:${PORT}/Home/index.html`,
     // 連接埠已被使用時，立即失敗，避免測試其他伺服器。
     reuseExistingServer: false,

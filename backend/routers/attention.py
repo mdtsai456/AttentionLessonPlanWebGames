@@ -10,6 +10,7 @@ GET /remote/predict/{subject_id}，回傳 {"result": 1 | 0, ...}。
 
 from __future__ import annotations
 
+import http.client
 import json
 import logging
 import os
@@ -66,7 +67,8 @@ def my_attention(identity: Identity = Depends(require_student)) -> AttentionResp
 
     try:
         body = fetch_watch_prediction(subject)
-    except (urllib.error.URLError, TimeoutError, ValueError, OSError) as exc:
+    # HTTPException：手錶平台回應到一半斷線或狀態列壞掉，urlopen 不會包成 URLError。
+    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ValueError, OSError) as exc:
         logger.warning("watch predict failed for %s: %s", subject, exc)
         return AttentionResponse(result=0, subject=subject, reason="手錶平台連線失敗")
 
