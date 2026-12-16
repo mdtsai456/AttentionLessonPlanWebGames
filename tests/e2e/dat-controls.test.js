@@ -40,7 +40,15 @@ describe('動物追擊令桌面鍵盤滑鼠', () => {
       try {
         await session.page.evaluate(() => { Math.random = () => 0.25; });
         // 雙人模式開始正式場次時，已產生第一題。先固定亂數，再點擊畫面按鈕開始遊戲。
-        if (game === 'double') await session.page.locator('#enter-formal-btn').click({ timeout: 5000 });
+        if (game === 'double') {
+          await session.page.locator('#enter-formal-btn').click({ timeout: 5000 });
+          // 按下後要先查這個課次的報表，查完才真的開始正式場次並把準心放回起點。
+          // 不等它的話，開局可能剛好落在下面按住方向鈕的途中，準心被重設，看起來像沒有移動。
+          await session.driver.waitFor(
+            () => [...document.querySelectorAll('[data-ui="field"]')].every((field) => field.dataset.mode === 'game'),
+            '進入正式模式',
+          );
+        }
         assert.deepEqual(await positions(session.page, game), players.map(() => ({ x: 25, y: 50 })));
         for (const p of players) {
           const before = await positions(session.page, game);
