@@ -17,6 +17,7 @@ npm test
 - `test:unit`：共用守門、遊戲排程與授權送出。
 - `test:e2e`：用獨立的 Node 測試服務提供靜態頁與驗證資料。
 - `E2E_PORT` 可指定連接埠，已被佔用就失敗。`SITE_ROOT` 可改測另一份程式。
+- bfcache 的測試要用完整版 Chromium（`channel: chromium`）。電腦不准執行 Playwright 下載的 `chrome.exe`（啟動時出現 `spawn UNKNOWN`）時，設 `E2E_BFCACHE_CHANNEL=chrome` 改用已安裝的 Google Chrome。
 - 真實後端與 MariaDB 的瀏覽器檢查是 `LIVE_BASE_URL=http://127.0.0.1:19368 node live-check.mjs`。腳本只接受本機網址。先備好測試帳號再啟動後端，做法見專案根目錄 README 的測試表，以及 [`../backend/README.md`](../backend/README.md)。
 
 ## 動物追擊令
@@ -35,6 +36,13 @@ E2E 預設使用 macOS 的 Google Chrome（`/Applications/Google Chrome.app`）�
 
 ```bash
 CHROME_PATH=/usr/bin/chromium npm run test:e2e
+```
+
+Windows PowerShell：
+
+```powershell
+$env:CHROME_PATH = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
+npm run test:e2e
 ```
 
 其他環境變數：

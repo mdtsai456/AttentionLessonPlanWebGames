@@ -35,7 +35,7 @@
 ├── TGame_double/              勇闖迷宮・雙人
 ├── IM_single/                 指令出擊（只有單人）
 ├── backend/                   FastAPI，讀寫 MariaDB
-├── tools/                     產生 DCCS 關卡清單、勇闖迷宮測試
+├── tools/                     產生 DCCS 關卡清單與 _headers、勇闖迷宮測試
 └── tests/                     前端單元測試與瀏覽器測試
 ```
 
@@ -48,7 +48,7 @@
 | `Home/` | 登入 | 學生或老師登入。學生接著選單人／雙人。說明見 `Home/README.md`|
 | `Select/` | 選擇遊戲 | 列出可玩的遊戲與當天進度。雙人要兩人選同一個遊戲才進入。 說明見 `Select/README.md`|
 | `Teacher_platform/` | 學生進度 | 老師查看自己場域學生的場次與報告。說明見 `Teacher_platform/README.md` |
-| `Tutorial/` | 遊戲說明 | 選完遊戲後的規則頁，確認後才進入遊戲本體。說明見 `Tutiroal/README.md` |
+| `Tutorial/` | 遊戲說明 | 選完遊戲後的規則頁，確認後才進入遊戲本體。說明見 `Tutorial/README.md` |
 | `shared/` | — | 各頁共用的登入檢查、後端位址、成績送出、離開確認、計時與過關畫面。說明見 `shared/README.md` |
 | `DCCS_single/` | 賽道攔截 | 單人。說明見 `DCCS_single/README.md`、`DCCS_single/SPEC.md`。 |
 | `DCCS_double/` | 賽道攔截・雙人 | 雙人。自己有一份引擎、關卡表與素材，擺法和單人相同。說明見 `DCCS_double/README.md` |
@@ -60,7 +60,7 @@
 | `TGame_double/` | 勇闖迷宮・雙人 | 雙人。 說明見 `TGame_double/README.md`|
 | `IM_single/` | 指令出擊 | 只有單人版。說明見 `IM_single/README.md` |
 | `backend/` | — | 登入、成績、學生報告 API。說明見 `backend/README.md`。 |
-| `tools/` | — | `build_manifest.py` 依 DCCS 關卡表產生 `manifest.json`。`tools/tgame-tests/` 是勇闖迷宮的瀏覽器測試。 |
+| `tools/` | — | `build_manifest.py` 依 `DCCS_single/`、`DCCS_double/` 各自的關卡表產生 `manifest.json`；`build_headers.mjs` 產生根目錄 `_headers`。`tools/tgame-tests/` 是勇闖迷宮的瀏覽器測試。 |
 | `tests/` | — | 遊戲規則與全站登入、流程、存檔的自動化測試。說明見 `tests/README.md`。 |
 
 選單代號、資料夾和成績代號一致：動物追擊令送 `DAT`，漂浮泡泡送 `EFT`。
@@ -86,14 +86,12 @@ cp .env.example .env
 
 在 `.env` 填入資料庫帳密。本機前端對測試庫時，`DB_NAME` 指到 `AttentionLessonPlan_test`。欄位說明與測試帳號見 [`backend/README.md`](backend/README.md)。
 
-後端:
+啟動後端（同時提供前端頁面）：
+
 ```bash
 cd backend
-.\.venv\Scripts\uvicorn.exe main:app --reload --host 127.0.0.1 --port 5001
-```
-前端:
-```bash
-python -m http.server 8080
+uv sync --group dev
+uv run uvicorn main:app --reload --host 127.0.0.1 --port 5001
 ```
 
 - 登入頁：<http://127.0.0.1:5001/app/>
@@ -104,7 +102,7 @@ Windows PowerShell 同樣使用上面的指令；複製環境檔可改成 `Copy-
 
 `/app/` 底下掛的是白名單裡的頁面目錄（`Home`、`Select`、各遊戲、`shared`、`Tutorial` 等）。在 `localhost` 或 `127.0.0.1` 另開靜態伺服器、從根目錄 `index.html` 進入時，前端會把 API 打到同一台機器的 `5001` port。
 
-改過 `DCCS_single/levels.json` 或 `DCCS_single/assets/` 後，要重產關卡清單：
+改過 `DCCS_single/` 或 `DCCS_double/` 的 `levels.json`、`assets/` 後，要重產關卡清單：
 
 ```bash
 python tools/build_manifest.py
@@ -137,6 +135,7 @@ Railway 專案 `WebGames` 另有一套部署，`webgames` 服務跟著 `main` �
 | 後端 API 與資料庫 | `backend/` | `uv run pytest -q`（須設定名稱以 `_test` 結尾的 `TEST_DB_NAME`） |
 | 動物追擊令規則與流程 | `tests/` | `cd tests && npm install && npm test` |
 | 登入、選遊戲、存檔、舊網址 | `tests/frontend/` | `cd tests/frontend && npm install && npx playwright install chromium && npm test` |
+| 賽道攔截 | `DCCS_single/tests/` | `cd DCCS_single/tests && npm ci && npx playwright install chromium && npm test` |
 | 勇闖迷宮 | `tools/tgame-tests/` | `npm ci --prefix tools/tgame-tests && npm --prefix tools/tgame-tests test` |
 
 各套測試的環境變數與覆蓋範圍寫在對應 README，不在這份重複。

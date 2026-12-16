@@ -10,7 +10,7 @@
 | 方法 | 路徑 | 驗證 | 說明 |
 |---|---|---|---|
 | GET | `/health` | 公開 | 存活檢查 |
-| POST | `/api/sessions` | 無（Unity） | 接收 Unity GameData，成功後回傳 `sessionId` |
+| POST | `/api/sessions` | 學生（本人；雙人另帶 `X-Partner-Authorization`） | 接收遊戲成績，成功後回傳 `sessionId` |
 | POST | `/api/auth/teacher/login` / `/api/auth/student/login` | 公開 | 帳密登入，回 `token`（見 `docs/adr/0004`） |
 | GET | `/api/me/students` | 老師 | 登入中老師名下的學生概況 |
 | GET | `/api/students/{studentKey}/report` | 老師或學生 | ★主要端點：場次明細＋各遊戲彙總＋趨勢 |
@@ -20,9 +20,9 @@
 
 ### 單人版／雙人版（mode）
 
-DAT／DCCS／EFT 有「單人版」與「雙人版」（一台裝置兩個小孩），DAT/DCCS/EFT 以外
+DAT／DCCS／EFT／TGame 有「單人版」與「雙人版」（一台裝置兩個小孩），IM
 永遠是 `single`。`assessment_result.mode` 記模式、`pair_id` 記同一雙人局的兩筆連結
-（由 Unity 產生，後端只存）。`/report` 與 `/sessions` 每筆回應帶 `mode`；
+（由前端產生，後端只存）。`/report` 與 `/sessions` 每筆回應帶 `mode`；
 `summaryByGame`／`trends` 依 `(gameType, mode)` 分組（`single` 排在 `double` 前）。
 設計見 [`docs/superpowers/specs/2026-09-08-single-vs-double-player-mode-design.md`](docs/superpowers/specs/2026-09-08-single-vs-double-player-mode-design.md)。
 
@@ -45,8 +45,9 @@ DB_USER=root DB_PASSWORD='<root密碼>' uv run python seed_directory.py --prod
 
 單一老師/學生要重設密碼用 `manage_passwords.py`（見 `docs/backend-reference.md` §3.4）。
 
-8 個場域字串（`school` 表主鍵）目前是**佔位代碼**（`KMU`、`NTHU-01`…），待廠商
-確認正式字串後只改 `seed_directory.py` 的常數、重跑即可。設計見
+8 個場域字串（`school` 表主鍵）已定案（`KMU`、`NTHU-01`…`NTHU-07`，見
+[`docs/school-directory.md`](docs/school-directory.md)）；顯示名稱與老師姓名仍是佔位，廠商給正式資料後
+改 `seed_directory.py` 的常數、重跑即可。設計見
 [`docs/superpowers/specs/2026-09-08-teacher-directory-login-design.md`](docs/superpowers/specs/2026-09-08-teacher-directory-login-design.md)
 （**注意**：該文件的「無密碼」章節已被 ADR-0004 推翻，場域字串定案等其餘內容仍有效）。
 
@@ -250,7 +251,7 @@ python3 manage_passwords.py teacher KMU 林老師 <新密碼> --prod
 | `models.py` | Pydantic 回應模型 |
 | `queries.py` | 讀取資料的 SQL |
 | `writes.py` | 以單一 transaction 建立學生、場次、遊戲結果、登入 token |
-| `routers/sessions.py` | 接收 Unity GameData 的 `/api/sessions`、`/api/games` |
+| `routers/sessions.py` | 接收遊戲成績的 `POST /api/sessions`、`GET /api/games` |
 | `routers/students.py` | `/api/students`、`/sessions`、`/report` 路由與組裝邏輯 |
 | `routers/directory.py` | `/api/schools`、`/api/me/students`、`/api/teachers/...` |
 | `routers/auth.py` | 登入／登出端點 |

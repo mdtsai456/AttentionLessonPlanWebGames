@@ -7,7 +7,9 @@
 > 線上互動文件看 `{BASE_URL}/docs`（Swagger UI）。這份是重點整理。
 >
 > **前端 / DMS 不直接連 MariaDB**，一律走 FastAPI 的 `/api/*`。後端所有 SQL 集中在
-> `queries.py` 一個模組、走唯讀連線；沒有登入驗證（廠商定調下拉選人，無帳密 token）。
+> `queries.py` 一個模組、走唯讀連線。除 `/api/schools`、
+> `/api/schools/{school}/teachers`、`/api/games` 外，都要帶 `Authorization: Bearer <token>`
+> （帳密登入，見 [ADR-0004](adr/0004-teacher-student-password-login.md)）。
 
 ---
 
@@ -31,7 +33,7 @@
 
 ## ① DB Schema
 
-MariaDB，**9 張表**。完整 DDL：[`tests/schema.sql`](../tests/schema.sql)；ER 圖：[`docs/database-schema.md`](database-schema.md)。
+MariaDB，**11 張表**。完整 DDL：[`tests/schema.sql`](../tests/schema.sql)；ER 圖：[`docs/database-schema.md`](database-schema.md)。
 
 | 分類 | 表 | 重點欄位 |
 |---|---|---|
@@ -40,6 +42,8 @@ MariaDB，**9 張表**。完整 DDL：[`tests/schema.sql`](../tests/schema.sql)�
 | 名冊 | `student` | `grade` + `case_id` + `school`（三欄複合主鍵） |
 | 場次索引 | `assessment_result` | 見 ③ |
 | 遊戲細部成績 | `dccs_result` / `dat_result` / `eft_result` / `im_result` / `tgame_result` | 主鍵 `(grade, case_id, school, uuid)` |
+| 登入憑證 | `login_session` | `token`、`subject_type`、`expires_at` |
+| 遊戲鎖 | `game_lock` | 主鍵 `(grade, case_id, school, game_id)`、`lock_id`、`heartbeat_at` |
 
 ---
 
@@ -165,13 +169,13 @@ DMS 若要，需請後端加。
 |---|---|---|
 | `GET /schools` | `GET /api/schools` | 場域清單，已依 `sort_order` 排好 |
 | `GET /teachers` | `GET /api/schools/{school}/teachers` | **沒有「全部老師」端點** —— 老師一定隸屬某場域 |
-| `GET /students` | `GET /api/students?school={school}` | `school` 選填（不給回所有場域） |
-| （老師視角學生清單） | `GET /api/teachers/{teacherId}/students` | 回該老師場域的全部學生（含零場次）；未知 id → **404** |
+| `GET /students` | `GET /api/students?school={school}` | 須老師 token；`school` 選填，不給預設老師自己的場域，帶別的場域回 **403** |
+| （老師視角學生清單） | `GET /api/teachers/{teacherId}/students` | 須老師本人 token，查別人的 id → **403**；回該老師場域的全部學生（含零場次）；未知 id → **404** |
 | `GET /students/{caseId}/progress` | `GET /api/students/{studentKey}/report?school={school}` | ⚠️ key 是 **`grade_caseId`**（例 `G1_S03`）不是單純 caseId；**一定要帶 `school`**；端點名是 `report` |
 | （場次時間軸，輕量） | `GET /api/students/{studentKey}/sessions?school={school}` | 只有時間、沒分數；可選 `?game_type=` `?mode=` |
 | `GET /sessions` | ❌ **沒有**「全站所有場次」端點 | 場次一定掛在某學生底下查 |
 | `GET /sessions/{sessionId}` | ❌ **沒有**「用 sessionId 查單場」端點 | 單場資料在 `/report` 的 `records[]` 裡（含每場 `stats`） |
-| （Unity 寫入，DMS 不呼叫） | `POST /api/sessions` | — |
+| （遊戲寫入成績，DMS 不呼叫） | `POST /api/sessions` | — |
 
 ### 端點細節
 
@@ -206,7 +210,7 @@ DMS 若要，需請後端加。
 - **未知 `teacherId` → `404` `{"detail":"查無此老師"}`**。
 
 #### `GET /api/students?school={school}`
-`students[]` 形狀同上。`school` 不給 → 回所有場域的學生。未知場域 → `200` + 空陣列。
+`students[]` 形狀同上。須老師 token。`school` 不給 → 預設登入老師自己的場域；帶別的場域 → `403`。
 名冊**沒有「學生姓名」欄位**，只有 `studentKey`（`G1_S01` 這種）。
 
 #### `GET /api/students/{studentKey}/sessions?school={school}`
@@ -244,5 +248,5 @@ DMS 若要，需請後端加。
 ## DMS 可能需要、但目前沒有的（要的話提需求給後端）
 
 1. `GET /api/sessions/{sessionId}` —— 用 ID 直查單場。
-2. 各遊戲**專屬欄位**的輸出（目前只吐 5 個共同欄位）。
+2. 各遊戲**專屬欄位**的輸出（目前只吐 5 個共同欄位與 5 個選填欄位）。
 3. 整場域 / 全站的**資料匯出**（CSV / 大量 dump）、以及分頁。

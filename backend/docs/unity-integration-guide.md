@@ -4,7 +4,7 @@
 API（`POST /api/sessions`）送回中介平台。
 
 - 對應設計：[`specs/2026-09-08-single-vs-double-player-mode-design.md`](superpowers/specs/2026-09-08-single-vs-double-player-mode-design.md)
-- 契約狀態：**本分支已實作學生 token 授權；Unity 必須同步升級並驗收後才可上線**。
+- 契約狀態：**學生 token 授權已合併到 `main`；Unity 必須同步升級並驗收後才可上線**。
 
 ---
 
@@ -65,11 +65,12 @@ Content-Type: application/json
 | `data.grade` | string | 年級，例 `G1` |
 | `data.caseId` | string | 個案編號，例 `S03` |
 | `data.school` | string | **場域識別字串**，見 §6。三方必須完全一致 |
-| `data.currentDay` | int | 第幾個施測日 |
+| `data.currentDay` | int | 第幾個施測日，1–24；超出範圍回 `422` |
 | `data.startTime` / `endTime` | int | Unix **毫秒**。`endTime` 不可早於 `startTime` |
 | `data.stats[]` | array | `{apiname, value}` 陣列。每款遊戲**必須**包含這 5 筆（`<遊戲>_` 前綴）：`_correct`、`_wrong`、`_accuracy`、`_duration`、`_stage`。缺任一筆，或 `value` 不是有限數字（`null` 視為 0；`NaN`／`Infinity`／陣列／物件）→ `400` |
 
-> **注意（現況）**：中介平台目前**只儲存上面這 5 個核心數值**。你多送的遊戲專屬欄位
+> **注意（現況）**：中介平台除了上面這 5 個核心數值，另存 5 個選填數值（同樣加 `<遊戲>_` 前綴）：
+> `_levelAccuracy`、`_avgReactionMs`、`_questionCount`、`_aimRatio`、`_focusMs`。你多送的其他遊戲專屬欄位
 > （如 `DAT_avgReactionTime`、`EFT_wrongDirectionCount`…）中介平台會**收下但不寫入
 > 資料庫**。如果研究需要保留這些細項，請告訴後端負責人，那是另一個工作項目。
 
@@ -287,6 +288,6 @@ curl -X POST "$BASE/api/sessions" -H "Content-Type: application/json" \
 ## 同步上線與 Unity 驗收
 
 Unity 原始碼不在本專案，由 Unity 維護者完成 headers、登入驗證、失效處理與待送資料保留。
-本分支測試通過後仍須驗收 Unity：正常單人、雙人兩筆各自身分、搭檔撤銷、401／403 不寫入。
+合併後仍須驗收 Unity：正常單人、雙人兩筆各自身分、搭檔撤銷、401／403 不寫入。
 前端、後端、Unity 通過驗收才同步上線；部署後重跑未登入阻擋、雙人成績與撤銷 token 測試。
-本 PR 不合併、不部署，不能據此宣稱正式站已生效。
+授權已合併到 `main`；是否已部署到正式站要另外確認，不能據此宣稱正式站已生效。

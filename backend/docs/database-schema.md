@@ -33,8 +33,8 @@ erDiagram
     assessment_result ||--o| eft_result        : "game_type=EFT"
     assessment_result ||--o| im_result         : "game_type=IM"
     assessment_result ||--o| tgame_result      : "game_type=TGAME"
-    teacher           ||--o{ login_session     : "老師登入的 token（0 或多筆）"
-    student           ||--o{ login_session     : "學生登入的 token（0 或多筆）"
+    teacher           ||--o{ login_session     : "老師登入的 token（0 或 1 筆）"
+    student           ||--o{ login_session     : "學生登入的 token（0 或 1 筆）"
     student           ||--o{ game_lock         : "每款遊戲最多一個持有中的分頁"
 
     school {
@@ -85,7 +85,7 @@ erDiagram
         double accuracy "共同 5 欄"
         double duration "共同 5 欄（毫秒）"
         int stage "共同 5 欄"
-        int game_specific "另有 12 個 DAT 專屬欄位"
+        int game_specific "另有 13 個 DAT 專屬欄位"
     }
     dccs_result {
         varchar pk_4cols PK "FK 到 assessment_result"
@@ -95,12 +95,12 @@ erDiagram
     eft_result {
         varchar pk_4cols PK "FK 到 assessment_result"
         int core_5 "correct wrong accuracy duration stage"
-        int game_specific "另有 9 個 EFT 專屬欄位"
+        int game_specific "另有 10 個 EFT 專屬欄位"
     }
     im_result {
         varchar pk_4cols PK "FK 到 assessment_result"
         int core_5 "correct wrong accuracy duration stage"
-        int game_specific "另有 10 個 IM 專屬欄位"
+        int game_specific "另有 11 個 IM 專屬欄位"
     }
     tgame_result {
         varchar pk_4cols PK "FK 到 assessment_result"
@@ -228,7 +228,7 @@ ER 圖，關係見「關係說明」表。
 | 欄位 | 型別 | 說明 |
 |---|---|---|
 | `mode` | `enum('single','double')` NOT NULL DEFAULT `'single'` | 這場是單人版還是雙人版。既有資料自動變 `single`，不用回填 |
-| `pair_id` | `varchar(36)` NULL | 雙人局的識別碼（Unity 產生）。同一局的兩位學生兩筆共用一個。`single` 時為 NULL。目前只存不查，日後做「搭檔對照」再加索引 |
+| `pair_id` | `varchar(36)` NULL | 雙人局的識別碼（前端產生）。同一局的兩位學生兩筆共用一個。`single` 時為 NULL。目前只存不查，日後做「搭檔對照」再加索引 |
 
 五張遊戲結果表**完全不動**（廠商定調雙人版欄位與單人版一樣）。
 
