@@ -254,7 +254,7 @@ test("#10 第 5 關按離開並確定，stage 3 存檔只算前 3 關的成績",
   expect(stat(save, "IM_levelAccuracy")).toBe("1,0,1");
   expect(stat(save, "IM_correct")).toBe(2);
   expect(stat(save, "IM_wrong")).toBe(1);
-  expect(stat(save, "IM_accuracy")).toBe(0.67);
+  expect(stat(save, "IM_accuracy")).toBe(2 / 3);
   expect(stat(save, "IM_avgReactionMs")).toBeCloseTo(expectedAvg, 3);
   // 時長也停在第 3 關結束當下，不含第 4、5 關。
   expect(stat(save, "IM_duration")).toBe(expectedDuration);

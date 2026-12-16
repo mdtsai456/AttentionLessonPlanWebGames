@@ -128,6 +128,23 @@ document.getElementById("leave-btn").addEventListener("click", leaveGame);
 // 已送出（或正在送）的最高關卡與那次送出；同一關或更低的關卡不再另送。
 let savedStage = 0;
 let savePromise = Promise.resolve();
+// 第 3、6 關結束當下兩位玩家的成績快照。存檔與之後的每次重送都用快照，
+// 例如中場那次沒送成、第 4、5 關離開時重送第 3 關，不能把第 4、5 關的作答與時間算進去；
+// 第 6 關在結算畫面停了幾分鐘才重送，時間也只算到第 6 關結束。
+let stageSnapshots = {};
+
+function takeSnapshot() {
+  const copy = (player) => ({
+    score: player.score,
+    answers: player.answers.slice(),
+    reactionSamples: player.reactionSamples.slice(),
+  });
+  return { p1: copy(players.p1), p2: copy(players.p2), endedAt: window.WebGameRuntime.now() };
+}
+
+function recordStageSnapshot(stage) {
+  stageSnapshots[stage] = takeSnapshot();
+}
 
 function completedStage() {
   const midOpen = !midBreakEl.classList.contains("is-hidden");
@@ -175,10 +192,10 @@ function saveBoth(stage) {
   return savePromise;
 }
 
-function levelAccuracyText(player, stageCount) {
+function levelAccuracyText(answers, stageCount) {
   const values = [];
   for (let level = session.firstLevel; level <= stageCount; level += 1) {
-    const mine = player.answers.filter((answer) => answer.level === level);
+    const mine = answers.filter((answer) => answer.level === level);
     const ratio = mine.length
       ? mine.filter((answer) => answer.correct).length / mine.length
       : 0;
@@ -205,8 +222,12 @@ async function savePlayer(player, index, stage) {
       || "1",
     10
   );
-  const answered = Math.max(player.answers.length, 1);
-  const wrong = Math.max(player.answers.length - player.score, 0);
+  // 有該關結束快照就用快照；沒有（照理不會發生）才用現在的成績。
+  const snapshot = stageSnapshots[stage] || takeSnapshot();
+  const mine = snapshot[player.id];
+  const startedAt = session.startedAt || snapshot.endedAt;
+  const answered = Math.max(mine.answers.length, 1);
+  const wrong = Math.max(mine.answers.length - mine.score, 0);
   return window.WebGameApi.submitSession({
       lessonId: "1140908_TGame",
       data: {
@@ -214,28 +235,29 @@ async function savePlayer(player, index, stage) {
         caseId,
         school,
         currentDay,
-        startTime: window.WebGameRuntime.toWallTime(session.startedAt || window.WebGameRuntime.now()),
-        endTime: Date.now(),
+        startTime: window.WebGameRuntime.toWallTime(startedAt),
+        // 快照的結束當下，endTime − startTime 才會等於 duration。
+        endTime: window.WebGameRuntime.toWallTime(snapshot.endedAt),
         mode: "double",
         pairId: session.pairId,
         // 中場先送的第 3 關與打完的第 6 關共用，後端用較高關卡更新同一列。
         // 後端以「學生身分 + submissionId」區分，兩位玩家共用同一個值也不會撞在一起。
         submissionId: session.playId,
         stats: [
-          { apiname: "TGame_correct", value: player.score },
+          { apiname: "TGame_correct", value: mine.score },
           { apiname: "TGame_wrong", value: wrong },
-          { apiname: "TGame_accuracy", value: player.score / answered },
-          { apiname: "TGame_duration", value: window.WebGameRuntime.now() - (session.startedAt || window.WebGameRuntime.now()) },
+          { apiname: "TGame_accuracy", value: mine.score / answered },
+          { apiname: "TGame_duration", value: snapshot.endedAt - startedAt },
           { apiname: "TGame_stage", value: stage },
-          { apiname: "TGame_levelAccuracy", value: levelAccuracyText(player, stage) },
+          { apiname: "TGame_levelAccuracy", value: levelAccuracyText(mine.answers, stage) },
           {
             // 沒有任何作答記錄時送 null（而不是 0），讓老師後台顯示「—」而非「0.0秒」。
             apiname: "TGame_avgReactionMs",
-            value: player.reactionSamples.length
-              ? player.reactionSamples.reduce((sum, value) => sum + value, 0) / player.reactionSamples.length
+            value: mine.reactionSamples.length
+              ? mine.reactionSamples.reduce((sum, value) => sum + value, 0) / mine.reactionSamples.length
               : null,
           },
-          { apiname: "TGame_questionCount", value: player.answers.length },
+          { apiname: "TGame_questionCount", value: mine.answers.length },
         ],
       },
   }, { player: index + 1, timeoutMs: window.WebGameApi.SAVE_TIMEOUT_MS }).then((response) => response.status === 201).catch((error) => {
@@ -369,6 +391,7 @@ function startGame(rules = buildStageRules(), firstLevel = 1) {
   clearInterval(session.timerId);
   savedStage = 0;
   savePromise = Promise.resolve();
+  stageSnapshots = {};
   session.pairId = window.WebGameApi.uuid();
   session.playId = window.WebGameApi.uuid();
   session.startedAt = window.WebGameRuntime.now();
@@ -455,6 +478,7 @@ function endLevel() {
 
   if (finishedLevel === MID_STAGE) {
     // 到中場就先送兩人的第 3 關，之後直接關掉頁面也保得住前三關。
+    recordStageSnapshot(MID_STAGE);
     void saveBoth(MID_STAGE);
     document.getElementById("mid-continue").disabled = false;
     document.getElementById("mid-lobby").disabled = false;
@@ -661,6 +685,7 @@ function finishGame() {
   resultHint.textContent = "六關都結束了，看看這次的得分";
   resultEl.classList.remove("is-hidden");
   window.WebGameAudio?.playComplete();
+  recordStageSnapshot(STAGE_COUNT);
   void saveBoth(STAGE_COUNT);
 }
 
