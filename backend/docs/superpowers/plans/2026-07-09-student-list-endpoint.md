@@ -1986,7 +1986,7 @@ def break_query(monkeypatch: Any) -> Any:
         import queries
 
         def boom(*args: Any, **kwargs: Any) -> None:
-            raise RuntimeError("連線失敗 host=43.163.233.40 user=root")
+            raise RuntimeError("連線失敗 host=203.0.113.10 user=root")
 
         monkeypatch.setattr(queries, function_name, boom)
 
@@ -2009,7 +2009,7 @@ def test_sessions_db_error_returns_500_without_leaking_exception(
 
     assert response.status_code == 500
     assert response.json() == {"detail": "資料庫查詢失敗"}
-    assert "43.163.233.40" not in response.text
+    assert "203.0.113.10" not in response.text
     assert "root" not in response.text
 
 
@@ -2024,7 +2024,7 @@ def test_report_db_error_returns_500_without_leaking_exception(
 
     assert response.status_code == 500
     assert response.json() == {"detail": "資料庫查詢失敗"}
-    assert "43.163.233.40" not in response.text
+    assert "203.0.113.10" not in response.text
 ```
 
 TestClient 預設會把伺服器端例外往外拋而非轉成 500 回應，但這裡的 `HTTPException(500)` 是**主動 raise 的 HTTP 例外**，FastAPI 會正常轉成回應，不受該行為影響。
@@ -2035,7 +2035,7 @@ TestClient 預設會把伺服器端例外往外拋而非轉成 500 回應，但�
 .venv/bin/python -m pytest tests/test_api.py -k db_error -v
 ```
 
-Expected: FAIL —— `assert response.json() == {"detail": "資料庫查詢失敗"}` 失敗，實際值為 `{"detail": "資料庫查詢失敗：連線失敗 host=43.163.233.40 user=root"}`
+Expected: FAIL —— `assert response.json() == {"detail": "資料庫查詢失敗"}` 失敗，實際值為 `{"detail": "資料庫查詢失敗：連線失敗 host=203.0.113.10 user=root"}`
 
 這個失敗訊息本身就展示了問題：主機位址和使用者名稱出現在 HTTP 回應裡。
 
@@ -2587,7 +2587,7 @@ def test_list_students_db_error_returns_500_without_leaking_exception(
 
     assert response.status_code == 500
     assert response.json() == {"detail": "資料庫查詢失敗"}
-    assert "43.163.233.40" not in response.text
+    assert "203.0.113.10" not in response.text
 ```
 
 `break_query` 是 Task 7 建立的 fixture，位於 `tests/conftest.py`。

@@ -37,6 +37,11 @@ DAT／DCCS／EFT／TGame 有「單人版」與「雙人版」（一台裝置兩�
 [`docs/backend-reference.md`](docs/backend-reference.md) §1.2、決策脈絡見
 [ADR-0004](docs/adr/0004-teacher-student-password-login.md)。
 
+同一個帳號 15 分鐘內密碼錯 10 次，就暫停登入到最早那次失敗滿 15 分鐘（回 `429`，
+`Retry-After` 標頭給秒數），期間密碼正確也一樣要等；登入成功會清掉紀錄。計數只放在
+記憶體，以帳號計、不看 IP，服務重啟就歸零（`login_throttle.py`）。
+用 `manage_passwords.py` 換密碼時，會一併登出該帳號所有現有登入。
+
 `school`、`teacher` 兩張表是**由人工維護、量少、變動極慢**的參照資料，用
 `seed_directory.py` 冪等灌注（不像 `seed.py` 是「先清空再灌的假成績」），順便
 幫還沒帳號的老師指派 `account` + 密碼並印出一次：
@@ -117,7 +122,10 @@ DB_USER=root DB_PASSWORD='<root密碼>' uv run python seed.py --prod
 登入帳號是後端指派的 `S001`／`T001`，**不是**後台看到的 `G1_S01`。
 `studentKey` = `年級_個案編號`（例如 `G1_S01`）；同一組個案編號在不同場域是不同學生。
 
-學生由 `seed.py` 灌入，**18 位密碼都是 `test1234`**：
+學生由 `seed.py` 灌入，**18 位密碼都是 `test1234`**。下表的 `S001`～`S018` 是清空後重新編號的結果：
+測試套件跑完灌回時會重設 `AUTO_INCREMENT`（需要 `ALTER` 權限）；直接對已有資料的庫再跑 `seed.py`，
+帳號會從 `S019` 之後接著編。`seed_login_accounts.sql` 是另一份舊的匯入檔（個案編號 `S001` 格式），
+跟這張表不同，不要拿它對照：
 
 | 登入帳號 | 密碼 | 場域 | 年級 | 個案 | 後台 studentKey |
 |---|---|---|---|---|---|
@@ -223,12 +231,22 @@ python3 manage_passwords.py teacher KMU 林老師 <新密碼> --prod
 
 | 帳號 | 權限 | 綁定庫 | 用途 |
 |---|---|---|---|
-| `app_ro` | `SELECT` | 正式庫 | 部署（Zeabur）的讀取 API。`.env`／Zeabur 環境變數設它 |
-| `game_writer` | `INSERT`（7 張寫入表） | 正式庫 | 部署（Zeabur）的 `POST /api/sessions` |
-| `seeder` | `SELECT, INSERT, DELETE, CREATE` | **只** `_test` | 本機 `seed.py`（預設）與測試套件 |
+| `app_ro` | `SELECT`（含 `login_session`：每次驗證 token 都要查） | 正式庫 | 部署（Zeabur）的讀取 API。`.env`／Zeabur 環境變數設它 |
+| `game_writer` | 見下方清單 | 正式庫 | 部署（Zeabur）的寫入：成績、登入、心跳、遊戲鎖 |
+| `seeder` | `SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER` | **只** `_test` | 本機 `seed.py`（預設）與測試套件 |
 | `root` | 全權 | 全域 | 只人工維運；正式庫灌注走它 |
 
-- 線上 GET 使用 `DB_USER=app_ro`；POST 使用
+- `game_writer` 實際用到的權限（`writes.py` 全部走寫入連線）。只給 `INSERT` 的話，
+  登入、heartbeat、第 6 關升級第 3 關的存檔都會回 500，遊戲鎖也會失效：
+
+  | 表 | 權限 | 用在 |
+  |---|---|---|
+  | `student` | `INSERT` | 送成績時補建學生（`INSERT IGNORE`） |
+  | `assessment_result`、五張 `*_result` | `SELECT, INSERT, UPDATE` | 送成績；第 6 關覆寫第 3 關的中途存檔 |
+  | `login_session` | `SELECT, INSERT, UPDATE, DELETE` | 登入接手、heartbeat 延長、登出 |
+  | `game_lock` | `SELECT, INSERT, UPDATE, DELETE` | 遊戲鎖取得、心跳、釋放；登入時清掉舊鎖 |
+
+- 線上 GET 使用 `DB_USER=app_ro`；寫入使用
   `DB_WRITE_USER=game_writer`。兩組密碼分開設定。
 - 本機與測試庫可將 read/write credentials 都指向 `seeder`；正式庫不可使用
   `seeder`。
@@ -246,9 +264,10 @@ python3 manage_passwords.py teacher KMU 林老師 <新密碼> --prod
 
 | 檔案 | 職責 |
 |---|---|
-| `main.py` | 建立 app、掛載 router、CORS、`/` 與 `/health` |
+| `main.py` | 建立 app、掛載 router、CORS、安全標頭、`/` 與 `/health` |
 | `db.py` | MariaDB 連線設定 |
 | `auth.py` | 密碼雜湊、登入 token 產生（純函式） |
+| `login_throttle.py` | 登入失敗次數限制（同帳號 15 分鐘內錯 10 次暫停登入） |
 | `errors.py` | 共用的資料庫錯誤轉換（避免 router 間循環匯入） |
 | `converters.py` | 純轉換工具 |
 | `models.py` | Pydantic 回應模型 |
