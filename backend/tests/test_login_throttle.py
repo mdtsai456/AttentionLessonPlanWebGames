@@ -90,13 +90,15 @@ LOGIN_ROUTES = [
 
 
 @pytest.mark.parametrize(("path", "fetch_name"), LOGIN_ROUTES)
-def test_lookalike_account_never_reaches_database(monkeypatch, path, fetch_name):
-    # 資料庫比對不分重音，Ś001 會對到 S001；不擋的話每種寫法各有一輪猜密碼的額度。
+@pytest.mark.parametrize("account", ["Ś001", "S001\x01", "S\x7f001", "S 001", "S001_"])
+def test_lookalike_account_never_reaches_database(monkeypatch, path, fetch_name, account):
+    # 資料庫比對不分重音，也會忽略控制字元：Ś001、S001\x01 都會對到 S001；
+    # 不擋的話每種寫法各有一輪猜密碼的額度。
     fetched = []
     monkeypatch.setattr(queries, fetch_name, lambda account: fetched.append(account))
 
     with TestClient(main.app) as client:
-        response = client.post(path, json={"account": "Ś001", "password": "whatever"})
+        response = client.post(path, json={"account": account, "password": "whatever"})
 
     assert response.status_code == 401
     assert fetched == []
