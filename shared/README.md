@@ -41,7 +41,7 @@
 
 ## 成績怎麼送
 
-`WebGameApi.submitSession` 把成績 `POST` 到 `/api/sessions`。帶 `timeoutMs` 時，後端這麼久沒回應就中斷並 reject（漂浮泡泡、勇闖迷宮、指令出擊用 `SAVE_TIMEOUT_MS`，10 秒）。本人 token 放 `Authorization`。雙人再把另一位的 token 放 `X-Partner-Authorization`，token 不放進成績本文。身份與目前登入不符就不會送。
+`WebGameApi.submitSession` 把成績 `POST` 到 `/api/sessions`。帶 `timeoutMs` 時，後端這麼久沒回應就中斷並 reject（漂浮泡泡、勇闖迷宮、指令出擊用 `SAVE_TIMEOUT_MS`，10 秒）。每次送出都在本文最外層加 `sentAt`（送出當下的裝置時間），後端用它校正裝置時鐘不準造成的起訖時間偏差；暫存在 localStorage 的成績不含它，補送時重新填。本人 token 放 `Authorization`。雙人再把另一位的 token 放 `X-Partner-Authorization`，token 不放進成績本文。身份與目前登入不符就不會送。
 
 ### 送不出去的成績（`score-outbox.js`）
 

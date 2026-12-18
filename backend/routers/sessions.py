@@ -35,6 +35,8 @@ MAX_STAGE = 6
 MAX_SESSION_MS = 2 * 60 * 60 * 1000
 # 裝置時鐘快多少都收，時間會校正（見 shift_future_times）；快超過這個值才記警告。
 CLOCK_SKEW_WARNING = timedelta(minutes=5)
+# 用 sentAt 算出的裝置時鐘偏差小於這個值就不校正：差的多半是網路延遲，不是時鐘不準。
+CLOCK_OFFSET_TOLERANCE = timedelta(minutes=1)
 # 同一位學生、同一個「第幾天」、同一款遊戲的場次上限。可以重玩，所以放寬到 20，只擋灌資料。
 MAX_SESSIONS_PER_DAY_GAME = 20
 UNITY_CORE_STATS = (
@@ -100,6 +102,9 @@ class UnityGameDataRequest(BaseModel):
 
     lessonId: str
     data: UnityGamePayload
+    # 送出當下的裝置時間（Unix 毫秒）。前端每次送出（含補送）都重新填，不跟著成績暫存。
+    # 後端用它和伺服器時間的差算出裝置時鐘偏差（見 device_clock_offset）。舊前端不帶，照舊處理。
+    sentAt: int | None = None
 
 
 class SessionAcceptResponse(BaseModel):
@@ -142,14 +147,42 @@ def shift_future_times(
     """結束時間晚於伺服器現在時，把起訖一起往回平移到收件時間，時長不變。
 
     成績不能重收，所以裝置時鐘快也不拒絕。回傳 (開始, 結束, 平移量)；沒有平移時平移量是 0。
-    時鐘慢的裝置和隔天才補送的舊成績分不出來，照原值存。
-    已知限制：時鐘快的裝置上，前半場補送成功的時間若晚於後半場，前半的開始時間會排到
+    有帶 sentAt 的成績已先用 device_clock_offset 校正過，通常不會再走到這裡的平移；
+    這裡是給沒帶 sentAt 的舊前端，以及 sentAt 不可信時的最後一道。
+    沒帶 sentAt 時，時鐘慢的裝置和隔天才補送的舊成績分不出來，照原值存；
+    時鐘快的裝置上，前半場補送成功的時間若晚於後半場，前半的開始時間會排到
     後半之後，老師端就不會把這兩筆合併成一局。
     """
     skew = end_time - now
     if skew <= timedelta(0):
         return start_time, end_time, timedelta(0)
     return start_time - skew, now, skew
+
+
+def device_clock_offset(
+    sent_at_ms: int | None, end_time: datetime, now: datetime
+) -> timedelta:
+    """裝置時鐘比伺服器慢多少（快則為負）。起訖加上它就是伺服器時鐘上的時間。
+
+    sentAt 是送出當下的裝置時間，和伺服器現在的差就是裝置時鐘的偏差（外加網路延遲）。
+    這樣分得出「時鐘慢 30 分鐘、剛玩完就送」（偏差 30 分鐘，要校正）和
+    「時鐘正常、30 分鐘前玩完現在才補送」（偏差約 0，不動）。
+    以下情況回 0，不校正：沒帶 sentAt、sentAt 無效、sentAt 早於結束時間（不可能，資料不可信）、
+    偏差小於 CLOCK_OFFSET_TOLERANCE。
+    已知限制：玩的時候和補送的時候裝置時鐘不一樣（例如中間被對時），校正量會是錯的。
+    """
+    if sent_at_ms is None:
+        return timedelta(0)
+    try:
+        sent_at = ms_to_datetime(sent_at_ms)
+    except InvalidTimestampError:
+        return timedelta(0)
+    if sent_at < end_time:
+        return timedelta(0)
+    offset = now - sent_at
+    if abs(offset) < CLOCK_OFFSET_TOLERANCE:
+        return timedelta(0)
+    return offset
 
 
 def format_level_accuracy(value: Any) -> str | None:
@@ -294,9 +327,11 @@ def persist_unity_session(payload: UnityGameDataRequest) -> SessionAcceptRespons
         raise ValueError("endTime 不可早於 startTime")
     if end_time - start_time > timedelta(milliseconds=MAX_SESSION_MS):
         raise OutOfRangeError("單場時長超過上限")
-    start_time, end_time, clock_skew = shift_future_times(
-        start_time, end_time, datetime.now(timezone.utc).replace(tzinfo=None)
-    )
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    clock_offset = device_clock_offset(payload.sentAt, end_time, now)
+    start_time += clock_offset
+    end_time += clock_offset
+    start_time, end_time, clock_skew = shift_future_times(start_time, end_time, now)
 
     mode = data.mode
     pair_id: str | None = data.pairId
@@ -317,10 +352,13 @@ def persist_unity_session(payload: UnityGameDataRequest) -> SessionAcceptRespons
 
     stats = unity_core_stats(game_name, data.stats)
     derived_session_id = submission_session_id(data)
-    if clock_skew > CLOCK_SKEW_WARNING:
+    # 總校正量：正值是往後移（裝置時鐘慢），負值是往前移（裝置時鐘快）。
+    correction = clock_offset - clock_skew
+    if abs(correction) > CLOCK_SKEW_WARNING:
         logger.warning(
-            "裝置時鐘快 %d 秒，起訖時間已校正：sessionId=%s school=%s grade=%s caseId=%s",
-            clock_skew.total_seconds(), derived_session_id, data.school, data.grade, data.caseId,
+            "裝置時鐘%s %d 秒，起訖時間已校正：sessionId=%s school=%s grade=%s caseId=%s",
+            "慢" if correction > timedelta(0) else "快", abs(correction).total_seconds(),
+            derived_session_id, data.school, data.grade, data.caseId,
         )
     session_count, already_stored = queries.count_day_game_sessions(
         data.grade, data.caseId, data.school, data.currentDay, db_game_type, derived_session_id

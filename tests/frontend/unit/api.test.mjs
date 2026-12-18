@@ -93,3 +93,15 @@ test('timeoutMs：後端沒回應時中斷請求並 reject，用的是不受遊�
   await assert.rejects(pending, /aborted/);
   assert.equal(cleared, 1, '結束後清掉計時器');
 });
+// #124：每次送出都帶當下的裝置時間，後端用它校正裝置時鐘；不改呼叫端的 payload（暫存的成績不含 sentAt）。
+test('送成績時帶 sentAt（送出當下的裝置時間），不改動原本的 payload', async () => {
+  const { instance, calls, first } = api();
+  const payload = { lessonId: '1140908_EFT', data: { ...first, mode: 'double', startTime: 1, endTime: 2 } };
+  const before = Date.now();
+  await instance.submitSession(payload, { player: 1 });
+  const body = JSON.parse(calls[0].body);
+  assert.ok(body.sentAt >= before && body.sentAt <= Date.now());
+  assert.deepEqual(body.data, payload.data);
+  assert.equal(body.lessonId, payload.lessonId);
+  assert.equal('sentAt' in payload, false);
+});
