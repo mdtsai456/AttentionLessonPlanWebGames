@@ -1,13 +1,12 @@
 """seed.py 的純邏輯測試，不存取資料庫。
 
 驗證產生資料的不變式，讓 seed 常數變更後，仍可偵測資料規則錯誤。
-tuple 欄位順序與 seed.generate() 相同：
   session: (grade, case_id, school, uuid, start_time, game_type,
             mode, pair_id, current_day, end_time)
-  detail : (grade, case_id, school, uuid, correct, wrong, accuracy, duration, stage)
+  detail : 欄位名 → 值的 dict，鍵與各遊戲明細表的欄位相同
 """
 
-from datetime import timedelta
+from datetime import date, timedelta
 
 import seed
 
@@ -22,6 +21,20 @@ S_MODE = 6
 S_PAIR_ID = 7
 S_CURRENT_DAY = 8
 S_END = 9
+
+EIGHT_SCHOOLS = ["KMU"] + [f"NTHU-0{index}" for index in range(1, 8)]
+
+
+def _students(schools):
+    return [(grade, case_id, school) for school in schools for grade, case_id in seed.STUDENTS]
+
+
+def _details_by_uuid(details):
+    return {row["uuid"]: row for rows in details.values() for row in rows}
+
+
+def _mean(values):
+    return sum(values) / len(values)
 
 
 def test_generate_is_deterministic():
@@ -47,34 +60,79 @@ def test_row_counts():
     assert sum(len(rows) for rows in details.values()) == len(sessions)
 
 
-def test_sessions_per_student_within_configured_range():
-    # 每位學生的單人與雙人總場次數，須位於 seed.py 設定的區間內，
-    # 以模擬最多 24 個施測日，但實際到課次數較少的使用情況。
+def test_one_students_scores_do_not_depend_on_the_roster():
+    # --scores-only 替資料庫裡現有的學生產生成績。名冊多幾個場域，原本學生的成績不能跟著變。
+    _, small, _ = seed.generate(_students(["KMU"]))
+    _, large, _ = seed.generate(_students(EIGHT_SCHOOLS))
+    assert small == [row for row in large if row[S_SCHOOL] == "KMU"]
+
+
+def test_play_days_follow_one_month_on_one_month_off():
+    days = seed.build_play_days()
+    assert len(days) == 24
+    assert [d["current_day"] for d in days] == list(range(1, 25))
+    assert all(d["date"].weekday() in (0, 2, 4) for d in days)  # 週一、三、五。
+    first = [d["date"] for d in days if d["round"] == "A"]
+    second = [d["date"] for d in days if d["round"] == "B"]
+    assert (first[0], first[-1]) == (date(2026, 9, 28), date(2026, 10, 23))
+    assert (second[0], second[-1]) == (date(2026, 11, 23), date(2026, 12, 18))
+    # 兩個週期之間整整空四週。
+    assert second[0] - first[-1] == timedelta(days=31)
+
+
+def test_each_visit_plays_every_game_once():
+    # 一次玩五款。有來的那一次，每款恰好一個模式；分兩段玩時是同一個模式的兩列。
     _, sessions, _ = seed.generate()
-    counts: dict[tuple[str, str, str], int] = {}
+    visits: dict[tuple, dict[str, set]] = {}
     for row in sessions:
-        key = (row[S_GRADE], row[S_CASE_ID], row[S_SCHOOL])
-        counts[key] = counts.get(key, 0) + 1
-
-    n_students = len(seed.SCHOOLS) * len(seed.STUDENTS)
-    assert len(counts) == n_students
-    for count in counts.values():
-        assert seed.MIN_SESSIONS_PER_STUDENT <= count <= seed.MAX_SESSIONS_PER_STUDENT
+        key = (row[S_SCHOOL], row[S_CASE_ID], row[S_CURRENT_DAY])
+        visits.setdefault(key, {}).setdefault(row[S_GAME_TYPE], set()).add(row[S_MODE])
+    for games in visits.values():
+        assert set(games) == set(seed.GAMES)
+        assert all(len(modes) == 1 for modes in games.values())
 
 
-def test_single_and_double_session_split():
-    _, sessions, _ = seed.generate()
-    by_mode: dict[str, int] = {}
+def test_some_visits_are_missed_but_most_are_attended():
+    _, sessions, _ = seed.generate(_students(EIGHT_SCHOOLS))
+    attended = {(row[S_SCHOOL], row[S_CASE_ID], row[S_CURRENT_DAY]) for row in sessions}
+    possible = len(EIGHT_SCHOOLS) * len(seed.STUDENTS) * seed.TOTAL_DAYS
+    assert 0.84 <= len(attended) / possible <= 0.96
+    assert {day for _school, _case, day in attended} == set(range(1, 25))
+
+
+def test_games_are_played_whole_or_in_two_halves():
+    # 老師平台用「stage 6 且只有 3 個各關正確率」認後半，配同模式、較早的 stage 3。
+    _, sessions, details = seed.generate(_students(EIGHT_SCHOOLS))
+    stats = _details_by_uuid(details)
+    groups: dict[tuple, list] = {}
     for row in sessions:
-        by_mode[row[S_MODE]] = by_mode.get(row[S_MODE], 0) + 1
+        key = (row[S_SCHOOL], row[S_CASE_ID], row[S_CURRENT_DAY], row[S_GAME_TYPE])
+        groups.setdefault(key, []).append(row)
 
-    # 抽樣後的數量無法使用固定公式計算，只驗證兩種模式皆包含資料。
-    assert by_mode.keys() == {"single", "double"}
-    assert by_mode["single"] + by_mode["double"] == len(sessions)
+    shapes = {"whole": 0, "split": 0, "first_only": 0}
+    for rows in groups.values():
+        rows.sort(key=lambda row: row[S_START])
+        parts = [(stats[row[S_UUID]]["stage"], stats[row[S_UUID]]["level_accuracy"].count(",") + 1)
+                 for row in rows]
+        if parts == [(6, 6)]:
+            shapes["whole"] += 1
+        elif parts == [(3, 3), (6, 3)]:
+            shapes["split"] += 1
+            assert rows[0][S_END] < rows[1][S_START]
+        elif parts == [(3, 3)]:
+            shapes["first_only"] += 1
+        else:
+            raise AssertionError(f"沒有這種玩法：{parts}")
+
+    total = sum(shapes.values())
+    assert 0.15 <= shapes["split"] / total <= 0.25
+    assert 0.01 <= shapes["first_only"] / total <= 0.05
 
 
 def test_double_sessions_only_for_capable_games_and_carry_pair_id():
     _, sessions, _ = seed.generate()
+    modes = {row[S_MODE] for row in sessions}
+    assert modes == {"single", "double"}
     for row in sessions:
         if row[S_MODE] == "double":
             assert row[S_GAME_TYPE] in seed.DOUBLE_GAMES
@@ -82,6 +140,7 @@ def test_double_sessions_only_for_capable_games_and_carry_pair_id():
             assert len(row[S_PAIR_ID]) == 36
         else:
             assert row[S_PAIR_ID] is None
+    assert "IM" not in seed.DOUBLE_GAMES
 
 
 def test_game_type_keys_match_result_tables():
@@ -95,20 +154,45 @@ def test_game_type_keys_match_result_tables():
     assert "TGAME" in game_types
 
 
-def test_current_day_covers_1_to_24():
-    _, sessions, _ = seed.generate()
-    assert {row[S_CURRENT_DAY] for row in sessions} == set(range(1, 25))
-
-
 def test_stats_are_internally_consistent():
     _, _, details = seed.generate()
-    for rows in details.values():
-        for (_g, _c, _s, _u, correct, wrong, accuracy, duration, stage) in rows:
-            assert 15 <= stage <= 40
-            assert 0 <= correct <= stage
-            assert stage == correct + wrong
-            assert accuracy == correct / stage
-            assert 340000 <= duration <= 380000  # 360000 ± 20000 ms
+    for table, rows in details.items():
+        columns = set(rows[0])
+        for row in rows:
+            assert set(row) == columns  # 同一張表每一列欄位相同，才能一次 executemany。
+            assert row["stage"] in (3, 6)
+            assert 0 <= row["accuracy"] <= 1
+            assert row["avg_reaction_ms"] > 0
+            answered = row["correct_count"] + row["wrong_count"]
+            if table == "im_result":
+                # 指令出擊不送總題數，老師平台改用答對加答錯。
+                assert row["question_count"] is None
+                assert row["accuracy"] == row["correct_count"] / answered
+            else:
+                assert row["accuracy"] == row["correct_count"] / row["question_count"]
+            if table == "dat_result":
+                assert answered + row["DAT_outOfTarget"] == row["question_count"]
+                assert 0 < row["aim_ratio"] < 1
+                assert 0 < row["focus_ms"] < row["duration"]
+            else:
+                assert row["aim_ratio"] is None and row["focus_ms"] is None
+                if table != "im_result":
+                    assert answered == row["question_count"]
+
+
+def test_a_visit_takes_about_thirty_minutes_at_noon():
+    # 資料庫的時間一律是 UTC；施測排程是台灣時間（UTC+8）12 點多開始，存進去要減 8 小時。
+    _, sessions, _ = seed.generate()
+    visits: dict[tuple, list] = {}
+    for row in sessions:
+        assert row[S_END] > row[S_START]
+        visits.setdefault((row[S_SCHOOL], row[S_CASE_ID], row[S_CURRENT_DAY]), []).append(row)
+    for rows in visits.values():
+        start = min(row[S_START] for row in rows) + timedelta(hours=8)
+        end = max(row[S_END] for row in rows) + timedelta(hours=8)
+        assert start.hour == 12
+        assert end.date() == start.date()
+        assert timedelta(minutes=14) <= end - start <= timedelta(minutes=45)
 
 
 def test_uuids_unique_and_deterministic():
@@ -117,50 +201,56 @@ def test_uuids_unique_and_deterministic():
     assert len(set(uuids)) == len(uuids)  # 全域唯一
 
     once = seed.make_uuid("陽光國小", "G1", "S01", "DCCS", 1)
-    twice = seed.make_uuid("陽光國小", "G1", "S01", "DCCS", 1)
-    assert once == twice
+    assert once == seed.make_uuid("陽光國小", "G1", "S01", "DCCS", 1)
     assert len(once) == 36  # 符合 varchar(36)
-    # 同一 (學生,遊戲,施測日) 的單人與雙人 uuid 不同
+    # 同一 (學生,遊戲,施測日) 的單人與雙人、前半與後半 uuid 都不同
     assert seed.make_uuid("陽光國小", "G1", "S01", "DCCS", 1, "double") != once
+    assert seed.make_uuid("陽光國小", "G1", "S01", "DCCS", 1, part="first") != once
 
 
-def test_round_b_beats_round_a_overall():
-    # Round B 的 current_day 為 13..24，平均 accuracy 須高於 Round A 的 1..12。
-    _, sessions, details = seed.generate()
-    day_by_uuid = {row[S_UUID]: row[S_CURRENT_DAY] for row in sessions}
+def test_school_trend_rises_gently_with_a_dip_after_the_break():
+    # 主管要看到整體逐漸變好，但不能畫大餅：整個療程進步約十個百分點，休息回來有小退步。
+    _, sessions, details = seed.generate(_students(EIGHT_SCHOOLS))
+    weeks = seed.weekly_summary(sessions, details)
+    accuracy = [week["accuracy"] for week in weeks]
 
-    a_vals, b_vals = [], []
-    for rows in details.values():
-        for row in rows:
-            bucket = a_vals if day_by_uuid[row[3]] <= 12 else b_vals
-            bucket.append(row[6])  # accuracy
+    assert len(weeks) == 8
+    assert 0.58 <= accuracy[0] <= 0.66
+    assert 0.68 <= accuracy[-1] <= 0.76
+    assert 0.06 <= accuracy[-1] - accuracy[0] <= 0.13
+    assert accuracy[4] < accuracy[3]  # 第 5 週是休息一個月後的第一週
+    assert accuracy[5] > accuracy[4]
+    # 反應時間變快約一成。
+    reaction = [week["reaction_ms"] for week in weeks]
+    assert 0.05 <= 1 - reaction[-1] / reaction[0] <= 0.15
 
-    assert sum(b_vals) / len(b_vals) > sum(a_vals) / len(a_vals)
 
+def test_not_every_student_improves():
+    # 每個場域 6 位學生：4 位進步、1 位持平、1 位略退。
+    for school in EIGHT_SCHOOLS:
+        kinds = seed.school_trajectories(school, len(seed.STUDENTS))
+        assert sorted(kinds) == ["down", "flat", "up", "up", "up", "up"]
 
-def test_daily_timeline_single_block_noon_double_block_afternoon():
-    # 資料庫的時間一律是 UTC；施測排程是台灣時間（UTC+8）12:00／14:00，
-    # 存進去要減 8 小時，老師平台換回本地時間才會顯示 12:00。
-    _, sessions, _ = seed.generate()
+    _, sessions, details = seed.generate(_students(EIGHT_SCHOOLS))
+    stats = _details_by_uuid(details)
+    months: dict[tuple, tuple[list, list]] = {}
     for row in sessions:
-        start, end = row[S_START], row[S_END]
-        assert end > start  # 包含時長。
-        local_start = start + timedelta(hours=8)
-        local_end = end + timedelta(hours=8)
-        assert local_start.date() == local_end.date()
-        if row[S_MODE] == "single":
-            assert local_start.hour == 12  # 台灣時間 12:00 開始。
-            assert local_end.hour < 13  # 全部單人場次須在台灣時間 13:00 前結束。
-        else:
-            assert local_start.hour == 14  # 雙人場次使用另一時段。
-            assert local_end.hour < 15
+        if row[S_MODE] != "single":
+            continue
+        halves = months.setdefault((row[S_SCHOOL], row[S_CASE_ID]), ([], []))
+        halves[row[S_CURRENT_DAY] > 12].append(stats[row[S_UUID]]["accuracy"])
+    change = [_mean(second) - _mean(first) for first, second in months.values()]
+    assert sum(value > 0.02 for value in change) >= len(change) * 0.55
+    assert sum(value < -0.01 for value in change) >= len(EIGHT_SCHOOLS) * 0.5
 
 
-def test_play_days_are_mon_wed_fri_across_two_rounds():
-    days = seed.build_play_days()
-    assert len(days) == 24
-    assert [d["current_day"] for d in days] == list(range(1, 25))
-    assert all(d["date"].weekday() in (0, 2, 4) for d in days)  # 週一、三、五。
-    assert {d["round"] for d in days} == {"A", "B"}
-    assert all(d["date"].month == 1 for d in days if d["round"] == "A")
-    assert all(d["date"].month == 3 for d in days if d["round"] == "B")
+def test_detail_columns_exist_in_schema():
+    # 明細的鍵直接當欄位名寫進 INSERT。打錯欄位名要在這裡擋下，不要等到灌資料庫才發現。
+    import re
+
+    schema = seed.SCHEMA_PATH.read_text(encoding="utf-8")
+    _, _, details = seed.generate()
+    for table, rows in details.items():
+        body = re.search(rf"CREATE TABLE IF NOT EXISTS `{table}` \((.*?)\) ENGINE", schema, re.S).group(1)
+        columns = set(re.findall(r"^\s*`(\w+)`", body, re.M))
+        assert set(rows[0]) <= columns
