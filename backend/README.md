@@ -80,9 +80,19 @@ uv run uvicorn main:app --reload --host 127.0.0.1 --port 5001
 Windows PowerShell 相同，指令逐字照打即可。互動式文件在
 <http://127.0.0.1:5001/docs>。
 
-`requirements.txt` / `requirements-dev.txt` 是 `uv export` 的產物，僅供不吃
-`pyproject.toml` 的部署流程使用，**不要手改**；改相依請改
-`pyproject.toml` 後 `uv lock` 再重新 export。
+`requirements.txt` / `requirements-dev.txt` 是 `uv export` 的產物。Railway 建置時照
+`requirements.txt` 安裝，**不要手改**。改相依請改 `pyproject.toml`，再執行：
+
+```bash
+uv lock
+uv export --no-hashes --no-emit-project --no-dev -o requirements.txt
+uv export --no-hashes --no-emit-project --only-dev -o requirements-dev.txt
+```
+
+CI 會重新匯出並比對，檔案和 `uv.lock` 不一致就失敗。相依寫的是 `fastapi`，不是
+`fastapi[standard]`：那組額外套件（`fastapi` 指令列、`python-multipart`、`jinja2` 等）
+本專案沒用到，之前也只裝在 CI 與本機、沒裝進正式環境（#132）。之後若要用表單上傳等功能，
+把需要的套件直接加進 `pyproject.toml`。
 
 ## 測試
 

@@ -26,6 +26,9 @@ lock file。`pip install` 每次都抓當下最新版，本機、CI、部署三�
   供現行 Zeabur 部署流程（吃 `requirements.txt`）使用。不手改；改相依一律改
   `pyproject.toml` → `uv lock` → 重新 `uv export`。
 - `Procfile` 不變（`uvicorn main:app …`）。
+- 2026-12-19 補充（#132）：部署已從 Zeabur 換到 Railway，同樣照 `requirements.txt` 安裝。
+  `fastapi[standard]` 改成 `fastapi`，讓 `uv.lock` 和 `requirements.txt` 裝的套件一致；
+  CI 每次重新 `uv export` 並比對，不一致就失敗。
 
 ## 效果
 
