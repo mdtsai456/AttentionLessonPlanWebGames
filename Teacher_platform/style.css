@@ -380,10 +380,85 @@ body {
   color: #94a3b8;
 }
 
+.chart-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.chart-head .section-title {
+  margin-bottom: 0;
+}
+
+.metric-label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: #64748b;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.metric-label select {
+  padding: 6px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #1e3a8a;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.course-games {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.8rem;
+}
+
+.course-game {
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+  border-radius: 999px;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.course-game.is-selected {
+  color: #ffffff;
+  border-color: transparent;
+}
+
+.course-game.is-selected[data-game="DCCS"] { background: #2563eb; }
+.course-game.is-selected[data-game="DAT"] { background: #16a34a; }
+.course-game.is-selected[data-game="EFT"] { background: #d97706; }
+.course-game.is-selected[data-game="TGame"] { background: #7c3aed; }
+.course-game.is-selected[data-game="InstructionGame"] { background: #e11d48; }
+
+#course-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  cursor: crosshair;
+}
+
+#course-readout {
+  min-height: 1.3rem;
+  margin-top: 0.45rem;
+  color: #64748b;
+  font-size: 0.84rem;
+}
+
 @media (max-width: 760px) {
   .top-navbar,
   .meta-card,
-  .nav-controls {
+  .nav-controls,
+  .chart-head {
     flex-direction: column;
     align-items: flex-start;
   }

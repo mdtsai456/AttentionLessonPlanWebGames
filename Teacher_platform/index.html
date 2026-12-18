@@ -41,7 +41,7 @@
       <main class="content-area">
         <div id="empty-hint" class="empty-card">
           <h3>請於上方選取學生</h3>
-          <p>選好學生後，再選第 1 到第 24 天，當天五個遊戲的成績會直接展開。</p>
+          <p>選好學生後，先看整個療程的趨勢，再選第 1 到第 24 天，當天五個遊戲的成績會直接展開。</p>
         </div>
 
         <div id="report-view" hidden>
@@ -54,6 +54,18 @@
               <div>累計施測場次：<strong id="view-total-sessions">0</strong> 次</div>
               <div>最後評測時間：<span id="view-last-played">--</span></div>
             </div>
+          </section>
+
+          <section class="section-card" id="course-chart" hidden>
+            <div class="chart-head">
+              <h3 class="section-title">療程趨勢</h3>
+              <label class="metric-label">數據
+                <select id="course-metric" aria-label="選擇要畫的數據"></select>
+              </label>
+            </div>
+            <div class="course-games" id="course-games" role="group" aria-label="選擇遊戲"></div>
+            <svg id="course-svg" viewBox="0 0 800 250" role="img" aria-label="療程趨勢"></svg>
+            <p id="course-readout"></p>
           </section>
 
           <section class="section-card">
@@ -94,6 +106,7 @@
     </div>
     <script type="application/x-webgame-script" data-src="../shared/session-timeout.js"></script>
     <script type="application/x-webgame-script" data-src="../shared/api.js"></script>
+    <script type="application/x-webgame-script" data-src="course-chart.js"></script>
     <script type="application/x-webgame-script" data-src="app.js"></script>
   </body>
 </html>

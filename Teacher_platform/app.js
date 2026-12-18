@@ -1,7 +1,7 @@
 // =============================================================================
 // Back / 老師後台：查看學生進度
-// 選擇學生與施測日後，展開當日五款遊戲的成績與明細。
-// 名單與場次來自後端。DCCS 完成前 3 關為 50%，完成後段或其他遊戲為 100%。
+// 選擇學生後先看整個療程的趨勢，再選施測日，展開當日五款遊戲的成績與明細。
+// 名單與場次來自後端。完成前 3 關為 50%，其後為 100%。
 // =============================================================================
 
 const { GAMES, dayProgress, normalizeProgress } = WebGameApi;
@@ -18,6 +18,11 @@ const reportRetry = document.getElementById("report-retry");
 const dayTitle = document.getElementById("day-title");
 const recordsBody = document.getElementById("records-tbody");
 const logoutBtn = document.getElementById("logout-btn");
+const courseChart = document.getElementById("course-chart");
+const courseGames = document.getElementById("course-games");
+const courseMetric = document.getElementById("course-metric");
+const courseSvg = document.getElementById("course-svg");
+const courseReadout = document.getElementById("course-readout");
 
 const DAY_PROMPT = "請選擇第幾天，查看當天成績。";
 const DAY_PROMPT_LOADING = "成績載入中…";
@@ -44,6 +49,11 @@ const state = {
   detailByGame: {}, // { [gameId]: { reached, accuracy, levelAccuracy, ...metrics } }
 };
 
+let courseGameId = GAMES[0].id;
+let courseMetricId = "accuracy";
+let courseHoverDay = null;
+
+initCourseControls();
 init();
 
 /** 進入頁面後，先確認老師 token，再讀取學生名單。 */
@@ -110,6 +120,7 @@ async function selectStudent(studentId) {
   state.detailByGame = {};
   state.sessions = [];
   state.reportStatus = studentId ? "loading" : "idle";
+  courseHoverDay = null;
   state.days = TRAINING_DAYS;
   renderDays();
   renderProgress();
@@ -236,6 +247,7 @@ function renderProgress() {
   if (!hasDay) {
     gameList.innerHTML = "";
     recordsBody.innerHTML = "";
+    renderCourseChart();
     return;
   }
 
@@ -257,6 +269,7 @@ function renderProgress() {
     `;
   }).join("");
   renderRecords();
+  renderCourseChart();
 }
 
 function fillStudentMeta() {
@@ -267,6 +280,98 @@ function fillStudentMeta() {
     `所屬場域：${student.school || teacherSchool()}`;
   document.getElementById("view-total-sessions").textContent = String(student.sessionCount || 0);
   document.getElementById("view-last-played").textContent = formatUtcTimestamp(student.lastPlayedAt) || "尚無評測紀錄";
+}
+
+function initCourseControls() {
+  courseGames.innerHTML = GAMES.map((game) =>
+    `<button type="button" class="course-game" data-game="${game.id}">${escapeHtml(game.name)}</button>`
+  ).join("");
+  courseGames.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-game]");
+    if (!button) return;
+    courseGameId = button.dataset.game;
+    courseHoverDay = null;
+    renderCourseChart();
+  });
+  courseMetric.addEventListener("change", () => {
+    courseMetricId = courseMetric.value;
+    courseHoverDay = null;
+    renderCourseChart();
+  });
+  courseSvg.addEventListener("mousemove", (event) => {
+    const day = WebGameCourseChart.dayAt(courseSvg, event);
+    if (day === courseHoverDay) return;
+    courseHoverDay = day;
+    renderCourseChart();
+  });
+  courseSvg.addEventListener("mouseleave", () => {
+    if (courseHoverDay == null) return;
+    courseHoverDay = null;
+    renderCourseChart();
+  });
+  courseSvg.addEventListener("click", (event) => {
+    const day = WebGameCourseChart.dayAt(courseSvg, event);
+    if (!day) return;
+    courseHoverDay = null;
+    selectDay(day);
+  });
+}
+
+function ensureCourseMetric() {
+  const options = WebGameCourseChart.metricsFor(courseGameId);
+  if (!options.some((metric) => metric.id === courseMetricId)) courseMetricId = "accuracy";
+}
+
+/** 24 天、目前這一款、目前這一項。點的演算法與當天遊戲卡相同。 */
+function coursePoints() {
+  return TRAINING_DAYS.map((day) => {
+    const detail = detailFromSessions(state.sessions, day)[courseGameId] || null;
+    return WebGameCourseChart.metricPoint(detail, courseMetricId);
+  });
+}
+
+function renderCourseChart() {
+  const ready = Boolean(state.selectedStudentId) && state.reportStatus === "ready";
+  courseChart.hidden = !ready;
+  if (!ready) return;
+
+  ensureCourseMetric();
+  const metrics = WebGameCourseChart.metricsFor(courseGameId);
+  const signature = metrics.map((metric) => metric.id).join(",");
+  if (courseMetric.dataset.metrics !== signature) {
+    courseMetric.innerHTML = metrics.map((metric) =>
+      `<option value="${metric.id}">${escapeHtml(metric.name)}</option>`
+    ).join("");
+    courseMetric.dataset.metrics = signature;
+  }
+  if (courseMetric.value !== courseMetricId) courseMetric.value = courseMetricId;
+
+  const game = GAMES.find((item) => item.id === courseGameId);
+  courseGames.querySelectorAll("[data-game]").forEach((button) => {
+    const selected = button.dataset.game === courseGameId;
+    button.classList.toggle("is-selected", selected);
+    button.setAttribute("aria-pressed", selected ? "true" : "false");
+  });
+
+  const points = coursePoints();
+  const metric = metrics.find((item) => item.id === courseMetricId);
+  courseSvg.setAttribute("aria-label", `${game.name}的${metric.name}`);
+  WebGameCourseChart.draw(courseSvg, {
+    values: points.map((point) => (point ? point.value : null)),
+    color: WebGameCourseChart.COLORS[courseGameId],
+    unit: metric.unit,
+    activeDay: courseHoverDay || state.selectedDay,
+  });
+  courseReadout.textContent = courseReadoutText(points, game, metric);
+}
+
+function courseReadoutText(points, game, metric) {
+  if (!points.some(Boolean)) return `${game.name}尚無${metric.name}。`;
+  const day = courseHoverDay || state.selectedDay;
+  if (!day) return `目前是${game.name}的${metric.name}。滑過看某一天，點一下會選到下面的天數。`;
+  const point = points[day - 1];
+  const prefix = courseHoverDay ? `第 ${day} 天` : `已選第 ${day} 天`;
+  return point ? `${prefix}　${metric.name} ${point.text}` : `${prefix}　這天沒有${metric.name}`;
 }
 
 function renderRecords() {
@@ -335,12 +440,7 @@ function renderLevelDetail(detail, gameId) {
 
 function renderMetrics(detail, gameId) {
   const total = finiteOrNull(detail.questionCount);
-  const wrong = finiteOrNull(detail.wrongCount);
-  const correct = finiteOrNull(detail.correctCount);
-  const denom = total != null && total > 0
-    ? total
-    : (correct != null && wrong != null ? correct + wrong : NaN);
-  const error = wrong != null && Number.isFinite(denom) && denom > 0 ? wrong / denom : NaN;
+  const error = WebGameCourseChart.errorRatio(detail);
   const rows = [
     ["遊玩時間", formatDuration(detail.duration)],
     ["平均反應時間", formatDuration(detail.avgReactionMs)],
@@ -360,21 +460,11 @@ function renderMetrics(detail, gameId) {
 }
 
 function formatDuration(value) {
-  // Number(null) 是 0（有限數字），不能直接丟進 Number.isFinite 判斷，
-  // 否則沒有紀錄（null）會被當成「剛好是 0」，顯示「0.0 秒」而不是「—」。
-  if (value == null) return "—";
-  const number = Number(value);
-  if (!Number.isFinite(number)) return "—";
-  return `${(number / 1000).toFixed(1)} 秒`;
+  return WebGameCourseChart.formatDuration(value);
 }
 
 function formatAccuracy(value) {
-  // 同 formatDuration：Number(null) 是 0，要先排除 null 才不會誤判成「剛好是 0%」。
-  if (value == null) return "—";
-  const number = Number(value);
-  if (!Number.isFinite(number)) return "—";
-  const percent = number <= 1 ? Math.round(number * 100) : Math.round(number);
-  return `${percent}%`;
+  return WebGameCourseChart.formatAccuracy(value);
 }
 
 /** 施測都在台灣，時間一律以台灣時間（UTC+8）顯示，不跟著裝置時區。 */
