@@ -18,7 +18,7 @@ lock file。`pip install` 每次都抓當下最新版，本機、CI、部署三�
 ## 決策
 
 - 新增 `pyproject.toml`：`[project].dependencies` 放原本 `requirements.txt` 的四項、
-  `[dependency-groups].dev` 放 `pytest`、`httpx`。`requires-python = ">=3.10"`。
+  `[dependency-groups].dev` 放 `pytest`、`httpx`。`requires-python = ">=3.10"`（2026-12-19 起改為 `>=3.11`，原因見 README「開發」）。
 - 明確加上 `anyio<4.10` 約束，直到 `starlette` 端修正。
 - `uv lock` 產生 `uv.lock` 並**進版控** —— 版本從此鎖定。
 - 日常指令改為 `uv sync --group dev`、`uv run uvicorn …`、`uv run pytest`。
