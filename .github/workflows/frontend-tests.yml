@@ -109,7 +109,7 @@ jobs:
 
   e2e-dat:
     name: 瀏覽器測試：動物追擊令（tests/e2e）
-    # Playwright 1.58.2 不支援 ubuntu-latest（26.04），裝不了 Chromium。升級 Playwright 後可改回 ubuntu-latest。
+    # 和另外兩個瀏覽器 job 用同一個映像（這套的 playwright-core 是 1.63，不受 1.58.2 的限制）。
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
@@ -130,5 +130,11 @@ jobs:
       - name: 安裝 Chromium
         run: npx playwright-core install --with-deps chromium
 
+      # 這套用 node --test，沒有內建的重試。CI 上偶爾有一則因頁面剛好在導頁而失敗
+      # （page.evaluate: Execution context was destroyed），所以失敗時整套重跑一次，並留下警告。
       - name: E2E
-        run: npm run test:e2e
+        run: |
+          if ! npm run test:e2e; then
+            echo "::warning::動物追擊令的瀏覽器測試第一次失敗，重跑一次。兩次都失敗才算失敗。"
+            npm run test:e2e
+          fi
