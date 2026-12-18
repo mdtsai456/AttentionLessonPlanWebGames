@@ -48,10 +48,13 @@ test('有操作時送 heartbeat（帶本人 token），延長本機到期時間'
   await openSelect(page);
   const before = await page.evaluate(() => Number(sessionStorage.getItem('login_expires_at')));
 
-  await page.mouse.move(200, 200);
-  await page.keyboard.press('Shift');
-
-  await expect.poll(() => calls.heartbeat.length).toBe(1);
+  // session-timeout.js 在頁面顯示之後才載入；機器慢時第一次按鍵可能早於它掛上事件，所以按到送出為止。
+  // 一分鐘內只會送一次 heartbeat，多按幾次不會多送。
+  await expect(async () => {
+    await page.mouse.move(200, 200);
+    await page.keyboard.press('Shift');
+    expect(calls.heartbeat.length).toBe(1);
+  }).toPass();
   expect(calls.heartbeat[0]).toMatch(/^Bearer student-token\./);
   await expect.poll(() => page.evaluate(() => Number(sessionStorage.getItem('login_expires_at'))))
     .toBeGreaterThan(before + 1000 * 1000);
