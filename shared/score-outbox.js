@@ -10,6 +10,9 @@
   const REJECTED_PREFIX = 'webgame_rejected_';
   // 賽道攔截自己的被拒暫存（DCCS_*/js/net/client.js），選遊戲頁要一起列出來。
   const DCCS_REJECTED_PREFIX = 'dccs_rejected_';
+  // 賽道攔截的待送暫存。它自己只在開啟賽道攔截時補送；這裡（選遊戲頁與另外四款遊戲載入時）也替它補送，
+  // 學生之後沒再開賽道攔截，成績也送得出去。賽道攔截的頁面沒有載入這支程式，不會兩邊同時送。
+  const DCCS_PENDING_PREFIX = 'dccs_pending_';
   // 這些 4xx 之後可能會成功（重新登入、稍後再試），其餘 4xx 視為永久拒絕。
   const RETRYABLE_CLIENT_STATUSES = new Set([401, 403, 408, 429]);
 
@@ -138,7 +141,7 @@
     const result = { attempted: 0, sent: 0, failed: 0, rejected: 0 };
     const store = storage();
     if (!store || !api || !api.submitSession || !api.sessionPlayer) return result;
-    for (const { key, payload } of collect(PENDING_PREFIX)) {
+    for (const { key, payload } of collect(PENDING_PREFIX).concat(collect(DCCS_PENDING_PREFIX, false))) {
       // 不是目前登入學生的成績不送；雙人成績要等雙人登入（需要搭檔的 token）。
       if (api.sessionPlayer(payload) < 0) continue;
       result.attempted += 1;
@@ -158,7 +161,10 @@
       if (isPermanentRejection(status)) {
         console.error('成績被伺服器拒絕，已移出待送佇列（需要人工處理）：', status, payload);
         try {
-          store.setItem(key.replace(PENDING_PREFIX, REJECTED_PREFIX), JSON.stringify(payload));
+          const rejectedKey = key.startsWith(DCCS_PENDING_PREFIX)
+            ? key.replace(DCCS_PENDING_PREFIX, DCCS_REJECTED_PREFIX)
+            : key.replace(PENDING_PREFIX, REJECTED_PREFIX);
+          store.setItem(rejectedKey, JSON.stringify(payload));
           store.removeItem(key);
         } catch (_err) {
           // 移不過去就留在原處。

@@ -2,7 +2,7 @@
 // Select / 學生選遊戲頁
 // 單人模式顯示五款遊戲與一份進度。雙人模式左右各顯示一份選單，不含指令出擊，
 // 並分別顯示當日進度。兩人皆按 ENTER 且選擇相同遊戲後，才進入遊戲。
-// 進度使用後端的當日場次。DCCS 完成前 3 關為 50%，完成後段或其他遊戲為 100%。
+// 進度使用後端的當日場次。五款遊戲都是完成前 3 關為 50%，打完後段為 100%。
 // =============================================================================
 
 const { GAMES, emptyProgress, dayProgress, normalizeProgress } = WebGameApi;
@@ -73,11 +73,11 @@ async function init() {
     players[2].progressByGame = emptyProgress(DUO_GAMES);
     renderPlayerGames(1);
     renderPlayerGames(2);
-    fetchStudentProgress(1).then((progress) => {
+    resentScores().then(() => fetchStudentProgress(1)).then((progress) => {
       players[1].progressByGame = progress;
       renderPlayerGames(1);
     });
-    fetchStudentProgress(2).then((progress) => {
+    resentScores().then(() => fetchStudentProgress(2)).then((progress) => {
       players[2].progressByGame = progress;
       renderPlayerGames(2);
     });
@@ -87,8 +87,22 @@ async function init() {
   dualStage.hidden = true;
   state.progressByGame = emptyProgress(GAMES);
   renderGames();
+  await resentScores();
   state.progressByGame = await fetchStudentProgress(1);
   renderGames();
+}
+
+/**
+ * 等載入時的補送結束（最多 3 秒）再查進度。留在這台電腦的第 3 關成績剛補送時，
+ * 如果同時去查報表，會查到補送前的結果：進度顯示 0%，進遊戲也會從第 1 關而不是第 4 關開始。
+ * 沒有待送成績時立刻結束。
+ */
+function resentScores() {
+  if (!window.WebGameOutbox) return Promise.resolve();
+  return Promise.race([
+    WebGameOutbox.flush().catch(() => {}),
+    new Promise((resolve) => setTimeout(resolve, 3000)),
+  ]);
 }
 
 /** 學生登入時填的第幾天。slot 1 可沿用舊版的 current_day。 */

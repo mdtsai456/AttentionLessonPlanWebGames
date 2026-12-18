@@ -116,3 +116,48 @@ def test_oversized_login_field_is_rejected_before_lookup(monkeypatch, path, fetc
 
     assert response.status_code == 422
     assert fetched == []
+
+
+@pytest.mark.parametrize(
+    ("path", "fetch_name"),
+    [
+        ("/api/auth/teacher/login", "fetch_teacher_by_account"),
+        ("/api/auth/student/login", "fetch_student_by_account"),
+    ],
+)
+def test_concurrent_wrong_passwords_cannot_exceed_the_failure_limit(monkeypatch, path, fetch_name):
+    """同時送出的錯誤密碼不能全部先通過鎖定檢查：真正驗證密碼的次數不超過 MAX_FAILURES。"""
+    import threading
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    login_throttle.reset()
+    row = {
+        "teacher_id": 1, "name": "王老師", "school": "A",
+        "grade": "G1", "case_id": "S01", "password_hash": hash_password("right-password"),
+    }
+    monkeypatch.setattr(queries, fetch_name, lambda account: row)
+    verified = []
+    counter_lock = threading.Lock()
+
+    def slow_verify(password, stored):
+        # 放慢驗證，讓沒有被序列化的請求有時間全部擠過鎖定檢查。
+        time.sleep(0.02)
+        with counter_lock:
+            verified.append(password)
+        return False
+
+    monkeypatch.setattr(auth_router, "verify_password", slow_verify)
+    attempts = login_throttle.MAX_FAILURES * 3
+
+    with TestClient(main.app) as client:
+        with ThreadPoolExecutor(max_workers=attempts) as pool:
+            statuses = list(pool.map(
+                lambda _: client.post(path, json={"account": "X777", "password": "wrong"}).status_code,
+                range(attempts),
+            ))
+
+    assert len(verified) == login_throttle.MAX_FAILURES
+    assert statuses.count(401) == login_throttle.MAX_FAILURES
+    assert statuses.count(429) == attempts - login_throttle.MAX_FAILURES
+    login_throttle.reset()

@@ -13,7 +13,7 @@
 | `api-base.js` | 所有頁面 | 決定後端 API 位址（`window.resolveApiBase()`），規則見下方。在 `<head>` 最先同步載入，其他腳本都用它。 |
 | `api.js` | 登入、選關、成績 | 登入、登出、查報告、送成績。五款遊戲清單 `GAMES`，`dayProgress` 把某一天的場次換成各遊戲 0／50／100 進度（`Select/`、`Teacher_platform/` 共用）。`uuid()` 產生成績的 `submissionId` 與雙人局的 `pairId`。`fetchAssetFiles(game, { player })` 帶該玩家的 token 向後端 `/api/assets/me` 要學生素材（完整網址），沒登入、失敗或 5 秒逾時回空陣列。 |
 | `second-half.js` | 遊戲頁 | `WebGameSecondHalf.startStage(gameId, { mode, slots })` 決定這一局從第幾關開始：每位學生（`slots` 是 `[1]` 或 `[1, 2]`）在同一個課次（登入時填的「第幾天」）、同遊戲、同模式（`single`／`double`）的後端成績都有 stage 3、沒有 stage 4 以上（沒有 stage 的紀錄當成已完成），就回 4，否則回 1。讀報表的方式與 sessionStorage 欄位同選遊戲頁；讀取失敗、缺登入資料或超過 5 秒（`WebGameRuntime.nativeSetTimeout`）都回 1。只在進場自動開始前呼叫；練習模式與「再玩一次」不呼叫。 |
-| `session-timeout.js` | 已登入頁面 | 依登入回傳的剩餘秒數 `expiresIn` 加上本機收到回應的時間計算到期（不受裝置時鐘快慢影響；舊後端沒有 `expiresIn` 時改用 `expiresAt`），到期時先問後端，真的失效才清掉本機登入並回 `Home/`；連不上後端時不登出，30 秒後再問。有操作時最多每分鐘送一次 `/auth/heartbeat` 延長登入，每個請求 15 秒逾時。計時器分段等待，超過 24.8 天也不會溢位。 |
+| `session-timeout.js` | 已登入頁面 | 依登入回傳的剩餘秒數 `expiresIn` 加上本機收到回應的時間計算到期（不受裝置時鐘快慢影響；舊後端沒有 `expiresIn` 時改用 `expiresAt`），到期時先問後端，真的失效才清掉本機登入並回 `Home/`；連不上後端時不登出、不離開頁面，30 秒後再問（功能頁由 `require-student.js` 的 `validate('expiry')` 處理；首次載入與從上一頁返回時連不上，仍導回 `Home/?auth=retry`）。有操作時最多每分鐘送一次 `/auth/heartbeat` 延長登入，每個請求 15 秒逾時。計時器分段等待，超過 24.8 天也不會溢位。 |
 | `game-runtime.js` | 遊戲頁 | 驗證或離開期間暫停 `setTimeout` 與動畫幀，回來後扣掉這段時間。`pause(reason)`／`resume(reason)` 依原因計數，全部解除才恢復；`nativeSetTimeout` 給網路請求的逾時用，暫停時照常運作。 |
 | `audio.js` | 遊戲頁 | 答對／答錯／過關提示音，用 Web Audio 即時產生，不需音檔。靜音偏好存在 localStorage。 |
 | `game-lock.js` | 遊戲頁 | 同帳號兩個分頁不能同時玩同一款遊戲：進場向後端取鎖，每 10 秒送心跳（用原生計時器，遊戲暫停時照送），`leaveTo` 離開時釋放；取鎖回應回來前就離開的話，鎖一回來就放掉（見 `backend/docs/adr/0006-game-lock.md`）。 |
@@ -45,7 +45,7 @@
 
 ### 送不出去的成績（`score-outbox.js`）
 
-動物追擊令、漂浮泡泡、指令出擊、勇闖迷宮（單人與雙人）都透過 `WebGameOutbox.submit` 送成績。賽道攔截有自己的一套（`dccs_pending_*`，見 `DCCS_single/README.md`），規則相同、暫存分開。
+動物追擊令、漂浮泡泡、指令出擊、勇闖迷宮（單人與雙人）都透過 `WebGameOutbox.submit` 送成績。賽道攔截有自己的一套（`dccs_pending_*`，見 `DCCS_single/README.md`）：永久拒絕與暫時失敗的判斷相同，但每次失敗各留一筆（不合併同一局）。它自己只在開啟賽道攔截時補送；選遊戲頁與另外四款遊戲載入時，`score-outbox.js` 也會替它補送 `dccs_pending_*`（被拒的移到 `dccs_rejected_*`）。
 
 - **留底**：每次送失敗（連不上、逾時、後端回非 2xx）就把成績本文存進 localStorage，key 是 `webgame_pending_<毫秒>_<亂數>`，不含 token。不必等學生按離開，直接關掉分頁也留得住。同一位學生同一局（同一個 `submissionId`）只留一筆：第 6 關取代第 3 關，較低的關卡不會蓋掉較高的。之後同一局送成功就刪掉。
 - **補送**：選遊戲頁與這四款遊戲的頁面載入時（登入驗證通過後）在背景補送一次，不擋住遊戲開始。沿用原本的 `submissionId`，後端認得同一筆，不會多存一列。

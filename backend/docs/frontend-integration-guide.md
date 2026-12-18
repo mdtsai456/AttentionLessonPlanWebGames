@@ -517,8 +517,9 @@ const url = `${BASE}/api/schools/${encodeURIComponent(school)}/teachers`;
 - 依 `gameType` 字母序排列，固定 5 項。
 - `doubleCapable: false` 的遊戲（`IM`）在雙人模式下**不要顯示**卡片
   （目前沒有雙人版）。
-- 用這支動態拿清單，**不要在前端另外寫死一份**——`school` 曾經被前端寫死、後端
-  一改前端就跟著壞，這支就是為了不重演那次。
+- 現行前端沒有呼叫這支：遊戲清單寫在 `shared/api.js` 的 `GAMES`，雙人選單在
+  `Select/app.js` 排除指令出擊。新增或下架遊戲時，後端（`KNOWN_GAME_NAMES`／
+  `DOUBLE_CAPABLE_GAMES`）和 `shared/api.js` 要一起改。
 
 ---
 
@@ -529,7 +530,7 @@ const url = `${BASE}/api/schools/${encodeURIComponent(school)}/teachers`;
 - 每位學生記自己一筆，所以在「單一學生」的報告頁裡，一場雙人局也只看到這位學生那筆。
 - 對前端的唯一影響：**凡是標示遊戲的地方都多一個 `mode`**，`summaryByGame` / `trends`
   的元素數量可能變多（同一遊戲拆 single/double 兩份）。
-- `pair_id`（雙人局搭檔連結）**不會出現在任何回應裡**，前端用不到。
+- `pair_id`（雙人局搭檔連結）不會出現在 `/report`、`/sessions` 的回應裡，前端用不到；只有分析匯出（`analysis-export.md`）會回 `pairId`。
 
 ---
 
@@ -592,8 +593,9 @@ const url = `${BASE}/api/schools/${encodeURIComponent(school)}/teachers`;
   進 Select/ → 只顯示有雙人版的遊戲
 ```
 
-- `token` 是之後每支受保護 API 都要帶的東西，`sessionStorage` 存最合理——重新整理
-  頁面後還在，關掉分頁/瀏覽器就消失，跟伺服器端的閒置過期時間搭配剛好。
+- `token` 是之後每支受保護 API 都要帶的東西，存在各分頁的 `sessionStorage`。另有一份副本在
+  `localStorage`（`webgame_login`，`shared/login-share.js`），讓同一個瀏覽器的新分頁沿用登入：
+  最後一個分頁關掉 30 秒後不再沿用；超過 3 分鐘沒有分頁回報時，下次載入頁面會刪除副本並向後端登出。
 - 收到 `401` → 清掉 `sessionStorage` 裡的登入狀態、導回 `Home/`（token 過期了）。
 - 「登出」＝呼叫 `POST /api/auth/logout`（best-effort，失敗也沒關係）＋清掉
   `sessionStorage`＋導回登入頁。

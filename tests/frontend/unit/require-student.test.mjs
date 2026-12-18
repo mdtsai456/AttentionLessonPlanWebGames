@@ -8,6 +8,7 @@ const student = { user_role: 'student', game_mode: 'single', token: 't1', grade:
 const body = { role: 'student', grade: 'G1', caseId: 'S01', school: 'A', studentKey: 'G1_S01', expiresAt: new Date(Date.now() + 3600000).toISOString() };
 async function guard({ storage = { ...student }, mode = 'single', role = 'student', response = body, status = 200, offline = false, storageThrows = false, DateImpl = Date, apiBaseUrl } = {}) {
   const replaced = [], listeners = {}, style = {}, requests = [], delays = [], urls = [];
+  const net = { offline, status: 0 };
   const document = {
     currentScript: { src: 'https://example.test/shared/require-student.js', dataset: { mode, role } },
     documentElement: { style, inert: false }, readyState: 'complete',
@@ -24,11 +25,11 @@ async function guard({ storage = { ...student }, mode = 'single', role = 'studen
     setTimeout: (fn, ms) => { delays.push(ms); const timer = setTimeout(fn, ms); timer.unref(); return timer; }, clearTimeout,
   };
   if (apiBaseUrl) window.API_BASE_URL = apiBaseUrl;
-  const fetch = async (url, options) => { urls.push(url); requests.push(options.headers.Authorization); if (offline) throw new Error('offline'); return { ok: status === 200, status, json: async () => response }; };
+  const fetch = async (url, options) => { urls.push(url); requests.push(options.headers.Authorization); if (net.offline) throw new Error('offline'); if (net.status) return { ok: false, status: net.status, json: async () => ({}) }; return { ok: status === 200, status, json: async () => response }; };
   vm.runInNewContext(API_BASE, { window });
   vm.runInNewContext(fs.readFileSync(`${SITE_ROOT}/shared/require-student.js`, 'utf8'), { window, document, sessionStorage, URL, Date: DateImpl, AbortController, fetch });
   await new Promise((resolve) => setImmediate(resolve));
-  return { window, document, replaced, requests, urls, storage, delays, async restore() { listeners.pageshow.forEach((fn) => fn({ persisted: true })); await new Promise((resolve) => setImmediate(resolve)); } };
+  return { net, window, document, replaced, requests, urls, storage, delays, async restore() { listeners.pageshow.forEach((fn) => fn({ persisted: true })); await new Promise((resolve) => setImmediate(resolve)); } };
 }
 for (const [label, storage] of [['未登入', {}], ['缺角色', { ...student, user_role: '' }], ['缺 token', { ...student, token: '' }], ['老師', { ...student, user_role: 'teacher' }], ['缺模式', { ...student, game_mode: '' }]]) {
   test(`${label}拒絕啟動`, async () => { const result = await guard({ storage }); assert.equal(result.document.documentElement.inert, true); assert.match(result.replaced[0], /Home\/index.html/); assert.equal(result.requests.length, 0); });
@@ -44,6 +45,32 @@ test('進錯模式回 Select', async () => { const result = await guard({ mode: 
 test('bfcache 已登出不恢復遊戲', async () => { const result = await guard(); Object.keys(result.storage).forEach((key) => delete result.storage[key]); await result.restore(); assert.match(result.replaced[0], /Home/); assert.equal(result.document.documentElement.inert, true); });
 test('bfcache 仍登入再次驗證', async () => { const result = await guard(); await result.restore(); assert.equal(result.requests.length, 2); assert.equal(result.window.WebGameAuth.active, true); });
 test('sessionStorage 不可用時仍回 Home', async () => { const result = await guard({ storageThrows: true }); assert.match(result.replaced[0], /Home/); });
+
+// 遊戲玩到一半登入到期、剛好連不上後端：不能把學生導走（這一關的成績會沒了），恢復頁面晚點再問。
+test('到期重新驗證時斷線：留在頁面、不清登入，30 秒後再問', async () => {
+  const result = await guard();
+  result.net.offline = true;
+  await result.window.WebGameAuth.revalidate();
+  assert.deepEqual(result.replaced, []);
+  assert.equal(result.storage.token, 't1');
+  assert.equal(result.document.documentElement.inert, false);
+  assert.equal(result.window.WebGameAuth.active, true);
+  assert.equal(result.delays.at(-1), 30000);
+});
+test('到期重新驗證時後端回 401：照常清掉登入回 Home', async () => {
+  const result = await guard();
+  result.net.status = 401;
+  await result.window.WebGameAuth.revalidate();
+  assert.match(result.replaced[0], /auth=expired/);
+  assert.deepEqual(result.storage, {});
+});
+test('從 bfcache 返回時斷線：仍導回 Home，不顯示沒驗證過的頁面', async () => {
+  const result = await guard();
+  result.net.offline = true;
+  await result.restore();
+  assert.match(result.replaced[0], /auth=retry/);
+  assert.equal(result.document.documentElement.inert, true);
+});
 
 // 模擬裝置時鐘比伺服器快 skewMs；expiresAt 是伺服器時鐘的絕對時間。
 function skewedDate(skewMs) {

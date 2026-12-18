@@ -230,3 +230,26 @@ test('listAllRejected：四款遊戲與賽道攔截的被拒成績都列出，�
   ]);
   assert.equal(storage.getItem('dccs_rejected_4'), '{壞掉');
 });
+
+// 賽道攔截的待送成績（dccs_pending_*）原本只在開啟賽道攔截時補送；選遊戲頁與其他遊戲載入時也要送。
+test('補送：賽道攔截的 dccs_pending_* 也一起送，成功後刪掉；別的學生的留著', async () => {
+  const mine = { lessonId: 'lesson_DCCS', data: { ...ME, mode: 'single', submissionId: 'dccs-1', stats: [] } };
+  const theirs = { lessonId: 'lesson_DCCS', data: { ...OTHER, mode: 'single', submissionId: 'dccs-2', stats: [] } };
+  const { instance, calls, storage } = outbox({
+    stored: { dccs_pending_1: JSON.stringify(mine), dccs_pending_2: JSON.stringify(theirs) },
+  });
+  const result = await instance.flush();
+  assert.equal(result.sent, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(calls.map((call) => call.payload))), [mine]);
+  assert.equal(storage.getItem('dccs_pending_1'), null);
+  assert.equal(storage.getItem('dccs_pending_2'), JSON.stringify(theirs));
+});
+
+test('補送：賽道攔截的成績被永久拒絕時移到 dccs_rejected_*', async () => {
+  const mine = { lessonId: 'lesson_DCCS', data: { ...ME, mode: 'single', submissionId: 'dccs-1', stats: [] } };
+  const { instance, storage } = outbox({ stored: { dccs_pending_1: JSON.stringify(mine) }, respond: () => 422 });
+  const result = await instance.flush();
+  assert.equal(result.rejected, 1);
+  assert.equal(storage.getItem('dccs_pending_1'), null);
+  assert.equal(storage.getItem('dccs_rejected_1'), JSON.stringify(mine));
+});

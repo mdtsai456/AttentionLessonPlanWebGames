@@ -18,11 +18,11 @@
 | `TGame` | 勇闖迷宮 | `Tutorial/TGame_tutorial.html` | `Tutorial/TGame_double_tutorial.html` |
 | `InstructionGame` | 指令出擊 | `Tutorial/InstructionGame_tutorial.html` | 雙人沒有這個遊戲 |
 
-模式看 `sessionStorage` 的 `game_mode`。`double` 與 `dual` 都當雙人。
+模式看 `sessionStorage` 的 `game_mode`（`single` 或 `double`）。
 
 ## 當天進度
 
-進頁時用該生 token 查 `GET /api/students/{studentKey}/report`。只算登入時填的那一天。
+進頁時先等留在這台電腦的成績補送完（`WebGameOutbox.flush()`，最多等 3 秒），再用該生 token 查 `GET /api/students/{studentKey}/report`。只算登入時填的那一天。
 
 進度來自 `shared/api.js` 的 `dayProgress`（與 `Teacher_platform/` 共用）：成績裡的關卡 `stage` 在 3 以內是 50%，超過是 100%。沒有 `stage` 的紀錄當成 100%。畫面只顯示 0、50、100 三格。查不到或連不上時，該生進度顯示 0，不阻擋選遊戲。
 

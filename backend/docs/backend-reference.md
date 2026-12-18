@@ -103,7 +103,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 | 狀況 | HTTP | body |
 |---|---|---|
 | 帳號或密碼錯 | `401` | `{"detail":"帳號或密碼錯誤"}` |
-| 同帳號密碼錯太多次 | `429` | `{"detail":"密碼錯誤次數太多，請 N 分鐘後再試"}`，`Retry-After` 標頭為秒數 |
+| 同帳號密碼錯太多次 | `429` | 老師：`{"detail":"密碼錯誤次數太多，請 N 分鐘後再試"}`；學生：`{"detail":"密碼錯誤次數太多，請找老師解除鎖定，或 N 分鐘後再試"}`。`Retry-After` 標頭為秒數 |
 | 沒帶 token／token 過期或無效 | `401` | `{"detail":"請重新登入"}` |
 | 查到不屬於自己的資料 | `403` | `{"detail":"無權查看其他場域資料"}` |
 | `studentKey` 格式錯 | `400` | `{"detail":"studentKey 格式應為 G1_S03（grade_caseId）"}` |
@@ -176,7 +176,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 | `start_time`／`end_time` | datetime | 未結束時 `end_time` 為 NULL（API 回應轉成 `""`） |
 | `game_type` | varchar(20) | `DAT`／`DCCS`／`EFT`／`IM`／`TGAME` |
 | `mode` | enum('single','double') | 預設 `single` |
-| `pair_id` | varchar(36) NULL | 雙人局的兩筆共用；後端只存不查 |
+| `pair_id` | varchar(36) NULL | 雙人局的兩筆共用；後端只存，僅分析匯出會回傳 |
 | `current_day` | int | 第幾個施測日 |
 
 **`dat_result`／`dccs_result`／`eft_result`／`im_result`／`tgame_result`** — 各遊戲細部成績
@@ -255,7 +255,7 @@ student ──┘
 
 依最小權限拆分（見 [ADR-0001](adr/0001-least-privilege-db-accounts.md)）：`app_ro`（讀，正式庫）、
 `game_writer`（成績、登入、遊戲鎖的寫入，正式庫；權限表見 `README.md`「資料庫帳號與權限」）、`seeder`（全權，只能 `_test`）、`root`（全權，人工維運用）。
-Railway 的部署沒有拆分，讀寫都用同一個 `webgames` 帳號（見 `README.md`「Railway 站登入帳號」）。
+Railway 的部署沒有拆分，讀寫都用同一個 `webgames` 帳號（見 `README.md`「資料庫帳號與權限」）。
 
 ### 3.4 怎麼幫一個人設密碼／查帳號
 
