@@ -7,6 +7,6 @@
     if (global.location.pathname.startsWith("/app/")) return global.location.origin + "/api";
     const { hostname, protocol } = global.location;
     if (hostname === "localhost" || hostname === "127.0.0.1") return `${protocol}//${hostname}:5001/api`;
-    return "https://attention-lesson-plan-data.zeabur.app/api";
+    return global.location.origin + "/api";
   };
 })(window);

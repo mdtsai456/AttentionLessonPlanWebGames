@@ -243,3 +243,25 @@ def test_malformed_probe_is_logged_without_echoing_it(api, caplog, probe):
     lines = [r.getMessage() for r in caplog.records if r.name == analysis.access_log.name]
     assert len(lines) == 1 and "識別格式或統編不符" in lines[0]
     assert f"probe_len={len(probe)}" in lines[0]
+
+
+def test_export_log_records_forwarded_address_behind_proxy(api, caplog):
+    """轉送主機後面，連線位址看不出是誰，所以把 X-Forwarded-For 一起記下來。"""
+    with caplog.at_level(logging.INFO, logger=analysis.access_log.name):
+        response = api.get(
+            PATH, headers={"X-Analysis-Key": SECRET, "X-Forwarded-For": "203.0.113.7, 10.0.0.1"}
+        )
+
+    assert response.status_code == 200
+    lines = [r.getMessage() for r in caplog.records if r.name == analysis.access_log.name]
+    assert "forwarded='203.0.113.7, 10.0.0.1'" in lines[-1]
+
+
+def test_forwarded_address_cannot_forge_another_log_line(api, caplog):
+    forged = "1.2.3.4\tanalysis.access INFO ip=9.9.9.9 " + "x" * 500
+    with caplog.at_level(logging.INFO, logger=analysis.access_log.name):
+        api.get(PATH, headers={"X-Analysis-Key": SECRET, "X-Forwarded-For": forged})
+
+    line = [r.getMessage() for r in caplog.records if r.name == analysis.access_log.name][-1]
+    assert "\t" not in line and "\n" not in line
+    assert len(line) < 500

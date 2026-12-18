@@ -79,7 +79,7 @@ Windows PowerShell 相同，指令逐字照打即可。互動式文件在
 <http://127.0.0.1:5001/docs>。
 
 `requirements.txt` / `requirements-dev.txt` 是 `uv export` 的產物，僅供不吃
-`pyproject.toml` 的部署流程（如現行 Zeabur）使用，**不要手改**；改相依請改
+`pyproject.toml` 的部署流程使用，**不要手改**；改相依請改
 `pyproject.toml` 後 `uv lock` 再重新 export。
 
 ## 測試
@@ -251,8 +251,8 @@ python3 manage_passwords.py teacher KMU 林老師 <新密碼> --prod
 
 | 帳號 | 權限 | 綁定庫 | 用途 |
 |---|---|---|---|
-| `app_ro` | `SELECT`（含 `login_session`：每次驗證 token 都要查） | 正式庫 | 部署（Zeabur）的讀取 API。`.env`／Zeabur 環境變數設它 |
-| `game_writer` | 見下方清單 | 正式庫 | 部署（Zeabur）的寫入：成績、登入、心跳、遊戲鎖 |
+| `app_ro` | `SELECT`（含 `login_session`：每次驗證 token 都要查） | 正式庫 | 部署的讀取 API。`.env`／部署平台的環境變數設它 |
+| `game_writer` | 見下方清單 | 正式庫 | 部署的寫入：成績、登入、心跳、遊戲鎖 |
 | `seeder` | `SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER` | **只** `_test` | 本機 `seed.py`（預設）與測試套件 |
 | `root` | 全權 | 全域 | 只人工維運；正式庫灌注走它 |
 

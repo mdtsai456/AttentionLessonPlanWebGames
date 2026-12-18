@@ -36,7 +36,7 @@
 1. 有 `window.API_BASE_URL` 就用它（去掉結尾斜線）。
 2. 網址在 `/app/` 底下時，用同一個 origin 的 `/api`。
 3. 主機是 `localhost` 或 `127.0.0.1` 時，打到該主機的 `5001` port。
-4. 其他情況打正式後端 `https://attention-lesson-plan-data.zeabur.app/api`。
+4. 其他情況用同一個 origin 的 `/api`。前後端分開部署時，請用第 1 項指定後端位址。
 
 ## 成績怎麼送
 

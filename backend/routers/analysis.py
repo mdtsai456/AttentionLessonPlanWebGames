@@ -46,8 +46,22 @@ def _hidden() -> HTTPException:
     return HTTPException(status_code=404, detail="Not Found")
 
 
+FORWARDED_LOG_LIMIT = 200
+
+
 def _caller(request: Request) -> str:
-    return request.client.host if request.client else "unknown"
+    """稽核紀錄裡的呼叫者：連線位址，加上轉送主機附上的來源位址。
+
+    部署在 Railway 的轉送主機後面，連線位址永遠是那台主機，看不出是誰；
+    X-Forwarded-For 才有原始來源。但這個標頭呼叫者自己也能填，所以只供事後追查，
+    不可拿來判斷要不要放行。
+    """
+    host = request.client.host if request.client else "unknown"
+    forwarded = request.headers.get("x-forwarded-for")
+    if not forwarded:
+        return host
+    # repr 會把換行等控制字元轉義，避免偽造出另一行紀錄。
+    return f"{host} forwarded={forwarded[:FORWARDED_LOG_LIMIT]!r}"
 
 
 def configured_key() -> str | None:
