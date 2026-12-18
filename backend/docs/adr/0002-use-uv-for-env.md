@@ -2,6 +2,8 @@
 
 日期：2026-09-08 · 狀態：accepted
 
+> 修訂（2026-12）：部署已由 Zeabur 改為 Railway，文中的 Zeabur 是當時的狀況。
+
 ## 脈絡
 
 `requirements.txt` / `requirements-dev.txt` 只寫下限（`fastapi>=0.110.0`…），沒有

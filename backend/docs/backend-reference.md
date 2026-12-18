@@ -12,7 +12,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
   [`adr/0004-teacher-student-password-login.md`](adr/0004-teacher-student-password-login.md)
 - Unity 對接細節：[`unity-integration-guide.md`](unity-integration-guide.md)
 
-最後更新：2026-12-16。
+最後更新：2026-12-18。
 
 ---
 
@@ -189,7 +189,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 | `correct_count`／`wrong_count` | int | |
 | `accuracy` | double | 0–1 |
 | `duration` | double | 毫秒 |
-| `stage` | int | 實際作答題數／關卡數 |
+| `stage` | int | 打到第幾關（0–6） |
 | `level_accuracy` | varchar(64) NULL | 每一關的正確率，逗號分隔；API 回成 `levelAccuracy` 陣列 |
 | `avg_reaction_ms` | double NULL | 平均反應時間（毫秒）→ `avgReactionMs` |
 | `question_count` | int NULL | 題數 → `questionCount`；指令出擊不送 |
@@ -220,7 +220,7 @@ student ──┘
 
 | 檔案 | 職責 |
 |---|---|
-| `main.py` | 建立 app、掛載所有 router、CORS 設定、`/`、`/health`、`/demo` |
+| `main.py` | 建立 app、掛載所有 router、CORS 設定、安全標頭、舊網址轉址、`/app` 靜態頁面、`/`、`/health`、`/demo` |
 | `db.py` | MariaDB 連線設定（read/write 兩組帳密） |
 | `auth.py` | 密碼雜湊（`hash_password`/`verify_password`）、token 產生，純函式 |
 | `errors.py` | 共用的 `db_error()`（DB 例外轉成不洩漏細節的 500） |

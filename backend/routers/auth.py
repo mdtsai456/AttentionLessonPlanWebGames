@@ -59,9 +59,10 @@ def _lookup(fetch, account_name: str) -> dict | None:
     """帳號一律是英數字。含其他字元的直接當成不存在，不查資料庫。
 
     MariaDB 比對帳號時不分大小寫也不分重音（Ś001 會對到 S001），但登入失敗次數是照
-    字面分開計的；放行的話，換個長得像的寫法就能多猜一輪密碼。
+    字面分開計的；放行的話，換個長得像的寫法就能多猜一輪密碼。控制字元（S001\x01）
+    在比對時同樣會被忽略，所以只收 ASCII 英數字，不是只擋非 ASCII。
     """
-    if not account_name.isascii():
+    if not (account_name.isascii() and account_name.isalnum()):
         return None
     return fetch(account_name)
 

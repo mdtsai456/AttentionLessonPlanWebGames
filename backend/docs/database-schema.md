@@ -65,6 +65,7 @@ erDiagram
         varchar case_id FK "學生登入才填"
         varchar school FK "學生登入才填"
         datetime expires_at "閒置 30 分鐘過期，最多 8 小時"
+        datetime created_at "登入時間，8 小時上限由此起算"
     }
     assessment_result {
         varchar grade PK "FK 到 student"
@@ -270,4 +271,4 @@ DBeaver Community 內建：
 3. 它會自動畫出所有表和外鍵連線
 4. 右鍵圖 → **Save Diagram as → PNG / SVG** 可匯出成圖片給廠商
 
-（`AttentionLessonPlan` 目前 `student` / 5 張結果表是空的 —— 空表不影響 ER 圖，結構照樣畫得出來。）
+（空表不影響 ER 圖，結構照樣畫得出來。）

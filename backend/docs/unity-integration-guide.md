@@ -22,7 +22,7 @@ IM 僅有單人版；TGame 有雙人版。所有遊戲寫入均適用此授權�
 ## 1. Endpoint
 
 ```
-POST  https://attention-lesson-plan-data.zeabur.app/api/sessions
+POST  https://webgames-production-a67122fc.up.railway.app/api/sessions
 Content-Type: application/json
 ```
 
@@ -32,7 +32,7 @@ Content-Type: application/json
 - 雙人每筆另帶 `X-Partner-Authorization: Bearer <搭檔學生 token>`。兩個 token 都必須有效、未過期、未撤銷，且皆屬於學生。
 - `data.grade`／`caseId`／`school` 必須與 **Authorization 本人**完全一致。不得使用預設學生身分；可由 `GET /api/auth/me` 查詢身分、`expiresAt` 及剩餘秒數 `expiresIn`（回應 `Cache-Control: no-store`）。
 - 缺 token、假 token、過期或已撤銷回 `401`；老師 token 或成績身分不符回 `403`，均不寫入。
-- 不新增同校或不同帳號限制。Token 只放 headers，不寫入成績 payload 或待送佇列。
+- 可跨場域；搭檔不可與本人是同一位學生（`400`）。同一位學生同一天同一款遊戲最多 20 場（`409`）。Token 只放 headers，不寫入成績 payload 或待送佇列。
 
 ---
 
@@ -48,12 +48,13 @@ Content-Type: application/json
     "currentDay": 5,
     "startTime": 1725000000000,
     "endTime":   1725000360000,
+    "submissionId": "0b9a4c1e-5d2f-4a63-8e17-3c6f9d2a7b10",
     "stats": [
       { "apiname": "DAT_correct",  "value": 18 },
       { "apiname": "DAT_wrong",    "value": 3  },
       { "apiname": "DAT_accuracy", "value": 0.85 },
       { "apiname": "DAT_duration", "value": 175635 },
-      { "apiname": "DAT_stage",    "value": 8 }
+      { "apiname": "DAT_stage",    "value": 6 }
     ]
   }
 }
@@ -96,13 +97,14 @@ Content-Type: application/json
 
     "mode": "double",
     "pairId": "6f1c8e2a-3b7d-4e11-9a52-0c9d7f2b1e44",
+    "submissionId": "0b9a4c1e-5d2f-4a63-8e17-3c6f9d2a7b10",
 
     "stats": [
       { "apiname": "DAT_correct",  "value": 20 },
       { "apiname": "DAT_wrong",    "value": 2  },
       { "apiname": "DAT_accuracy", "value": 0.90 },
       { "apiname": "DAT_duration", "value": 176000 },
-      { "apiname": "DAT_stage",    "value": 9 }
+      { "apiname": "DAT_stage",    "value": 6 }
     ]
   }
 }
@@ -165,7 +167,7 @@ string pairId = System.Guid.NewGuid().ToString();   // 例："6f1c8e2a-3b7d-4e11
 - 不同學生就算剛好送了同一個 `submissionId`，也會得到不同的 `sessionId`，各自寫入，
   不會互相覆蓋或被當成重送。
 - 不是 UUID 格式回 `400` `{"detail": "submissionId 格式錯誤"}`。
-- 不帶就跟以前一樣，由後端產生 `sessionId`。網頁版五個遊戲都會帶，同一局共用一個。
+- `submissionId` 必填，不帶回 `422`。網頁版五個遊戲都會帶，同一局共用一個。
 
 ---
 
@@ -277,10 +279,11 @@ curl -X POST "$BASE/api/sessions" -H "Content-Type: application/json" \
     "grade": "G1", "caseId": "S99", "school": "KMU",
     "currentDay": 1, "startTime": 1725000000000, "endTime": 1725000360000,
     "mode": "double", "pairId": "test-pair-0001",
+    "submissionId": "0b9a4c1e-5d2f-4a63-8e17-3c6f9d2a7b10",
     "stats": [
       {"apiname":"DAT_correct","value":20},{"apiname":"DAT_wrong","value":2},
       {"apiname":"DAT_accuracy","value":0.9},{"apiname":"DAT_duration","value":176000},
-      {"apiname":"DAT_stage","value":9}
+      {"apiname":"DAT_stage","value":6}
     ]
   }
 }'

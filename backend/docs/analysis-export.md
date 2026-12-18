@@ -98,9 +98,9 @@ curl -H "X-Analysis-Key: $ANALYSIS_API_KEY" \
 端點啟用後，每次匯出與每次被拒絕（通關碼錯誤、識別格式或統編不符、查無老師），都會在服務日誌寫一行（logger 名稱 `analysis.access`）。端點未啟用時回 404，不寫紀錄。例如：
 
 ```
-2026-12-16 08:30:00,123 analysis.access INFO 匯出 ip=203.0.113.7 account=T001 school=KMU students=6 sessions=41
-2026-12-16 08:31:10,456 analysis.access WARNING 拒絕：通關碼錯誤 ip=203.0.113.7 path=/api/analysis/T001+02750963/records
+2026-12-16 08:30:00,123 analysis.access INFO 匯出 ip=100.64.0.2 forwarded='203.0.113.7' account=T001 school=KMU students=6 sessions=41
+2026-12-16 08:31:10,456 analysis.access WARNING 拒絕：通關碼錯誤 ip=100.64.0.2 forwarded='203.0.113.7' path=/api/analysis/T001+02750963/records
 ```
 
-紀錄不含通關碼。`ip` 是服務看到的連線來源；經過平台的代理時，可能是代理的位址。
+紀錄不含通關碼。`ip` 是服務看到的連線位址，在 Railway 上是平台的轉送主機；`forwarded` 是 `X-Forwarded-For` 標頭的內容（最多 200 個字元），沒有這個標頭時不寫。這個標頭呼叫者自己也能填，只供事後追查。
 這個端點沒有限流：通關碼是 32 個字元以上的亂數，猜不到；懷疑外流時請直接更換。
