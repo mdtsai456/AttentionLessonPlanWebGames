@@ -97,24 +97,40 @@ uv run pytest -q
 
 ## 假資料（seed）
 
-`seed.py` 灌一批可重現的假資料，供本機開發／demo 肉眼看 API：3 校 × 6 生共 18 位學生，
-施測日是第 1～24 天（A 梯次 1–12、B 梯次 13–24）。每位學生從所有可能場次（每天 5 款
-單人版，加上指定日的 DAT/DCCS/EFT 雙人版）抽出 10～20 場，共 254 場，含撐起 trends
-折線的進步趨勢。每人場數由 `seed.py` 的 `MIN_SESSIONS_PER_STUDENT`／
-`MAX_SESSIONS_PER_STUDENT` 決定。先清空再灌、固定亂數種子，重跑結果一致。設計見
-[`docs/superpowers/plans/2026-07-10-seed-mock-data.md`](docs/superpowers/plans/2026-07-10-seed-mock-data.md)。
+`seed.py` 灌一批可重現的假資料，供本機開發／demo 看 API 與老師平台：3 校 × 6 生共 18 位學生，
+約 2,350 場。資料照療程規則產生：
+
+- **日程**：做一個月、休一個月、做一個月。做的月份每週一、三、五各一次，共 24 次
+  （第 1–12 次是 2026-09-28～10-23，第 13–24 次是 2026-11-23～12-18）。
+- **一次的內容**：5 款遊戲各玩一遍，每款 6 關、約 6 分鐘。約兩成分兩段玩
+  （前 3 關一列 `stage` 3，後 3 關另一列 `stage` 6 且只有 3 個各關正確率），
+  少數只玩了前 3 關。動物追擊令、賽道攔截、漂浮泡泡、勇闖迷宮約四分之一是雙人場，
+  雙人場取代當次該款的單人場；指令出擊只有單人。
+- **缺席**：每位學生約一成的次數沒來，那一次沒有任何紀錄。
+- **趨勢**：場域的單人平均正確率從約 62% 緩升到約 72%，每次之間有起伏，休息一個月回來的
+  第一週小退步再回升；反應時間縮短約一成。每 6 位學生裡 4 位進步、1 位持平、1 位略退。
+- **欄位**：各關正確率、平均反應時間、總題數都有值；瞄準比與專注時間只有動物追擊令有；
+  指令出擊不填總題數，與實際遊戲相同。
+
+每位學生各用一組固定的亂數，重跑結果一致，名冊增減也不影響其他學生的成績。
+數字都由 `seed.py` 開頭的常數決定。
 
 ```bash
-uv run python seed.py          # 預設 → 灌 TEST_DB_NAME 的 _test 庫（需名字結尾 _test）
+uv run python seed.py --preview        # 不連資料庫，只印出每個訓練週的平均
+uv run python seed.py                  # 灌 TEST_DB_NAME 的 _test 庫（需名字結尾 _test）：清空學生與成績後重灌
+uv run python seed.py --scores-only    # 只清成績，替資料庫裡現有的學生重灌；帳號、密碼不動
 ```
 
-`--prod` 才會改灌正式庫（先清空再灌），且正式庫走 root 閘門（`seeder` 帳號無正式庫權限）：
+`--prod` 才會改灌正式庫，且正式庫走 root 閘門（`seeder` 帳號無正式庫權限）：
 
 ```bash
-DB_USER=root DB_PASSWORD='<root密碼>' uv run python seed.py --prod
+DB_USER=root DB_PASSWORD='<root密碼>' uv run python seed.py --prod                 # 清空學生與成績後重灌
+DB_USER=root DB_PASSWORD='<root密碼>' uv run python seed.py --prod --scores-only   # 保留帳號，只換成績
 ```
 
-**注意：一旦正式庫存有真實受試者資料，`--prod`（先清空再灌）會刪掉真資料，應停用。**
+刪除與插入在同一個交易裡，中途失敗會整批退回。
+
+**注意：一旦正式庫存有真實受試者資料，`--prod`（不論有沒有 `--scores-only`）都會刪掉真成績，應停用。**
 
 ## 測試庫登入帳號（`AttentionLessonPlan_test`）
 
@@ -202,11 +218,12 @@ Railway 專案 `WebGames` 的 `webgames` 服務同時提供前端與 API：
 | NTHU-06 | S037–S042 | T013 謝老師、T014 郭老師 |
 | NTHU-07 | S043–S048 | T015 洪老師、T016 曾老師 |
 
-假成績共 974 場，每位學生 15～25 場（平均約 20 場），比 `seed.py` 預設的 10～20 場多：
+假成績由 `seed.py --prod --scores-only` 產生，規則見上方「假資料（seed）」。
+學生與老師帳號是先前建立的，重灌成績時不動：
 
-- S001–S018 先用 `seed.py --prod` 灌入，再補場次到 15～25 場。
-- S019–S048 與其成績是把 `seed.py` 的 `SCHOOLS` 換成 NTHU-03～07 另外產生的。
-- 之後若在這個庫重跑 `seed.py --prod`，會清空全部學生與成績，只留下預設的 18 位、254 場；
+- 要換一批成績，在這個庫執行 `python3 seed.py --prod --scores-only`。它替庫裡現有的 48 位學生
+  重新產生成績，帳號、密碼、`student_id` 都保留。
+- **不要**在這個庫跑不帶 `--scores-only` 的 `seed.py --prod`：它會清空全部學生，只留下預設的 18 位，
   學生帳號也不會從 `S001` 重新編號，因為 `student_id` 是 `AUTO_INCREMENT`。
 
 要在這個庫執行腳本，用 Railway CLI 連進服務。容器裡的指令是 `python3`，程式在 `/app/backend`：
