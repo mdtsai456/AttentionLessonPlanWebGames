@@ -228,7 +228,6 @@ if (btnConfirmLeave) {
 
 
 // 雙人模式的動態素材與動物升級清單載入流程
-const ASSET_SERVER_HOST = 'https://attention-lesson-plan-assets.zeabur.app';
 const DEFAULT_ANIMAL_PATH = 'assets/animals/rabbit.png';
 
 // 預設的動物升級備用圖片清單。未取得素材時，依序切換此清單的圖片。
@@ -239,27 +238,9 @@ const DEFAULT_ANIMAL_POOL = [
   'assets/animals/bird.png',
 ];
 
-function assetStudentId(rawId) {
-  const id = String(rawId || '').trim();
-  const caseId = id.includes('_') ? id.split('_').pop() : id;
-  const match = /^([A-Za-z]+)(\d+)$/.exec(caseId);
-  if (!match) return caseId;
-  return `${match[1].toUpperCase()}${String(Number(match[2])).padStart(3, '0')}`;
-}
-
-// 1. 取得 P1／P2 的素材清單。補足動物升級所需的素材。
+// 1. 取得 P1／P2 的素材清單。後端用各自的登入帳號查；補足動物升級所需的素材。
 async function fetchStudentAssetList(playerIndex) {
-  const isP1 = (playerIndex === 0);
-  
-  const studentKey = sessionStorage.getItem(isP1 ? 'student1_key' : 'student2_key') || '';
-  const rawId = sessionStorage.getItem(isP1 ? 'student1_case' : 'student2_case') ||
-                (studentKey.includes('_') ? studentKey.slice(studentKey.indexOf('_') + 1) : studentKey) ||
-                (isP1 ? 'S01' : 'S02');
-
-  const studentId = assetStudentId(rawId);
-  const apiUrl = `${ASSET_SERVER_HOST}/api/students/${studentId}/assets`;
-
-  return window.DatAssets.fetchAssetList(apiUrl, DEFAULT_ANIMAL_POOL);
+  return window.DatAssets.fetchAssetList(playerIndex + 1, DEFAULT_ANIMAL_POOL);
 }
 
 // 3. 初始化雙人素材與啟動流程。

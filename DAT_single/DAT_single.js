@@ -710,7 +710,6 @@ document.querySelectorAll('[data-move]').forEach((button) => {
 });
 
 // 動態載入學生素材與動物升級清單。
-const ASSET_SERVER_HOST = 'https://attention-lesson-plan-assets.zeabur.app';
 const DEFAULT_ANIMAL_PATH = 'assets/animals/rabbit.png';
 let animalImageGeneration = 0;
 const DEFAULT_ANIMAL_POOL = [
@@ -720,22 +719,11 @@ const DEFAULT_ANIMAL_POOL = [
   'assets/animals/bird.png',
 ];
 
-function assetStudentId(rawId) {
-  const id = String(rawId || '').trim();
-  const caseId = id.includes('_') ? id.split('_').pop() : id;
-  const match = /^([A-Za-z]+)(\d+)$/.exec(caseId);
-  if (!match) return caseId;
-  return `${match[1].toUpperCase()}${String(Number(match[2])).padStart(3, '0')}`;
-}
-
 async function fetchStudentAssets() {
-  const rawId = sessionStorage.getItem('caseId') || sessionStorage.getItem('student1_case') || 'S001';
-  const studentId = assetStudentId(rawId);
+  // 後端用這位學生的登入帳號查素材（shared/api.js 的 fetchAssetFiles）。
+  console.log('[流程 1] 向後端要學生素材：GET /api/assets/me');
 
-  const apiUrl = `${ASSET_SERVER_HOST}/api/students/${studentId}/assets`;
-  console.log(`[流程 1] 遊戲 Call API: GET ${apiUrl}`);
-
-  animalAssetList = await window.DatAssets.fetchAssetList(apiUrl, DEFAULT_ANIMAL_POOL);
+  animalAssetList = await window.DatAssets.fetchAssetList(1, DEFAULT_ANIMAL_POOL);
 
   currentAssetIndex = 0;
   console.log(`[素材載入完成] 最終素材清單共有 ${animalAssetList.length} 張圖:`, animalAssetList);

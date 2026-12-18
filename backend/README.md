@@ -303,6 +303,7 @@ python3 manage_passwords.py teacher KMU 林老師 <新密碼> --prod
 | `routers/game_lock.py` | `/api/game-lock/*`：同帳號兩個分頁不能同時玩同一款遊戲 |
 | `routers/analysis.py` | `/api/analysis/*`：給外部分析平台的整批匯出，用通關碼驗證並留存取紀錄 |
 | `routers/attention.py` | `/api/attention/me`：轉發手錶專心判定 |
+| `routers/assets.py` | `/api/assets/me`：轉發學生素材清單（動物追擊令、漂浮泡泡） |
 | `seed.py` | 灌假資料到 `_test`（`--prod` 才碰正式庫）。獨立 dev 工具 |
 | `seed_directory.py` | 冪等灌注 `school`／`teacher` 參照資料 + 指派帳密。獨立工具 |
 | `manage_passwords.py` | 手動重設單一老師/學生密碼的 CLI |

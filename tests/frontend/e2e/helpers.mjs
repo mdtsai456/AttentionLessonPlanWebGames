@@ -75,17 +75,6 @@ export const DOUBLE = {
 };
 
 /**
- * 外部素材平台：DAT 開局前會先向它抓學生素材清單、預載圖片，抓完才呼叫 startGame()。
- * 一律回 404，讓遊戲立刻改用內建素材；測試不依賴外網，也不用等 5 秒逾時。
- * 要在 recordWrites 之後呼叫（Playwright 後註冊的 route 先處理）。
- */
-export async function stubAssetServer(page) {
-  await page.route("https://attention-lesson-plan-assets.zeabur.app/**", (route) => route.fulfill({
-    status: 404, contentType: "application/json", body: "{}", headers: { "Access-Control-Allow-Origin": "*" },
-  }));
-}
-
-/**
  * 模擬 GET /api/students/{key}/report：recordsByKey[studentKey] 是該生的 records，沒列到的學生回空陣列。
  * 要在 recordWrites 之後呼叫：recordWrites 對 GET 用 route.continue()，會直接送到測試伺服器，
  * 不會再交給先註冊的 route（Playwright 後註冊的 route 先處理）。

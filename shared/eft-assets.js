@@ -9,59 +9,32 @@ export const DEFAULT_ARROW_STYLE = Object.freeze([
     'assets/arrow/箭頭03.png',
 ]);
 
-const ASSET_API_HOST = 'https://attention-lesson-plan-assets.zeabur.app';
 // 素材 API 或圖片卡住時最多等 5 秒（同 shared/dat-assets.js），之後改用內建箭頭。
 const ASSET_TIMEOUT_MS = 5000;
 const arrowAssetRequests = new Map();
-
-export function normalizeAssetStudentId(rawId) {
-    const id = String(rawId || '').trim();
-    const caseId = id.includes('_') ? id.split('_').pop() : id;
-    const match = /^([A-Za-z]+)(\d+)$/.exec(caseId);
-    if (!match) return caseId || 'S001';
-    return `${match[1].toUpperCase()}${String(Number(match[2])).padStart(3, '0')}`;
-}
 
 function defaultArrowAssets() {
     return [...DEFAULT_ARROW_STYLE];
 }
 
-export function getArrowAssets(studentId = 'S001') {
-    const normalizedStudentId = normalizeAssetStudentId(studentId);
-    const cachedRequest = arrowAssetRequests.get(normalizedStudentId);
+/**
+ * 這位玩家（1，或雙人的第二位 2）的箭頭：第一個固定是內建箭頭，後面接老師上傳的圖。
+ * 素材由 WebGameApi.fetchAssetFiles（shared/api.js）用玩家的登入帳號向後端要，回傳完整網址。
+ */
+export function getArrowAssets(player = 1) {
+    const cachedRequest = arrowAssetRequests.get(player);
     if (cachedRequest) return cachedRequest;
 
-    const controller = new AbortController();
-    let timer;
-    const deadline = new Promise((resolve) => {
-        timer = setTimeout(() => {
-            resolve(defaultArrowAssets());
-            controller.abort();
-        }, ASSET_TIMEOUT_MS);
-    });
-    const fetchAssets = (async () => {
+    const request = (async () => {
         try {
-            const response = await fetch(
-                `${ASSET_API_HOST}/api/students/${encodeURIComponent(normalizedStudentId)}/assets`,
-                { signal: controller.signal }
-            );
-            if (!response.ok) return defaultArrowAssets();
-
-            const jsonData = await response.json();
-            const files = jsonData?.EFT?.assets?.files;
-            const arrowAssets = Array.isArray(files)
-                ? files.filter((file) => typeof file === 'string' && file.trim()).map((file) => file.trim())
-                : [];
-            return arrowAssets.length
-                ? [DEFAULT_ARROW_STYLE[0], ...arrowAssets]
-                : defaultArrowAssets();
+            const files = await globalThis.WebGameApi.fetchAssetFiles('EFT', { player, timeoutMs: ASSET_TIMEOUT_MS });
+            return files.length ? [DEFAULT_ARROW_STYLE[0], ...files] : defaultArrowAssets();
         } catch {
             return defaultArrowAssets();
         }
     })();
-    const request = Promise.race([fetchAssets, deadline]).finally(() => clearTimeout(timer));
 
-    arrowAssetRequests.set(normalizedStudentId, request);
+    arrowAssetRequests.set(player, request);
     return request;
 }
 
@@ -70,8 +43,8 @@ export function getArrowPlaceholderPath(index, arrowAssets = DEFAULT_ARROW_STYLE
     return assets[index % assets.length];
 }
 
-export async function getEftAssetPaths({ backgroundAssets = [], studentId = 'S001', arrowAssets } = {}) {
-    const availableArrowAssets = arrowAssets || await getArrowAssets(studentId);
+export async function getEftAssetPaths({ backgroundAssets = [], player = 1, arrowAssets } = {}) {
+    const availableArrowAssets = arrowAssets || await getArrowAssets(player);
     const paths = [
         ...backgroundAssets,
         ASSET_EMPTY_BUBBLE,
@@ -116,8 +89,8 @@ async function preloadLocalImage(src) {
  * 決定每個位置用哪張箭頭：素材 API 上傳的圖 5 秒內載得到就用它，否則換成內建箭頭。
  * 內建箭頭不在這裡等，交給 waitForEftImages 一起等到載完。
  */
-export async function resolveArrowAssets(studentId) {
-    const arrowAssets = await getArrowAssets(studentId);
+export async function resolveArrowAssets(player = 1) {
+    const arrowAssets = await getArrowAssets(player);
     return Promise.all(arrowAssets.map(async (src, index) => {
         const fallback = getArrowPlaceholderPath(index);
         if (src === fallback) return src;
@@ -145,7 +118,7 @@ export async function waitForEftImages(paths, { zIndex = 205 } = {}) {
 }
 
 export async function preloadEftAssets(options = {}) {
-    const arrowsReady = resolveArrowAssets(options.studentId);
+    const arrowsReady = resolveArrowAssets(options.player);
     const pathsReady = arrowsReady.then((arrowAssets) => getEftAssetPaths({ ...options, arrowAssets }));
     await waitForEftImages(pathsReady, options);
     return arrowsReady;

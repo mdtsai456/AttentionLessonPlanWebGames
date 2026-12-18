@@ -3,7 +3,6 @@
 import { test, expect } from '@playwright/test';
 import { STUDENT, DOUBLE, loginAs, recordWrites, mockReport, firstHalfRecord } from './helpers.mjs';
 
-const ASSET_HOST = 'https://attention-lesson-plan-assets.zeabur.app/**';
 // 一關 60 秒，最後一題回饋最晚 60.5 秒結束；多留幾秒確保停在過關畫面。
 const STAGE_RUN_MS = 65_000;
 const V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -42,7 +41,6 @@ async function openSingle(page, { records = [firstHalfRecord('EFT')], failFirst 
   const writes = await recordWrites(page);
   if (failFirst) await failFirstSave(page, writes);
   await mockReport(page, { [STUDENT.student1_key]: records });
-  await page.route(ASSET_HOST, (route) => route.fulfill({ status: 404, body: '' }));
   await loginAs(page, STUDENT);
   await page.clock.install();
   await page.goto('EFT_single/EFT_single.html');
@@ -192,7 +190,6 @@ const SECOND = (opts) => firstHalfRecord('EFT', { mode: 'double', day: 1, ...opt
 async function openDouble(page, { reports }) {
   const writes = await recordWrites(page);
   await mockReport(page, reports);
-  await page.route(ASSET_HOST, (route) => route.fulfill({ status: 404, body: '' }));
   await loginAs(page, DOUBLE);
   await page.clock.install();
   await page.goto('EFT_double/EFT_double.html');

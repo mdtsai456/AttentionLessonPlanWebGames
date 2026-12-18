@@ -4,7 +4,7 @@
 
 ## 和單人的差別
 
-兩人各有一個 `shared/eft-player.js` 的玩家，連擊、箭頭階數與素材互不影響。素材用各自的個案編號向平台要 `EFT.assets.files`。同一個學生編號可以共用一次請求。
+兩人各有一個 `shared/eft-player.js` 的玩家，連擊、箭頭階數與素材互不影響。素材各帶自己的 token 向後端 `GET /api/assets/me` 要 `EFT.assets.files`，後端用各自的登入帳號向素材平台查。
 
 | 玩家 | 按鍵 |
 | --- | --- |

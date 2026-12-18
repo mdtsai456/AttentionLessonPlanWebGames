@@ -21,11 +21,7 @@
 
 ## 動物圖
 
-兩人各打一次素材平台，圖的順序來自：
-
-`https://attention-lesson-plan-assets.zeabur.app/api/students/{學生ID}/assets`
-
-玩家 1 用 `student1_case`，玩家 2 用 `student2_case`。個案編號補成三位數，例如 `S01` 打成 `S001`。網址不含年級與場域。回應由 `shared/dat-assets.js` 的 `fetchAssetList` 讀 `DAT.assets.files`。沒有客製圖、請求失敗，或只有一張時，那位玩家用 `assets/animals/` 的兔子、貓、狗、鳥補上。圖片要載入完成才換上去。素材平台的上傳圖是跨來源圖片，以 CORS（`crossOrigin = 'anonymous'`）載入，命中判定才讀得到圖片透明度；伺服器不給 CORS 時仍照常顯示，命中只算中央圓。
+兩人各向後端 `GET /api/assets/me` 要一次素材，各帶自己的 token（玩家 1 用 `student1_token`，玩家 2 用 `student2_token`）。後端用那位學生的**登入帳號**向素材平台查，回傳完整網址；不用場域內的個案編號。素材平台的位址只設在後端的環境變數 `ASSET_API_BASE`。回應由 `shared/dat-assets.js` 的 `fetchAssetList`（經 `shared/api.js` 的 `fetchAssetFiles`）讀 `DAT.assets.files`。沒有客製圖、請求失敗或超過 5 秒，或只有一張時，那位玩家用 `assets/animals/` 的兔子、貓、狗、鳥補上。圖片要載入完成才換上去。素材平台的上傳圖是跨來源圖片，以 CORS（`crossOrigin = 'anonymous'`）載入，命中判定才讀得到圖片透明度；伺服器不給 CORS 時仍照常顯示，命中只算中央圓。
 
 成績裡的 `caseId` 仍用原本的編號，不補成三位數。
 

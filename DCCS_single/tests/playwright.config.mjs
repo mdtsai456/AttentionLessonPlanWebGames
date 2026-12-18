@@ -1,4 +1,4 @@
-// DCCS E2E 測試。靜態伺服器提供專案根目錄，與 Zeabur 部署設定 output_dir: "." 相同。
+// DCCS E2E 測試。靜態伺服器提供專案根目錄。
 // DCCS_TEST_ROOT 可指定其他目錄，例如修正前的程式碼，以確認測試能偵測錯誤。
 
 import { defineConfig, devices } from '@playwright/test';

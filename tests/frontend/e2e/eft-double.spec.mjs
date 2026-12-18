@@ -3,7 +3,6 @@
 import { test, expect } from '@playwright/test';
 import { DOUBLE, loginAs, recordWrites } from './helpers.mjs';
 
-const ASSET_HOST = 'https://attention-lesson-plan-assets.zeabur.app/**';
 // 一關 60 秒，最後一題回饋最晚 60.5 秒結束；多留幾秒確保兩人都停在過關畫面。
 const STAGE_RUN_MS = 65_000;
 
@@ -29,7 +28,6 @@ const stat = (body, name) => body.data.stats.find((item) => item.apiname === nam
 async function openDouble(page, { clock = true } = {}) {
   const writes = await recordWrites(page);
   // 素材 API 一律 404，改用內建箭頭，避免測試依賴外部網路。
-  await page.route(ASSET_HOST, (route) => route.fulfill({ status: 404, body: '' }));
   await loginAs(page, DOUBLE);
   if (clock) await page.clock.install();
   await page.goto('EFT_double/EFT_double.html');

@@ -1,9 +1,8 @@
 import { test, expect } from '@playwright/test';
-import { DOUBLE, loginAs, recordWrites, stubAssetServer } from './helpers.mjs';
+import { DOUBLE, loginAs, recordWrites } from './helpers.mjs';
 for (const name of ['DAT', 'EFT', 'TGame', 'DCCS']) {
   test(`${name} 雙人各送正確學生及搭檔 token`, async ({ page }) => {
     const writes = await recordWrites(page);
-    await stubAssetServer(page);
     await loginAs(page, DOUBLE);
     const path = name === 'DAT' ? 'DAT_double/DAT_double.html?mode=game' : name === 'EFT' ? 'EFT_double/EFT_double.html' : name === 'TGame' ? 'TGame_double/index.html' : 'DCCS_double/index.html?sessionSeconds=5';
     await page.goto(path);

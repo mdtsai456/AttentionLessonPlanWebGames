@@ -1,7 +1,7 @@
 // 動物追擊令 E2E 測試共用工具
 // 內建靜態伺服器，不需要 Python。
 // Playwright 模擬時鐘加速遊戲時間，使每題 10 秒的流程在數百毫秒內完成。
-// 攔截所有外部請求。素材 API 回傳指定清單，成績 API 僅記錄請求，報表 API 預設沒有紀錄，並阻止字型請求。
+// 攔截所有外部請求。學生素材 API（後端 /api/assets/me）回傳指定清單，成績 API 僅記錄請求，報表 API 預設沒有紀錄，並阻止字型請求。
 // 在頁面注入觀測函式，記錄回饋文字、動物圖片、data-result 與準心的瞄準狀態。
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -13,7 +13,8 @@ export const REPO_ROOT = path.resolve(import.meta.dirname, '../..');
 // SITE_ROOT 可指定其他版本的程式碼，用於回歸比對。
 export const SITE_ROOT = process.env.SITE_ROOT ? path.resolve(process.env.SITE_ROOT) : REPO_ROOT;
 
-const ASSET_HOST = 'https://attention-lesson-plan-assets.zeabur.app';
+// 素材服務。後端 /api/assets/me 把素材服務回的相對路徑補成這個網址底下的完整網址。
+export const ASSET_HOST = 'https://assets.test';
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -140,7 +141,8 @@ function installProbes({ frameMs, realAim, realClock, randomValue }) {
  * @param {object} opts
  * @param {'double'|'single'} opts.game
  * @param {'game'|'practice'} opts.mode
- * @param {string[]|null} opts.assetFiles 素材 API 回傳的檔案清單。null 表示使用預設的兔、貓、狗與鳥圖片。
+ * @param {string[]|((token: string) => string[])|null} opts.assetFiles 學生素材 API 回傳的檔案清單；相對路徑補成 ASSET_HOST 底下的完整網址。
+ *   給函式時依登入 token（student-S01 等）回傳各玩家的清單。null 表示使用預設的兔、貓、狗與鳥圖片。
  */
 export async function openGame(browser, origin, { game, mode = 'game', assetFiles = null, routeOverride, realAim = false, realClock = false, randomValue }) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -149,6 +151,7 @@ export async function openGame(browser, origin, { game, mode = 'game', assetFile
   const pageErrors = [];
   const sessionPosts = [];
   const blocked = [];
+  const assetRequests = [];
 
   // 瀏覽器原生對話框（例如 beforeunload「要離開網站嗎？」）一律記錄後取消；離開流程不應出現任何原生對話框
   const dialogs = [];
@@ -204,16 +207,26 @@ export async function openGame(browser, origin, { game, mode = 'game', assetFile
         body: JSON.stringify({ records: [] }),
       });
     }
-    if (url.startsWith(origin)) return route.continue();
-    if (url.startsWith(`${ASSET_HOST}/api/students/`)) {
+    // 學生素材：後端用登入帳號向素材服務查，回傳完整網址。記下每次帶的 token，確認各玩家用自己的登入查。
+    if (pathname === '/api/assets/me') {
+      const headers = {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Headers': 'Authorization',
+        'Access-Control-Allow-Methods': 'GET',
+      };
+      if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+      const token = (req.headers().authorization || '').replace(/^Bearer\s+/i, '');
+      assetRequests.push(token);
+      const files = typeof assetFiles === 'function' ? assetFiles(token) : assetFiles;
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
-        headers: { 'Access-Control-Allow-Origin': '*' },
+        headers,
         // 未指定素材時，回傳空清單。遊戲使用預設的兔、貓、狗與鳥圖片。
-        body: JSON.stringify(assetFiles ? { DAT: { assets: { files: assetFiles } } } : {}),
+        body: JSON.stringify({ DAT: { assets: { files: (files || []).map((file) => new URL(file, ASSET_HOST).href) } } }),
       });
     }
+    if (url.startsWith(origin)) return route.continue();
     if (url.startsWith(`${ASSET_HOST}/`)) {
       return route.fulfill({ status: 200, contentType: 'image/png', body: placeholderPng });
     }
@@ -266,7 +279,7 @@ export async function openGame(browser, origin, { game, mode = 'game', assetFile
   const driver = new GameDriver(page, game, players);
   if (realClock) await page.waitForFunction(() => window.__qa.feedback[0].some((t) => /動物身上/.test(t)));
   else await driver.waitFor(() => window.__qa.feedback[0].some((t) => /動物身上/.test(t)), '遊戲載入完成');
-  return { page, context, driver, errors, pageErrors, sessionPosts, blocked, dialogs };
+  return { page, context, driver, errors, pageErrors, sessionPosts, blocked, dialogs, assetRequests };
 }
 
 export class GameDriver {

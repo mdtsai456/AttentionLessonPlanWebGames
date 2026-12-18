@@ -40,6 +40,8 @@ http.createServer(async (req, res) => {
   if (url.pathname === '/api/auth/logout') { revoked.add(token); res.writeHead(204); return res.end(); }
   if (url.pathname === '/api/sessions') return json(res, 201, { sessionId: 'http-test-session', message: '已接收' });
   if (url.pathname === '/api/attention/me') return json(res, 200, { result: 0 });
+  // 同後端沒設 ASSET_API_BASE：沒有學生素材，遊戲立刻用內建圖片。
+  if (url.pathname === '/api/assets/me') return json(res, 200, { DAT: { assets: { files: [] } }, EFT: { assets: { files: [] } } });
   if (url.pathname.startsWith('/api/')) return json(res, 200, { students: [], sessions: [] });
   const file = path.resolve(SITE_ROOT, '.' + decodeURIComponent(url.pathname));
   if (!file.startsWith(SITE_ROOT + path.sep)) { res.writeHead(403); return res.end(); }

@@ -9,9 +9,9 @@ const siteRoot = process.env.SITE_ROOT
   : path.resolve(import.meta.dirname, '../..');
 const scriptPath = path.join(siteRoot, 'shared/dat-assets.js');
 const defaults = ['assets/animals/rabbit.png', 'assets/animals/cat.png'];
-const apiUrl = 'https://assets.example/api/students/S001/assets';
 
-function harness(fetchImpl = async () => ({ ok: true, json: async () => ({}) }), extra = {}) {
+// assetFiles：替身 WebGameApi.fetchAssetFiles（shared/api.js），不給時頁面上沒有 WebGameApi。
+function harness(assetFiles, extra = {}) {
   let nextTimer = 0;
   const timers = new Map();
   const images = [];
@@ -20,7 +20,8 @@ function harness(fetchImpl = async () => ({ ok: true, json: async () => ({}) }),
     emit(type) { this[`on${type}`]?.(); }
   }
   const context = vm.createContext({
-    window: {}, URL, AbortController, fetch: fetchImpl, Image: ControlledImage,
+    window: assetFiles ? { WebGameApi: { fetchAssetFiles: assetFiles } } : {},
+    URL, Image: ControlledImage,
     setTimeout(fn) { const id = ++nextTimer; timers.set(id, fn); return id; },
     clearTimeout(id) { timers.delete(id); },
     ...extra,
@@ -35,80 +36,38 @@ function harness(fetchImpl = async () => ({ ok: true, json: async () => ({}) }),
   };
 }
 
-function response(files) {
-  return { ok: true, json: async () => ({ DAT: { assets: { files } } }) };
-}
-
-test('素材清單只接受網址字串，並從 API origin 解析相對路徑', async () => {
-  const assets = harness(async () => response([
-    ' /animal/rabbit.png ', 'animal/cat.png', 'https://cdn.example/dog.png',
-    'http://cdn.example/bird.png', null, {}, 42, '', '  ',
-    'javascript:alert(1)', 'data:image/png;base64,abc', 'ftp://example/image.png', 'https://',
-  ]));
-  assert.deepEqual(Array.from(await assets.fetchAssetList(apiUrl, defaults)), [
-    'https://assets.example/animal/rabbit.png', 'https://assets.example/animal/cat.png',
-    'https://cdn.example/dog.png', 'http://cdn.example/bird.png',
+test('向共用的素材清單要這位玩家的 DAT 素材，逾時設定一併傳過去', async () => {
+  const calls = [];
+  const assets = harness(async (game, options) => {
+    calls.push({ game, ...options });
+    return ['https://assets.example/uploads/S007/DAT/cat.png', 'https://assets.example/uploads/S007/DAT/dog.png'];
+  });
+  assert.deepEqual(Array.from(await assets.fetchAssetList(2, defaults, 20)), [
+    'https://assets.example/uploads/S007/DAT/cat.png', 'https://assets.example/uploads/S007/DAT/dog.png',
   ]);
-  assert.equal(assets.timers.size, 0);
+  assert.deepEqual(calls, [{ game: 'DAT', player: 2, timeoutMs: 20 }]);
 });
 
 test('無素材回預設清單拷貝，單張素材補預設清單', async () => {
-  for (const files of [undefined, null, [], {}, [null, '']]) {
-    const assets = harness(async () => response(files));
-    const result = await assets.fetchAssetList(apiUrl, defaults);
-    assert.deepEqual(Array.from(result), defaults);
-    assert.notEqual(result, defaults);
-  }
-  const assets = harness(async () => response(['/animal/custom.png']));
-  assert.deepEqual(Array.from(await assets.fetchAssetList(apiUrl, defaults)), [
-    'https://assets.example/animal/custom.png', ...defaults,
+  const empty = harness(async () => []);
+  const result = await empty.fetchAssetList(1, defaults);
+  assert.deepEqual(Array.from(result), defaults);
+  assert.notEqual(result, defaults);
+
+  const single = harness(async () => ['https://assets.example/custom.png']);
+  assert.deepEqual(Array.from(await single.fetchAssetList(1, defaults)), [
+    'https://assets.example/custom.png', ...defaults,
   ]);
-  const sameDefault = harness(async () => response(['https://cdn.example/rabbit.png']));
-  assert.deepEqual(Array.from(await sameDefault.fetchAssetList(apiUrl, [
+  const sameDefault = harness(async () => ['https://cdn.example/rabbit.png']);
+  assert.deepEqual(Array.from(await sameDefault.fetchAssetList(1, [
     'https://cdn.example/rabbit.png', 'assets/animals/cat.png',
   ])), ['https://cdn.example/rabbit.png', 'assets/animals/cat.png']);
 });
 
-test('HTTP 錯誤、壞 JSON 與斷線皆回預設清單並清理期限', async () => {
-  const failures = [
-    async () => ({ ok: false, json: async () => ({}) }),
-    async () => ({ ok: true, json: async () => { throw new SyntaxError('bad JSON'); } }),
-    async () => { throw new TypeError('offline'); },
-  ];
-  for (const fetchImpl of failures) {
-    const assets = harness(fetchImpl);
-    assert.deepEqual(Array.from(await assets.fetchAssetList(apiUrl, defaults)), defaults);
-    assert.equal(assets.timers.size, 0);
+test('頁面沒有 WebGameApi 或清單取得失敗時回預設清單', async () => {
+  for (const assets of [harness(), harness(async () => { throw new TypeError('offline'); })]) {
+    assert.deepEqual(Array.from(await assets.fetchAssetList(1, defaults)), defaults);
   }
-});
-
-test('請求逾時會回預設素材並 abort，不依賴 fetch 遵從 abort', async () => {
-  let signal;
-  const assets = harness((_url, options) => {
-    signal = options.signal;
-    return new Promise(() => {});
-  });
-  const result = assets.fetchAssetList(apiUrl, defaults, 20);
-  await Promise.resolve();
-  assets.expire();
-  assert.deepEqual(Array.from(await result), defaults);
-  assert.equal(signal.aborted, true);
-  assert.equal(assets.timers.size, 0);
-});
-
-test('逾時期限涵蓋 response.json，晚到的 body 不會更換回退結果', async () => {
-  let finishBody;
-  const assets = harness(async () => ({
-    ok: true, json: () => new Promise((resolve) => { finishBody = resolve; }),
-  }));
-  const result = assets.fetchAssetList(apiUrl, defaults, 20);
-  await Promise.resolve();
-  await Promise.resolve();
-  assets.expire();
-  assert.deepEqual(Array.from(await result), defaults);
-  finishBody({ DAT: { assets: { files: ['/late.png'] } } });
-  await Promise.resolve();
-  assert.equal(assets.timers.size, 0);
 });
 
 test('圖片預載成功回原網址，失敗與逾時回備援並移除 timer 和 listener', async () => {

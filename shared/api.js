@@ -137,6 +137,60 @@
     }
   }
 
+  /** 學生素材清單最多等這麼久（後端呼叫素材服務的上限是 3 秒）。 */
+  const ASSET_TIMEOUT_MS = 5000;
+
+  function httpUrls(files) {
+    if (!Array.isArray(files)) return [];
+    return files.flatMap((file) => {
+      if (typeof file !== "string" || !file.trim()) return [];
+      try {
+        const url = new URL(file.trim());
+        return ["http:", "https:"].includes(url.protocol) && url.host ? [url.href] : [];
+      } catch (_err) {
+        return [];
+      }
+    });
+  }
+
+  /**
+   * 老師在素材服務替學生上傳的圖（動物追擊令、漂浮泡泡共用）。後端 /assets/me 用這位玩家的
+   * 登入帳號查，回傳完整網址。沒登入、失敗或逾時都回空陣列，遊戲改用內建圖片。
+   * game："DAT" 或 "EFT"；player：1，或雙人的第二位 2。
+   */
+  async function fetchAssetFiles(game, { player = 1, timeoutMs = ASSET_TIMEOUT_MS } = {}) {
+    const auth = global.WebGameAuth;
+    const token = auth && auth.session && auth.session.tokens ? auth.session.tokens[player - 1] : "";
+    if (!token) return [];
+    const controller = new AbortController();
+    let timer;
+    const deadline = new Promise((resolve) => {
+      timer = global.setTimeout(() => {
+        resolve([]);
+        controller.abort();
+      }, timeoutMs);
+    });
+    const request = (async () => {
+      try {
+        const res = await fetch(`${global.resolveApiBase()}/assets/me`, {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
+        });
+        if (res.status === 401) auth.invalidate();
+        if (!res.ok) return [];
+        const body = await res.json();
+        return httpUrls(body && body[game] && body[game].assets && body[game].assets.files);
+      } catch (_err) {
+        return [];
+      }
+    })();
+    try {
+      return await Promise.race([request, deadline]);
+    } finally {
+      global.clearTimeout(timer);
+    }
+  }
+
   function mapGameId(gameType) {
     if (gameType === "IM" || gameType === "InstructionGame") {
       return "InstructionGame";
@@ -251,6 +305,7 @@
     logoutAll,
     storedTokens,
     fetchAttention,
+    fetchAssetFiles,
     mapGameId,
     progressFromRecord,
     GAMES,
