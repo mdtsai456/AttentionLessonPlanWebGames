@@ -48,7 +48,8 @@ jobs:
 
   e2e-site:
     name: Playwright：全站流程（tests/frontend/e2e）
-    runs-on: ubuntu-latest
+    # Playwright 1.58.2 不支援 ubuntu-latest（26.04），裝不了 Chromium。升級 Playwright 後可改回 ubuntu-latest。
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
       run:
@@ -73,7 +74,8 @@ jobs:
 
   e2e-dccs:
     name: Playwright：賽道攔截（DCCS_single/tests）
-    runs-on: ubuntu-latest
+    # Playwright 1.58.2 不支援 ubuntu-latest（26.04），裝不了 Chromium。升級 Playwright 後可改回 ubuntu-latest。
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     defaults:
       run:
@@ -107,7 +109,8 @@ jobs:
 
   e2e-dat:
     name: 瀏覽器測試：動物追擊令（tests/e2e）
-    runs-on: ubuntu-latest
+    # Playwright 1.58.2 不支援 ubuntu-latest（26.04），裝不了 Chromium。升級 Playwright 後可改回 ubuntu-latest。
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
       run:
