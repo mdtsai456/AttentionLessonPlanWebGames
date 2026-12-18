@@ -60,7 +60,7 @@ function savePlayerRun(player, playerIndex, stage) {
     const state = player.getState();
     // 只算到該關結束為止，第 4、5 關中途離開送第 3 關時不含後面關卡；endTime 也是該關結束當下。
     const checkpoint = player.checkpointStats(stage);
-    return window.WebGameApi.submitSession({
+    return window.WebGameOutbox.submit({
             lessonId: '1140908_EFT',
             data: {
                 ...identity,
@@ -203,7 +203,7 @@ async function restartSession() {
     restartButtons.forEach((button) => { button.disabled = true; });
     try {
         if (finished.every(Boolean)) {
-            await window.saveBeforeLeave(() => saveBothOk(STAGE_COUNT), { giveUpText: '不存了，再玩一次' });
+            await window.saveBeforeLeave(() => saveBothOk(STAGE_COUNT), { giveUpText: '不存了，再玩一次', queuedText: '之後補送，再玩一次' });
         }
     } finally {
         restartButtons.forEach((button) => { button.disabled = false; });

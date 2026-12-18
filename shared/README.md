@@ -17,12 +17,13 @@
 | `game-runtime.js` | 遊戲頁 | 驗證或離開期間暫停 `setTimeout` 與動畫幀，回來後扣掉這段時間。`pause(reason)`／`resume(reason)` 依原因計數，全部解除才恢復；`nativeSetTimeout` 給網路請求的逾時用，暫停時照常運作。 |
 | `audio.js` | 遊戲頁 | 答對／答錯／過關提示音，用 Web Audio 即時產生，不需音檔。靜音偏好存在 localStorage。 |
 | `game-lock.js` | 遊戲頁 | 同帳號兩個分頁不能同時玩同一款遊戲：進場向後端取鎖，每 10 秒送心跳（用原生計時器，遊戲暫停時照送），`leaveTo` 離開時釋放；取鎖回應回來前就離開的話，鎖一回來就放掉（見 `backend/docs/adr/0006-game-lock.md`）。 |
-| `leave-confirm.js` | 遊戲頁、`Select/` | 遊戲內的離開確認。「離開」按鈕先呼叫 `confirmLeave()` 顯示頁面內的確認框（開著時暫停遊戲、攔下按鍵、Esc 等於取消），按「離開」才存檔，再用 `leaveTo(url)` 導頁；按「繼續遊戲」什麼都不送，避免取消後檢查點和打完的成績各留一筆。第二個參數可換標題與按鈕文字，`Select/` 的登出確認也用它。直接關閉分頁、重新整理或按上一頁時，遊戲呼叫 `guardUnload(isPlaying)` 掛上瀏覽器的離開詢問：`isPlaying()` 為 true 才問，透過 `leaveTo` 導頁與登入逾時登出（sessionStorage 已清空）不問。EFT、IM、TGame 使用；DAT、DCCS 另有自己的提示。 `saveBeforeLeave(save)` 在離開或再玩一次前把成績存好：失敗時顯示「成績還沒存好」，可再試一次或放棄。 |
+| `leave-confirm.js` | 遊戲頁、`Select/` | 遊戲內的離開確認。「離開」按鈕先呼叫 `confirmLeave()` 顯示頁面內的確認框（開著時暫停遊戲、攔下按鍵、Esc 等於取消），按「離開」才存檔，再用 `leaveTo(url)` 導頁；按「繼續遊戲」什麼都不送，避免取消後檢查點和打完的成績各留一筆。第二個參數可換標題與按鈕文字，`Select/` 的登出確認也用它。直接關閉分頁、重新整理或按上一頁時，遊戲呼叫 `guardUnload(isPlaying)` 掛上瀏覽器的離開詢問：`isPlaying()` 為 true 才問，透過 `leaveTo` 導頁與登入逾時登出（sessionStorage 已清空）不問。EFT、IM、TGame 使用；DAT、DCCS 另有自己的提示。 `saveBeforeLeave(save)` 在離開或再玩一次前把成績存好：失敗時顯示「成績還沒存好」，可再試一次，或「先離開，之後補送」（成績已由 `score-outbox.js` 留在這台電腦；沒能留底時才是「不存了，離開」）。 |
+| `score-outbox.js` | 選遊戲頁、動物追擊令、漂浮泡泡、指令出擊、勇闖迷宮 | 送不出去的成績留在 localStorage，之後補送。`WebGameOutbox.submit(payload, opts)` 取代 `WebGameApi.submitSession`（參數、回傳相同）。載入時自動補送一次。規則見下方「成績怎麼送」。在 `api.js` 之後載入。 |
 | `stage-clear.js`、`stage-clear.css` | 過關畫面 | 共用的關卡結束面板。 |
 | `fonts/MaokenAssortedSans-TC.woff2` | 所有頁面 | 全站唯一一份字型（SIL OFL）。由原本的 TTF 用 `pyftsubset 原檔.ttf --unicodes="*" --flavor=woff2` 轉成 woff2，字數不變。各頁的 `@font-face` 都指到這裡，不要再複製到各資料夾。 |
 | `fireworks.js`、`fireworks.css` | `Select/` | 手錶判定專心時的煙火。 |
 | `dat-assets.js` | 動物追擊令 | 經 `api.js` 的 `fetchAssetFiles` 拿這位玩家的 `DAT.assets.files`，失敗時用本機動物圖。跨來源圖片用 `crossOrigin="anonymous"` 載入（素材平台有回 CORS 標頭），失敗再不帶 CORS 重試一次。`isOnAnimal` 判斷準心是否在動物上：中央圓一律算，圓外照目前顯示的圖：本機兔子用 `rabbit-hit-mask.js`，其他圖讀圖片透明度；讀不到透明度時只算中央圓。 |
-| `dat-save.js` | 動物追擊令 | 送出一局成績與畫面上的儲存狀態。每筆成績第一次送出時帶 `data.submissionId`（`WebGameApi.uuid()`），重送沿用同一個內容，後端回同一個 `sessionId`、不多寫一列。網路中斷或逾時（結果未確認）不會自己重送，但玩家按重試或離開時會重送同一筆；已送過較高關卡就不再送較低的檢查點（已儲存視為完成，未確認或失敗改重送那一筆）。請求逾時用 `WebGameRuntime.nativeSetTimeout`，確認離開後遊戲暫停時仍會逾時。 |
+| `dat-save.js` | 動物追擊令 | 送出一局成績與畫面上的儲存狀態。經過 `WebGameOutbox.submit` 送，送失敗或結果未確認的成績會留在 localStorage，離開頁面後下次載入再補送。每筆成績第一次送出時帶 `data.submissionId`（`WebGameApi.uuid()`），重送沿用同一個內容，後端回同一個 `sessionId`、不多寫一列。網路中斷或逾時（結果未確認）不會自己重送，但玩家按重試或離開時會重送同一筆；已送過較高關卡就不再送較低的檢查點（已儲存視為完成，未確認或失敗改重送那一筆）。請求逾時用 `WebGameRuntime.nativeSetTimeout`，確認離開後遊戲暫停時仍會逾時。 |
 | `eft-game-logic.js` | 漂浮泡泡 | 出題、方向判定、`EFT_*` 成績欄位。 |
 | `eft-player.js` | 漂浮泡泡 | 單一玩家的記憶、作答、計時與計分。單人一個，雙人兩個。每關結束留一份成績快照，送檢查點時只算到那一關。 |
 | `eft-assets.js` | 漂浮泡泡 | 經 `api.js` 的 `fetchAssetFiles` 拿這位玩家的 `EFT.assets.files`，並預載箭頭與泡泡。API 或上傳的箭頭超過 5 秒沒回應就改用本機箭頭；本機圖用 `image-wait.js` 等到載完才開局。 |
@@ -41,5 +42,17 @@
 ## 成績怎麼送
 
 `WebGameApi.submitSession` 把成績 `POST` 到 `/api/sessions`。帶 `timeoutMs` 時，後端這麼久沒回應就中斷並 reject（漂浮泡泡、勇闖迷宮、指令出擊用 `SAVE_TIMEOUT_MS`，10 秒）。本人 token 放 `Authorization`。雙人再把另一位的 token 放 `X-Partner-Authorization`，token 不放進成績本文。身份與目前登入不符就不會送。
+
+### 送不出去的成績（`score-outbox.js`）
+
+動物追擊令、漂浮泡泡、指令出擊、勇闖迷宮（單人與雙人）都透過 `WebGameOutbox.submit` 送成績。賽道攔截有自己的一套（`dccs_pending_*`，見 `DCCS_single/README.md`），規則相同、暫存分開。
+
+- **留底**：每次送失敗（連不上、逾時、後端回非 2xx）就把成績本文存進 localStorage，key 是 `webgame_pending_<毫秒>_<亂數>`，不含 token。不必等學生按離開，直接關掉分頁也留得住。同一位學生同一局（同一個 `submissionId`）只留一筆：第 6 關取代第 3 關，較低的關卡不會蓋掉較高的。之後同一局送成功就刪掉。
+- **補送**：選遊戲頁與這四款遊戲的頁面載入時（登入驗證通過後）在背景補送一次，不擋住遊戲開始。沿用原本的 `submissionId`，後端認得同一筆，不會多存一列。
+- **只送本人的**：成績的 `grade`／`caseId`／`school` 與目前登入的學生不同就略過、留在原處，不會用別人的登入送出。
+- **雙人成績**：後端要搭檔的 token，所以單人登入時不送，留到這位學生下次雙人登入（搭檔不必是原本那位）才送。
+- **永久拒絕**：後端回 400～499（401、403、408、429 除外，例如 422 數值超出範圍、409 當天場次已滿）時，把那一筆移到 `webgame_rejected_*`，不再重送，也不擋住後面的成績。目前沒有畫面會列出這些資料（#125 第 2 項）。
+- **暫時失敗**：連不上、5xx、401、403、408、429 時留在待送，這次不再往下送，等下次載入頁面。
+- **限制**：暫存在這台電腦這個瀏覽器的 localStorage。換一台電腦不會補送；清除瀏覽器資料就沒了。
 
 `progressFromRecord`：五個遊戲都是打完前 3 關（`stage <= 3`）為 50%，其後為 100%。沒有 `stage` 的紀錄當成 100%。`IM` 會對成選單上的 `InstructionGame`。

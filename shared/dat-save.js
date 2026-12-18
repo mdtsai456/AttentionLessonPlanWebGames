@@ -39,8 +39,10 @@
     try {
       return await Promise.race([
         (async () => {
-          const response = window.WebGameApi?.submitSession
-            ? await window.WebGameApi.submitSession(payload, { url, player, signal: controller.signal })
+          // 經過 WebGameOutbox：送失敗或逾時就留在 localStorage，離開頁面後下次載入再補送。
+          const submit = window.WebGameOutbox?.submit || window.WebGameApi?.submitSession;
+          const response = submit
+            ? await submit(payload, { url, player, signal: controller.signal })
             : await fetch(url, {
               method: 'POST', headers: { 'Content-Type': 'application/json' },
               body, signal: controller.signal,

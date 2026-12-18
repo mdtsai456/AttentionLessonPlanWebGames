@@ -516,7 +516,7 @@ for(const game of ['TGame_single','TGame_double']){
       assert.equal(await box.isVisible(),false,'10 秒內還在等後端');
       assert.ok(t.page.url().includes(`/${game}/`));
       await t.advance(5200);await box.waitFor({state:'visible',timeout:5000});
-      await Promise.all([t.page.waitForURL('**/Select/index.html',{timeout:5000}),box.getByRole('button',{name:'不存了，離開',exact:true}).click()]);
+      await Promise.all([t.page.waitForURL('**/Select/index.html',{timeout:5000}),box.getByRole('button',{name:'先離開，之後補送',exact:true}).click()]);
       assert.equal(t.saves.length,0,'放棄時沒有存到成績');
       assert.deepEqual(t.dialogs,[],'不得出現瀏覽器原生對話框');
     }finally{gate.forEach(r=>r());await t.close();}

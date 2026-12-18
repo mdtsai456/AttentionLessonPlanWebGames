@@ -292,7 +292,7 @@ function bindEvents() {
     replayBtn.disabled = true;
     try {
       if (state.finishedStages >= 6) {
-        await window.saveBeforeLeave(() => saveCurrentRun(6), { giveUpText: "不存了，再玩一次" });
+        await window.saveBeforeLeave(() => saveCurrentRun(6), { giveUpText: "不存了，再玩一次", queuedText: "之後補送，再玩一次" });
       }
     } finally {
       replayBtn.disabled = false;
@@ -1403,7 +1403,7 @@ async function submitResult(data) {
   };
 
   try {
-    const res = await window.WebGameApi.submitSession(payload, { timeoutMs: window.WebGameApi.SAVE_TIMEOUT_MS });
+    const res = await window.WebGameOutbox.submit(payload, { timeoutMs: window.WebGameApi.SAVE_TIMEOUT_MS });
     if (res.status !== 201) {
       const errData = await res.json().catch(() => ({}));
       console.error(`成績送出失敗 ${res.status}:`, errData.detail || "寫入失敗");
