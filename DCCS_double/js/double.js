@@ -1,7 +1,7 @@
-import { mountDCCS, buildTutorialContent } from './dccs.js?v=10';
+import { mountDCCS, buildTutorialContent } from './dccs.js?v=11';
 import { AssetLoadError, loadManifest } from './core/assets.js?v=2';
 import { ensureOverlayStyles, renderTutorialInto } from './ui/overlays.js';
-import { submitResult } from './net/client.js?v=4';
+import { submitResult, failureMessage } from './net/client.js?v=5';
 import { readLobbySession, resolveCurrentDay, returnToLobby } from './lobby.js?v=2';
 import { readSessionSecondsOverride, markDebugSession } from './debugParams.js';
 
@@ -131,12 +131,13 @@ function makeDoublePayload(result, pairId) {
 }
 
 async function submitPlayerResult(payload, player) {
-  const { ok, detail } =
+  const submitted =
     await submitResult(payload, { player });
+  const { ok, detail } = submitted;
 
   if (!ok) {
-    // submitResult 已負責暫存。拋出錯誤，讓結算畫面顯示送出失敗。
-    throw new Error(detail);
+    // submitResult 已負責暫存。拋出錯誤，讓結算畫面顯示送出失敗；訊息是給學生看的說法，原始錯誤寫到 console。
+    throw new Error(failureMessage(submitted));
   }
 
   if (!detail) {
@@ -186,8 +187,7 @@ function submissionMessage(
 
   return `
     <p class="save-error">
-      ${playerName}：成績送出失敗
-      （${reasonSummary}）——已暫存於本機，下次開啟遊戲會自動重送。
+      ${playerName}：${reasonSummary}
     </p>
   `;
 }

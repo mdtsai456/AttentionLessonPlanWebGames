@@ -229,7 +229,7 @@ async function handleRestart() {
     $('restart').disabled = true;
     try {
         if (player.getState().phase === 'finished') {
-            await window.saveBeforeLeave(() => saveCurrentRun(STAGE_COUNT), { giveUpText: '不存了，再玩一次', queuedText: '之後補送，再玩一次' });
+            await window.saveBeforeLeave(() => saveCurrentRun(STAGE_COUNT), { giveUpText: '不存了，再玩一次', queuedText: '之後補送，再玩一次', rejectedText: '先不管，再玩一次' });
         }
     } finally {
         $('restart').disabled = false;

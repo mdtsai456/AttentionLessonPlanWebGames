@@ -192,3 +192,41 @@ test('localStorage 不能用時，送成績的結果不受影響', async () => {
   assert.equal(res.status, 500);
   assert.equal(instance.pendingCount(), 0);
 });
+
+// #125 第 1 項：畫面要分得出「後端明確拒絕」和「網路問題」。
+test('rejectedByServer：422、409 算被拒絕；500、401、連不上不算；resetFailures 之後重新算', async () => {
+  for (const [status, expected] of [[422, true], [409, true], [500, false], [401, false], [429, false], ['network', false]]) {
+    const { instance } = outbox({ respond: () => { if (status === 'network') throw new TypeError('Failed to fetch'); return status; } });
+    assert.equal(instance.rejectedByServer(), false);
+    await instance.submit(score(ME, 3)).catch(() => {});
+    assert.equal(instance.rejectedByServer(), expected, `HTTP ${status}`);
+    instance.resetFailures();
+    assert.equal(instance.rejectedByServer(), false);
+  }
+});
+
+test('rejectedByServer：雙人一位被拒、一位存好，仍算被拒絕', async () => {
+  const { instance } = outbox({ bodies: [ME, PARTNER], mode: 'double', respond: (payload) => (payload.data.caseId === ME.caseId ? 422 : 201) });
+  await instance.submit(score(ME, 6, { mode: 'double' }));
+  await instance.submit(score(PARTNER, 6, { mode: 'double' }));
+  assert.equal(instance.rejectedByServer(), true);
+});
+
+// #125 第 2 項：選遊戲頁要列出這台電腦上所有被退回的成績。
+test('listAllRejected：四款遊戲與賽道攔截的被拒成績都列出，不分學生；賽道攔截壞掉的資料不刪', async () => {
+  const dccs = { lessonId: 'lesson_DCCS', data: { ...OTHER, mode: 'single', stats: [] } };
+  const { instance, storage } = outbox({
+    stored: {
+      webgame_rejected_1: JSON.stringify(score(ME, 3)),
+      webgame_pending_2: JSON.stringify(score(ME, 6, { submissionId: 'still-pending' })),
+      dccs_rejected_3: JSON.stringify(dccs),
+      dccs_rejected_4: '{壞掉',
+    },
+    respond: () => 500,
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(instance.listAllRejected())), [
+    { key: 'webgame_rejected_1', payload: score(ME, 3) },
+    { key: 'dccs_rejected_3', payload: dccs },
+  ]);
+  assert.equal(storage.getItem('dccs_rejected_4'), '{壞掉');
+});

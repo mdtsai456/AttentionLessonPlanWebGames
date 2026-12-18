@@ -8,6 +8,8 @@
     saving: '儲存中…',
     saved: '成績已儲存',
     failed: '成績儲存失敗，請重試',
+    // 後端明確拒絕（422 等）：重試也不會成功，成績已由 WebGameOutbox 留在這台電腦。
+    rejected: '系統沒有收下這筆成績，請告訴老師',
     unknown: '存檔結果未確認，請先確認紀錄，避免重複送出',
     // 有 submissionId：重送不會多一筆
     unknownRetryable: '存檔結果未確認，請按重試（不會重複記錄）',
@@ -50,6 +52,7 @@
           if (!response.ok) {
             // 代理層可能在後端完成寫入後才回傳錯誤。
             if (response.status === 408 || response.status >= 502) return 'unknown';
+            if (window.WebGameOutbox?.isPermanentRejection?.(response.status)) return 'rejected';
             return 'failed';
           }
           const data = await response.json();
@@ -77,13 +80,17 @@
       status = next;
       const record = records.get(latestStage);
       const retryable = Boolean(record) && record.status === status && resendable(record);
-      const message = status === 'unknown' && retryable ? messages.unknownRetryable : messages[status];
+      let message = status === 'unknown' && retryable ? messages.unknownRetryable : messages[status];
+      if (status === 'failed' && record?.rejected) message = messages.rejected;
       onChange({ status, message, retryable });
     }
     function send(stage, record) {
       record.status = 'saving';
       publish('saving');
-      record.pending = request(url, record.body, timeoutMs, record.player).then((result) => {
+      record.pending = request(url, record.body, timeoutMs, record.player).then((outcome) => {
+        // 被拒絕的狀態仍是 failed（可重試、可離開的流程不變），只換訊息。
+        record.rejected = outcome === 'rejected';
+        const result = record.rejected ? 'failed' : outcome;
         record.status = result;
         record.pending = null;
         if (result === 'saved') savedStage = Math.max(savedStage, stage);

@@ -24,6 +24,9 @@ async function controlSaves(page, initial) {
     if (control.mode === 'fail') {
       return route.fulfill({ status: 500, contentType: 'application/json', body: '{"detail":"測試失敗"}' });
     }
+    if (control.mode === 'reject') {
+      return route.fulfill({ status: 422, contentType: 'application/json', body: '{"detail":"數值超出範圍"}' });
+    }
     // hang：不回應，等頁面自己逾時中斷。
   });
   return control;
@@ -81,6 +84,37 @@ test('EFT 單人：離開時存檔失敗會提示，再試一次成功才回選�
   expect(saved).toHaveLength(1);
   expect(stat(saved[0].body, 'stage')).toBe(3);
   expect(saved[0].body.data.submissionId).toBe(control.attempts[0].data.submissionId);
+});
+
+// #125 第 1 項：後端明確拒絕（422）和網路問題要顯示不同的訊息。
+test('EFT 單人：後端回 422 時說系統沒有收下、請告訴老師，不說網路不穩；500 才說網路不穩', async ({ page }) => {
+  const { control } = await openEft(page, 'reject');
+  await eftRunStages(page, 1, 3);
+  await expect(page.locator('#mid-break-modal')).toBeVisible();
+  await expect.poll(() => control.attempts.length).toBe(1);
+  await page.click('#btn-continue');
+  await page.clock.runFor(5_000);
+
+  await confirmLeave(page);
+  await expect(failedDialog(page)).toBeVisible();
+  await expect(failedDialog(page)).toContainText('系統沒有收下這筆成績');
+  await expect(failedDialog(page)).toContainText('請告訴老師');
+  await expect(failedDialog(page)).not.toContainText('網路不穩');
+  await expect(failedDialog(page).getByRole('button', { name: '先離開', exact: true })).toBeVisible();
+
+  // 換成 500 再試：訊息跟著這一次的原因走。
+  control.mode = 'fail';
+  await retryButton(page).click();
+  await expect(failedDialog(page)).toContainText('可能是網路不穩');
+  await expect(failedDialog(page).getByRole('button', { name: '先離開，之後補送', exact: true })).toBeVisible();
+
+  // 被拒的成績有留底，離開後不會丟。
+  control.mode = 'reject';
+  await retryButton(page).click();
+  await expect(failedDialog(page)).toContainText('系統沒有收下這筆成績');
+  await failedDialog(page).getByRole('button', { name: '先離開', exact: true }).click();
+  await page.waitForURL('**/Select/index.html');
+  await expect(page.locator('#unsent-notice')).toContainText('這台電腦有 1 筆成績');
 });
 
 test('EFT 單人：中場返回時後端沒回應，10 秒後提示，可以先離開，成績留著之後補送', async ({ page }) => {

@@ -55,6 +55,21 @@
         <button type="button" class="wait-mask" data-wait="2" hidden></button>
       </section>
     </main>
+    <aside class="unsent" id="unsent-notice" role="status" hidden>
+      <span id="unsent-text"></span>
+      <button type="button" class="unsent-btn" id="unsent-open">查看</button>
+    </aside>
+    <div class="unsent-dialog" id="unsent-dialog" role="dialog" aria-modal="true" aria-labelledby="unsent-title" hidden>
+      <div class="unsent-card">
+        <h2 id="unsent-title">沒有存進系統的成績</h2>
+        <p>下面的成績被系統退回，留在這台電腦的這個瀏覽器裡，不會再自動送出。請按「下載檔案」，把檔案交給系統管理人員。清除瀏覽器資料會讓這些成績消失。</p>
+        <ul class="unsent-list" id="unsent-list"></ul>
+        <div class="unsent-actions">
+          <button type="button" class="unsent-btn" id="unsent-download">下載檔案</button>
+          <button type="button" class="unsent-btn unsent-btn-plain" id="unsent-close">關閉</button>
+        </div>
+      </div>
+    </div>
     <script type="application/x-webgame-script" data-src="../shared/session-timeout.js"></script>
     <script type="application/x-webgame-script" data-src="../shared/api.js"></script>
     <script type="application/x-webgame-script" data-src="../shared/score-outbox.js"></script>

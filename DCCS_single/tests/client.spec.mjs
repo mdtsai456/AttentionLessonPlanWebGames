@@ -21,7 +21,7 @@ async function openClientPage(page, { runtime = false } = {}) {
   await page.evaluate(async () => {
     // 沒有登入資料：只留 uuid，送出走一般 fetch，不走 WebGameApi.submitSession。
     window.WebGameApi = { uuid: window.WebGameApi.uuid };
-    window.client = await import('/DCCS_single/js/net/client.js?v=4');
+    window.client = await import('/DCCS_single/js/net/client.js?v=5');
   });
 }
 
@@ -90,6 +90,26 @@ test('暫時失敗不增加待送筆數；永久拒絕保留原始資料供人�
   expect(await page.evaluate(() => window.client.listPendingResults())).toEqual([]);
   expect(await page.evaluate(() => window.client.listRejectedResults().map((p) => p.payload)))
     .toEqual([sentPayload]);
+});
+
+// #125 第 1 項：學生看到的是白話訊息，不是 server responded 4xx: {...}。
+test('送出失敗的訊息：被後端拒絕請告訴老師，連不上說網路不穩；都不顯示原始回應', async ({ page }) => {
+  await page.route(`**${SUBMIT_PATH}`, (route) => route.fulfill({ status: 422, body: '{"detail":"數值超出範圍"}' }));
+  const rejected = await page.evaluate(async ({ payload, url }) => {
+    const result = await window.client.submitResult(payload, { url });
+    return { status: result.status, message: window.client.failureMessage(result) };
+  }, { payload, url: SUBMIT_PATH });
+  expect(rejected.status).toBe(422);
+  expect(rejected.message).toBe('系統沒有收下這筆成績，已先留在這台電腦。請告訴老師。');
+
+  await page.unroute(`**${SUBMIT_PATH}`);
+  await page.route(`**${SUBMIT_PATH}`, (route) => route.abort());
+  const offline = await page.evaluate(async ({ payload, url }) => {
+    const result = await window.client.submitResult(payload, { url });
+    return { status: result.status, message: window.client.failureMessage(result) };
+  }, { payload, url: SUBMIT_PATH });
+  expect(offline.status).toBe(null);
+  expect(offline.message).toBe('成績送出失敗，可能是網路不穩。已先留在這台電腦，下次登入會自動補送。');
 });
 
 test('瀏覽器不允許本機儲存時，送出失敗仍能回傳結果', async ({ page }) => {
