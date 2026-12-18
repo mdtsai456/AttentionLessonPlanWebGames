@@ -250,6 +250,18 @@ def fetch_student_by_account(account: str) -> dict[str, Any] | None:
             return cursor.fetchone()
 
 
+def fetch_student_account(grade: str, case_id: str, school: str) -> str | None:
+    """某場域某位學生的登入帳號。查無此學生或尚未設定帳號時，回傳 None。"""
+    with get_read_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT account FROM student WHERE grade = %s AND case_id = %s AND school = %s",
+                [grade, case_id, school],
+            )
+            row = cursor.fetchone()
+    return row["account"] if row else None
+
+
 def fetch_login_session(token: str) -> dict[str, Any] | None:
     """查詢登入 token。不存在時，回傳 None，由 router 轉為 401，不區分過期狀態。"""
     with get_read_connection() as connection:

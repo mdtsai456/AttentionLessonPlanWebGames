@@ -43,11 +43,14 @@ def _login_failed() -> HTTPException:
     return HTTPException(status_code=401, detail="帳號或密碼錯誤")
 
 
-def _too_many_attempts(retry_after: int) -> HTTPException:
+def _too_many_attempts(role: str, retry_after: int) -> HTTPException:
     minutes = max(1, -(-retry_after // 60))
+    # 學生可以請老師解除鎖定（POST /api/me/students/{studentKey}/unlock-login）；老師只能等。
+    wait = f"{minutes} 分鐘後再試"
+    advice = f"請找老師解除鎖定，或 {wait}" if role == "student" else f"請 {wait}"
     return HTTPException(
         status_code=429,
-        detail=f"密碼錯誤次數太多，請 {minutes} 分鐘後再試",
+        detail=f"密碼錯誤次數太多，{advice}",
         headers={"Retry-After": str(retry_after)},
     )
 
@@ -94,7 +97,7 @@ def teacher_login(payload: TeacherLoginRequest) -> TeacherLoginResponse:
     account_name = payload.account.strip()
     retry_after = login_throttle.retry_after_seconds("teacher", account_name)
     if retry_after:
-        raise _too_many_attempts(retry_after)
+        raise _too_many_attempts("teacher", retry_after)
     try:
         teacher = _lookup(queries.fetch_teacher_by_account, account_name)
     except Exception as exc:
@@ -127,7 +130,7 @@ def student_login(payload: StudentLoginRequest) -> StudentLoginResponse:
     account_name = payload.account.strip()
     retry_after = login_throttle.retry_after_seconds("student", account_name)
     if retry_after:
-        raise _too_many_attempts(retry_after)
+        raise _too_many_attempts("student", retry_after)
     try:
         student = _lookup(queries.fetch_student_by_account, account_name)
     except Exception as exc:

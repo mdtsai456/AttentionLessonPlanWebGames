@@ -123,6 +123,11 @@ class TeacherStudentsResponse(BaseModel):
     students: list[StudentListItem] = Field(default_factory=list)
 
 
+class UnlockLoginResponse(BaseModel):
+    # 解除前這個帳號是否正被鎖定。沒被鎖也回 200，畫面據此顯示不同訊息。
+    wasLocked: bool
+
+
 class GameItem(BaseModel):
     gameType: str
     doubleCapable: bool

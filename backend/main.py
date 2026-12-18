@@ -15,6 +15,7 @@
     GET /api/schools                                公開端點
     GET /api/schools/{school}/teachers               公開端點
     GET /api/me/students                             老師 token
+    POST /api/me/students/{studentKey}/unlock-login  老師 token，解除自己場域學生的登入鎖定
     GET /api/students?school=測試場域                  老師 token
     GET /api/students/{studentKey}/sessions?school=…  需要 token
     GET /api/students/{studentKey}/report?school=…    需要 token

@@ -8,6 +8,8 @@
 - 鎖定期間直接回 429，不跑 PBKDF2，也不查資料庫；密碼正確也一樣要等。
 - 登入成功就清掉該帳號的紀錄。
 - 計數放在記憶體：服務只有一個 process，重啟後歸零可以接受。
+- 知道帳號的人可以故意輸錯把別人鎖住。學生被鎖時由同場域的老師解除（unlock）；
+  老師帳號沒有上一層可以解，被鎖就等視窗過去。
 """
 
 from __future__ import annotations
@@ -70,6 +72,14 @@ def record_failure(role: str, account: str, now: float | None = None) -> None:
 def record_success(role: str, account: str) -> None:
     with _lock:
         _failures.pop(_key(role, account), None)
+
+
+def unlock(role: str, account: str, now: float | None = None) -> bool:
+    """清掉帳號的失敗紀錄，回傳清除前是否正被鎖定。"""
+    now = time.monotonic() if now is None else now
+    with _lock:
+        stamps = _recent(_failures.pop(_key(role, account), []), now)
+    return len(stamps) >= MAX_FAILURES
 
 
 def reset() -> None:

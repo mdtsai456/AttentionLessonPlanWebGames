@@ -16,6 +16,8 @@ const reportView = document.getElementById("report-view");
 const dayDetail = document.getElementById("day-detail");
 const dayPrompt = document.getElementById("day-prompt");
 const reportRetry = document.getElementById("report-retry");
+const unlockLogin = document.getElementById("unlock-login");
+const unlockLoginStatus = document.getElementById("unlock-login-status");
 const dayTitle = document.getElementById("day-title");
 const recordsBody = document.getElementById("records-tbody");
 const logoutBtn = document.getElementById("logout-btn");
@@ -117,6 +119,34 @@ reportRetry.addEventListener("click", () => {
   if (state.selectedStudentId) selectStudent(state.selectedStudentId);
 });
 
+unlockLogin.addEventListener("click", unlockSelectedStudent);
+
+/**
+ * 學生密碼輸錯太多次被暫停登入時，老師替他解除。後端只認老師自己場域的學生。
+ * 等待期間若已換成別的學生，結果不顯示在新學生底下。
+ */
+async function unlockSelectedStudent() {
+  const studentId = state.selectedStudentId;
+  if (!studentId) return;
+  unlockLogin.disabled = true;
+  unlockLoginStatus.textContent = "";
+  let message = "解除失敗，請稍後再試。";
+  try {
+    const res = await WebGameApi.authPost(
+      `/me/students/${encodeURIComponent(studentId)}/unlock-login`,
+      teacherToken()
+    );
+    if (res.ok) {
+      const body = await res.json();
+      message = body.wasLocked ? "已解除，學生現在可以登入。" : "這個帳號目前沒有被鎖定。";
+    }
+  } catch (_err) {
+    // 連不上後端時顯示上面的失敗訊息。
+  }
+  unlockLogin.disabled = false;
+  if (state.selectedStudentId === studentId) unlockLoginStatus.textContent = message;
+}
+
 /**
  * 切換學生時，先清除上一位的場次、已選施測日與進度，再重新取得該學生的場次。
  * 載入中與讀取失敗時，停用施測日按鈕。較晚返回的舊學生回應直接丟棄。
@@ -125,6 +155,7 @@ reportRetry.addEventListener("click", () => {
 async function selectStudent(studentId) {
   const requestId = ++reportRequestId;
   state.selectedStudentId = studentId;
+  unlockLoginStatus.textContent = "";
   state.selectedDay = null;
   state.progressByGame = {};
   state.detailByGame = {};

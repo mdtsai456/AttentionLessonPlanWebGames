@@ -13,6 +13,7 @@
 | POST | `/api/sessions` | 學生（本人；雙人另帶 `X-Partner-Authorization`） | 接收遊戲成績，成功後回傳 `sessionId` |
 | POST | `/api/auth/teacher/login` / `/api/auth/student/login` | 公開 | 帳密登入，回 `token`（見 `docs/adr/0004`） |
 | GET | `/api/me/students` | 老師 | 登入中老師名下的學生概況 |
+| POST | `/api/me/students/{studentKey}/unlock-login` | 老師 | 解除自己場域某位學生的登入鎖定，回 `{wasLocked}` |
 | GET | `/api/students/{studentKey}/report` | 老師或學生 | ★主要端點：場次明細＋各遊戲彙總＋趨勢 |
 | POST | `/api/auth/heartbeat` | 老師或學生 | 使用者仍在操作時延長登入，回 `{expiresAt, expiresIn}` |
 | POST | `/api/game-lock/acquire` / `heartbeat` / `release` | 學生 | 同帳號同款遊戲擋掉第二個分頁同時玩（見 [ADR-0006](docs/adr/0006-game-lock.md)） |
@@ -40,6 +41,7 @@ DAT／DCCS／EFT／TGame 有「單人版」與「雙人版」（一台裝置兩�
 同一個帳號 15 分鐘內密碼錯 10 次，就暫停登入到最早那次失敗滿 15 分鐘（回 `429`，
 `Retry-After` 標頭給秒數），期間密碼正確也一樣要等；登入成功會清掉紀錄。計數只放在
 記憶體，以帳號計、不看 IP，服務重啟就歸零（`login_throttle.py`）。
+學生被鎖時，同場域的老師可以在老師平台解除；老師帳號被鎖只能等。
 用 `manage_passwords.py` 換密碼時，會一併登出該帳號所有現有登入。
 
 帳號最長 64 字、密碼最長 256 字，超過回 `422`。帳號只認英數字，含其他字元的一律當成帳號不存在
