@@ -120,9 +120,10 @@ test('漂浮泡泡：存檔失敗後離開，成績留著；之後載入頁面�
 });
 
 // 各遊戲的存檔函式都要經過 WebGameOutbox：直接呼叫存檔函式，後端回 500 就要留底。
+// started：這一局開始後才有 submissionId，等開局再存。
 const GAMES = [
   { name: 'DAT_single', page: 'DAT_single/DAT_single.html', save: 'window.saveGameDataToBackend', started: "typeof saver !== 'undefined' && !!saver", session: STUDENT, count: 1 },
-  { name: 'EFT_single', page: 'EFT_single/EFT_single.html', save: 'window.EFTSingle?.saveGameDataToBackend', session: STUDENT, count: 1 },
+  { name: 'EFT_single', page: 'EFT_single/EFT_single.html', save: 'window.EFTSingle?.saveGameDataToBackend', started: "document.querySelectorAll('#bubble-field .bubble').length === 3", session: STUDENT, count: 1 },
   { name: 'TGame_single', page: 'TGame_single/index.html', save: 'window.submitResult', session: STUDENT, count: 1 },
   { name: 'IM_single', page: 'IM_single/index.html', save: 'window.submitResult', session: STUDENT, count: 1 },
 ];
@@ -166,3 +167,31 @@ test('漂浮泡泡雙人：兩人存檔失敗後離開，兩筆都留著', async
   expect(kept.map((payload) => payload.data.caseId).sort()).toEqual(['S88', 'S99']);
   expect(kept.every((payload) => payload.data.mode === 'double')).toBe(true);
 });
+
+// 雙人：直接呼叫兩位玩家的存檔（同 double-save.spec.mjs 的做法），後端回 500 時兩筆都要留底。
+for (const name of ['DAT', 'TGame']) {
+  test(`${name} 雙人：後端回 500 時兩人的成績都留在 localStorage`, async ({ page }) => {
+    await recordWrites(page);
+    await page.route('**/api/sessions', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"detail":"測試失敗"}' }));
+    await loginAs(page, DOUBLE);
+    await page.evaluate(() => localStorage.clear());
+    await page.goto(name === 'DAT' ? 'DAT_double/DAT_double.html?mode=game' : 'TGame_double/index.html');
+    await expect.poll(() => page.evaluate(() => !!window.WebGameOutbox && !!window.WebGameRuntime)).toBe(true);
+    if (name === 'DAT') {
+      await page.waitForFunction(() => document.querySelectorAll('[data-ui="field"][data-mode="game"]').length === 2);
+      await page.evaluate(async () => {
+        const { players } = await import(document.querySelector('script[type="module"][src*="js/main.js"]').src);
+        await Promise.all(players.map((player) => player.saveRun(3)));
+      });
+    } else {
+      await page.waitForFunction(() => typeof saveBoth === 'function');
+      await page.evaluate(() => { saveBoth(3); });
+    }
+    await expect.poll(async () => (await pending(page)).length, { timeout: 12000 }).toBe(2);
+    const kept = await pending(page);
+    expect(kept.map((payload) => payload.data.caseId).sort()).toEqual(['S88', 'S99']);
+    expect(kept.every((payload) => payload.data.mode === 'double' && payload.data.submissionId)).toBe(true);
+    expect(stat(kept[0], 'stage')).toBe(3);
+    expect(JSON.stringify(kept)).not.toContain('token');
+  });
+}
