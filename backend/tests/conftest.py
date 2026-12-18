@@ -69,6 +69,16 @@ def reset_login_throttle() -> Any:
     login_throttle.reset()
 
 
+@pytest.fixture(autouse=True)
+def no_stored_sessions_without_db(request: Any, monkeypatch: Any) -> None:
+    """不碰資料庫的測試裡，POST /api/sessions 查「這一天這款已有幾場」一律回 0 場。"""
+    if "db" in request.fixturenames or "client" in request.fixturenames:
+        return
+    import queries
+
+    monkeypatch.setattr(queries, "count_day_game_sessions", lambda *args: (0, False))
+
+
 @pytest.fixture(scope="session", autouse=True)
 def point_app_at_test_db() -> Any:
     """將 DB_NAME 指向測試資料庫。

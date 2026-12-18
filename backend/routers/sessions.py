@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import math
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID, uuid5
 
@@ -13,6 +13,7 @@ import pymysql
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, ConfigDict, field_validator
 
+import queries
 import writes
 from converters import normalize_game_type_for_db, to_float, to_int
 from models import GameItem, GameListResponse
@@ -29,6 +30,13 @@ PAIR_ID_MAX_LENGTH = 36
 # 由 submissionId 推導場次 UUID 用的固定命名空間（uuid5）。改了它，已寫入的場次
 # 重送時就推導不出同一個 UUID，會多寫一列 —— 不要改。
 SUBMISSION_SESSION_NAMESPACE = UUID("6f1c2a4e-8b3d-4e5f-9a7b-1c2d3e4f5a6b")
+# 以下上限只擋不可能出現的值；正常遊戲送出的成績都在範圍內。
+MAX_STAGE = 6
+MAX_SESSION_MS = 2 * 60 * 60 * 1000
+# 瀏覽器時鐘略快時仍接受；超過就是寫錯或亂填。
+MAX_CLOCK_SKEW = timedelta(minutes=5)
+# 同一位學生、同一個「第幾天」、同一款遊戲的場次上限。可以重玩，所以放寬到 20，只擋灌資料。
+MAX_SESSIONS_PER_DAY_GAME = 20
 UNITY_CORE_STATS = (
     ("correct", "correct_count", to_int),
     ("wrong", "wrong_count", to_int),
@@ -67,8 +75,8 @@ class UnityGamePayload(BaseModel):
     pairId: str | None = None
     # 前端為每筆成績產生一次的 UUID；逾時後重送同一筆時沿用。後端用「學生身分 +
     # submissionId」推導場次 UUID（見 submission_session_id），重複寫入撞主鍵就當作
-    # 已收過（見 create_session）。沒帶就由後端產生。
-    submissionId: str | None = None
+    # 已收過（見 create_session）。必填：沒帶的話每次送出都會多一列。
+    submissionId: str
 
     @field_validator("grade", "caseId", "school")
     @classmethod
@@ -101,6 +109,14 @@ class SessionAcceptResponse(BaseModel):
 
 class InvalidTimestampError(ValueError):
     """Unity timestamp 無法轉為可寫入的 datetime。"""
+
+
+class OutOfRangeError(ValueError):
+    """數值是數字，但超出這個欄位可能出現的範圍。"""
+
+
+class TooManySessionsError(Exception):
+    """同一位學生同一天同一款遊戲的場次已達上限。"""
 
 
 def parse_game_name(lesson_id: str) -> str:
@@ -161,6 +177,25 @@ def optional_float(value: Any, name: str) -> float | None:
     return number
 
 
+def optional_duration_ms(value: Any, name: str) -> float | None:
+    number = optional_float(value, name)
+    if number is not None and number > MAX_SESSION_MS:
+        raise OutOfRangeError(f"{name} 超過單場時長上限")
+    return number
+
+
+def check_core_stat_ranges(game_name: str, stats: dict[str, Any]) -> None:
+    if not 0 <= stats["accuracy"] <= 1:
+        raise OutOfRangeError(f"{game_name}_accuracy 必須是 0 到 1")
+    for suffix, column in (("correct", "correct_count"), ("wrong", "wrong_count")):
+        if stats[column] < 0:
+            raise OutOfRangeError(f"{game_name}_{suffix} 不可為負數")
+    if not 0 <= stats["stage"] <= MAX_STAGE:
+        raise OutOfRangeError(f"{game_name}_stage 必須是 0 到 {MAX_STAGE}")
+    if not 0 <= stats["duration"] <= MAX_SESSION_MS:
+        raise OutOfRangeError(f"{game_name}_duration 必須是 0 到 {MAX_SESSION_MS} 毫秒")
+
+
 def optional_ratio(value: Any) -> float | None:
     number = optional_float(value, "aimRatio")
     if number is not None and number > 1:
@@ -188,14 +223,15 @@ def unity_core_stats(game_name: str, stats: list[UnityStat]) -> dict[str, Any]:
             result[column] = cast(by_name[key])
         except ValueError as exc:
             raise ValueError(f"{key} 必須是數字") from exc
+    check_core_stat_ranges(game_name, result)
     level_key = f"{game_name}_levelAccuracy"
     if level_key in by_name:
         result["level_accuracy"] = format_level_accuracy(by_name[level_key])
     optional_fields = (
-        ("avgReactionMs", "avg_reaction_ms", lambda value: optional_float(value, "avgReactionMs")),
+        ("avgReactionMs", "avg_reaction_ms", lambda value: optional_duration_ms(value, "avgReactionMs")),
         ("questionCount", "question_count", optional_count),
         ("aimRatio", "aim_ratio", optional_ratio),
-        ("focusMs", "focus_ms", lambda value: optional_float(value, "focusMs")),
+        ("focusMs", "focus_ms", lambda value: optional_duration_ms(value, "focusMs")),
     )
     for suffix, column, cast in optional_fields:
         key = f"{game_name}_{suffix}"
@@ -204,18 +240,16 @@ def unity_core_stats(game_name: str, stats: list[UnityStat]) -> dict[str, Any]:
     return result
 
 
-def normalize_submission_id(value: str | None) -> str | None:
+def normalize_submission_id(value: str) -> str:
     """submissionId 必須是 UUID；統一成小寫標準格式，重送時大小寫不同也認得出來。"""
-    if value is None:
-        return None
     try:
         return str(UUID(value.strip()))
     except (AttributeError, ValueError) as exc:
         raise ValueError("submissionId 格式錯誤") from exc
 
 
-def submission_session_id(data: UnityGamePayload) -> str | None:
-    """由學生身分與 submissionId 推導場次 UUID；沒帶 submissionId 回 None（由寫入層產生）。
+def submission_session_id(data: UnityGamePayload) -> str:
+    """由學生身分與 submissionId 推導場次 UUID。
 
     不直接拿 submissionId 當 uuid：assessment_result 主鍵是 (grade, case_id, school, uuid)，
     別的學生送同一個 submissionId 不會撞主鍵，會出現兩列同 uuid；而報表
@@ -224,8 +258,6 @@ def submission_session_id(data: UnityGamePayload) -> str | None:
     不同學生得到不同 UUID。用 JSON 陣列編碼身分欄位，欄位內容含分隔符也不會混淆。
     """
     submission_id = normalize_submission_id(data.submissionId)
-    if submission_id is None:
-        return None
     name = json.dumps([data.grade, data.caseId, data.school, submission_id], ensure_ascii=False)
     return str(uuid5(SUBMISSION_SESSION_NAMESPACE, name))
 
@@ -244,6 +276,11 @@ def persist_unity_session(payload: UnityGameDataRequest) -> SessionAcceptRespons
     end_time = ms_to_datetime(data.endTime)
     if end_time < start_time:
         raise ValueError("endTime 不可早於 startTime")
+    if end_time - start_time > timedelta(milliseconds=MAX_SESSION_MS):
+        raise OutOfRangeError("單場時長超過上限")
+    # 不限制多舊：送失敗的成績會留在瀏覽器，下次開啟遊戲才補送。
+    if end_time > datetime.now(timezone.utc).replace(tzinfo=None) + MAX_CLOCK_SKEW:
+        raise OutOfRangeError("endTime 不可晚於現在")
 
     mode = data.mode
     pair_id: str | None = data.pairId
@@ -264,6 +301,12 @@ def persist_unity_session(payload: UnityGameDataRequest) -> SessionAcceptRespons
 
     stats = unity_core_stats(game_name, data.stats)
     derived_session_id = submission_session_id(data)
+    session_count, already_stored = queries.count_day_game_sessions(
+        data.grade, data.caseId, data.school, data.currentDay, db_game_type, derived_session_id
+    )
+    # 已寫入的那一場重送或由第 3 關更新為第 6 關，不算新的一場。
+    if not already_stored and session_count >= MAX_SESSIONS_PER_DAY_GAME:
+        raise TooManySessionsError
     try:
         session_id = writes.insert_session_with_stats(
             session_id=derived_session_id,
@@ -279,7 +322,7 @@ def persist_unity_session(payload: UnityGameDataRequest) -> SessionAcceptRespons
             pair_id=pair_id,
         )
     except pymysql.IntegrityError as exc:
-        if derived_session_id is None or not (exc.args and exc.args[0] == 1062):
+        if not (exc.args and exc.args[0] == 1062):
             raise
         # 場次 UUID 由學生身分 + submissionId 推導，撞到的一定是這位學生同一場已寫入的列：
         # 中場先送的第 3 關（現在送來第 6 關就更新），或回應逾時後重送的同一筆（不動）。
@@ -314,17 +357,22 @@ def create_session(
         partner = get_current_identity(x_partner_authorization)
         if partner.subject_type != "student":
             raise HTTPException(status_code=403, detail="搭檔必須是學生")
+        if (partner.grade, partner.case_id, partner.school) == (
+            identity.grade, identity.case_id, identity.school
+        ):
+            raise HTTPException(status_code=400, detail="搭檔不可是本人")
     try:
         response = persist_unity_session(payload)
     except InvalidTimestampError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except OutOfRangeError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except TooManySessionsError as exc:
+        # 用 409 而不是 429：DCCS 補送佇列把 429 當成暫時失敗，會一直重送並卡住後面的成績。
+        raise HTTPException(status_code=409, detail="這一天這款遊戲的場次已達上限") from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except pymysql.IntegrityError as exc:
-        # 帶 submissionId 的重複寫入已在 persist_unity_session 處理，這裡只剩沒帶的。
-        if exc.args and exc.args[0] == 1062:
-            logger.exception("場次 UUID 重複")
-            raise HTTPException(status_code=409, detail="場次已存在") from exc
         if exc.args and exc.args[0] == 1452:
             # Unity 傳入的場域未登記，student.school 指向 school 的外鍵因此拒絕寫入。
             logger.warning("未知場域，拒絕寫入：school=%s", payload.data.school)

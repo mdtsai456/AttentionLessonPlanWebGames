@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
+from uuid import uuid4
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -53,6 +55,7 @@ def webgame_payload(case_id="S03", mode="single", pair_id=None):
         "startTime": 1782877200000,
         "endTime": 1782877560000,
         "mode": mode,
+        "submissionId": str(uuid4()),
         "stats": [
             {"apiname": "DAT_correct", "value": 27},
             {"apiname": "DAT_wrong", "value": 9},

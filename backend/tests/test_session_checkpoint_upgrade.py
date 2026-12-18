@@ -86,21 +86,6 @@ def test_duplicate_submission_upgrades_with_new_stats(api, monkeypatch):
     assert call["end_time"] == sessions.ms_to_datetime(FINAL_END_MS)
 
 
-def test_duplicate_without_submission_id_is_still_409(api, monkeypatch):
-    def duplicate_insert(**kwargs):
-        raise pymysql.IntegrityError(1062, "duplicate")
-
-    def unexpected_upgrade(**kwargs):
-        raise AssertionError("沒有 submissionId 時不能拿來更新別的列")
-
-    monkeypatch.setattr(sessions.writes, "insert_session_with_stats", duplicate_insert)
-    monkeypatch.setattr(sessions.writes, "upgrade_session_stats", unexpected_upgrade)
-
-    response = api.post("/api/sessions", json=payload(6, FINAL_END_MS, correct=30, submission_id=None))
-
-    assert response.status_code == 409
-
-
 def test_other_integrity_errors_with_submission_id_are_not_upgrades(api, monkeypatch):
     def unknown_school(**kwargs):
         raise pymysql.IntegrityError(1452, "foreign key")
