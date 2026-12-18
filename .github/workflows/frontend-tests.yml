@@ -1,0 +1,143 @@
+name: 前端測試
+
+# 每個 PR 與每次推到 main 都跑前端的單元測試與瀏覽器測試（issue #129）。
+# 瀏覽器測試都用假的 /api（各自的測試伺服器或攔截請求），不需要後端與資料庫。
+# 跑了哪些、沒跑哪些，見 tests/README.md 的「CI」。
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "22"
+
+jobs:
+  unit:
+    name: 單元測試
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      # 這三套單元測試只用 node:test，不 import 任何 npm 套件，所以不必 npm ci。
+      - name: 全站（tests/frontend/unit）
+        working-directory: tests/frontend
+        run: npm run test:unit
+
+      - name: 動物追擊令（tests/unit）
+        if: ${{ !cancelled() }}
+        working-directory: tests
+        run: npm run test:unit
+
+      - name: 賽道攔截（DCCS_single/tests）
+        if: ${{ !cancelled() }}
+        working-directory: DCCS_single/tests
+        run: npm run test:unit
+
+  e2e-site:
+    name: Playwright：全站流程（tests/frontend/e2e）
+    # Playwright 1.58.2 不支援 ubuntu-latest（26.04），裝不了 Chromium。升級 Playwright 後可改回 ubuntu-latest。
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: tests/frontend
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: tests/frontend/package-lock.json
+
+      - run: npm ci
+
+      # bfcache 的測試要完整版 Chromium（channel: chromium），install chromium 會一起裝。
+      - name: 安裝 Chromium
+        run: npx playwright install --with-deps chromium
+
+      # CI 的機器比開發機慢，每次跑都有 1 則左右因為「頁面還沒載完就操作」而失敗，而且每次不同則
+      # （例如 select-logout、idle-timeout）。失敗的測試重跑 1 次；重跑才過的在報告標成 flaky。
+      # 這是遮住測試本身的時機問題，不是修好它：flaky 清單裡常出現的測試應該回頭改成先等頁面就緒。
+      - name: Playwright
+        run: npm run test:e2e -- --retries=1
+
+  e2e-dccs:
+    name: Playwright：賽道攔截（DCCS_single/tests）
+    # Playwright 1.58.2 不支援 ubuntu-latest（26.04），裝不了 Chromium。升級 Playwright 後可改回 ubuntu-latest。
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: DCCS_single/tests
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: DCCS_single/tests/package-lock.json
+
+      - run: npm ci
+
+      - name: 安裝 Chromium
+        run: npx playwright install --with-deps chromium
+
+      # asset-loading.spec.mjs 的雙人版案例時好時壞（修改前就如此，見 PR #133 的說明），
+      # 所以失敗的測試最多重跑 2 次；重跑才過的會在報告標成 flaky。查出原因後拿掉 --retries。
+      - name: Playwright
+        run: npx playwright test --retries=2
+
+      - name: 上傳失敗時的 trace
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: dccs-test-results
+          path: DCCS_single/tests/test-results
+          retention-days: 7
+
+  e2e-dat:
+    name: 瀏覽器測試：動物追擊令（tests/e2e）
+    # 和另外兩個瀏覽器 job 用同一個映像（這套的 playwright-core 是 1.63，不受 1.58.2 的限制）。
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: tests
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: tests/package-lock.json
+
+      - run: npm ci
+
+      # 這套測試只裝 playwright-core。沒設 CHROME_PATH 時用 Playwright 自己下載的 Chromium。
+      - name: 安裝 Chromium
+        run: npx playwright-core install --with-deps chromium
+
+      # 這套用 node --test，沒有內建的重試。CI 上偶爾有一則因頁面剛好在導頁而失敗
+      # （page.evaluate: Execution context was destroyed），所以失敗時整套重跑一次，並留下警告。
+      - name: E2E
+        run: |
+          if ! npm run test:e2e; then
+            echo "::warning::動物追擊令的瀏覽器測試第一次失敗，重跑一次。兩次都失敗才算失敗。"
+            npm run test:e2e
+          fi
