@@ -3,7 +3,7 @@
 這個資料夾有兩套前端測試。
 
 - 這裡的 `unit/`、`e2e/`：動物追擊令（`DAT_single/`、`DAT_double/`）的彩蛋、六關流程、鍵鼠、素材與存檔。
-- [`frontend/`](frontend/)：全站登入守門、選遊戲、存檔、舊網址與 bfcache。執行方式見下方「全站流程」。
+- [`frontend/`](frontend/)：全站登入守門、選遊戲、存檔、舊網址、bfcache 與老師平台。執行方式見下方「全站流程」。
 
 ## 全站流程
 
@@ -14,7 +14,7 @@ npx playwright install chromium
 npm test
 ```
 
-- `test:unit`：共用守門、遊戲排程與授權送出。
+- `test:unit`：共用守門、遊戲排程、授權送出，以及老師平台場域總覽的計算。
 - `test:e2e`：用獨立的 Node 測試服務提供靜態頁與驗證資料。
 - `e2e/leave-save-retry.spec.mjs`：漂浮泡泡、指令出擊離開時存檔失敗或後端 10 秒沒回應，會提示並可再試一次或放棄。
 - `E2E_PORT` 可指定連接埠，已被佔用就失敗。`SITE_ROOT` 可改測另一份程式。

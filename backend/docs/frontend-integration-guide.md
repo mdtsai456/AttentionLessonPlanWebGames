@@ -573,7 +573,9 @@ const url = `${BASE}/api/schools/${encodeURIComponent(school)}/teachers`;
 老師：
   填帳號+密碼 → POST /api/auth/teacher/login {account, password}
             → state.token / state.teacherId / state.teacherName / state.school
-  進 Teacher_platform/ → GET /api/me/students（帶 token）→ 選學生 → GET /report（帶 token）
+  進 Teacher_platform/ → GET /api/me/students（帶 token）
+            → 場域總覽：對名冊上每位學生各發一次 GET /report（同時最多 6 個）
+            → 選學生 → 再發一次該生的 GET /report（帶 token）
 學生（單人）：
   選模式=單人
   填帳號+密碼 → POST /api/auth/student/login {account, password}

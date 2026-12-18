@@ -1,6 +1,6 @@
 // =============================================================================
 // Back / 老師後台：查看學生進度
-// 選擇學生與施測日後，展開當日五款遊戲的成績與明細。
+// 還沒選學生時顯示場域總覽（overview.js）；選擇學生與施測日後，展開當日五款遊戲的成績與明細。
 // 名單與場次來自後端。DCCS 完成前 3 關為 50%，完成後段或其他遊戲為 100%。
 // =============================================================================
 
@@ -11,6 +11,7 @@ const studentSearch = document.getElementById("student-search");
 const dayRow = document.getElementById("day-row");
 const gameList = document.getElementById("game-list");
 const emptyHint = document.getElementById("empty-hint");
+const schoolOverview = document.getElementById("school-overview");
 const reportView = document.getElementById("report-view");
 const dayDetail = document.getElementById("day-detail");
 const dayPrompt = document.getElementById("day-prompt");
@@ -40,6 +41,7 @@ const state = {
   reportStatus: "idle", // "idle" | "loading" | "ready" | "error"。目前學生的場次讀取狀態。
   selectedStudentId: "",
   selectedDay: null, // 未選擇施測日時為 null。
+  overviewReady: false, // 名單讀到且至少有一位學生時，沒選學生就顯示場域總覽。
   progressByGame: {}, // { [gameId]: 0 | 50 | 100 }
   detailByGame: {}, // { [gameId]: { reached, accuracy, levelAccuracy, ...metrics } }
 };
@@ -63,8 +65,26 @@ async function init() {
   state.students = students || [];
   renderStudents();
   if (!students) showStudentsError();
+  if (state.students.length) startOverview();
   renderDays();
   renderProgress();
+}
+
+/** 場域總覽自己抓全場域學生的成績；點學生卡等於在選單選了這位學生。 */
+function startOverview() {
+  WebGameOverview.init({
+    games: GAMES,
+    school: teacherSchool(),
+    fetchReport: fetchStudentReport,
+    onPickStudent: (studentId) => {
+      selectStudent(studentId);
+      renderStudents();
+      window.scrollTo(0, 0);
+    },
+  });
+  state.overviewReady = true;
+  renderStudents();
+  WebGameOverview.load(state.students);
 }
 
 studentSelect.addEventListener("change", () => {
@@ -124,6 +144,8 @@ async function selectStudent(studentId) {
   if (requestId !== reportRequestId) return; // 期間已換成別的學生
   state.sessions = sessions || [];
   state.reportStatus = sessions ? "ready" : "error";
+  // 這裡拿到的是最新的成績，順手更新總覽，回去看時數字一致。
+  if (sessions && state.overviewReady) WebGameOverview.setReport(studentId, sessions);
   renderDays();
   renderProgress();
 }
@@ -177,7 +199,8 @@ function renderStudents() {
     })
     .join("");
 
-  const placeholder = keyword && !matched.length ? "找不到符合的學生" : "請選擇學生";
+  const placeholder = keyword && !matched.length ? "找不到符合的學生"
+    : state.overviewReady ? "全部學生（場域總覽）" : "請選擇學生";
   studentSelect.innerHTML = `
     <option value="">${placeholder}</option>
     ${groups}
@@ -223,7 +246,8 @@ function renderDays() {
 function renderProgress() {
   const hasStudent = Boolean(state.selectedStudentId);
   const hasDay = state.selectedDay != null;
-  emptyHint.hidden = hasStudent;
+  emptyHint.hidden = hasStudent || state.overviewReady;
+  schoolOverview.hidden = hasStudent || !state.overviewReady;
   reportView.hidden = !hasStudent;
   dayPrompt.hidden = !hasStudent || hasDay;
   dayPrompt.textContent =

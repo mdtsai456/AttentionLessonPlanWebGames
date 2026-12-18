@@ -14,7 +14,7 @@ for (const how of ['abort', '500']) {
   });
 }
 
-test('名單讀取成功時維持原本的提示', async ({ page }) => {
+test('名單讀取成功時不顯示提示卡，改顯示場域總覽', async ({ page }) => {
   await page.route('**/api/me/students', (route) => route.fulfill({
     status: 200, contentType: 'application/json',
     body: JSON.stringify({ students: [{ studentKey: 'G9_A01', caseId: 'A01', school: 'TEST' }] }),
@@ -22,5 +22,6 @@ test('名單讀取成功時維持原本的提示', async ({ page }) => {
   await loginAs(page, TEACHER);
   await page.goto('Teacher_platform/index.html');
   await expect(page.locator('#student-select option')).toHaveCount(2);
-  await expect(page.locator('#empty-hint h3')).toHaveText('請於上方選取學生');
+  await expect(page.locator('#school-overview')).toBeVisible();
+  await expect(page.locator('#empty-hint')).toBeHidden();
 });

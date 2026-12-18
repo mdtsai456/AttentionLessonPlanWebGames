@@ -250,6 +250,12 @@
 /Teacher_platform/index.html
   Cache-Control: no-cache
 
+/Teacher_platform/overview-stats.js
+  Cache-Control: no-cache
+
+/Teacher_platform/overview.js
+  Cache-Control: no-cache
+
 /Teacher_platform/style.css
   Cache-Control: no-cache
 

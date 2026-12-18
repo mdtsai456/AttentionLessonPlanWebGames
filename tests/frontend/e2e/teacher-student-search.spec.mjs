@@ -45,7 +45,7 @@ test('找不到時提示「找不到符合的學生」，清空搜尋框後恢�
 
   await page.locator('#student-search').fill('');
   await expect(page.locator('#student-select option')).toHaveCount(5);
-  await expect(page.locator('#student-select option').first()).toHaveText('請選擇學生');
+  await expect(page.locator('#student-select option').first()).toHaveText('全部學生（場域總覽）');
 });
 
 test('已選的學生不會被搜尋濾掉，報表維持顯示', async ({ page }) => {
