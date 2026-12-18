@@ -71,7 +71,7 @@
     const remaining = expires - realNow();
     expiryTimer = nativeTimeout(() => {
       if (expires - realNow() > 0) armExpiry(expires);
-      else validate();
+      else validate('expiry');
     }, Math.min(MAX_TIMEOUT, Math.max(0, remaining)));
   }
 
@@ -106,7 +106,18 @@
 
   }
 
-  async function validate() {
+  // 到期重新驗證時連不上後端：隔這麼久再問一次（同 session-timeout.js 的 OFFLINE_RETRY_MS）。
+  const OFFLINE_RETRY_MS = 30 * 1000;
+  let offlineRetry = null;
+
+  /**
+   * reason 是 'expiry' 時表示本機到期的重新驗證（頁面已經驗證過、學生可能正在玩）。
+   * 這時連不上後端或逾時不導回 Home：遊戲玩到一半被導走，這一關就沒了。恢復頁面，30 秒後再問；
+   * 登入真的失效時，後端一回 401 就照常清掉登入回 Home。
+   * 首次載入與從 bfcache 返回（不帶 reason）連不上時仍導回 Home，不顯示沒驗證過的頁面。
+   */
+  async function validate(reason) {
+    nativeClear(offlineRetry);
     hide();
     if (checking) return;
     checking = true;
@@ -147,7 +158,7 @@
         get active() { return !checking && !!authenticated && document.documentElement.style.visibility !== 'hidden'; },
         get session() { return authenticated; },
         invalidate() { authenticated = null; home('expired', true); },
-        revalidate: validate,
+        revalidate: () => validate('expiry'),
         /** session-timeout.js 送 heartbeat 拿到新的到期時間後呼叫，重排到期計時。 */
         extend(expires) {
           if (!authenticated || !Number.isFinite(expires)) return;
@@ -173,6 +184,15 @@
       if (global.WebGameRuntime) global.WebGameRuntime.resume();
     } catch (error) {
       controller.abort();
+      if (reason === 'expiry' && authenticated && !error.invalid && attempt === generation) {
+        checking = false;
+        offlineRetry = nativeTimeout(() => validate('expiry'), OFFLINE_RETRY_MS);
+        if (away) return;
+        document.documentElement.style.visibility = '';
+        document.documentElement.inert = false;
+        if (global.WebGameRuntime) global.WebGameRuntime.resume();
+        return;
+      }
       home(error.invalid ? 'expired' : 'retry', Boolean(error.invalid));
     } finally {
       nativeClear(timeout);

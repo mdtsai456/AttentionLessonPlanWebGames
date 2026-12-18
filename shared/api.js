@@ -1,4 +1,4 @@
-// Home / Select / Back 共用的登入、查詢與遊戲進度。後端位址見 api-base.js。
+// Home / Select / Teacher_platform 共用的登入、查詢與遊戲進度。後端位址見 api-base.js。
 (function (global) {
   /** 五款遊戲的固定清單。id 對應資料夾與後端欄位，name 用於畫面顯示。 */
   const GAMES = [
@@ -198,7 +198,7 @@
     return gameType;
   }
 
-  /** 中場返回時，六款遊戲完成前 3 關的進度皆為 50%，完成 6 關為 100%。 */
+  /** 中場返回時，五款遊戲完成前 3 關的進度皆為 50%，完成 6 關為 100%。 */
   function progressFromRecord(gameId, record) {
     const stage = record && record.stats ? Number(record.stats.stage) : NaN;
     if (!Number.isFinite(stage)) return 100;
