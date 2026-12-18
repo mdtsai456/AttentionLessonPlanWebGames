@@ -180,3 +180,41 @@ test('第 25 次以後或不認得的遊戲直接略過', () => {
   assert.deepEqual(Object.keys(summary.days), ['1']);
   near(summary.days[1].games.TGame.single.accuracy, 0.5);
 });
+
+// 以下三個是舊資料才會出現的情形，總覽要和逐日頁面（app.js）挑同一列。
+test('舊資料的 stage 4、5 不算完整的一列，不會擋住前後半合併', () => {
+  const records = [
+    { gameType: 'DCCS', mode: 'single', currentDay: 1, startTime: '2026-09-28 03:00:00', stats: { stage: 5, accuracy: 0.4 } },
+    { gameType: 'DCCS', mode: 'single', currentDay: 1, startTime: '2026-09-28 04:00:00',
+      stats: { stage: 3, correctCount: 27, wrongCount: 3, questionCount: 30, levelAccuracy: '0.9,0.9,0.9' } },
+    { gameType: 'DCCS', mode: 'single', currentDay: 1, startTime: '2026-09-28 04:20:00',
+      stats: { stage: 6, correctCount: 5, wrongCount: 5, questionCount: 10, levelAccuracy: '0.5,0.5,0.5' } },
+  ];
+  near(Stats.summarizeStudent(records).days[1].games.DCCS.single.accuracy, 32 / 40);
+});
+
+test('沒有完整的一列也配不成對時，取關卡最高的一列，不是最晚的一列', () => {
+  const records = [
+    { gameType: 'EFT', mode: 'single', currentDay: 1, startTime: '2026-09-28 04:00:00', stats: { stage: 3, accuracy: 0.7 } },
+    { gameType: 'EFT', mode: 'single', currentDay: 1, startTime: '2026-09-28 04:30:00', stats: null },
+  ];
+  near(Stats.summarizeStudent(records).days[1].games.EFT.single.accuracy, 0.7);
+});
+
+test('同一次有兩列完整成績時，有各關正確率的優先', () => {
+  const records = [
+    whole('EFT', 1, 0.9),
+    { gameType: 'EFT', mode: 'single', currentDay: 1, startTime: '2026-09-28 05:30:00', stats: { stage: 6, accuracy: 0.5 } },
+  ];
+  near(Stats.summarizeStudent(records).days[1].games.EFT.single.accuracy, 0.9);
+});
+
+test('單獨顯示某個月的正確率時用那個月所有成績，進步幅度才只比成對的遊戲', () => {
+  // 第一個月只玩賽道攔截 0.5；第二個月賽道攔截 0.5、漂浮泡泡 0.9。
+  // 第二個月整體是 (0.5 + 0.9) ÷ 2 = 0.7；能比的只有賽道攔截，進步 0。
+  const records = [whole('DCCS', 1, 0.5), whole('DCCS', 13, 0.5), whole('EFT', 13, 0.9)];
+  const cycles = Stats.studentCycles(Stats.summarizeStudent(records));
+  near(cycles.secondAll, 0.7);
+  near(cycles.firstAll, 0.5);
+  near(cycles.change, 0);
+});

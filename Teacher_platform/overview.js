@@ -95,7 +95,22 @@
     state.reports.set(student.id, records
       ? { status: "ready", summary: Stats.summarizeStudent(records) }
       : { status: "error", summary: null });
-    render();
+    scheduleRender();
+  }
+
+  let renderQueued = false;
+
+  /**
+   * 成績一位一位回來時，一個畫格最多重畫一次。
+   * 名冊很長時若每回來一位就重畫，卡片不斷被換掉，點擊與鍵盤焦點會落空。
+   */
+  function scheduleRender() {
+    if (renderQueued) return;
+    renderQueued = true;
+    requestAnimationFrame(() => {
+      renderQueued = false;
+      render();
+    });
   }
 
   async function load(students) {
@@ -222,6 +237,7 @@
 
   /** 反應時間是越短越好，文字要講清楚方向。 */
   function reactionBadge(cycles) {
+    if (!(cycles.first > 0)) return '<span class="ov-change is-none">尚無法比較</span>';
     const ratio = (cycles.second - cycles.first) / cycles.first;
     if (Math.abs(ratio) < 0.02) return '<span class="ov-change is-flat">─ 持平</span>';
     return ratio < 0
@@ -348,7 +364,8 @@
         return `${open}<span class="ov-student-name">${name}</span><span class="ov-student-meta">尚無成績</span></button>`;
       }
       const cycles = Stats.studentCycles(summary);
-      const latest = cycles.second != null ? ["第二個月", cycles.second] : ["第一個月", cycles.first];
+      // 這裡是「這個月的正確率」，用那個月所有成績；進步幅度才只比兩個月都有的遊戲。
+      const latest = cycles.secondAll != null ? ["第二個月", cycles.secondAll] : ["第一個月", cycles.firstAll];
       const partial = summary.partialDays ? `，另有 ${summary.partialDays} 次沒做完` : "";
       return `${open}
         <span class="ov-student-name">${name}</span>

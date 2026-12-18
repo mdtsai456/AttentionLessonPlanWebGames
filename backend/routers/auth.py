@@ -52,6 +52,17 @@ def _too_many_attempts(retry_after: int) -> HTTPException:
     )
 
 
+def _lookup(fetch, account_name: str) -> dict | None:
+    """帳號一律是英數字。含其他字元的直接當成不存在，不查資料庫。
+
+    MariaDB 比對帳號時不分大小寫也不分重音（Ś001 會對到 S001），但登入失敗次數是照
+    字面分開計的；放行的話，換個長得像的寫法就能多猜一輪密碼。
+    """
+    if not account_name.isascii():
+        return None
+    return fetch(account_name)
+
+
 def _check_password(role: str, account_name: str, account: dict | None, password: str) -> None:
     """密碼錯誤記一次失敗並回 401；正確就清掉失敗紀錄。鎖定檢查在查資料庫之前就做完。"""
     if not _password_matches(account, password):
@@ -85,7 +96,7 @@ def teacher_login(payload: TeacherLoginRequest) -> TeacherLoginResponse:
     if retry_after:
         raise _too_many_attempts(retry_after)
     try:
-        teacher = queries.fetch_teacher_by_account(account_name)
+        teacher = _lookup(queries.fetch_teacher_by_account, account_name)
     except Exception as exc:
         raise db_error(exc) from exc
 
@@ -118,7 +129,7 @@ def student_login(payload: StudentLoginRequest) -> StudentLoginResponse:
     if retry_after:
         raise _too_many_attempts(retry_after)
     try:
-        student = queries.fetch_student_by_account(account_name)
+        student = _lookup(queries.fetch_student_by_account, account_name)
     except Exception as exc:
         raise db_error(exc) from exc
 

@@ -90,14 +90,31 @@
     };
   }
 
+  function stageOf(record) {
+    return finiteOrNull(record.stats && record.stats.stage) || 0;
+  }
+
+  /** 幾列裡挑一列：關卡高的優先，其次有各關正確率的，再其次較晚的。與逐日頁面的 furthestRow 相同。 */
+  function pickRow(rows) {
+    return rows.reduce((best, row) => {
+      if (!best) return row;
+      // 舊資料的 stage 可能大於 6，一律當成打完 6 關。
+      const reach = (item) => Math.min(stageOf(item), 6);
+      if (reach(row) !== reach(best)) return reach(row) > reach(best) ? row : best;
+      const levels = (item) => Number(levelCount(item.stats) > 0);
+      if (levels(row) !== levels(best)) return levels(row) > levels(best) ? row : best;
+      return String(row.startTime) >= String(best.startTime) ? row : best;
+    }, null);
+  }
+
   /**
-   * 同一次、同一款、同一模式的幾列，算成一個結果。
+   * 同一次、同一款、同一模式的幾列，算成一個結果。規則與逐日頁面（app.js）相同：
    * 有完整 6 關的一列就用它；否則後半配較早的最後一筆前半後合併；都沒有就取關卡最高的一列。
    */
   function playResult(rows) {
     const byTime = rows.slice().sort((a, b) => String(a.startTime).localeCompare(String(b.startTime)));
-    const whole = byTime.filter((row) => rowResult(row).complete && !isSecondHalf(row));
-    if (whole.length) return rowResult(whole[whole.length - 1]);
+    const whole = byTime.filter((row) => stageOf(row) >= 6 && !isSecondHalf(row));
+    if (whole.length) return rowResult(pickRow(whole));
 
     let pair = null;
     byTime.forEach((second) => {
@@ -108,8 +125,7 @@
     });
     if (pair) return mergeHalves(pair.first, pair.second);
 
-    const seconds = byTime.filter(isSecondHalf);
-    return rowResult(seconds.length ? seconds[seconds.length - 1] : byTime[byTime.length - 1]);
+    return rowResult(pickRow(byTime));
   }
 
   /**
@@ -178,7 +194,8 @@
 
   /**
    * 一位學生第一個月與第二個月的數字。
-   * 兩個月都有成績的遊戲才拿來比（change）；配不成對時 first、second 各自用手上有的算，change 是 null。
+   * first、second、change 只用兩個月都有成績的遊戲，前後才是同一批遊戲；配不成對時 change 是 null。
+   * firstAll、secondAll 是那個月手上所有成績的平均，單獨顯示「這個月的正確率」時用。
    */
   function studentCycles(summary, { game = ALL_GAMES, metric = "accuracy" } = {}) {
     const ids = game === ALL_GAMES ? GAME_IDS : [game];
@@ -186,16 +203,12 @@
     const paired = ids.filter((gameId) =>
       gameMean(summary, gameId, metric, inCycle(1)) != null
       && gameMean(summary, gameId, metric, inCycle(2)) != null);
-    if (paired.length) {
-      const first = studentValue(summary, game, metric, inCycle(1), paired);
-      const second = studentValue(summary, game, metric, inCycle(2), paired);
-      return { first, second, change: second - first };
-    }
-    return {
-      first: studentValue(summary, game, metric, inCycle(1)),
-      second: studentValue(summary, game, metric, inCycle(2)),
-      change: null,
-    };
+    const firstAll = studentValue(summary, game, metric, inCycle(1));
+    const secondAll = studentValue(summary, game, metric, inCycle(2));
+    if (!paired.length) return { first: firstAll, second: secondAll, change: null, firstAll, secondAll };
+    const first = studentValue(summary, game, metric, inCycle(1), paired);
+    const second = studentValue(summary, game, metric, inCycle(2), paired);
+    return { first, second, change: second - first, firstAll, secondAll };
   }
 
   /** 場域第 1～8 週：每位學生先算自己的，再把有資料的學生平均起來。 */

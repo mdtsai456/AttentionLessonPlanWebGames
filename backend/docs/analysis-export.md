@@ -69,7 +69,8 @@ curl -H "X-Analysis-Key: $ANALYSIS_API_KEY" \
 - 每位學生的 `records` 依開始時間由新到舊。
 - `startTime`／`endTime` 的時區與格式和 `/api/students/{studentKey}/report` 相同。
 - `pairId`：雙人局的識別碼，同一局的兩位學生相同，用它配對搭檔。單人場次是 `null`；
-  早期少數雙人場次沒有送出這個值，也會是 `null`。
+  早期少數雙人場次沒有送出這個值，也會是 `null`。`seed.py` 產生的假資料每一筆雙人場次各有自己的
+  `pairId`，找不到搭檔的那一筆。
 - `stats` 的欄位和 `/report` 的 `records[].stats` 相同（定義見
   [`backend-reference.md`](backend-reference.md)）。沒有明細的舊場次是 `null`。
 - 同一個課次分兩次玩完時會有兩場：`stage` 3（第 1–3 關）與 `stage` 6 且 `levelAccuracy`

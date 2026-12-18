@@ -135,14 +135,20 @@ class GameListResponse(BaseModel):
 # 帳號與密碼登入，見 docs/adr/0004-teacher-student-password-login.md。
 
 
+# 長度上限：登入失敗會以帳號為鍵記在記憶體裡，也會對密碼跑一次 PBKDF2，
+# 不設上限的話，任何人都能用超長字串耗盡記憶體與 CPU。
+ACCOUNT_MAX_LENGTH = 64
+PASSWORD_MAX_LENGTH = 256
+
+
 class TeacherLoginRequest(BaseModel):
-    account: str
-    password: str
+    account: str = Field(max_length=ACCOUNT_MAX_LENGTH)
+    password: str = Field(max_length=PASSWORD_MAX_LENGTH)
 
 
 class StudentLoginRequest(BaseModel):
-    account: str
-    password: str
+    account: str = Field(max_length=ACCOUNT_MAX_LENGTH)
+    password: str = Field(max_length=PASSWORD_MAX_LENGTH)
 
 
 class TeacherLoginResponse(BaseModel):

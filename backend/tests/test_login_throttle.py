@@ -81,3 +81,36 @@ def test_login_endpoint_returns_429_without_hashing_once_locked(monkeypatch, pat
     assert "分鐘後再試" in response.json()["detail"]
     assert fetched == []
     assert hashed == []
+
+
+LOGIN_ROUTES = [
+    ("/api/auth/teacher/login", "fetch_teacher_by_account"),
+    ("/api/auth/student/login", "fetch_student_by_account"),
+]
+
+
+@pytest.mark.parametrize(("path", "fetch_name"), LOGIN_ROUTES)
+def test_lookalike_account_never_reaches_database(monkeypatch, path, fetch_name):
+    # 資料庫比對不分重音，Ś001 會對到 S001；不擋的話每種寫法各有一輪猜密碼的額度。
+    fetched = []
+    monkeypatch.setattr(queries, fetch_name, lambda account: fetched.append(account))
+
+    with TestClient(main.app) as client:
+        response = client.post(path, json={"account": "Ś001", "password": "whatever"})
+
+    assert response.status_code == 401
+    assert fetched == []
+
+
+@pytest.mark.parametrize(("path", "fetch_name"), LOGIN_ROUTES)
+@pytest.mark.parametrize("field", ["account", "password"])
+def test_oversized_login_field_is_rejected_before_lookup(monkeypatch, path, fetch_name, field):
+    fetched = []
+    monkeypatch.setattr(queries, fetch_name, lambda account: fetched.append(account))
+    body = {"account": "S001", "password": "pw", field: "x" * 5000}
+
+    with TestClient(main.app) as client:
+        response = client.post(path, json=body)
+
+    assert response.status_code == 422
+    assert fetched == []

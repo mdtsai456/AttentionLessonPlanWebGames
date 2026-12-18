@@ -134,7 +134,7 @@ Railway 專案 `WebGames` 另有一套部署，`webgames` 服務跟著 `main` �
 | --- | --- | --- |
 | 後端 API 與資料庫 | `backend/` | `uv run pytest -q`（須設定名稱以 `_test` 結尾的 `TEST_DB_NAME`） |
 | 動物追擊令規則與流程 | `tests/` | `cd tests && npm install && npm test` |
-| 登入、選遊戲、存檔、舊網址 | `tests/frontend/` | `cd tests/frontend && npm install && npx playwright install chromium && npm test` |
+| 登入、選遊戲、存檔、舊網址、老師平台 | `tests/frontend/` | `cd tests/frontend && npm install && npx playwright install chromium && npm test` |
 | 賽道攔截 | `DCCS_single/tests/` | `cd DCCS_single/tests && npm ci && npx playwright install chromium && npm test` |
 | 勇闖迷宮 | `tools/tgame-tests/` | `npm ci --prefix tools/tgame-tests && npm --prefix tools/tgame-tests test` |
 
