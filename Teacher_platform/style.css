@@ -143,6 +143,17 @@ body {
   margin-top: 4px;
 }
 
+.unlock-row {
+  margin-top: 8px;
+  font-size: 0.875rem;
+  color: #64748b;
+}
+
+.unlock-row .btn-text {
+  padding: 0;
+  margin-right: 0.5rem;
+}
+
 .meta-stats {
   text-align: right;
   font-size: 0.875rem;

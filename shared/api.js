@@ -80,6 +80,18 @@
     return res;
   }
 
+  /** 帶登入 token 的 POST，沒有內容。401 的處理和 authGet 相同。 */
+  async function authPost(path, token) {
+    const res = await fetch(`${global.resolveApiBase()}${path}`, {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (res.status === 401 && global.WebGameSession) {
+      global.WebGameSession.expireSession(true);
+    }
+    return res;
+  }
+
   async function logout(token) {
     const headers = token ? { Authorization: `Bearer ${token}` } : {};
     try {
@@ -234,6 +246,7 @@
     loginStudent,
     loginTeacher,
     authGet,
+    authPost,
     logout,
     logoutAll,
     storedTokens,

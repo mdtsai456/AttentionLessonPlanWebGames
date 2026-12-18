@@ -62,6 +62,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 | GET | `/api/schools` | 公開 | 場域清單（`school` 代碼 + `displayName`），依 `sort_order` 排序 |
 | GET | `/api/schools/{school}/teachers` | 公開 | 某場域的老師清單（`teacherId` + `name`）。未知場域回 `200` + 空陣列，不是 `404` |
 | GET | `/api/me/students` | 老師 | **登入後請用這支**：老師名下（＝其場域全部）學生概況，身份完全來自 token，不接受任何參數 |
+| POST | `/api/me/students/{studentKey}/unlock-login` | 老師 | 解除自己場域某位學生的登入鎖定（密碼錯太多次的暫停登入）。回 `{wasLocked: true/false}`，沒被鎖也回 `200`；場域只取自 token，別的場域的學生回 `404`。每次解除都寫一筆 log（`auth.unlock`）。 |
 | GET | `/api/teachers/{teacherId}/students` | 老師（限本人） | 同上，舊端點，保留給相容用途（舊測試）。`teacherId` 不是自己的 token → `403`；查無此老師 → `404`（理論上打不到，因為 token 一定對應存在的老師） |
 
 ### 1.4 學生資料（`routers/students.py`）

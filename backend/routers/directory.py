@@ -3,12 +3,17 @@
 GET /api/schools 與 GET /api/schools/{school}/teachers 是公開端點，只回傳名錄資訊。
 查詢學生資料的 /api/me/students 與 /api/teachers/{id}/students 需要登入 token。
 老師只能查詢自己的場域，見 docs/adr/0004-teacher-student-password-login.md。
+POST /api/me/students/{studentKey}/unlock-login 讓老師解除自己場域學生的登入鎖定。
 """
 
 from __future__ import annotations
 
+import logging
+import sys
+
 from fastapi import APIRouter, Depends, HTTPException
 
+import login_throttle
 import queries
 from models import (
     SchoolItem,
@@ -16,12 +21,21 @@ from models import (
     TeacherItem,
     TeacherListResponse,
     TeacherStudentsResponse,
+    UnlockLoginResponse,
 )
 from errors import db_error
 from routers.identity import Identity, require_teacher
-from routers.students import build_student_list_items
+from routers.students import build_student_list_items, parse_student_key
 
 router = APIRouter(tags=["directory"])
+
+# 誰替誰解除了鎖定要留得下來：root logger 預設只輸出 WARNING 以上，所以自己帶 handler 與 INFO 等級。
+unlock_log = logging.getLogger("auth.unlock")
+unlock_log.setLevel(logging.INFO)
+if not unlock_log.handlers:
+    _handler = logging.StreamHandler(sys.stderr)
+    _handler.setFormatter(logging.Formatter("%(asctime)s %(name)s %(levelname)s %(message)s"))
+    unlock_log.addHandler(_handler)
 
 
 @router.get("/api/schools", response_model=SchoolListResponse)
@@ -78,6 +92,34 @@ def list_my_students(
         studentCount=len(students),
         students=students,
     )
+
+
+@router.post(
+    "/api/me/students/{student_key}/unlock-login", response_model=UnlockLoginResponse
+)
+def unlock_student_login(
+    student_key: str, identity: Identity = Depends(require_teacher)
+) -> UnlockLoginResponse:
+    """解除自己場域某位學生的登入鎖定。
+
+    學生帳號是連號，任何人故意輸錯 10 次就能把別人鎖住 15 分鐘。裝置是隨機發的、
+    教室共用一個對外 IP，分不出本人，所以交給在場的老師解除。
+    場域只取自老師的 token：別的場域的學生一律查無此人。
+    """
+    grade, case_id = parse_student_key(student_key)
+    try:
+        account = queries.fetch_student_account(grade, case_id, identity.school)
+    except Exception as exc:
+        raise db_error(exc) from exc
+    if not account:
+        raise HTTPException(status_code=404, detail="查無此學生")
+
+    was_locked = login_throttle.unlock("student", account)
+    unlock_log.info(
+        "解除登入鎖定 teacher_id=%s school=%s student=%s_%s account=%s was_locked=%s",
+        identity.teacher_id, identity.school, grade, case_id, account, was_locked,
+    )
+    return UnlockLoginResponse(wasLocked=was_locked)
 
 
 @router.get("/api/teachers/{teacher_id}/students", response_model=TeacherStudentsResponse)
