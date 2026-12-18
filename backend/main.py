@@ -25,8 +25,7 @@
     GET /api/analysis/{老師帳號}+{統編}/records       X-Analysis-Key 通關碼，整批匯出
     GET /demo                                       轉至 /app/Teacher_platform/index.html
 
-正式前端位於專案根目錄。Zeabur 依 zbpack.json 部署為靜態網站。
-前端透過 shared/api.js 跨網域呼叫本服務的 /api/*。
+前端位於專案根目錄，由本服務掛載在 /app 底下，和 /api/* 同一個網域。
 /app 只掛載本機存在的目錄。API 服務只有 backend/ 時，略過缺少的目錄，仍可啟動。
 不掛載已移除的 frontend/。
 

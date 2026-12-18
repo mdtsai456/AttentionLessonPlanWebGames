@@ -1,6 +1,6 @@
 # DCCS 瀏覽器回歸測試
 
-測試根目錄的 `DCCS_single/`，與 `zbpack.json` 的靜態部署路徑一致。需要 Node.js 18 以上及 Python 3（測試用的靜態伺服器在 Windows 用 `python` 指令，其他系統用 `python3`）。
+測試根目錄的 `DCCS_single/`。需要 Node.js 18 以上及 Python 3（測試用的靜態伺服器在 Windows 用 `python` 指令，其他系統用 `python3`）。
 
 ```bash
 cd DCCS_single/tests

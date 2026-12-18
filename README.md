@@ -18,8 +18,7 @@
 
 ```text
 .
-├── index.html                 正式站入口，轉到 Home/
-├── zbpack.json                Zeabur 靜態網站部署設定
+├── index.html                 入口，轉到 Home/
 ├── Home/                      登入：身份、單人／雙人
 ├── Select/                    學生選遊戲、看當天進度
 ├── Teacher_platform/          老師看學生進度
@@ -35,7 +34,7 @@
 ├── TGame_double/              勇闖迷宮・雙人
 ├── IM_single/                 指令出擊（只有單人）
 ├── backend/                   FastAPI，讀寫 MariaDB
-├── tools/                     產生 DCCS 關卡清單與 _headers、勇闖迷宮測試
+├── tools/                     產生 DCCS 關卡清單、勇闖迷宮測試
 └── tests/                     前端單元測試與瀏覽器測試
 ```
 
@@ -60,7 +59,7 @@
 | `TGame_double/` | 勇闖迷宮・雙人 | 雙人。 說明見 `TGame_double/README.md`|
 | `IM_single/` | 指令出擊 | 只有單人版。說明見 `IM_single/README.md` |
 | `backend/` | — | 登入、成績、學生報告 API。說明見 `backend/README.md`。 |
-| `tools/` | — | `build_manifest.py` 依 `DCCS_single/`、`DCCS_double/` 各自的關卡表產生 `manifest.json`；`build_headers.mjs` 產生根目錄 `_headers`。`tools/tgame-tests/` 是勇闖迷宮的瀏覽器測試。 |
+| `tools/` | — | `build_manifest.py` 依 `DCCS_single/`、`DCCS_double/` 各自的關卡表產生 `manifest.json`。`tools/tgame-tests/` 是勇闖迷宮的瀏覽器測試。 |
 | `tests/` | — | 遊戲規則與全站登入、流程、存檔的自動化測試。說明見 `tests/README.md`。 |
 
 選單代號、資料夾和成績代號一致：動物追擊令送 `DAT`，漂浮泡泡送 `EFT`。
@@ -110,23 +109,14 @@ python tools/build_manifest.py
 
 ## 正式環境
 
-前端是 Zeabur 靜態網站，設定在根目錄 `zbpack.json`，輸出目錄是專案根目錄。開啟 <https://attention-webgames.zeabur.app/> 會經由 `index.html` 進入 `Home/`。
-
-後端是另一個 Zeabur 服務：<https://attention-lesson-plan-data.zeabur.app>，API 前綴為 `/api`。後端環境變數要放行前端網域：
-
-```text
-CORS_ALLOW_ORIGINS=https://attention-webgames.zeabur.app
-```
-
-只填 origin，不含路徑或結尾斜線。已有其他網域時，用逗號接在後面。改完後重新部署後端。
-
-### Railway
-
-Railway 專案 `WebGames` 另有一套部署，`webgames` 服務跟著 `main` 分支，由後端同時提供前端頁面與 API，資料庫是同專案的 `mariadb` 服務：
+正式環境在 Railway（原本的 Zeabur 部署已停用）。專案 `WebGames` 的 `webgames` 服務跟著 `main` 分支，由後端同時提供前端頁面與 API，資料庫是同專案的 `mariadb` 服務：
 
 - 登入頁：<https://webgames-production-a67122fc.up.railway.app/app/Home/index.html>
 - 頁面在 `/app/` 底下，API 走同一個網域的 `/api`，不需要設定 `CORS_ALLOW_ORIGINS`。
-- 資料庫裡是 demo 用的假資料。登入帳號與維運方式見 [`backend/README.md`](backend/README.md) 的「Railway 站登入帳號」。
+- 後端只提供白名單內的前端目錄（見 `backend/main.py`），不會提供 `backend/`、`tests/`、`tools/`；每個回應都帶安全標頭。
+- 登入帳號與維運方式見 [`backend/README.md`](backend/README.md) 的「Railway 站登入帳號」。
+
+前端若另外放在別的網域，要用 `window.API_BASE_URL` 指定後端位址，並在後端的 `CORS_ALLOW_ORIGINS` 放行該網域（只填 origin，不含路徑或結尾斜線，多個用逗號分隔）。
 
 ## 測試
 

@@ -23,8 +23,8 @@ test('localhost 與 127.0.0.1 打到同一台機器的 5001', () => {
   assert.equal(resolve({ pathname: '/Select/index.html', hostname: '127.0.0.1', protocol: 'http:' }), 'http://127.0.0.1:5001/api');
 });
 
-test('其他網址打正式後端', () => {
-  assert.equal(resolve({ pathname: '/Home/index.html', hostname: 'attention-webgames.zeabur.app' }), 'https://attention-lesson-plan-data.zeabur.app/api');
+test('其他網址用同一個 origin 的 /api，不寫死任何後端網域', () => {
+  assert.equal(resolve({ pathname: '/Home/index.html', hostname: 'games.test', origin: 'https://games.test' }), 'https://games.test/api');
 });
 
 test('後端位址只在 api-base.js 判斷，其他檔案不再各寫一份', () => {
