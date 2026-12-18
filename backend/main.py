@@ -22,6 +22,7 @@
     GET /api/teachers/{teacherId}/students            老師本人 token
     GET /api/games                                   公開的靜態遊戲清單
     GET /api/attention/me                            學生 token，轉發手錶專心判定
+    GET /api/assets/me                               學生 token，向素材服務查本人素材
     POST /api/game-lock/acquire|heartbeat|release    學生 token，同帳號同遊戲只能一個分頁
     GET /api/analysis/{老師帳號}+{統編}/records       X-Analysis-Key 通關碼，整批匯出
     GET /demo                                       轉至 /app/Teacher_platform/index.html

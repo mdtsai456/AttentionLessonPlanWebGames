@@ -17,7 +17,7 @@
 
 | 環境 | Base URL |
 |---|---|
-| 正式（Zeabur） | `https://attention-lesson-plan-data.zeabur.app` |
+| 正式（Railway） | `https://webgames-production-a67122fc.up.railway.app`（頁面在 `/app/`，API 在同網域 `/api`） |
 | 本機後端 | `http://127.0.0.1:5001` |
 
 存活檢查：`GET {BASE_URL}/health` → `{"status":"ok"}`。
@@ -69,7 +69,7 @@
 2. **用 `file://` 直接開 HTML**（沒有 dev server）：CORS 對 `file://` 沒用，請至少用
    `python -m http.server` 或 Live Server 起一個 `http://localhost:...`。
 3. **要部署到正式網域**：把你的正式網址（例如 `https://xxx.pages.dev`）給後端，
-   請他加進 Zeabur 的 `CORS_ALLOW_ORIGINS` 環境變數。
+   請他加進 Railway `webgames` 服務的 `CORS_ALLOW_ORIGINS` 環境變數（前端與後端同網域、放在 `/app/` 底下時不用設）。
 
 > API 沒有 cookie／session，所以 `fetch` **不要**帶 `credentials: 'include'`（帶了反而會被
 > CORS 擋）。預設的 `fetch(url)` 就對了。
@@ -174,6 +174,9 @@ GET  /api/students/{studentKey}/report?school={school}  （帶 Authorization）
 
 **Response 401**：`{"detail":"帳號或密碼錯誤"}`（帳號不存在或密碼錯，不分辨；帳號不存在時後端
 也會跑一次同樣成本的密碼雜湊，回應時間不會透露帳號是否存在）。
+
+**Response 429**：同一個帳號 15 分鐘內密碼錯 10 次後鎖定，`{"detail":"密碼錯誤次數太多，…"}`，
+`Retry-After` 標頭是還要等的秒數。學生可請老師解除鎖定，老師只能等。
 
 雙人模式呼叫兩次（兩位學生的帳密各自驗證），**兩次都成功才算登入完成**；哪一次
 失敗就告訴使用者是「學生1」還是「學生2」的帳密有問題。
@@ -416,7 +419,7 @@ const url = `${BASE}/api/schools/${encodeURIComponent(school)}/teachers`;
         "wrongCount": 3,
         "accuracy": 0.85,
         "duration": 175635,
-        "stage": 8
+        "stage": 6
       }
     },
     {
@@ -426,7 +429,7 @@ const url = `${BASE}/api/schools/${encodeURIComponent(school)}/teachers`;
       "currentDay": 7,
       "startTime": "2026-09-08 14:00:00",
       "endTime": "2026-09-08 14:06:00",
-      "stats": { "correctCount": 20, "wrongCount": 2, "accuracy": 0.90, "duration": 176000, "stage": 9 }
+      "stats": { "correctCount": 20, "wrongCount": 2, "accuracy": 0.90, "duration": 176000, "stage": 6 }
     }
   ],
   "summaryByGame": [
@@ -460,7 +463,7 @@ const url = `${BASE}/api/schools/${encodeURIComponent(school)}/teachers`;
 | `stats` | object \| **null** | 沒有對應成績列時為 `null`（例如場次剛開始就中斷） |
 | `stats.accuracy` | float | **0–1 的小數**（0.85 = 85%）。要顯示百分比自己 `×100` |
 | `stats.duration` | number | **毫秒** |
-| `stats.stage` | int | 本場實際作答題數／關卡數 |
+| `stats.stage` | int | 打到第幾關（0–6） |
 | `stats.levelAccuracy` | number[] \| null | 第 1 關起每一關的正確率（0–1）；沒有時為 `null` |
 | `stats.avgReactionMs` | number \| null | 平均反應時間（毫秒） |
 | `stats.questionCount` | int \| null | 題數；指令出擊不送 |
@@ -554,6 +557,7 @@ const url = `${BASE}/api/schools/${encodeURIComponent(school)}/teachers`;
 | 正常 | `200` | 資料 | — |
 | 建立場次成功（`POST /api/sessions`，遊戲頁經 `shared/api.js` 送出） | `201` | — | — |
 | 帳號或密碼錯（登入端點） | `401` | `{"detail":"帳號或密碼錯誤"}` | 顯示在登入表單上，**不要**指出是帳號還是密碼錯 |
+| 同一個帳號密碼錯太多次（登入端點） | `429` | `{"detail":"密碼錯誤次數太多，…"}`，`Retry-After` 為秒數 | 顯示訊息，不要自動重試 |
 | 沒帶 token / token 無效或過期（受保護端點） | `401` | `{"detail":"請重新登入"}` | 清掉本地登入狀態，導回登入頁 |
 | 查到不屬於自己的資料（老師查別場域、學生查別人） | `403` | `{"detail":"無權查看其他場域資料"}` | 顯示「無權限」，不是「查無資料」 |
 | `studentKey` 格式錯（不是 `grade_caseId`） | `400` | `{"detail":"studentKey 格式應為 G1_S03（grade_caseId）"}` | 檢查自己組的字串 |
@@ -663,5 +667,6 @@ Windows PowerShell 環境用 curl 傳中文/JSON body 容易被殼層引號吃�
 `POST /api/sessions` 必須帶本人學生 Authorization；`data.grade`／`caseId`／`school` 與本人一致。
 雙人每筆另帶 `X-Partner-Authorization: Bearer <另一位學生 token>`，兩人都有效才可寫入。
 缺少或無效 token 回 401；角色或成績身分不符回 403；任何拒絕都不寫入。
-成功維持 201 和 `{sessionId,message}`。可跨場域或使用同帳號，不新增限制。
+成功維持 201 和 `{sessionId,message}`。可跨場域；搭檔不可與本人是同一位學生（400）。
+同一位學生同一天同一款遊戲最多 20 場（409）；數值超出範圍或沒帶 `submissionId` 回 422。
 詳見 [Unity 串接指南](unity-integration-guide.md)。

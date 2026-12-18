@@ -18,7 +18,7 @@
 | 環境 | Base URL | 狀態 |
 |---|---|---|
 | 本機後端 | `http://127.0.0.1:5001` | — |
-| 正式（Zeabur） | `https://attention-lesson-plan-transfer-data.zeabur.app` | ⚠️ 目前仍是**舊版 code + 舊 DB**，新版尚未部署 |
+| 正式（Railway） | `https://webgames-production-a67122fc.up.railway.app` | 跟著 `main` 分支部署；原本的 Zeabur 站已停用 |
 
 - 存活檢查：`GET {BASE_URL}/health` → `{"status":"ok"}`
 - API 文件：`{BASE_URL}/docs`
