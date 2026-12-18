@@ -203,7 +203,7 @@ async function restartSession() {
     restartButtons.forEach((button) => { button.disabled = true; });
     try {
         if (finished.every(Boolean)) {
-            await window.saveBeforeLeave(() => saveBothOk(STAGE_COUNT), { giveUpText: '不存了，再玩一次', queuedText: '之後補送，再玩一次' });
+            await window.saveBeforeLeave(() => saveBothOk(STAGE_COUNT), { giveUpText: '不存了，再玩一次', queuedText: '之後補送，再玩一次', rejectedText: '先不管，再玩一次' });
         }
     } finally {
         restartButtons.forEach((button) => { button.disabled = false; });

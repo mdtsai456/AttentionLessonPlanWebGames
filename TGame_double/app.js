@@ -96,7 +96,7 @@ replayBtn.addEventListener("click", async () => {
   replayBtn.disabled = true;
   try {
     if (session.endReason === "complete") {
-      await window.saveBeforeLeave(() => saveBoth(STAGE_COUNT), { giveUpText: "不存了，再玩一次", queuedText: "之後補送，再玩一次" });
+      await window.saveBeforeLeave(() => saveBoth(STAGE_COUNT), { giveUpText: "不存了，再玩一次", queuedText: "之後補送，再玩一次", rejectedText: "先不管，再玩一次" });
     }
   } finally {
     replayBtn.disabled = false;

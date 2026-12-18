@@ -276,3 +276,96 @@ body {
 .player-panel .wait-mask[hidden] {
   display: none;
 }
+
+/* 被後端退回、留在這台電腦的成績提醒（#125） */
+.unsent {
+  position: fixed;
+  left: 50%;
+  bottom: 1rem;
+  transform: translateX(-50%);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  max-width: calc(100vw - 2rem);
+  padding: 0.6rem 1rem;
+  border-radius: 999px;
+  background: #fff4d6;
+  border: 2px solid #e0a020;
+  color: #6b4300;
+  font-size: 1rem;
+  font-weight: 700;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
+}
+
+.unsent[hidden],
+.unsent-dialog[hidden] {
+  display: none;
+}
+
+.unsent-btn {
+  padding: 0.35rem 1rem;
+  border: 0;
+  border-radius: 999px;
+  background: #e0a020;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.unsent-btn-plain {
+  background: #e3d6c4;
+  color: #4a3420;
+}
+
+.unsent-btn:focus-visible {
+  outline: 3px solid #2b6cb0;
+  outline-offset: 3px;
+}
+
+.unsent-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(30, 20, 10, 0.55);
+}
+
+.unsent-card {
+  width: min(34rem, 92vw);
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  padding: 1.4rem 1.6rem;
+  border-radius: 1.2rem;
+  background: #fffaf0;
+  color: #4a3420;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+}
+
+.unsent-card h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.4rem;
+}
+
+.unsent-card p {
+  margin: 0 0 0.8rem;
+  line-height: 1.5;
+}
+
+.unsent-list {
+  margin: 0 0 1rem;
+  padding-left: 1.2rem;
+  overflow-y: auto;
+  line-height: 1.6;
+  text-align: left;
+}
+
+.unsent-actions {
+  display: flex;
+  gap: 1rem;
+  justify-content: center;
+}

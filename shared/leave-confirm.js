@@ -119,9 +119,12 @@
    * 這時第二個按鈕是 queuedText（預設「先離開，之後補送」），提示也說明會補送。
    * 沒有留底（頁面沒載入 score-outbox.js，或 localStorage 不能用）才用 giveUpText，表示這次成績會放棄。
    * 再玩一次時兩個文字分別傳「不存了，再玩一次」「之後補送，再玩一次」。
+   * 後端明確拒絕（422 等重試也不會成功的 4xx，由 WebGameOutbox.rejectedByServer() 判斷）時不說網路不穩，
+   * 改說系統沒有收下、請告訴老師；有留底時第二個按鈕用 rejectedText（再玩一次時傳「先不管，再玩一次」）。
    */
-  window.saveBeforeLeave = async function (save, { giveUpText = '不存了，離開', queuedText = '先離開，之後補送' } = {}) {
+  window.saveBeforeLeave = async function (save, { giveUpText = '不存了，離開', queuedText = '先離開，之後補送', rejectedText = '先離開' } = {}) {
     const attempt = async () => {
+      window.WebGameOutbox?.resetFailures?.();
       try {
         return (await save()) !== false;
       } catch (error) {
@@ -152,10 +155,18 @@
     const buttons = [retry, giveUp];
     const FAILED = '可能是網路不穩。請按「再試一次」，還是不行的話請找老師。';
     const QUEUED = '可能是網路不穩。請按「再試一次」；還是不行的話，成績已經先留在這台電腦，下次登入會自動補送。';
-    // 每次嘗試後重新判斷：留底可能在重試時才成功，也可能一直不能用。
+    const REJECTED = '系統沒有收下這筆成績，再試一次也不會成功。請告訴老師。';
+    const REJECTED_QUEUED = '系統沒有收下這筆成績，再試一次也不會成功。成績已經先留在這台電腦，請告訴老師。';
+    // 每次嘗試後重新判斷：留底可能在重試時才成功，也可能一直不能用；失敗原因也可能不同。
     function showFailed() {
       const outbox = window.WebGameOutbox;
       const queued = Boolean(outbox) && outbox.pendingCount() > 0;
+      const rejected = Boolean(outbox) && Boolean(outbox.rejectedByServer?.());
+      if (rejected) {
+        text.textContent = queued ? REJECTED_QUEUED : REJECTED;
+        giveUp.textContent = queued ? rejectedText : giveUpText;
+        return;
+      }
       text.textContent = queued ? QUEUED : FAILED;
       giveUp.textContent = queued ? queuedText : giveUpText;
     }

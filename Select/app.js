@@ -64,6 +64,7 @@ init();
  */
 async function init() {
   celebrateAttention();
+  watchUnsentScores();
   renderAccounts();
   if (isDouble) {
     singleStage.hidden = true;
@@ -333,4 +334,71 @@ async function celebrateAttention() {
     : "聽說這裡有專心的小朋友，原來是你！";
   sessionStorage.setItem(SHOWN_KEY, "1");
   window.showFireworks(message);
+}
+
+// ---------------------------------------------------------------------------
+// 被後端退回的成績（#125 第 2 項）。這些成績只留在這台電腦的 localStorage，不會再送；
+// 這裡提醒在場的老師，並可下載成檔案交給管理人員。不分學生都列：要處理的是這台電腦。
+// ---------------------------------------------------------------------------
+
+function unsentScores() {
+  return window.WebGameOutbox ? WebGameOutbox.listAllRejected() : [];
+}
+
+function unsentLabel({ payload }) {
+  const data = payload.data;
+  const code = String(payload.lessonId || "").split("_").pop();
+  const game = GAMES.find((item) => item.id === WebGameApi.mapGameId(code));
+  const played = Number.isFinite(Number(data.endTime)) ? new Date(Number(data.endTime)).toLocaleString("zh-TW", { hour12: false }) : "時間不明";
+  const mode = data.mode === "double" ? "雙人" : "單人";
+  return `${game ? game.name : payload.lessonId || "未知遊戲"}（${mode}）・${data.school || "--"} ${data.grade || "--"} ${data.caseId || "--"}・第 ${data.currentDay ?? "--"} 天・${played}`;
+}
+
+function renderUnsentScores() {
+  const entries = unsentScores();
+  document.getElementById("unsent-notice").hidden = entries.length === 0;
+  document.getElementById("unsent-text").textContent = `這台電腦有 ${entries.length} 筆成績沒有存進系統，請告訴老師。`;
+  const list = document.getElementById("unsent-list");
+  list.replaceChildren(...entries.map((entry) => {
+    const item = document.createElement("li");
+    item.textContent = unsentLabel(entry);
+    return item;
+  }));
+  if (entries.length === 0) document.getElementById("unsent-dialog").hidden = true;
+}
+
+function downloadUnsentScores() {
+  const now = new Date();
+  const pad = (value) => String(value).padStart(2, "0");
+  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
+  const body = JSON.stringify({ exportedAt: now.toISOString(), scores: unsentScores() }, null, 2);
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([body], { type: "application/json" }));
+  link.download = `unsent-scores-${stamp}.json`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+function watchUnsentScores() {
+  const dialog = document.getElementById("unsent-dialog");
+  const open = document.getElementById("unsent-open");
+  const close = () => {
+    dialog.hidden = true;
+    open.focus();
+  };
+  open.addEventListener("click", () => {
+    renderUnsentScores();
+    dialog.hidden = false;
+    document.getElementById("unsent-download").focus();
+  });
+  document.getElementById("unsent-close").addEventListener("click", close);
+  document.getElementById("unsent-download").addEventListener("click", downloadUnsentScores);
+  dialog.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") close();
+  });
+  renderUnsentScores();
+  // 載入時的補送可能剛把成績移到被退回區，補送完再看一次。
+  if (window.WebGameOutbox) WebGameOutbox.flush().then(renderUnsentScores, renderUnsentScores);
 }

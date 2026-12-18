@@ -149,7 +149,7 @@ function withSubmissionId(payload) {
  * POST 至指定端點；失敗時將 payload 暫存於 localStorage，等下次開場重送。
  * @param {object} payload
  * @param {{url?: string}} [opts]
- * @returns {Promise<{ok: boolean, detail: string}>}
+ * @returns {Promise<{ok: boolean, detail: string, status?: number|null}>} 失敗時 status 是 HTTP 狀態碼，連不上或逾時為 null
  */
 export async function submitResult(payload, { url = resolveSubmitUrl(), player } = {}) {
   payload = withSubmissionId(payload);
@@ -165,8 +165,20 @@ export async function submitResult(payload, { url = resolveSubmitUrl(), player }
     } catch (_storageErr) {
       // localStorage 不可用時仍回傳原始送出錯誤。
     }
-    return { ok: false, detail: message };
+    return { ok: false, detail: message, status: err && typeof err.status === 'number' ? err.status : null };
   }
+}
+
+/**
+ * 給學生看的送出失敗訊息：被後端拒絕時請他告訴老師，其餘（連不上、逾時、5xx、登入失效）說明會補送。
+ * 原始錯誤（狀態碼與回應本文）只寫到 console，不顯示在畫面上。
+ * @param {{status?: number|null, detail?: string}} result submitResult 的失敗結果
+ */
+export function failureMessage(result) {
+  console.error('成績送出失敗：', result && result.detail);
+  return isPermanentRejection(result && result.status)
+    ? '系統沒有收下這筆成績，已先留在這台電腦。請告訴老師。'
+    : '成績送出失敗，可能是網路不穩。已先留在這台電腦，下次登入會自動補送。';
 }
 
 /**

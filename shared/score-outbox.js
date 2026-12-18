@@ -8,6 +8,8 @@
   const PENDING_PREFIX = 'webgame_pending_';
   // 被後端永久拒絕的成績移到這裡：不再重送，資料留著供人工處理，也不會擋住後面的成績。
   const REJECTED_PREFIX = 'webgame_rejected_';
+  // 賽道攔截自己的被拒暫存（DCCS_*/js/net/client.js），選遊戲頁要一起列出來。
+  const DCCS_REJECTED_PREFIX = 'dccs_rejected_';
   // 這些 4xx 之後可能會成功（重新登入、稍後再試），其餘 4xx 視為永久拒絕。
   const RETRYABLE_CLIENT_STATUSES = new Set([401, 403, 408, 429]);
 
@@ -28,8 +30,8 @@
     }
   }
 
-  /** 指定前綴的暫存，依 key 排序（即產生順序）。壞掉的資料直接刪掉。 */
-  function collect(prefix) {
+  /** 指定前綴的暫存，依 key 排序（即產生順序）。壞掉的資料直接刪掉（prune 為 false 時只略過）。 */
+  function collect(prefix, prune = true) {
     const store = storage();
     const found = [];
     if (!store) return found;
@@ -48,7 +50,7 @@
       }
       if (payload && typeof payload === 'object' && payload.data && typeof payload.data === 'object') {
         found.push({ key, payload });
-      } else {
+      } else if (prune) {
         try { store.removeItem(key); } catch (_removeErr) { /* 忽略刪除失敗。 */ }
       }
     }
@@ -108,12 +110,27 @@
     try {
       res = await global.WebGameApi.submitSession(payload, opts);
     } catch (error) {
+      failures.push(error && typeof error.status === 'number' ? error.status : null);
       keep(payload);
       throw error;
     }
     if (succeeded(res)) forget(payload);
-    else keep(payload);
+    else {
+      failures.push(res ? res.status : null);
+      keep(payload);
+    }
     return res;
+  }
+
+  // submit 失敗的原因（HTTP 狀態碼；連不上、逾時為 null）。畫面在每次存檔前 resetFailures()，
+  // 存完用 rejectedByServer() 決定要說「網路不穩」還是「系統沒有收下」。雙人一次送兩筆，所以是陣列。
+  let failures = [];
+  function resetFailures() {
+    failures = [];
+  }
+  /** 上次 resetFailures() 之後，有沒有成績被後端明確拒絕（重試也不會成功的 4xx）。 */
+  function rejectedByServer() {
+    return failures.some(isPermanentRejection);
   }
 
   async function flushOnce() {
@@ -176,6 +193,11 @@
     pendingCount,
     listPending: () => collect(PENDING_PREFIX),
     listRejected: () => collect(REJECTED_PREFIX),
+    /** 這台裝置上所有被後端拒絕、不會再送的成績（含賽道攔截的），不分學生。選遊戲頁用來提醒老師。 */
+    listAllRejected: () => collect(REJECTED_PREFIX).concat(collect(DCCS_REJECTED_PREFIX, false)),
+    isPermanentRejection,
+    resetFailures,
+    rejectedByServer,
   };
 
   // 頁面載入（登入驗證通過後才會載入這支程式）時在背景補送，不擋住遊戲開始。
