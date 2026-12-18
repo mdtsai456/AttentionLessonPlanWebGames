@@ -196,7 +196,11 @@ export async function openGame(browser, origin, { game, mode = 'game', assetFile
         }),
       });
     }
-    if (/\/api\/sessions$/.test(pathname) && req.method() === 'POST') sessionPosts.push(req.postDataJSON());
+    // sentAt 是每次送出當下的裝置時間（#124），重送時一定不同；這裡拿掉，測試才能比對「重送的是同一筆」。
+    if (/\/api\/sessions$/.test(pathname) && req.method() === 'POST') {
+      const { sentAt, ...body } = req.postDataJSON();
+      sessionPosts.push(body);
+    }
     if (routeOverride && await routeOverride({ route, request: req, url, origin, sessionPosts, placeholderPng })) return;
     // 後端報表（決定是否從第 4 關開始）：預設沒有紀錄，照舊從第 1 關開始。要模擬這個課次已完成前半時用 routeOverride。
     if (/\/api\/students\/[^/]+\/report$/.test(pathname)) {

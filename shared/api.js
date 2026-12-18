@@ -269,8 +269,11 @@
       cancelTimer = () => (native ? runtime.nativeClearTimeout(timer) : global.clearTimeout(timer));
     }
     try {
+      // sentAt：送出當下的裝置時間，每次送出（含補送）重新填，不存進暫存的成績。
+      // 後端用它和伺服器時間的差校正裝置時鐘不準造成的起訖時間偏差（#124）。
+      // WebGameRuntime 沒有改 Date.now，遊戲暫停時這個值照樣是當下的時間。
       const res = await fetch(url || `${global.resolveApiBase()}/sessions`, {
-        method: 'POST', headers, body: JSON.stringify(payload), signal,
+        method: 'POST', headers, body: JSON.stringify({ ...payload, sentAt: Date.now() }), signal,
       });
       if (res.status === 401) global.WebGameAuth.invalidate();
       return res;

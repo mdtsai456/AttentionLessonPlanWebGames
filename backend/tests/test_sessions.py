@@ -851,6 +851,120 @@ def test_post_session_replay_from_a_fast_clock_is_still_idempotent(monkeypatch):
     assert before <= upgrades[0]["end_time"] <= after
 
 
+# ---- sentAt：用送出當下的裝置時間校正裝置時鐘（issue #124） ----
+
+
+def _post_from_device(clock_offset_ms: int, ended_ago_ms: int = 0, duration_ms: int = 60_000, sent_at="device"):
+    """送一筆成績：裝置時鐘比伺服器快 clock_offset_ms（負值是慢），ended_ago_ms 前玩完、現在才送。
+
+    回傳 (回應, 真實的結束時間, 送出前後的伺服器時間)。
+    """
+    payload = dccs_payload()
+    real_end_ms = _now_ms() - ended_ago_ms
+    payload["data"]["endTime"] = real_end_ms + clock_offset_ms
+    payload["data"]["startTime"] = payload["data"]["endTime"] - duration_ms
+    if sent_at == "device":
+        payload["sentAt"] = _now_ms() + clock_offset_ms
+    elif sent_at is not None:
+        payload["sentAt"] = sent_at
+    before = _utc_now()
+    with TestClient(main.app) as client:
+        response = client.post("/api/sessions", json=payload)
+    return response, sessions.ms_to_datetime(real_end_ms), before, _utc_now(), payload
+
+
+def _close(actual: datetime, expected: datetime) -> bool:
+    return abs(actual - expected) < timedelta(seconds=5)
+
+
+def test_post_session_corrects_times_from_a_slow_device_clock(write_calls):
+    # 完成條件：時鐘慢 30 分鐘的裝置送出的成績，存進去的時間接近真實時間。
+    response, real_end, _, _, _ = _post_from_device(-30 * 60_000)
+
+    assert response.status_code == 201
+    stored = write_calls[0]
+    assert _close(stored["end_time"], real_end)
+    assert stored["end_time"] - stored["start_time"] == timedelta(milliseconds=60_000)
+
+
+def test_post_session_keeps_times_of_an_old_score_resent_next_day(write_calls):
+    # 完成條件：隔天補送的舊成績時間不被改動。裝置時鐘是準的，sentAt 是補送當下。
+    response, _, _, _, payload = _post_from_device(0, ended_ago_ms=26 * 60 * 60_000)
+
+    assert response.status_code == 201
+    assert write_calls[0]["start_time"] == sessions.ms_to_datetime(payload["data"]["startTime"])
+    assert write_calls[0]["end_time"] == sessions.ms_to_datetime(payload["data"]["endTime"])
+
+
+def test_post_session_corrects_an_old_score_resent_from_a_slow_device_clock(write_calls):
+    # 時鐘慢 30 分鐘，而且 2 小時前玩完現在才補送：只校正時鐘的 30 分鐘，不會變成現在。
+    response, real_end, _, _, _ = _post_from_device(-30 * 60_000, ended_ago_ms=2 * 60 * 60_000)
+
+    assert response.status_code == 201
+    assert _close(write_calls[0]["end_time"], real_end)
+
+
+def test_post_session_corrects_fast_clock_by_sent_at_instead_of_receive_time(write_calls):
+    # 時鐘快 10 分鐘、20 分鐘前玩完才補送（結束時間仍在過去）：沒有 sentAt 時照原值存（快 10 分鐘），
+    # 有 sentAt 就校正回真實時間。前半場晚補送也不會排到後半場之後。
+    response, real_end, _, _, _ = _post_from_device(10 * 60_000, ended_ago_ms=20 * 60_000)
+
+    assert response.status_code == 201
+    assert _close(write_calls[0]["end_time"], real_end)
+
+
+def test_post_session_ignores_small_offset_from_network_delay(write_calls):
+    response, _, _, _, payload = _post_from_device(-20_000)
+
+    assert response.status_code == 201
+    assert write_calls[0]["end_time"] == sessions.ms_to_datetime(payload["data"]["endTime"])
+
+
+@pytest.mark.parametrize("sent_at", [None, 10**30, -(10**30)])
+def test_post_session_without_usable_sent_at_keeps_old_behaviour(write_calls, sent_at):
+    # 舊前端不帶 sentAt、或 sentAt 不是合法時間：時鐘慢的成績照原值存，不拒收。
+    response, _, _, _, payload = _post_from_device(-30 * 60_000, sent_at=sent_at)
+
+    assert response.status_code == 201
+    assert write_calls[0]["end_time"] == sessions.ms_to_datetime(payload["data"]["endTime"])
+
+
+def test_post_session_ignores_sent_at_earlier_than_end_time(write_calls):
+    # 送出時間早於結束時間不可能發生，這個 sentAt 不可信，不拿來校正。
+    payload = dccs_payload()
+    payload["sentAt"] = payload["data"]["endTime"] - 60 * 60_000
+
+    with TestClient(main.app) as client:
+        response = client.post("/api/sessions", json=payload)
+
+    assert response.status_code == 201
+    assert write_calls[0]["end_time"] == sessions.ms_to_datetime(payload["data"]["endTime"])
+
+
+def test_post_session_warns_when_clock_is_more_than_five_minutes_slow(write_calls, caplog):
+    with caplog.at_level("WARNING", logger=sessions.logger.name):
+        response, _, _, _, _ = _post_from_device(-30 * 60_000)
+
+    assert response.status_code == 201
+    warnings = [record.getMessage() for record in caplog.records if "裝置時鐘" in record.getMessage()]
+    assert len(warnings) == 1
+    assert "裝置時鐘慢" in warnings[0]
+    assert response.json()["sessionId"] in warnings[0]
+
+
+def test_post_session_fast_clock_with_sent_at_keeps_duration_and_warns_fast(write_calls, caplog):
+    with caplog.at_level("WARNING", logger=sessions.logger.name):
+        response, real_end, _, after, _ = _post_from_device(10 * 60_000)
+
+    assert response.status_code == 201
+    stored = write_calls[0]
+    assert _close(stored["end_time"], real_end)
+    assert stored["end_time"] <= after
+    assert stored["end_time"] - stored["start_time"] == timedelta(milliseconds=60_000)
+    warnings = [record.getMessage() for record in caplog.records if "裝置時鐘" in record.getMessage()]
+    assert len(warnings) == 1 and "裝置時鐘快" in warnings[0]
+
+
 def test_post_session_double_mode_rejects_self_as_partner(write_calls):
     with TestClient(main.app) as client:
         response = client.post(
