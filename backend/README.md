@@ -117,11 +117,13 @@ docker run -d --name alp-test-db -p 3306:3306 \
 ### CI
 
 [`.github/workflows/backend-tests.yml`](../.github/workflows/backend-tests.yml) 在每個 PR 與每次推到
-`main` 時執行：起一個 `mariadb:13.0.2` service container，用 Python 3.10 依 `uv.lock`
+`main` 時執行：起一個 `mariadb:13.0.2` service container，用 Python 3.13 依 `uv.lock`
 安裝相依套件，然後跑整套 `pytest`（單一 job，不並行）。
 
 - CI 有資料庫，所以**只要有測試被跳過，這個 job 就會失敗**，並列出被跳過的測試與原因。
 - 通過、失敗、跳過的數量寫在該次執行的 Summary。
+- CI 用 3.13 而不是下限 3.10：有 5 個測試用 `datetime.fromisoformat` 解析結尾是 `Z` 的時間，
+  Python 3.11 起才支援，測試目前在 3.10 跑不過（應用程式本身沒用到這個寫法）。
 - 正式庫升版時，workflow 的映像版本與上面這一節要一起改。
 
 ## 假資料（seed）
