@@ -772,27 +772,83 @@ def _now_ms() -> int:
     return int(datetime.now(timezone.utc).timestamp() * 1000)
 
 
-def test_post_session_rejects_end_time_in_the_future(write_calls):
-    payload = dccs_payload()
-    payload["data"]["endTime"] = _now_ms() + 10 * 60 * 1000
-    payload["data"]["startTime"] = payload["data"]["endTime"] - 60_000
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
+
+def _post_with_fast_clock(ahead_ms: int, duration_ms: int = 60_000):
+    """送一筆裝置時鐘快 ahead_ms 的成績，回傳 (回應, 送出前後的伺服器時間)。"""
+    payload = dccs_payload()
+    payload["data"]["endTime"] = _now_ms() + ahead_ms
+    payload["data"]["startTime"] = payload["data"]["endTime"] - duration_ms
+    before = _utc_now()
     with TestClient(main.app) as client:
         response = client.post("/api/sessions", json=payload)
-
-    assert response.status_code == 422
-    assert write_calls == []
+    return response, before, _utc_now()
 
 
-def test_post_session_tolerates_a_slightly_fast_browser_clock(write_calls):
+@pytest.mark.parametrize("ahead_ms", [60_000, 10 * 60_000, 24 * 60 * 60_000])
+def test_post_session_shifts_future_end_time_back_to_receive_time(write_calls, ahead_ms):
+    response, before, after = _post_with_fast_clock(ahead_ms)
+
+    assert response.status_code == 201
+    stored = write_calls[0]
+    # 結束時間改成伺服器收件時間，開始時間一起平移，時長不變。
+    assert before <= stored["end_time"] <= after
+    assert stored["end_time"] - stored["start_time"] == timedelta(milliseconds=60_000)
+
+
+def test_post_session_keeps_times_that_are_not_in_the_future(write_calls):
     payload = dccs_payload()
-    payload["data"]["endTime"] = _now_ms() + 60_000
-    payload["data"]["startTime"] = payload["data"]["endTime"] - 60_000
 
     with TestClient(main.app) as client:
         response = client.post("/api/sessions", json=payload)
 
     assert response.status_code == 201
+    assert write_calls[0]["start_time"] == sessions.ms_to_datetime(payload["data"]["startTime"])
+    assert write_calls[0]["end_time"] == sessions.ms_to_datetime(payload["data"]["endTime"])
+
+
+def test_post_session_warns_when_clock_is_more_than_five_minutes_fast(write_calls, caplog):
+    with caplog.at_level("WARNING", logger=sessions.logger.name):
+        response, _, _ = _post_with_fast_clock(10 * 60_000)
+
+    assert response.status_code == 201
+    warnings = [record.getMessage() for record in caplog.records if "裝置時鐘" in record.getMessage()]
+    assert len(warnings) == 1
+    assert response.json()["sessionId"] in warnings[0]
+    assert "school=測試場域 grade=G1 caseId=S03" in warnings[0]
+
+
+def test_post_session_does_not_warn_for_a_slightly_fast_clock(write_calls, caplog):
+    with caplog.at_level("WARNING", logger=sessions.logger.name):
+        response, _, _ = _post_with_fast_clock(60_000)
+
+    assert response.status_code == 201
+    assert not [record for record in caplog.records if "裝置時鐘" in record.getMessage()]
+
+
+def test_post_session_still_rejects_too_long_session_from_a_fast_clock(write_calls):
+    response, _, _ = _post_with_fast_clock(10 * 60_000, duration_ms=2 * 60 * 60 * 1000 + 1)
+
+    assert response.status_code == 422
+    assert write_calls == []
+
+
+def test_post_session_replay_from_a_fast_clock_is_still_idempotent(monkeypatch):
+    upgrades = []
+
+    def duplicate_write(**kwargs):
+        raise pymysql.IntegrityError(1062, "duplicate")
+
+    monkeypatch.setattr(sessions.writes, "insert_session_with_stats", duplicate_write)
+    monkeypatch.setattr(sessions.writes, "upgrade_session_stats", lambda **kwargs: upgrades.append(kwargs) or False)
+
+    response, before, after = _post_with_fast_clock(10 * 60_000)
+
+    assert response.status_code == 201
+    # 第 3 關更新為第 6 關時蓋掉的結束時間，也是校正後的收件時間。
+    assert before <= upgrades[0]["end_time"] <= after
 
 
 def test_post_session_double_mode_rejects_self_as_partner(write_calls):

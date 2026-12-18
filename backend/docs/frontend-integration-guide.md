@@ -669,4 +669,5 @@ Windows PowerShell 環境用 curl 傳中文/JSON body 容易被殼層引號吃�
 缺少或無效 token 回 401；角色或成績身分不符回 403；任何拒絕都不寫入。
 成功維持 201 和 `{sessionId,message}`。可跨場域；搭檔不可與本人是同一位學生（400）。
 同一位學生同一天同一款遊戲最多 20 場（409）；數值超出範圍或沒帶 `submissionId` 回 422。
+裝置時鐘快不會被拒絕：`endTime` 晚於伺服器時間時，後端把起訖一起平移到收件時間再存，時長不變。
 詳見 [Unity 串接指南](unity-integration-guide.md)。

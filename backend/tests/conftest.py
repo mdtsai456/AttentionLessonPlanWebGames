@@ -448,7 +448,7 @@ def login_as_teacher(client: Any, db: DbHelper) -> Any:
         password: str = "test-pw-1",
         account: str | None = None,
     ) -> Any:
-        account = account or f"t-{secrets.token_hex(4)}"
+        account = account or f"t{secrets.token_hex(4)}"
         db.insert_school(school)
         teacher_id = db.insert_teacher(name, school, password=password, account=account)
         response = client.post(
@@ -473,7 +473,7 @@ def login_as_student(client: Any, db: DbHelper) -> Any:
         password: str = "test-pw-1",
         account: str | None = None,
     ) -> Any:
-        account = account or f"s-{secrets.token_hex(4)}"
+        account = account or f"s{secrets.token_hex(4)}"
         db.insert_student(grade, case_id, school, password=password, account=account)
         response = client.post(
             "/api/auth/student/login",

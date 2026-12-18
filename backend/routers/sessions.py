@@ -33,8 +33,8 @@ SUBMISSION_SESSION_NAMESPACE = UUID("6f1c2a4e-8b3d-4e5f-9a7b-1c2d3e4f5a6b")
 # 以下上限只擋不可能出現的值；正常遊戲送出的成績都在範圍內。
 MAX_STAGE = 6
 MAX_SESSION_MS = 2 * 60 * 60 * 1000
-# 瀏覽器時鐘略快時仍接受；超過就是寫錯或亂填。
-MAX_CLOCK_SKEW = timedelta(minutes=5)
+# 裝置時鐘快多少都收，時間會校正（見 shift_future_times）；快超過這個值才記警告。
+CLOCK_SKEW_WARNING = timedelta(minutes=5)
 # 同一位學生、同一個「第幾天」、同一款遊戲的場次上限。可以重玩，所以放寬到 20，只擋灌資料。
 MAX_SESSIONS_PER_DAY_GAME = 20
 UNITY_CORE_STATS = (
@@ -134,6 +134,22 @@ def ms_to_datetime(ms: int) -> datetime:
         return datetime.fromtimestamp(ms / 1000, tz=timezone.utc).replace(tzinfo=None)
     except (ValueError, OverflowError, OSError) as exc:
         raise InvalidTimestampError("時間戳記無效") from exc
+
+
+def shift_future_times(
+    start_time: datetime, end_time: datetime, now: datetime
+) -> tuple[datetime, datetime, timedelta]:
+    """結束時間晚於伺服器現在時，把起訖一起往回平移到收件時間，時長不變。
+
+    成績不能重收，所以裝置時鐘快也不拒絕。回傳 (開始, 結束, 平移量)；沒有平移時平移量是 0。
+    時鐘慢的裝置和隔天才補送的舊成績分不出來，照原值存。
+    已知限制：時鐘快的裝置上，前半場補送成功的時間若晚於後半場，前半的開始時間會排到
+    後半之後，老師端就不會把這兩筆合併成一局。
+    """
+    skew = end_time - now
+    if skew <= timedelta(0):
+        return start_time, end_time, timedelta(0)
+    return start_time - skew, now, skew
 
 
 def format_level_accuracy(value: Any) -> str | None:
@@ -278,9 +294,9 @@ def persist_unity_session(payload: UnityGameDataRequest) -> SessionAcceptRespons
         raise ValueError("endTime 不可早於 startTime")
     if end_time - start_time > timedelta(milliseconds=MAX_SESSION_MS):
         raise OutOfRangeError("單場時長超過上限")
-    # 不限制多舊：送失敗的成績會留在瀏覽器，下次開啟遊戲才補送。
-    if end_time > datetime.now(timezone.utc).replace(tzinfo=None) + MAX_CLOCK_SKEW:
-        raise OutOfRangeError("endTime 不可晚於現在")
+    start_time, end_time, clock_skew = shift_future_times(
+        start_time, end_time, datetime.now(timezone.utc).replace(tzinfo=None)
+    )
 
     mode = data.mode
     pair_id: str | None = data.pairId
@@ -301,6 +317,11 @@ def persist_unity_session(payload: UnityGameDataRequest) -> SessionAcceptRespons
 
     stats = unity_core_stats(game_name, data.stats)
     derived_session_id = submission_session_id(data)
+    if clock_skew > CLOCK_SKEW_WARNING:
+        logger.warning(
+            "裝置時鐘快 %d 秒，起訖時間已校正：sessionId=%s school=%s grade=%s caseId=%s",
+            clock_skew.total_seconds(), derived_session_id, data.school, data.grade, data.caseId,
+        )
     session_count, already_stored = queries.count_day_game_sessions(
         data.grade, data.caseId, data.school, data.currentDay, db_game_type, derived_session_id
     )

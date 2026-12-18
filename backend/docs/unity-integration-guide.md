@@ -192,7 +192,8 @@ string pairId = System.Guid.NewGuid().ToString();   // 例："6f1c8e2a-3b7d-4e11
 | `submissionId` 不是 UUID | `400` | `{"detail": "submissionId 格式錯誤"}` |
 | 沒帶 `submissionId` | `422` | Pydantic 驗證錯誤結構 |
 | 正確率不在 0～1、答對或答錯數為負、`stage` 不在 0～6、`duration`／`avgReactionMs`／`focusMs` 超過 2 小時 | `422` | `{"detail": "DAT_accuracy 必須是 0 到 1"}` 等，不寫入 |
-| `endTime` 減 `startTime` 超過 2 小時，或 `endTime` 晚於伺服器時間 5 分鐘以上 | `422` | `{"detail": "單場時長超過上限"}`／`{"detail": "endTime 不可晚於現在"}` |
+| `endTime` 減 `startTime` 超過 2 小時 | `422` | `{"detail": "單場時長超過上限"}` |
+| `endTime` 晚於伺服器時間（裝置時鐘快） | `201` | 照常寫入。`end_time` 改存伺服器收件時間，`start_time` 一起往回平移，時長不變；快超過 5 分鐘時後端記一筆警告 |
 | 雙人模式的搭檔 token 與本人是同一位學生 | `400` | `{"detail": "搭檔不可是本人"}` |
 | 同一位學生、同一個 `currentDay`、同一款遊戲已有 20 場，又送來新的一場 | `409` | `{"detail": "這一天這款遊戲的場次已達上限"}`；不要重送。已寫入的那一場重送或由第 3 關更新為第 6 關不受影響 |
 | 中介平台/資料庫出錯 | `500` | `{"detail": "資料庫寫入失敗"}`（可重送） |
