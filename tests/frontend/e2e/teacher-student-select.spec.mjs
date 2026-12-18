@@ -14,7 +14,7 @@ test('依年級分組，同年級內已測 0 場的學生排到最後，其餘�
   ]);
   await openTeacherPage(page);
 
-  await expect(page.locator('#student-select option').first()).toHaveText('請選擇學生');
+  await expect(page.locator('#student-select option').first()).toHaveText('全部學生（場域總覽）');
   await expect.poll(() => readStudentGroups(page)).toEqual([
     { label: 'G1', options: ['個案 G1_S002（已測 3 場）', '個案 G1_S004（已測 1 場）', '個案 G1_S001（已測 0 場）', '個案 G1_S003（已測 0 場）'] },
     { label: 'G2', options: ['個案 G2_S006（已測 2 場）', '個案 G2_S005（已測 0 場）'] },

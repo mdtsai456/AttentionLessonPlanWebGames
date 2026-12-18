@@ -45,6 +45,53 @@
           <p>選好學生後，再選第 1 到第 24 天，當天五個遊戲的成績會直接展開。</p>
         </div>
 
+        <section id="school-overview" aria-labelledby="overview-title" hidden>
+          <div class="ov-head">
+            <div>
+              <h2 id="overview-title">場域總覽</h2>
+              <p id="overview-sub" class="meta-sub">--</p>
+            </div>
+            <button type="button" id="overview-refresh" class="ov-btn">重新整理</button>
+          </div>
+          <div id="overview-status" class="ov-status" role="status" hidden></div>
+
+          <div id="overview-body" hidden>
+            <section class="section-card">
+              <div class="ov-card-head">
+                <h3 class="section-title">整體趨勢</h3>
+                <div class="ov-controls">
+                  <label class="ov-field">遊戲
+                    <select id="overview-game" aria-label="趨勢圖的遊戲"></select>
+                  </label>
+                  <div id="overview-metric" class="ov-seg" role="group" aria-label="趨勢圖的指標">
+                    <button type="button" data-metric="accuracy" aria-pressed="true">正確率</button>
+                    <button type="button" data-metric="reactionMs" aria-pressed="false">平均反應時間</button>
+                  </div>
+                </div>
+              </div>
+              <p id="overview-headline" class="ov-headline"></p>
+              <div id="overview-trend" class="ov-trend"></div>
+              <p id="overview-trend-note" class="level-note"></p>
+              <details class="ov-details">
+                <summary>看每週的數字</summary>
+                <div id="overview-trend-table" class="table-container"></div>
+              </details>
+            </section>
+
+            <section class="section-card">
+              <h3 class="section-title">學生一覽</h3>
+              <p class="ov-hint">點一位學生，查看逐日成績。小圖是每週正確率，虛線是休息的那個月。</p>
+              <div id="overview-students" class="ov-students"></div>
+            </section>
+
+            <section class="section-card">
+              <h3 class="section-title">五款遊戲：第一個月對第二個月</h3>
+              <p class="ov-hint"><span class="ov-dot is-first ov-legend"></span>第一個月　<span class="ov-dot is-second ov-legend"></span>第二個月　正確率，刻度 0～100%</p>
+              <div id="overview-games" class="ov-games"></div>
+            </section>
+          </div>
+        </section>
+
         <div id="report-view" hidden>
           <section class="meta-card">
             <div>
@@ -95,6 +142,8 @@
     </div>
     <script type="application/x-webgame-script" data-src="../shared/session-timeout.js"></script>
     <script type="application/x-webgame-script" data-src="../shared/api.js"></script>
+    <script type="application/x-webgame-script" data-src="overview-stats.js"></script>
+    <script type="application/x-webgame-script" data-src="overview.js"></script>
     <script type="application/x-webgame-script" data-src="app.js"></script>
   </body>
 </html>
