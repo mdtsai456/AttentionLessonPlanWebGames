@@ -113,11 +113,14 @@
 
   /**
    * 離開（或再玩一次）前把成績存好：save() 回傳 Promise<boolean>，false 或 reject 算失敗。
-   * 存好就回傳 true。失敗時顯示提示，可以「再試一次」，或放棄這次成績（回傳 false）；
+   * 存好就回傳 true。失敗時顯示提示，可以「再試一次」，或先不等了（回傳 false）；
    * 不會無聲無息地丟掉成績，也不會卡在沒有按鈕的畫面。呼叫端拿到結果後照常導頁。
-   * giveUpText 是放棄按鈕的文字，例如再玩一次時用「不存了，再玩一次」。
+   * 送失敗的成績已由 WebGameOutbox 留在這台電腦（shared/score-outbox.js），下次登入載入頁面時補送：
+   * 這時第二個按鈕是 queuedText（預設「先離開，之後補送」），提示也說明會補送。
+   * 沒有留底（頁面沒載入 score-outbox.js，或 localStorage 不能用）才用 giveUpText，表示這次成績會放棄。
+   * 再玩一次時兩個文字分別傳「不存了，再玩一次」「之後補送，再玩一次」。
    */
-  window.saveBeforeLeave = async function (save, { giveUpText = '不存了，離開' } = {}) {
+  window.saveBeforeLeave = async function (save, { giveUpText = '不存了，離開', queuedText = '先離開，之後補送' } = {}) {
     const attempt = async () => {
       try {
         return (await save()) !== false;
@@ -146,10 +149,17 @@
     const text = overlay.querySelector('p');
     const retry = overlay.querySelector('.webgame-leave-confirm__stay');
     const giveUp = overlay.querySelector('.webgame-leave-confirm__leave');
-    giveUp.textContent = giveUpText;
     const buttons = [retry, giveUp];
     const FAILED = '可能是網路不穩。請按「再試一次」，還是不行的話請找老師。';
-    text.textContent = FAILED;
+    const QUEUED = '可能是網路不穩。請按「再試一次」；還是不行的話，成績已經先留在這台電腦，下次登入會自動補送。';
+    // 每次嘗試後重新判斷：留底可能在重試時才成功，也可能一直不能用。
+    function showFailed() {
+      const outbox = window.WebGameOutbox;
+      const queued = Boolean(outbox) && outbox.pendingCount() > 0;
+      text.textContent = queued ? QUEUED : FAILED;
+      giveUp.textContent = queued ? queuedText : giveUpText;
+    }
+    showFailed();
 
     // 擷取階段攔下按鍵：方向鍵、空白鍵等不能傳到遊戲；按鈕本身的 Enter／空白鍵照常觸發。
     function onKeydown(event) {
@@ -178,7 +188,7 @@
         buttons.forEach((button) => { button.disabled = true; });
         text.textContent = '成績儲存中，請稍等…';
         if (await attempt()) return true;
-        text.textContent = FAILED;
+        showFailed();
         buttons.forEach((button) => { button.disabled = false; });
         retry.focus();
       }

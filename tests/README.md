@@ -16,7 +16,8 @@ npm test
 
 - `test:unit`：共用守門、遊戲排程、授權送出，以及老師平台場域總覽的計算。
 - `test:e2e`：用獨立的 Node 測試服務提供靜態頁與驗證資料。
-- `e2e/leave-save-retry.spec.mjs`：漂浮泡泡、指令出擊離開時存檔失敗或後端 10 秒沒回應，會提示並可再試一次或放棄。
+- `e2e/leave-save-retry.spec.mjs`：漂浮泡泡、指令出擊離開時存檔失敗或後端 10 秒沒回應，會提示並可再試一次，或先離開、之後補送。
+- `unit/score-outbox.test.mjs`、`e2e/score-outbox.spec.mjs`：送不出去的成績留在 localStorage 之後補送（`shared/score-outbox.js`）：失敗後重新載入補送同一個 `submissionId`、別的學生的不送、雙人成績等雙人登入、永久拒絕移到 rejected 不擋後面、四款單人遊戲與漂浮泡泡雙人送失敗時有留底。
 - `E2E_PORT` 可指定連接埠，已被佔用就失敗。`SITE_ROOT` 可改測另一份程式。
 - bfcache 的測試要用完整版 Chromium（`channel: chromium`）。電腦不准執行 Playwright 下載的 `chrome.exe`（啟動時出現 `spawn UNKNOWN`）時，設 `E2E_BFCACHE_CHANNEL=chrome` 改用已安裝的 Google Chrome。
 - 真實後端與 MariaDB 的瀏覽器檢查是 `LIVE_BASE_URL=http://127.0.0.1:19368 node live-check.mjs`。腳本只接受本機網址。先備好測試帳號再啟動後端，做法見專案根目錄 README 的測試表，以及 [`../backend/README.md`](../backend/README.md)。
@@ -89,7 +90,7 @@ npm run test:e2e
 ### 完整流程與穩定性
 
 - `unit/dat-assets.test.js`：素材 URL 篩選、API/body/圖片逾時回退及取消舊圖片請求；跨來源圖片先設 `crossOrigin` 再設 `src`、畫面元素用同樣的 CORS 模式、CORS 失敗改用一般載入。
-- `unit/dat-save.test.js`：同關卡去重、成功才標記、人工重試保留原始成績；成績帶 UUID v4 的 `data.submissionId`，重送沿用同一個 body，不同紀錄、新的一局是新的 id；有 submissionId 時未知結果可由重試或再存一次（離開）重送，沒有時維持不重送；剛等到逾時結果的排隊存檔不立刻重送；中場紀錄未知時六關成績仍送出、可重試；較高關卡已送過時不再送較低的檢查點（已儲存視為完成，未知或失敗改重送較高那筆）；逾時用 `WebGameRuntime.nativeSetTimeout`。
+- `unit/dat-save.test.js`：同關卡去重、成功才標記、人工重試保留原始成績；成績帶 UUID v4 的 `data.submissionId`，重送沿用同一個 body，不同紀錄、新的一局是新的 id；有 submissionId 時未知結果可由重試或再存一次（離開）重送，沒有時維持不重送；剛等到逾時結果的排隊存檔不立刻重送；中場紀錄未知時六關成績仍送出、可重試；較高關卡已送過時不再送較低的檢查點（已儲存視為完成，未知或失敗改重送較高那筆）；逾時用 `WebGameRuntime.nativeSetTimeout`；有 `WebGameOutbox` 時經過它送出。
 - `e2e/dat-lifecycle.test.js`：單／雙人練習轉正式、完整六關及第二局、雙人共同編號更新、已存成績離開不重送、HTTP 500 人工重試、網路中斷與逾時（不自動重送；可按重試或打完後按離開，用同一個 submissionId 重送後回選遊戲頁）；每筆成績帶 UUID v4 的 submissionId，第二局換新的。
 - `e2e/dat-checkpoint.test.js`：第三關回大廳存檔失敗時保留中場；重試成功後離開不重送已存成績。
 - `e2e/dat-assets.test.js`：素材 API 懸置／錯誤／壞 JSON、首張及變身圖片 404、圖片懸置、重玩取消舊動畫。確認備援圖片可見且有實際尺寸。

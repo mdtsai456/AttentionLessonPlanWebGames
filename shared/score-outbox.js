@@ -1,0 +1,183 @@
+// 送不出去的成績先留在 localStorage，之後替同一位登入學生補送。
+// 動物追擊令、漂浮泡泡、指令出擊、勇闖迷宮共用；規則照賽道攔截原有的做法（DCCS_*/js/net/client.js），
+// 賽道攔截仍用自己的 dccs_pending_*。要在 api.js 之後載入。
+//   const res = await WebGameOutbox.submit(payload, opts);  // 取代 WebGameApi.submitSession，參數與回傳相同
+// 每次送失敗（連不上、逾時、非 2xx）就留底，所以直接關掉分頁也不會丟；送成功就刪掉。
+// 載入這支程式時自動補送一次。暫存的是成績本文，不含 token。
+(function (global) {
+  const PENDING_PREFIX = 'webgame_pending_';
+  // 被後端永久拒絕的成績移到這裡：不再重送，資料留著供人工處理，也不會擋住後面的成績。
+  const REJECTED_PREFIX = 'webgame_rejected_';
+  // 這些 4xx 之後可能會成功（重新登入、稍後再試），其餘 4xx 視為永久拒絕。
+  const RETRYABLE_CLIENT_STATUSES = new Set([401, 403, 408, 429]);
+
+  function isPermanentRejection(status) {
+    return typeof status === 'number' && status >= 400 && status < 500 && !RETRYABLE_CLIENT_STATUSES.has(status);
+  }
+
+  function succeeded(res) {
+    return Boolean(res) && (typeof res.ok === 'boolean' ? res.ok : res.status >= 200 && res.status < 300);
+  }
+
+  function storage() {
+    try {
+      return global.localStorage || null;
+    } catch (_err) {
+      // 隱私模式等情況下，讀取 localStorage 可能拋出錯誤。
+      return null;
+    }
+  }
+
+  /** 指定前綴的暫存，依 key 排序（即產生順序）。壞掉的資料直接刪掉。 */
+  function collect(prefix) {
+    const store = storage();
+    const found = [];
+    if (!store) return found;
+    const keys = [];
+    for (let i = 0; i < store.length; i += 1) {
+      const key = store.key(i);
+      if (key && key.startsWith(prefix)) keys.push(key);
+    }
+    keys.sort();
+    for (const key of keys) {
+      let payload = null;
+      try {
+        payload = JSON.parse(store.getItem(key));
+      } catch (_err) {
+        payload = null;
+      }
+      if (payload && typeof payload === 'object' && payload.data && typeof payload.data === 'object') {
+        found.push({ key, payload });
+      } else {
+        try { store.removeItem(key); } catch (_removeErr) { /* 忽略刪除失敗。 */ }
+      }
+    }
+    return found;
+  }
+
+  function sameStudent(a, b) {
+    return Boolean(a && b) && a.grade === b.grade && a.caseId === b.caseId && a.school === b.school;
+  }
+
+  /** 同一位學生、同一款遊戲、同一局（submissionId）。沒有 submissionId 的成績各算各的。 */
+  function samePlay(a, b) {
+    return Boolean(a.data.submissionId) && a.data.submissionId === b.data.submissionId
+      && a.lessonId === b.lessonId && sameStudent(a.data, b.data);
+  }
+
+  function stageOf(payload) {
+    const stats = Array.isArray(payload.data.stats) ? payload.data.stats : [];
+    const item = stats.find((stat) => stat && typeof stat.apiname === 'string' && stat.apiname.endsWith('_stage'));
+    const stage = item ? Number(item.value) : NaN;
+    return Number.isFinite(stage) ? stage : 0;
+  }
+
+  /** 留底。同一局只留一筆：關卡較高（或相同）的取代原本那筆，較低的不蓋掉較高的。 */
+  function keep(payload) {
+    const store = storage();
+    if (!store || !payload || !payload.data || typeof payload.data !== 'object') return;
+    try {
+      const existing = collect(PENDING_PREFIX).find((entry) => samePlay(entry.payload, payload));
+      if (existing && stageOf(existing.payload) > stageOf(payload)) return;
+      // 雙人兩位可能在同一毫秒留底，加亂數避免 key 重複。
+      const key = existing
+        ? existing.key
+        : `${PENDING_PREFIX}${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      store.setItem(key, JSON.stringify(payload));
+    } catch (_err) {
+      // localStorage 不能用（滿了、被停用）時，送成績的結果照樣回給呼叫端。
+    }
+  }
+
+  /** 這一局已經存到 payload 的關卡：刪掉同一局、關卡不高於它的暫存。 */
+  function forget(payload) {
+    const store = storage();
+    if (!store || !payload || !payload.data || typeof payload.data !== 'object') return;
+    for (const entry of collect(PENDING_PREFIX)) {
+      if (!samePlay(entry.payload, payload) || stageOf(entry.payload) > stageOf(payload)) continue;
+      try { store.removeItem(entry.key); } catch (_err) { /* 留著也只是多送一次，後端認得 submissionId。 */ }
+    }
+  }
+
+  /**
+   * 送成績。參數與回傳同 WebGameApi.submitSession：回應原樣回傳、錯誤原樣丟出，
+   * 呼叫端原本怎麼判斷成功失敗都不用改。差別只在失敗時留底、成功時刪掉。
+   */
+  async function submit(payload, opts) {
+    let res;
+    try {
+      res = await global.WebGameApi.submitSession(payload, opts);
+    } catch (error) {
+      keep(payload);
+      throw error;
+    }
+    if (succeeded(res)) forget(payload);
+    else keep(payload);
+    return res;
+  }
+
+  async function flushOnce() {
+    const api = global.WebGameApi;
+    const result = { attempted: 0, sent: 0, failed: 0, rejected: 0 };
+    const store = storage();
+    if (!store || !api || !api.submitSession || !api.sessionPlayer) return result;
+    for (const { key, payload } of collect(PENDING_PREFIX)) {
+      // 不是目前登入學生的成績不送；雙人成績要等雙人登入（需要搭檔的 token）。
+      if (api.sessionPlayer(payload) < 0) continue;
+      result.attempted += 1;
+      let status = null;
+      try {
+        const res = await api.submitSession(payload, { timeoutMs: api.SAVE_TIMEOUT_MS });
+        if (succeeded(res)) {
+          // 刪除失敗時下次會再送一次，同一個 submissionId 後端只存一列。
+          try { store.removeItem(key); } catch (_err) { /* 同上 */ }
+          result.sent += 1;
+          continue;
+        }
+        status = res ? res.status : null;
+      } catch (error) {
+        status = error && typeof error.status === 'number' ? error.status : null;
+      }
+      if (isPermanentRejection(status)) {
+        console.error('成績被伺服器拒絕，已移出待送佇列（需要人工處理）：', status, payload);
+        try {
+          store.setItem(key.replace(PENDING_PREFIX, REJECTED_PREFIX), JSON.stringify(payload));
+          store.removeItem(key);
+        } catch (_err) {
+          // 移不過去就留在原處。
+        }
+        result.rejected += 1;
+        continue;
+      }
+      // 暫時失敗（斷線、5xx、登入失效）：留著，這次不再往下送。
+      result.failed += 1;
+      break;
+    }
+    return result;
+  }
+
+  // 同時呼叫共用一次，避免同一筆送兩次。
+  let flushing = null;
+  function flush() {
+    if (!flushing) flushing = flushOnce().finally(() => { flushing = null; });
+    return flushing;
+  }
+
+  /** 這台裝置上，目前登入學生還沒送出去的成績筆數（離開提示用來決定文字）。 */
+  function pendingCount() {
+    const session = global.WebGameAuth && global.WebGameAuth.session;
+    const bodies = session && Array.isArray(session.bodies) ? session.bodies : [];
+    return collect(PENDING_PREFIX).filter(({ payload }) => bodies.some((body) => sameStudent(body, payload.data))).length;
+  }
+
+  global.WebGameOutbox = {
+    submit,
+    flush,
+    pendingCount,
+    listPending: () => collect(PENDING_PREFIX),
+    listRejected: () => collect(REJECTED_PREFIX),
+  };
+
+  // 頁面載入（登入驗證通過後才會載入這支程式）時在背景補送，不擋住遊戲開始。
+  flush().catch(() => {});
+})(window);

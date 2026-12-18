@@ -83,7 +83,7 @@ test('EFT 單人：離開時存檔失敗會提示，再試一次成功才回選�
   expect(saved[0].body.data.submissionId).toBe(control.attempts[0].data.submissionId);
 });
 
-test('EFT 單人：中場返回時後端沒回應，10 秒後提示，可以放棄離開', async ({ page }) => {
+test('EFT 單人：中場返回時後端沒回應，10 秒後提示，可以先離開，成績留著之後補送', async ({ page }) => {
   const { writes, control } = await openEft(page, 'hang');
   await eftRunStages(page, 1, 3);
   await expect(page.locator('#mid-break-modal')).toBeVisible();
@@ -95,7 +95,7 @@ test('EFT 單人：中場返回時後端沒回應，10 秒後提示，可以放�
   await page.clock.runFor(5_500);
   await expect(failedDialog(page)).toBeVisible();
 
-  await failedDialog(page).getByRole('button', { name: '不存了，離開', exact: true }).click();
+  await failedDialog(page).getByRole('button', { name: '先離開，之後補送', exact: true }).click();
   await page.waitForURL('**/Select/index.html');
   expect(sessionsOf(writes)).toHaveLength(0);
 });
@@ -111,7 +111,7 @@ test('EFT 單人：第 6 關成績送失敗時按再玩一次，先提示、存�
 
   await page.click('#restart');
   await expect(failedDialog(page)).toBeVisible();
-  await expect(failedDialog(page).getByRole('button', { name: '不存了，再玩一次', exact: true })).toBeVisible();
+  await expect(failedDialog(page).getByRole('button', { name: '之後補送，再玩一次', exact: true })).toBeVisible();
   await expect(page.locator('#results')).toBeVisible();
 
   control.mode = 'ok';
@@ -197,7 +197,7 @@ test('IM：離開時存檔失敗會提示，再試一次成功才回選遊戲頁
   expect(saved[0].body.data.submissionId).toBe(control.attempts[0].data.submissionId);
 });
 
-test('IM：中場返回時後端沒回應，10 秒後提示，可以放棄離開', async ({ page }) => {
+test('IM：中場返回時後端沒回應，10 秒後提示，可以先離開，成績留著之後補送', async ({ page }) => {
   test.setTimeout(60_000);
   const { writes, control } = await openIm(page, 'hang');
   await imToMidway(page);
@@ -206,7 +206,7 @@ test('IM：中場返回時後端沒回應，10 秒後提示，可以放棄離開
   await page.locator('#midway-back-btn').click();
   // 真實時間：中場自動送的那次 10 秒逾時後才提示。
   await expect(failedDialog(page)).toBeVisible({ timeout: 15_000 });
-  await failedDialog(page).getByRole('button', { name: '不存了，離開', exact: true }).click();
+  await failedDialog(page).getByRole('button', { name: '先離開，之後補送', exact: true }).click();
   await page.waitForURL('**/Select/index.html');
   expect(sessionsOf(writes)).toHaveLength(0);
 });

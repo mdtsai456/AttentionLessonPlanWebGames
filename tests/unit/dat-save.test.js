@@ -323,3 +323,19 @@ test('較高關卡結果不明時，存較低關卡改成重送較高那筆（�
   assert.equal(new Set(bodies.map((body) => body.data.submissionId)).size, 1);
   assert.equal(saver.savedStage, 6);
 });
+
+test('有 WebGameOutbox 時經過它送出（送失敗會留在 localStorage 之後補送）', async () => {
+  const sent = [];
+  const window = {
+    WebGameApi: { uuid: () => '11111111-1111-4111-8111-111111111111', submitSession: () => { throw new Error('不該直接呼叫 submitSession'); } },
+    WebGameOutbox: { submit: async (payload, opts) => { sent.push({ payload, opts }); return { ok: true, json: async () => ({ sessionId: 's' }) }; } },
+  };
+  const context = vm.createContext({ window, AbortController, setTimeout, clearTimeout });
+  vm.runInContext(await readFile(new URL('../../shared/dat-save.js', import.meta.url), 'utf8'), context);
+  const saver = context.window.DatSave.create({ url: '/sessions' });
+  assert.equal(await saver.save(3, { data: { caseId: 'S01' } }, 2), true);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].payload.data.submissionId, '11111111-1111-4111-8111-111111111111');
+  assert.equal(sent[0].opts.player, 2);
+  assert.equal(sent[0].opts.url, '/sessions');
+});
