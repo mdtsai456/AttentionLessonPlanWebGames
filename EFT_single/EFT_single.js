@@ -247,12 +247,10 @@ function bindEvents() {
 }
 
 function preloadGameAssets() {
-    const studentId = sessionStorage.getItem('caseId')
-        || sessionStorage.getItem('student1_case')
-        || 'S001';
     // 查這個課次的成績和載入素材同時進行；查不到或超過 5 秒都從第 1 關開始。
+    // 素材由後端用這位學生的登入帳號查。
     Promise.all([
-        preloadEftAssets({ studentId }),
+        preloadEftAssets({ player: 1 }),
         (window.WebGameSecondHalf ? window.WebGameSecondHalf.startStage('EFT', { mode: 'single', slots: [1] }) : Promise.resolve(1)),
     ]).then(([arrowAssets, startStage]) => {
         player.setArrowAssets(arrowAssets);

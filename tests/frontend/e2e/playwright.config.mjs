@@ -1,4 +1,4 @@
-// 前端 E2E：使用 Python 的 http.server 提供專案根目錄，與 Zeabur 靜態部署相同。
+// 前端 E2E：用 tests/frontend/server.mjs 提供專案根目錄，以及登入、成績、素材等假的 /api。
 import { defineConfig } from "@playwright/test";
 import { fileURLToPath } from "node:url";
 import { SITE_ROOT } from "../site.mjs";

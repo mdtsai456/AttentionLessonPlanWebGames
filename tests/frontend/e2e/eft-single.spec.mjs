@@ -2,7 +2,6 @@
 import { test, expect } from '@playwright/test';
 import { STUDENT, loginAs, recordWrites } from './helpers.mjs';
 
-const ASSET_HOST = 'https://attention-lesson-plan-assets.zeabur.app/**';
 const STAGE_RUN_MS = 65_000;
 
 // 按「離開」先在頁面內確認（第 41 項）：取消什麼都不送，確定才存檔並回大廳。
@@ -26,7 +25,6 @@ const stat = (body, name) => body.data.stats.find((item) => item.apiname === nam
 
 async function openSingle(page, { clock = false } = {}) {
   const writes = await recordWrites(page);
-  await page.route(ASSET_HOST, (route) => route.fulfill({ status: 404, body: '' }));
   await loginAs(page, STUDENT);
   if (clock) await page.clock.install();
   await page.goto('EFT_single/EFT_single.html');

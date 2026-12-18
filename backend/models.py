@@ -182,6 +182,21 @@ class AttentionResponse(BaseModel):
     source: str | None = None  # "mock" 表示 WATCH_PREDICT_MOCK 提供的模擬資料。
 
 
+class AssetFiles(BaseModel):
+    files: list[str] = Field(default_factory=list)  # 完整網址，圖片由瀏覽器直接向素材服務載入。
+
+
+class GameAssets(BaseModel):
+    assets: AssetFiles = Field(default_factory=AssetFiles)
+
+
+class StudentAssetsResponse(BaseModel):
+    """結構同素材服務的回應，但不含 studentId（登入帳號不放進 GET 回應）。"""
+
+    DAT: GameAssets = Field(default_factory=GameAssets)
+    EFT: GameAssets = Field(default_factory=GameAssets)
+
+
 class AnalysisRecord(PlayRecord):
     pairId: str | None = None  # 雙人局的識別碼，同一局的兩位學生相同；單人為 None。
 

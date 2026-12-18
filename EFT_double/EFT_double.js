@@ -240,10 +240,8 @@ document.getElementById('mid-lobby').addEventListener('click', async () => {
 });
 
 // 兩位玩家的圖全部載完後，才同時開始第一題（載入畫面只顯示一個）。查這個課次的成績和載入素材同時進行；
-// 兩位都只完成前半才從第 4 關開始，查不到或超過 5 秒都從第 1 關開始。
-const arrowsReady = Promise.all(players.map((player, playerIndex) => (
-    resolveArrowAssets(getPlayerIdentity(playerIndex).caseId)
-)));
+// 兩位都只完成前半才從第 4 關開始，查不到或超過 5 秒都從第 1 關開始。素材由後端用各自的登入帳號查。
+const arrowsReady = Promise.all(players.map((player, playerIndex) => resolveArrowAssets(playerIndex + 1)));
 const imagesReady = waitForEftImages(arrowsReady.then(async (arrowAssetsByPlayer) => {
     const pathsByPlayer = await Promise.all(arrowAssetsByPlayer.map((arrowAssets, playerIndex) => getEftAssetPaths({
         arrowAssets,

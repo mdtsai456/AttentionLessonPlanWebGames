@@ -4,7 +4,6 @@
 import { test, expect } from '@playwright/test';
 import { STUDENT, DOUBLE, loginAs, recordWrites } from './helpers.mjs';
 
-const ASSET_HOST = 'https://attention-lesson-plan-assets.zeabur.app/**';
 const leaveDialog = (page) => page.getByRole('dialog', { name: '確定要離開嗎？' });
 
 // 瀏覽器要有使用者互動過，才會顯示離開詢問；點一下畫面角落（不會按到按鈕）。
@@ -73,7 +72,6 @@ const GAMES = [
 
 async function open(page, game) {
   await recordWrites(page);
-  await page.route(ASSET_HOST, (route) => route.fulfill({ status: 404, body: '' }));
   await loginAs(page, game.session);
   await page.goto(game.url);
   await game.ready(page);

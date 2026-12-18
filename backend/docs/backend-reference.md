@@ -87,7 +87,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 |---|---|---|---|
 | POST | `/api/sessions` | 學生（本人） | 接收 Unity GameData，寫入一場遊戲結果，成功回 `201 {sessionId}`。`data.grade`／`caseId`／`school` 必須是 Authorization 本人；雙人另帶 `X-Partner-Authorization`（見 `unity-integration-guide.md`）。核心 stat 不是有限數字（`NaN`／`Infinity`／陣列／物件）回 `400` |
 
-### 1.7 遊戲鎖與手錶專心判定
+### 1.7 遊戲鎖、手錶專心判定與學生素材
 
 | 方法 | 路徑 | 驗證 | 說明 |
 |---|---|---|---|
@@ -95,6 +95,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 | POST | `/api/game-lock/heartbeat` | 學生 | 遊玩中定期延長鎖，成功回 `204` |
 | POST | `/api/game-lock/release` | 學生 | 離開遊戲時釋放鎖，回 `204` |
 | GET | `/api/attention/me` | 學生 | 轉發手錶服務的專心判定（`routers/attention.py`）。手錶受試者代號是學生的登入帳號（`S001`…），不是場域內的個案編號。位址與金鑰來自 `WATCH_API_BASE`、`WATCH_API_KEY`，沒設位址就不對外呼叫。手錶服務連不上、拒絕金鑰或沒設定時仍回 `200`、`result` 0，`reason` 分別說明，並在伺服器日誌記一行 |
+| GET | `/api/assets/me` | 學生 | 轉發素材服務的學生素材清單（`routers/assets.py`），動物追擊令與漂浮泡泡用。素材編號是學生的登入帳號（`S001`…），不是場域內的個案編號。位址來自 `ASSET_API_BASE`，沒設就不對外呼叫。回應結構同素材服務的 `{"DAT": {"assets": {"files": [...]}}, "EFT": {...}}`，相對路徑補成素材服務底下的完整網址，不含 `studentId`。素材服務連不上、帳號不在它收的範圍（`S001`～`S100`）或沒設定時仍回 `200` 和空清單，原因只記在伺服器日誌，日誌不記帳號 |
 | GET | `/api/analysis/{老師帳號}+02750963/records` | 通關碼（`X-Analysis-Key`） | 給外部分析平台：老師所屬場域全部學生的全部遊玩紀錄，雙人場次附 `pairId`，不含老師姓名。環境變數 `ANALYSIS_API_KEY` 沒設或少於 32 個字元時回 `404`。詳見 [`analysis-export.md`](analysis-export.md) |
 
 ### 1.8 通用錯誤
@@ -233,6 +234,7 @@ student ──┘
 | `routers/auth.py` | 登入／登出端點 |
 | `routers/game_lock.py` | `/api/game-lock/acquire`、`heartbeat`、`release` |
 | `routers/attention.py` | `/api/attention/me`（轉發手錶專心判定） |
+| `routers/assets.py` | `/api/assets/me`（轉發學生素材清單） |
 | `routers/analysis.py` | `/api/analysis/{老師帳號}+統編/records`（外部分析平台整批匯出；通關碼驗證、存取紀錄） |
 | `routers/identity.py` | 「每次 API 呼叫都驗身份」的 dependency（`Identity`/`get_current_identity`/`require_teacher`/授權檢查），獨立成模組是為了避免 `routers/auth.py` 和 `routers/students.py` 互相 import 造成循環匯入 |
 | `seed.py` | 灌假成績到 `_test`（`--prod` 才碰正式庫），假學生密碼固定 `test1234` |

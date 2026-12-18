@@ -4,7 +4,6 @@
 import { test, expect } from '@playwright/test';
 import { DOUBLE, STUDENT, loginAs, recordWrites } from './helpers.mjs';
 
-const ASSET_HOST = 'https://attention-lesson-plan-assets.zeabur.app/**';
 const STAGE_RUN_MS = 65_000;
 
 const leaveDialog = (page) => page.getByRole('dialog', { name: '確定要離開嗎？' });
@@ -42,7 +41,6 @@ async function confirmLeave(page) {
 async function openEft(page, mode) {
   const writes = await recordWrites(page);
   const control = await controlSaves(page, mode);
-  await page.route(ASSET_HOST, (route) => route.fulfill({ status: 404, body: '' }));
   await loginAs(page, STUDENT);
   await page.clock.install();
   await page.goto('EFT_single/EFT_single.html');
@@ -131,7 +129,6 @@ test('EFT 單人：第 6 關成績送失敗時按再玩一次，先提示、存�
 test('EFT 雙人：離開時兩人存檔失敗會提示，再試一次成功才回選遊戲頁', async ({ page }) => {
   const writes = await recordWrites(page);
   const control = await controlSaves(page, 'fail');
-  await page.route(ASSET_HOST, (route) => route.fulfill({ status: 404, body: '' }));
   await loginAs(page, DOUBLE);
   await page.clock.install();
   await page.goto('EFT_double/EFT_double.html');

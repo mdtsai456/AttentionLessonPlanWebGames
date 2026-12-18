@@ -1,6 +1,6 @@
 // 010：單人遊戲未取得登入學生資料時，不送出成績。有登入資料時，payload 使用該學生資料。
 import { test, expect } from "@playwright/test";
-import { STUDENT, loginAs, recordWrites, stubAssetServer } from "./helpers.mjs";
+import { STUDENT, loginAs, recordWrites } from "./helpers.mjs";
 
 const RESULT = { score: 3, wrong: 1, accuracy: 75, duration: 1000, stage: 3, levelAccuracy: "", avgReactionMs: 500, questionCount: 4, aimRatio: 0.5, focusMs: 500 };
 
@@ -20,7 +20,6 @@ async function waitForGame(page, game) {
 
 async function openGameAndSave(page, game, session) {
   const writes = await recordWrites(page);
-  await stubAssetServer(page);
   const warnings = [];
   page.on("console", (message) => {
     if (message.type() === "warning") warnings.push(message.text());
@@ -38,7 +37,6 @@ for (const game of GAMES) {
   for (const missing of ['grade', 'caseId', 'school']) {
     test(`${game.name}：登入後清除 ${missing}，不使用預設學生存檔`, async ({ page }) => {
       const writes = await recordWrites(page);
-      await stubAssetServer(page);
       await loginAs(page, STUDENT);
       await page.goto(game.page);
       await waitForGame(page, game);

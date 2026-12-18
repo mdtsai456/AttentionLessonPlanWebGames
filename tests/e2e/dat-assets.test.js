@@ -1,8 +1,7 @@
 import { describe, test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startStaticServer, launchBrowser, openGame } from './helpers.js';
+import { startStaticServer, launchBrowser, openGame, ASSET_HOST as assetHost } from './helpers.js';
 
-const assetHost = 'https://attention-lesson-plan-assets.zeabur.app';
 const files = ['/uploads/initial.png', '/uploads/evolved.png'];
 
 async function expectAnimal(session, game, expectedPath = '/assets/animals/rabbit.png') {
@@ -50,13 +49,35 @@ describe('DAT 素材錯誤回退', () => {
     } finally { await session.context.close(); }
   });
 
+  test('single：用自己的登入向後端要素材，畫面上是學生的圖', async () => {
+    const session = await openGame(browser, server.origin, {
+      game: 'single', assetFiles: (token) => (token === 'student-S03' ? ['/uploads/S003/DAT/mine.png'] : []),
+    });
+    try {
+      await expectAnimal(session, 'single', '/uploads/S003/DAT/mine.png');
+      assert.deepEqual([...new Set(session.assetRequests)], ['student-S03']);
+    } finally { await session.context.close(); }
+  });
+
+  test('double：兩位玩家各用自己的登入要素材，畫面上是各自的圖', async () => {
+    const perPlayer = { 'student-S01': ['/uploads/p1.png'], 'student-S02': ['/uploads/p2.png'] };
+    const session = await openGame(browser, server.origin, { game: 'double', assetFiles: (token) => perPlayer[token] || [] });
+    try {
+      await session.driver.waitFor((expected) => ['.player-1', '.player-2'].every((player, index) => {
+        const img = document.querySelector(`${player} [data-ui="animal-image"]`);
+        return img && img.complete && img.naturalWidth > 0 && img.src === expected[index];
+      }), '兩位玩家各自的動物圖片', { maxMs: 15000, arg: [`${assetHost}/uploads/p1.png`, `${assetHost}/uploads/p2.png`] });
+      assert.deepEqual([...new Set(session.assetRequests)].sort(), ['student-S01', 'student-S02']);
+    } finally { await session.context.close(); }
+  });
+
   for (const game of ['single', 'double']) {
     for (const failure of ['api-hung', 'api-error', 'api-invalidjson', 'initial404', 'image-hung']) {
       test(`${game}：${failure} 後顯示有效備援圖片並可作答`, async () => {
         const session = await openGame(browser, server.origin, {
           game, assetFiles: files,
           routeOverride: async ({ route, url }) => {
-            if (url.startsWith(`${assetHost}/api/students/`)) {
+            if (new URL(url).pathname === '/api/assets/me') {
               if (failure === 'api-hung') return true;
               if (failure === 'api-error' || failure === 'api-invalidjson') {
                 await route.fulfill({ status: failure === 'api-error' ? 503 : 200,

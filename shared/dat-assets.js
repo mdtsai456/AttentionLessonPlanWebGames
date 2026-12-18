@@ -4,45 +4,20 @@
   const pendingImageLoads = new WeakMap();
   const elementLoads = new WeakMap();
 
-  async function fetchAssetList(apiUrl, defaults, timeoutMs = 5000) {
+  // 這位玩家（1 或雙人的 2）的動物升級清單。素材由 WebGameApi.fetchAssetFiles（shared/api.js）
+  // 用玩家的登入帳號向後端要；沒有素材時用預設清單，只有一張時補上預設清單。
+  async function fetchAssetList(player, defaults, timeoutMs = 5000) {
     const fallback = [...defaults];
-    const controller = new AbortController();
-    let timer;
-    const deadline = new Promise((resolve) => {
-      timer = setTimeout(() => {
-        resolve(fallback);
-        controller.abort();
-      }, timeoutMs);
-    });
-    const request = (async () => {
-      try {
-        const response = await fetch(apiUrl, { signal: controller.signal });
-        if (!response.ok) return fallback;
-        const data = await response.json();
-        const files = data?.DAT?.assets?.files;
-        const base = `${new URL(apiUrl).origin}/`;
-        const assets = Array.isArray(files) ? files.flatMap((file) => {
-          if (typeof file !== 'string' || !file.trim()) return [];
-          try {
-            const url = new URL(file.trim(), base);
-            return ['http:', 'https:'].includes(url.protocol) ? [url.href] : [];
-          } catch {
-            return [];
-          }
-        }) : [];
-        if (!assets.length) return fallback;
-        return assets.length === 1
-          ? [...assets, ...fallback.filter((file) => file !== assets[0])]
-          : assets;
-      } catch {
-        return fallback;
-      }
-    })();
+    let assets = [];
     try {
-      return await Promise.race([request, deadline]);
-    } finally {
-      clearTimeout(timer);
+      assets = await window.WebGameApi.fetchAssetFiles('DAT', { player, timeoutMs });
+    } catch {
+      return fallback;
     }
+    if (!assets.length) return fallback;
+    return assets.length === 1
+      ? [...assets, ...fallback.filter((file) => file !== assets[0])]
+      : [...assets];
   }
 
   // 跨來源圖片（素材伺服器的上傳圖）以 CORS 載入，命中遮罩才能用 canvas 讀透明度；
