@@ -66,7 +66,7 @@ DB_USER=root DB_PASSWORD='<root密碼>' uv run python seed_directory.py --prod
 
 ## 開發
 
-**需要 Python 3.10 以上。** 程式碼使用 `X | None` 型別註記，Pydantic 在 3.9 上無法解析它。
+**需要 Python 3.11 以上。** 測試用 `datetime.fromisoformat` 解析結尾是 `Z` 的時間，3.11 起才支援；Railway 正式環境也是 3.11 以上。
 
 環境以 [`uv`](https://docs.astral.sh/uv/) 管理，版本鎖在 `uv.lock`（進版控，CI 與本機一致）。
 
@@ -122,8 +122,7 @@ docker run -d --name alp-test-db -p 3306:3306 \
 
 - CI 有資料庫，所以**只要有測試被跳過，這個 job 就會失敗**，並列出被跳過的測試與原因。
 - 通過、失敗、跳過的數量寫在該次執行的 Summary。
-- CI 用 3.13 而不是下限 3.10：有 5 個測試用 `datetime.fromisoformat` 解析結尾是 `Z` 的時間，
-  Python 3.11 起才支援，測試目前在 3.10 跑不過（應用程式本身沒用到這個寫法）。
+- CI 用 3.13；專案下限是 3.11（`pyproject.toml` 的 `requires-python`）。Railway 正式環境的 Python 是建置時用 apt 裝的 `python3`，沒有釘版本。
 - 正式庫升版時，workflow 的映像版本與上面這一節要一起改。
 
 ## 假資料（seed）
