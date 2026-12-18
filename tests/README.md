@@ -62,7 +62,7 @@ npm run test:unit  # 只跑單元測試（不需要瀏覽器）
 npm run test:e2e   # 只跑 E2E
 ```
 
-E2E 預設使用 macOS 的 Google Chrome（`/Applications/Google Chrome.app`）。其他環境請用 `CHROME_PATH` 指定 Chrome / Chromium 執行檔：
+E2E 依序使用 `CHROME_PATH`、macOS 的 Google Chrome（`/Applications/Google Chrome.app`）、Playwright 自己下載的 Chromium（`npx playwright-core install chromium`）。用 `CHROME_PATH` 指定 Chrome / Chromium 執行檔：
 
 ```bash
 CHROME_PATH=/usr/bin/chromium npm run test:e2e

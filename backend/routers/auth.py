@@ -96,15 +96,17 @@ def _token_lifetime_seconds() -> int:
 @router.post("/api/auth/teacher/login", response_model=TeacherLoginResponse)
 def teacher_login(payload: TeacherLoginRequest) -> TeacherLoginResponse:
     account_name = payload.account.strip()
-    retry_after = login_throttle.retry_after_seconds("teacher", account_name)
-    if retry_after:
-        raise _too_many_attempts("teacher", retry_after)
-    try:
-        teacher = _lookup(queries.fetch_teacher_by_account, account_name)
-    except Exception as exc:
-        raise db_error(exc) from exc
+    # 同一個帳號的檢查、驗證、記錄要一氣呵成，否則同時送來的請求會繞過次數限制（見 login_throttle.attempt）。
+    with login_throttle.attempt("teacher", account_name):
+        retry_after = login_throttle.retry_after_seconds("teacher", account_name)
+        if retry_after:
+            raise _too_many_attempts("teacher", retry_after)
+        try:
+            teacher = _lookup(queries.fetch_teacher_by_account, account_name)
+        except Exception as exc:
+            raise db_error(exc) from exc
 
-    _check_password("teacher", account_name, teacher, payload.password)
+        _check_password("teacher", account_name, teacher, payload.password)
 
     token = generate_token()
     expires_at = datetime.now(timezone.utc) + TOKEN_TTL
@@ -129,15 +131,17 @@ def teacher_login(payload: TeacherLoginRequest) -> TeacherLoginResponse:
 @router.post("/api/auth/student/login", response_model=StudentLoginResponse)
 def student_login(payload: StudentLoginRequest) -> StudentLoginResponse:
     account_name = payload.account.strip()
-    retry_after = login_throttle.retry_after_seconds("student", account_name)
-    if retry_after:
-        raise _too_many_attempts("student", retry_after)
-    try:
-        student = _lookup(queries.fetch_student_by_account, account_name)
-    except Exception as exc:
-        raise db_error(exc) from exc
+    # 同一個帳號的檢查、驗證、記錄要一氣呵成，否則同時送來的請求會繞過次數限制（見 login_throttle.attempt）。
+    with login_throttle.attempt("student", account_name):
+        retry_after = login_throttle.retry_after_seconds("student", account_name)
+        if retry_after:
+            raise _too_many_attempts("student", retry_after)
+        try:
+            student = _lookup(queries.fetch_student_by_account, account_name)
+        except Exception as exc:
+            raise db_error(exc) from exc
 
-    _check_password("student", account_name, student, payload.password)
+        _check_password("student", account_name, student, payload.password)
 
     grade, case_id, school = student["grade"], student["case_id"], student["school"]
 

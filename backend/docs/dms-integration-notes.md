@@ -249,4 +249,4 @@ DMS 若要，需請後端加。
 
 1. `GET /api/sessions/{sessionId}` —— 用 ID 直查單場。
 2. 各遊戲**專屬欄位**的輸出（目前只吐 5 個共同欄位與 5 個選填欄位）。
-3. 整場域 / 全站的**資料匯出**（CSV / 大量 dump）、以及分頁。
+3. 全站的**資料匯出**（CSV / 大量 dump）、以及分頁。單一場域的整批匯出已經有：`GET /api/analysis/{老師帳號}+02750963/records`，見 `analysis-export.md`。

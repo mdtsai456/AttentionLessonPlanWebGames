@@ -76,7 +76,7 @@
 
 ## 本機啟動
 
-需要 Python 3.10 以上、[uv](https://docs.astral.sh/uv/)，以及一組可連線的 MariaDB。後端會一併提供前端頁面，不用另開靜態伺服器。
+需要 Python 3.11 以上、[uv](https://docs.astral.sh/uv/)，以及一組可連線的 MariaDB。後端會一併提供前端頁面，不用另開靜態伺服器。
 
 ```bash
 cd backend

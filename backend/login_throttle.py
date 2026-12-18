@@ -17,6 +17,8 @@ from __future__ import annotations
 import math
 import threading
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 MAX_FAILURES = 10
 WINDOW_SECONDS = 15 * 60
@@ -28,8 +30,26 @@ _lock = threading.Lock()
 _failures: dict[str, list[float]] = {}
 
 
+# 同一個帳號的登入一次只處理一個（attempt）。沒有這個的話，同時送出的幾十個錯誤密碼會全部先通過
+# 鎖定檢查、再各自記失敗，一個視窗內能猜的次數就遠超過 MAX_FAILURES。
+# 用固定數量的鎖分攤，不為每個帳號各建一把（帳號名稱由用戶端決定，會被塞爆）。
+_ATTEMPT_LOCKS = [threading.Lock() for _ in range(64)]
+# 同時在算 PBKDF2 的登入上限。每次登入（包含不存在的帳號）都要算一次，
+# 不設上限的話，大量同時登入會占滿所有工作執行緒，其他 API 跟著卡住。
+_HASHING_SLOTS = threading.BoundedSemaphore(4)
+
+
 def _key(role: str, account: str) -> str:
     return f"{role}:{account.strip().lower()}"
+
+
+@contextmanager
+def attempt(role: str, account: str) -> Iterator[None]:
+    """包住一次登入的「檢查鎖定 → 驗證密碼 → 記錄結果」，同一個帳號不會同時進來兩個。"""
+    key = _key(role, account)
+    # 字串的 hash 每個 process 不同，但同一個 process 內固定，這裡只需要後者。
+    with _ATTEMPT_LOCKS[hash(key) % len(_ATTEMPT_LOCKS)], _HASHING_SLOTS:
+        yield
 
 
 def _recent(stamps: list[float], now: float) -> list[float]:
