@@ -33,6 +33,7 @@ function memoryStorage(initial = {}) {
 function browser({ localThrows = false } = {}) {
   const tabs = [];
   const shared = memoryStorage();
+  const requests = [];
   function localFor(tab) {
     const notify = (key) => tabs
       .filter((other) => other !== tab && !other.closed)
@@ -45,7 +46,7 @@ function browser({ localThrows = false } = {}) {
   }
 
   /** 開一個分頁並載入 login-share.js。session 是這個分頁原本的 sessionStorage 內容。 */
-  function open({ page = 'Select', session = {}, manual = page === 'Home' } = {}) {
+  function open({ page = 'Select', session = {}, manual = page === 'Home', without = [] } = {}) {
     const listeners = {};
     const tab = {
       replaced: [],
@@ -58,6 +59,8 @@ function browser({ localThrows = false } = {}) {
       addEventListener: (name, fn) => (listeners[name] ||= []).push(fn),
       localStorage: localFor(tab),
       crypto: globalThis.crypto,
+      resolveApiBase: () => 'https://example.test/api',
+      fetch: (url, options) => { requests.push({ url, options }); return Promise.resolve({}); },
     };
     const document = {
       currentScript: {
@@ -65,13 +68,14 @@ function browser({ localThrows = false } = {}) {
         dataset: manual ? { restore: 'manual' } : {},
       },
     };
+    without.forEach((name) => delete window[name]);
     tabs.push(tab);
     vm.runInNewContext(SOURCE, { window, document, sessionStorage: tab.session, URL, JSON });
     tab.login = window.WebGameLogin;
     return tab;
   }
 
-  return { open, shared };
+  return { open, shared, requests };
 }
 
 /** 模擬 Home 登入成功：寫好 sessionStorage 後呼叫 save()。 */
@@ -453,4 +457,104 @@ test('載入時發現已被換帳號：只回登入頁，不把新帳號複製�
 
   assert.equal(stale.replaced.length, 1);
   assert.equal(stale.session.getItem('user_role'), null);
+});
+
+// 被丟下的副本：刪除並向後端登出
+
+/** 把這組登入最後一次回報的時間往前調，模擬所有分頁已經很久沒動靜。 */
+function silentFor(b, ms, { closeTabs = true } = {}) {
+  const alive = JSON.parse(b.shared.getItem(ALIVE_KEY));
+  const at = Date.now() - ms;
+  alive.tabs = closeTabs ? {} : Object.fromEntries(Object.keys(alive.tabs).map((id) => [id, at]));
+  alive.last = at;
+  b.shared.setItem(ALIVE_KEY, JSON.stringify(alive));
+}
+
+function loggedOutTokens(b) {
+  return b.requests
+    .filter(({ url, options }) => url === 'https://example.test/api/auth/logout' && options.method === 'POST')
+    .map(({ options }) => options.headers.Authorization);
+}
+
+test('分頁都關掉很久以後，下一位打開登入頁：副本刪除，token 向後端登出', () => {
+  const b = browser();
+  const home = b.open({ page: 'Home' });
+  loginIn(home);
+  home.fire('pagehide', {});
+  home.closed = true;
+  silentFor(b, 4 * 60 * 1000);
+
+  const next = b.open({ page: 'Home' });
+
+  assert.equal(b.shared.getItem(SHARED_KEY), null);
+  assert.equal(b.shared.getItem(ALIVE_KEY), null);
+  assert.deepEqual(loggedOutTokens(b), ['Bearer s-token']);
+  assert.equal(next.login.adopt(), null);
+});
+
+test('被丟下的雙人登入：兩位學生的 token 都登出，重複的只送一次', () => {
+  const b = browser();
+  const home = b.open({ page: 'Home' });
+  loginIn(home, { ...STUDENT, game_mode: 'double', student2_token: 'p-token' });
+  home.closed = true;
+  silentFor(b, 4 * 60 * 1000);
+
+  b.open({ page: 'Select' });
+
+  assert.deepEqual(loggedOutTokens(b).sort(), ['Bearer p-token', 'Bearer s-token']);
+});
+
+test('剛關掉分頁不久：副本留著、不登出，只是新分頁不沿用', () => {
+  const b = browser();
+  const home = b.open({ page: 'Home' });
+  loginIn(home);
+  home.fire('pagehide', {});
+  home.closed = true;
+  silentFor(b, 60 * 1000);
+
+  const next = b.open({ page: 'Select' });
+
+  assert.ok(b.shared.getItem(SHARED_KEY));
+  assert.deepEqual(loggedOutTokens(b), []);
+  assert.equal(next.session.getItem('user_role'), null);
+});
+
+test('同一個分頁換到下一頁：上一頁已移除自己，仍不會把自己的登入刪掉', () => {
+  const b = browser();
+  const home = b.open({ page: 'Home' });
+  loginIn(home);
+  home.fire('pagehide', {});
+  home.closed = true;
+  silentFor(b, 10 * 60 * 1000);
+
+  const next = b.open({ page: 'Select', session: { ...home.session.data } });
+
+  assert.ok(b.shared.getItem(SHARED_KEY));
+  assert.deepEqual(loggedOutTokens(b), []);
+  assert.equal(next.replaced.length, 0);
+});
+
+test('背景分頁被瀏覽器放慢到一分鐘回報一次：不會被登出', () => {
+  const b = browser();
+  const home = b.open({ page: 'Home' });
+  loginIn(home);
+  silentFor(b, 90 * 1000, { closeTabs: false });
+
+  b.open({ page: 'Select' });
+
+  assert.ok(b.shared.getItem(SHARED_KEY));
+  assert.deepEqual(loggedOutTokens(b), []);
+  assert.equal(home.replaced.length, 0);
+});
+
+test('後端位址或 fetch 不可用時，仍刪除被丟下的副本且不報錯', () => {
+  const b = browser();
+  const home = b.open({ page: 'Home' });
+  loginIn(home);
+  home.closed = true;
+  silentFor(b, 4 * 60 * 1000);
+
+  b.open({ page: 'Select', without: ['fetch', 'resolveApiBase'] });
+
+  assert.equal(b.shared.getItem(SHARED_KEY), null);
 });

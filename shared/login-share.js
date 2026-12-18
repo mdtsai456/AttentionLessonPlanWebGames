@@ -10,6 +10,8 @@
 // 只有「還有這組登入的分頁開著」時才共用：每個登入中的分頁每 10 秒在 ALIVE_KEY 記一次自己還在，
 // 關閉分頁（pagehide）時移除自己。新分頁、登入頁只在 30 秒內有分頁回報過時才沿用副本。
 // 共用電腦上，學生沒登出就關掉整個瀏覽器，下一位打開網站時要重新登入，不會進到前一位的帳號。
+// 超過 3 分鐘都沒有分頁回報的副本視為被丟下：下次有頁面載入時刪除，並向後端登出裡面的 token，
+// 不讓它留在瀏覽器裡等伺服器 30 分鐘閒置才失效。
 // 各功能頁要在 require-student.js 之前同步載入本檔。
 // 登入頁加 data-restore="manual"：不自動複製，由 Home/app.js 決定要不要直接進入。
 (function (global) {
@@ -23,6 +25,9 @@
   const TAB_KEY = "login_share_tab";
   const BEAT_MS = 10 * 1000;
   const ALIVE_WINDOW_MS = 30 * 1000;
+  // 多久沒有分頁回報才刪除副本並登出。比 ALIVE_WINDOW_MS 長很多：瀏覽器會把背景分頁的計時器
+  // 放慢到一分鐘一次，同一個分頁換頁時也有一小段沒人回報，這些都不能被當成已經離開。
+  const ABANDONED_AFTER_MS = 3 * 60 * 1000;
   // Home/app.js 登入時寫入的欄位。煙火是否顯示過、到期時間等各分頁自己的狀態不共用。
   const SLOT_FIELDS = ["token", "account", "key", "case", "grade", "school", "day"];
   const LOGIN_KEYS = [
@@ -117,7 +122,7 @@
       });
     }
     tabs[tabId()] = now;
-    writeAlive({ id: mine, tabs });
+    writeAlive({ id: mine, tabs, last: now });
   }
 
   /** 分頁關閉或換頁時移除自己；最後一個分頁關掉後，副本就不再被新分頁沿用。 */
@@ -127,7 +132,52 @@
     const alive = readAlive();
     if (!mine || !id || !alive || alive.id !== mine || !(id in alive.tabs)) return;
     delete alive.tabs[id];
+    // 記下最後有分頁開著的時間：分頁都關掉後，靠它判斷副本被丟下多久了。
+    alive.last = Date.now();
     writeAlive(alive);
+  }
+
+  /** 這組登入最後一次有分頁回報或關閉的時間；查不到回傳 0。 */
+  function lastSeen(shared) {
+    const alive = readAlive();
+    if (!alive || alive.id !== shared.id) return 0;
+    const times = Object.values(alive.tabs).filter((at) => typeof at === "number");
+    if (typeof alive.last === "number") times.push(alive.last);
+    return times.length ? Math.max(...times) : 0;
+  }
+
+  function revoke(token) {
+    if (typeof global.fetch !== "function" || typeof global.resolveApiBase !== "function") return;
+    try {
+      const request = global.fetch(`${global.resolveApiBase()}/auth/logout`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        keepalive: true,
+      });
+      // 登出失敗時副本仍已刪除；伺服器端的 token 閒置 30 分鐘後自己失效。
+      if (request && typeof request.catch === "function") request.catch(() => {});
+    } catch (_err) {
+      // 同上。
+    }
+  }
+
+  /**
+   * 頁面載入時呼叫：副本已經很久沒有分頁在用，就刪除並向後端登出。
+   * 這個分頁自己正在用的登入不算（同一個分頁換頁時，上一頁已經移除自己）。
+   */
+  function purgeAbandoned() {
+    const shared = readShared();
+    if (!shared) return;
+    if (shared.id === sessionStorage.getItem(ID_KEY) && sessionStorage.getItem("user_role")) return;
+    if (Date.now() - lastSeen(shared) < ABANDONED_AFTER_MS) return;
+    const tokens = sharedTokens();
+    removeShared();
+    try {
+      global.localStorage.removeItem(ALIVE_KEY);
+    } catch (_err) {
+      // localStorage 無法使用時本來就沒有副本。
+    }
+    tokens.forEach(revoke);
   }
 
   /** 登入成功、sessionStorage 寫好之後呼叫：把這次登入存成副本，給其他分頁使用。 */
@@ -141,7 +191,8 @@
     try {
       // 先記「這組登入有分頁開著」，再寫副本：其他分頁收到副本的 storage 事件時，
       // 要能同時讀到這筆紀錄，停在登入頁的分頁才會跟著進入。
-      global.localStorage.setItem(ALIVE_KEY, JSON.stringify({ id, tabs: { [tabId()]: Date.now() } }));
+      const now = Date.now();
+      global.localStorage.setItem(ALIVE_KEY, JSON.stringify({ id, tabs: { [tabId()]: now }, last: now }));
       global.localStorage.setItem(SHARED_KEY, JSON.stringify({ id, data }));
     } catch (_err) {
       // 存不了副本時，這個分頁仍可正常使用，只是新分頁要重新登入。
@@ -252,6 +303,7 @@
     },
   };
 
+  purgeAbandoned();
   if (!isLoginPage) {
     // 已被別的分頁登出或換帳號時只回登入頁，不能接著把另一組登入複製進來。
     if (!check() && !restore()) beat();
