@@ -65,6 +65,30 @@ def fetch_assessment_rows(
             return list(cursor.fetchall())
 
 
+def count_day_game_sessions(
+    grade: str,
+    case_id: str,
+    school: str,
+    current_day: int,
+    game_type: str,
+    session_id: str,
+) -> tuple[int, bool]:
+    """某位學生某一天某款遊戲已有幾場，以及 session_id 這一場是否已在其中。"""
+    sql = """
+        SELECT COUNT(*) AS session_count,
+               COALESCE(SUM(uuid = %s), 0) AS already_stored
+        FROM assessment_result
+        WHERE grade = %s AND case_id = %s AND school = %s
+          AND current_day = %s AND game_type = %s
+    """
+    params = [session_id, grade, case_id, school, current_day, game_type]
+    with get_read_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(sql, params)
+            row = cursor.fetchone()
+    return int(row["session_count"]), bool(row["already_stored"])
+
+
 def fetch_school_session_rows(school: str) -> list[dict[str, Any]]:
     """某個場域全部學生的場次索引，供分析匯出一次取完（不逐位學生查詢）。
 

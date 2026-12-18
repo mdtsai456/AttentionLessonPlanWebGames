@@ -9,7 +9,7 @@ import pymysql
 import pytest
 from fastapi.testclient import TestClient as BaseTestClient
 from datetime import timedelta, timezone
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import queries
 
@@ -37,10 +37,19 @@ def session_writer_login(request, monkeypatch):
         client.headers.update(owner)
         client.headers["X-Partner-Authorization"] = partner["Authorization"]
     else:
+        expires_at = datetime.now(timezone.utc) + timedelta(hours=1)
+        students = {
+            "owner": ("G1", "S03", "測試場域"),
+            "partner": ("G2", "S04", "其他場域"),
+        }
         monkeypatch.setattr(queries, "fetch_login_session", lambda token: {
-            "subject_type": "student", "grade": "G1", "case_id": "S03",
-            "school": "測試場域", "expires_at": datetime.now(timezone.utc) + timedelta(hours=1),
-        } if token in {"owner", "partner"} else None)
+            "subject_type": "student", "grade": students[token][0],
+            "case_id": students[token][1], "school": students[token][2],
+            "expires_at": expires_at,
+        } if token in students else None)
+
+
+DEFAULT_SUBMISSION_ID = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
 
 
 def dccs_payload() -> dict:
@@ -54,6 +63,7 @@ def dccs_payload() -> dict:
             "school": "測試場域",
             "currentDay": 1,
             "startStage": 1,
+            "submissionId": DEFAULT_SUBMISSION_ID,
             "startTime": 1782877200000,
             "endTime": 1782877560000,
             "stats": [
@@ -181,7 +191,7 @@ def test_post_session_applies_reference_conversion_rules(write_calls):
         {"apiname": "DCCS_correct", "value": "10"},
         {"apiname": "DCCS_wrong", "value": None},
         {"apiname": "DCCS_accuracy", "value": "0.83"},
-        {"apiname": "DCCS_duration", "value": -1},
+        {"apiname": "DCCS_duration", "value": "1"},
         {"apiname": "DCCS_stage", "value": "5"},
         {"apiname": "DCCS_frameWrongCount", "value": 99},
     ]
@@ -190,6 +200,7 @@ def test_post_session_applies_reference_conversion_rules(write_calls):
         response = client.post("/api/sessions", json=payload)
 
     assert response.status_code == 201
+    assert write_calls[0].pop("session_id") == response.json()["sessionId"]
     assert write_calls == [
         {
             "grade": "G1",
@@ -203,12 +214,11 @@ def test_post_session_applies_reference_conversion_rules(write_calls):
                 "correct_count": 10,
                 "wrong_count": 0,
                 "accuracy": 0.83,
-                "duration": -1.0,
+                "duration": 1.0,
                 "stage": 5,
             },
             "mode": "single",
             "pair_id": None,
-            "session_id": None,
         }
     ]
 
@@ -475,7 +485,6 @@ def test_post_session_rejects_out_of_range_timestamp(write_calls):
 @pytest.mark.parametrize(
     ("error", "expected_status", "expected_detail"),
     [
-        (pymysql.IntegrityError(1062, "duplicate"), 409, "場次已存在"),
         (
             pymysql.IntegrityError(1452, "foreign key"),
             400,
@@ -611,12 +620,15 @@ def test_post_session_different_students_same_submission_id_get_different_uuids(
     assert owner.json()["sessionId"] != other.json()["sessionId"]
 
 
-def test_post_session_without_submission_id_lets_writer_generate_uuid(write_calls):
-    with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=dccs_payload())
+def test_post_session_without_submission_id_is_rejected(write_calls):
+    payload = dccs_payload()
+    del payload["data"]["submissionId"]
 
-    assert response.status_code == 201
-    assert write_calls[0]["session_id"] is None
+    with TestClient(main.app) as client:
+        response = client.post("/api/sessions", json=payload)
+
+    assert response.status_code == 422
+    assert write_calls == []
 
 
 @pytest.mark.parametrize("bad_id", ["not-a-uuid", "123", "0b8f5c2e-6d1a-4f3b-9c7e-2a4d6e8f1b3c-extra"])
@@ -695,3 +707,162 @@ def test_post_session_two_students_same_submission_id_store_distinct_uuids(
     ) == [{"n": 2}]
     stats = queries.fetch_game_stats_by_uuids("dccs_result", [owner_id, other_id])
     assert set(stats) == {owner_id, other_id}
+
+
+# ---------------------------------------------------------------------------
+# 數值範圍與場次數上限。身分綁在登入憑證上，學生寫不到別人的資料，
+# 但自己送出的異常值會進到場域總覽的平均，所以超出範圍的整筆拒絕。
+# ---------------------------------------------------------------------------
+
+
+def _with_stat(suffix: str, value) -> dict:
+    payload = dccs_payload()
+    stats = [item for item in payload["data"]["stats"] if item["apiname"] != f"DCCS_{suffix}"]
+    payload["data"]["stats"] = [*stats, {"apiname": f"DCCS_{suffix}", "value": value}]
+    return payload
+
+
+@pytest.mark.parametrize(
+    "suffix,value",
+    [
+        ("accuracy", -0.01),
+        ("accuracy", 1.01),
+        ("correct", -1),
+        ("wrong", -1),
+        ("stage", -1),
+        ("stage", 7),
+        ("stage", 999),
+        ("duration", -1),
+        ("duration", 2 * 60 * 60 * 1000 + 1),
+        ("avgReactionMs", 2 * 60 * 60 * 1000 + 1),
+        ("focusMs", 2 * 60 * 60 * 1000 + 1),
+    ],
+)
+def test_post_session_rejects_out_of_range_stat(write_calls, suffix, value):
+    with TestClient(main.app) as client:
+        response = client.post("/api/sessions", json=_with_stat(suffix, value))
+
+    assert response.status_code == 422
+    assert write_calls == []
+
+
+@pytest.mark.parametrize(
+    "suffix,value",
+    [("accuracy", 0), ("accuracy", 1), ("correct", 0), ("stage", 0), ("stage", 6), ("duration", 0)],
+)
+def test_post_session_accepts_stat_on_range_boundary(write_calls, suffix, value):
+    with TestClient(main.app) as client:
+        response = client.post("/api/sessions", json=_with_stat(suffix, value))
+
+    assert response.status_code == 201
+
+
+def test_post_session_rejects_session_longer_than_two_hours(write_calls):
+    payload = dccs_payload()
+    payload["data"]["endTime"] = payload["data"]["startTime"] + 2 * 60 * 60 * 1000 + 1
+
+    with TestClient(main.app) as client:
+        response = client.post("/api/sessions", json=payload)
+
+    assert response.status_code == 422
+    assert write_calls == []
+
+
+def _now_ms() -> int:
+    return int(datetime.now(timezone.utc).timestamp() * 1000)
+
+
+def test_post_session_rejects_end_time_in_the_future(write_calls):
+    payload = dccs_payload()
+    payload["data"]["endTime"] = _now_ms() + 10 * 60 * 1000
+    payload["data"]["startTime"] = payload["data"]["endTime"] - 60_000
+
+    with TestClient(main.app) as client:
+        response = client.post("/api/sessions", json=payload)
+
+    assert response.status_code == 422
+    assert write_calls == []
+
+
+def test_post_session_tolerates_a_slightly_fast_browser_clock(write_calls):
+    payload = dccs_payload()
+    payload["data"]["endTime"] = _now_ms() + 60_000
+    payload["data"]["startTime"] = payload["data"]["endTime"] - 60_000
+
+    with TestClient(main.app) as client:
+        response = client.post("/api/sessions", json=payload)
+
+    assert response.status_code == 201
+
+
+def test_post_session_double_mode_rejects_self_as_partner(write_calls):
+    with TestClient(main.app) as client:
+        response = client.post(
+            "/api/sessions",
+            json=_dat_double_payload(),
+            headers={"X-Partner-Authorization": "Bearer owner"},
+        )
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "搭檔不可是本人"}
+    assert write_calls == []
+
+
+def test_post_session_rejects_new_play_once_day_game_limit_is_reached(write_calls, monkeypatch):
+    counted = []
+
+    def full(*args):
+        counted.append(args)
+        return sessions.MAX_SESSIONS_PER_DAY_GAME, False
+
+    monkeypatch.setattr(queries, "count_day_game_sessions", full)
+
+    with TestClient(main.app) as client:
+        response = client.post("/api/sessions", json=dccs_payload())
+
+    # 409 而不是 429：DCCS 的補送佇列會一直重送 429，卡住後面的成績。
+    assert response.status_code == 409
+    assert write_calls == []
+    assert counted[0][:5] == ("G1", "S03", "測試場域", 1, "DCCS")
+
+
+def test_post_session_at_limit_still_accepts_resend_of_stored_play(write_calls, monkeypatch):
+    monkeypatch.setattr(
+        queries, "count_day_game_sessions", lambda *args: (sessions.MAX_SESSIONS_PER_DAY_GAME, True)
+    )
+
+    with TestClient(main.app) as client:
+        response = client.post("/api/sessions", json=dccs_payload())
+
+    assert response.status_code == 201
+
+
+def test_post_session_below_limit_is_accepted(write_calls, monkeypatch):
+    monkeypatch.setattr(
+        queries, "count_day_game_sessions", lambda *args: (sessions.MAX_SESSIONS_PER_DAY_GAME - 1, False)
+    )
+
+    with TestClient(main.app) as client:
+        response = client.post("/api/sessions", json=dccs_payload())
+
+    assert response.status_code == 201
+
+
+def test_day_game_limit_counts_only_that_day_and_game(client, db):
+    def post(day: int, game: str = "DCCS") -> int:
+        payload = dccs_payload()
+        payload["lessonId"] = f"lesson25_{game}"
+        payload["data"]["currentDay"] = day
+        payload["data"]["submissionId"] = str(uuid4())
+        payload["data"]["stats"] = [
+            {**item, "apiname": item["apiname"].replace("DCCS_", f"{game}_")}
+            for item in payload["data"]["stats"]
+        ]
+        return client.post("/api/sessions", json=payload).status_code
+
+    for _ in range(sessions.MAX_SESSIONS_PER_DAY_GAME):
+        assert post(1) == 201
+
+    assert post(1) == 409
+    assert post(2) == 201
+    assert post(1, "EFT") == 201

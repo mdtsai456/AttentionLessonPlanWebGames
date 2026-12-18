@@ -45,7 +45,7 @@ def test_reject_other_student_result(authorized_api, field, value):
     assert calls == []
 
 
-@pytest.mark.parametrize('partner,status', [(None,401), ('fake',401), ('expired',401), ('teacher',403), ('partner',201), ('owner',201)])
+@pytest.mark.parametrize('partner,status', [(None,401), ('fake',401), ('expired',401), ('teacher',403), ('partner',201), ('owner',400)])
 def test_double_requires_valid_student_partner(authorized_api, partner, status):
     client, calls, _ = authorized_api
     payload = dccs_payload()

@@ -143,7 +143,7 @@ string pairId = System.Guid.NewGuid().ToString();   // 例："6f1c8e2a-3b7d-4e11
 如果 `mode: "double"` 但沒帶 `pairId`：中介平台**還是會收**（`201`），只是那筆少了
 「跟搭檔的連結」。所以就算 `pairId` 產生邏輯出包，成績也不會掉。但請盡量帶對。
 
-### 3.5 重送同一筆：submissionId（單人、雙人都適用，選填）
+### 3.5 重送同一筆：submissionId（單人、雙人都適用，必填）
 
 送出逾時、但伺服器其實已經寫入時，前端重送會多出一列。要避免這種重複，每筆成績
 第一次送出前產一個 UUID 放在 `data.submissionId`，**重送同一筆時沿用同一個值**。
@@ -188,7 +188,11 @@ string pairId = System.Guid.NewGuid().ToString();   // 例："6f1c8e2a-3b7d-4e11
 | 同一位學生重送同一個 `submissionId`（見 §3.5） | `201` | 回先前那一筆的 `sessionId`（由學生身分＋`submissionId` 推導，不等於 `submissionId`），不重複寫入 |
 | 不同學生送了同一個 `submissionId` | `201` | 各自寫入，`sessionId` 不同 |
 | `submissionId` 不是 UUID | `400` | `{"detail": "submissionId 格式錯誤"}` |
-| 同一個 sessionId 重複送（未帶 `submissionId`） | `409` | `{"detail": "場次已存在"}` |
+| 沒帶 `submissionId` | `422` | Pydantic 驗證錯誤結構 |
+| 正確率不在 0～1、答對或答錯數為負、`stage` 不在 0～6、`duration`／`avgReactionMs`／`focusMs` 超過 2 小時 | `422` | `{"detail": "DAT_accuracy 必須是 0 到 1"}` 等，不寫入 |
+| `endTime` 減 `startTime` 超過 2 小時，或 `endTime` 晚於伺服器時間 5 分鐘以上 | `422` | `{"detail": "單場時長超過上限"}`／`{"detail": "endTime 不可晚於現在"}` |
+| 雙人模式的搭檔 token 與本人是同一位學生 | `400` | `{"detail": "搭檔不可是本人"}` |
+| 同一位學生、同一個 `currentDay`、同一款遊戲已有 20 場，又送來新的一場 | `409` | `{"detail": "這一天這款遊戲的場次已達上限"}`；不要重送。已寫入的那一場重送或由第 3 關更新為第 6 關不受影響 |
 | 中介平台/資料庫出錯 | `500` | `{"detail": "資料庫寫入失敗"}`（可重送） |
 
 `mode: "single"` 時若誤帶了 `pairId`，會被忽略（存 NULL），不報錯。
