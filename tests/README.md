@@ -5,6 +5,29 @@
 - 這裡的 `unit/`、`e2e/`：動物追擊令（`DAT_single/`、`DAT_double/`）的彩蛋、六關流程、鍵鼠、素材與存檔。
 - [`frontend/`](frontend/)：全站登入守門、選遊戲、存檔、舊網址、bfcache 與老師平台。執行方式見下方「全站流程」。
 
+## CI
+
+每個 PR 與每次推到 `main`，GitHub Actions 會跑兩個 workflow：
+
+- `.github/workflows/backend-tests.yml`：帶真的 MariaDB 跑 `backend/` 的 pytest。
+- `.github/workflows/frontend-tests.yml`：下表的前端測試。都用假的 `/api`，不需要後端與資料庫。
+
+| Job | 跑什麼 | 指令 |
+| --- | --- | --- |
+| 單元測試 | `tests/frontend/unit`、`tests/unit`（`*.test.js`）、`DCCS_single/tests` 的引擎單元測試 | 各資料夾的 `npm run test:unit` |
+| Playwright：全站流程 | `tests/frontend/e2e` | `npm run test:e2e` |
+| Playwright：賽道攔截 | `DCCS_single/tests` 的 `*.spec.mjs`（單人與雙人） | `npx playwright test --retries=2` |
+| 瀏覽器測試：動物追擊令 | `tests/e2e` | `npm run test:e2e` |
+
+CI 沒跑的：
+
+- `tools/tgame-tests`（勇闖迷宮的瀏覽器回歸）：要自己在本機跑。
+- `tests/unit/test_dat_local_sqlite_server.py`（本機 SQLite 成績後端）。
+- `DCCS_single/tests` 的正式長度（`npm run test:full`）。
+- `tests/frontend/live-check.mjs`（要真的後端與 MariaDB）。
+
+賽道攔截那個 job 加了 `--retries=2`：`asset-loading.spec.mjs` 的雙人版案例時好時壞，原因還沒查。重跑才過的測試在報告裡標成 flaky；失敗時 trace 會上傳成 `dccs-test-results`。
+
 ## 全站流程
 
 ```bash
