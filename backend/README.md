@@ -99,6 +99,30 @@ uv run pytest -q
 沒有碰到資料庫的測試不會清空，也不會灌回。
 
 未設定 `TEST_DB_NAME` 時，需要資料庫的測試會被跳過，純函式測試照常執行。
+這時 `pytest` 仍顯示全部通過，所以送 PR 前請接上測試庫跑一次，或看 CI 的結果。
+
+### 資料庫版本
+
+正式庫（Railway 的 `mariadb` 服務）是 **MariaDB `13.0.2`**。測試庫請用同一版，
+例如起一個用完即丟的容器：
+
+```bash
+docker run -d --name alp-test-db -p 3306:3306 \
+  -e MARIADB_ROOT_PASSWORD=<自訂密碼> -e MARIADB_DATABASE=AttentionLessonPlan_test \
+  mariadb:13.0.2
+```
+
+再把 `.env` 的 `DB_USER` / `DB_PASSWORD` / `TEST_DB_NAME` 指向它。
+
+### CI
+
+[`.github/workflows/backend-tests.yml`](../.github/workflows/backend-tests.yml) 在每個 PR 與每次推到
+`main` 時執行：起一個 `mariadb:13.0.2` service container，用 Python 3.10 依 `uv.lock`
+安裝相依套件，然後跑整套 `pytest`（單一 job，不並行）。
+
+- CI 有資料庫，所以**只要有測試被跳過，這個 job 就會失敗**，並列出被跳過的測試與原因。
+- 通過、失敗、跳過的數量寫在該次執行的 Summary。
+- 正式庫升版時，workflow 的映像版本與上面這一節要一起改。
 
 ## 假資料（seed）
 
