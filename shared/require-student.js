@@ -181,6 +181,9 @@
       if (!bootPromise) bootPromise = loadScripts();
       await bootPromise;
       if (away) { hide(); return; }
+      // 等腳本時頁面離開又從 bfcache 回來，新的驗證已經開始：交給它在驗證完成後恢復，
+      // 不然腳本載完時遊戲就在驗證中繼續跑。
+      if (attempt !== generation) return;
       if (global.WebGameRuntime) global.WebGameRuntime.resume();
     } catch (error) {
       controller.abort();
