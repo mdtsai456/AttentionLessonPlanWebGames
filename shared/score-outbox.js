@@ -4,6 +4,7 @@
 //   const res = await WebGameOutbox.submit(payload, opts);  // 取代 WebGameApi.submitSession，參數與回傳相同
 // 送出前就先留底，送成功才刪掉：請求還在路上時直接關掉分頁，成績也已經在這台電腦。
 // 載入這支程式時自動補送一次。暫存的是成績本文，不含 token。
+// 存檔時拿不到這一局的成績票（#147）就不送，背景補拿到票再補進留底（#175，見 noTicket）。
 // 被後端退回的成績（#139）記下狀態碼與原因（rejection 欄位），補送後回報後端，老師平台就看得到；
 // 選遊戲頁只給目前登入的學生看自己的（listOwnRejected），老師處理完可以清掉（clearOwnRejected）。
 (function (global) {
@@ -167,7 +168,7 @@
    * 送出期間交給 trackSave（shared/leave-confirm.js），直接關分頁或重新整理時繼續跳離開詢問。
    */
   // 遊戲頁存檔：附上開局拿的成績票（#147，見 shared/api.js），留底後送出。開局沒拿到票時先標記送出中
-  // （補送不會搶著送這筆沒票的），限時補拿一次，拿到就更新留底再送；拿不到就不送（見 noTicket）。
+  // （補送不會搶著送這筆沒票的），限時補拿一次，拿到就更新留底再送；拿不到就不送，背景繼續補拿（見 noTicket）。
   // 補送（flushOnce）不拿票，只送暫存裡原本的票。
   async function submit(payload, opts) {
     const api = global.WebGameApi;
@@ -195,20 +196,54 @@
     }
   }
 
+  // submit 因為拿不到這一局的票而沒送的那筆，在 failures 裡記成這個（見 missingTicket）。
+  const NO_TICKET = 'no-ticket';
+
   // 這一頁拿不到這一局的票（斷線、逾時）：不送，送了後端只會以「缺少成績票」拒收，成績就移到被退回。
-  // 當成連不上：留在這台電腦、畫面說網路不穩，「再試一次」會再拿一次票。
-  // 背景再等票一陣子，晚到就補進留底，離開這一頁後的補送也帶得到（只有產生成績的這一頁拿得到這一局的票）。
+  // 留在這台電腦、畫面說網路不穩，「再試一次」會再拿一次票。補送不拿票，這筆沒補到票的話之後補送一定被退回，
+  // 所以畫面不說會補送（missingTicket，#175）。背景繼續補拿票（見 waitForTicket）。
   function noTicket(payload) {
-    failures.push(null);
+    failures.push(NO_TICKET);
     const key = keep(payload);
-    const api = global.WebGameApi;
-    Promise.resolve(api.ensureTicket(payload, { timeoutMs: api.TICKET_LATE_MS })).then((ticketed) => {
-      const store = storage();
-      if (!ticketed || !ticketed.ticket || !key || !store) return;
-      // 留底已經換成同一局較高的關卡，或正在重送（那次會自己附票）：不動它。
-      if (unchanged(store, key, payload) && !isSending(store, key)) keep(ticketed);
-    }, () => { /* ensureTicket 不會 reject。 */ });
+    if (key) waitForTicket(key, payload);
     throw new Error('拿不到成績票，成績先留在這台電腦');
+  }
+
+  // 正在背景補拿票的留底 key：同一局再試一次又拿不到時，不另外補拿。
+  const waitingTicket = new Set();
+
+  // 背景補拿這一局的票（WebGameApi.lateTicket：斷線時隔一陣子再試、網路恢復時馬上試，最多 TICKET_LATE_MS），
+  // 拿到就補進留底，離開這一頁後的補送也帶得到（只有產生成績的這一頁拿得到這一局的票）。
+  // 補拿期間留著送出中標記（重新計時）：別的分頁的補送不會先把沒票的這筆送出去，送了一定被退回。
+  // 開頭（第一個 await 之前）就標記，submit 的 finally 拿掉自己那一筆時標記還在。
+  async function waitForTicket(key, payload) {
+    const api = global.WebGameApi;
+    if (waitingTicket.has(key) || typeof api.lateTicket !== 'function') return;
+    waitingTicket.add(key);
+    markSending(key);
+    try {
+      const ticketed = await api.lateTicket(payload);
+      if (ticketed && ticketed.ticket) attachStored(key, payload, ticketed.ticket);
+    } catch (_err) {
+      // lateTicket 不會 reject。
+    } finally {
+      waitingTicket.delete(key);
+      unmarkSending(key);
+    }
+  }
+
+  /** 留底還是 payload 這一局、還沒有票：補上 ticket（同一局的各關卡共用一張票，留底換成較高關卡也一樣補）。 */
+  function attachStored(key, payload, ticket) {
+    const store = storage();
+    if (!store) return;
+    try {
+      const stored = JSON.parse(store.getItem(key));
+      if (stored && stored.data && !stored.ticket && samePlay(stored, payload)) {
+        store.setItem(key, JSON.stringify({ ...stored, ticket }));
+      }
+    } catch (_err) {
+      // 存不進去：之後補送沒有票，後端拒收，移到被退回。
+    }
   }
 
   async function send(payload, opts) {
@@ -238,6 +273,13 @@
   /** 上次 resetFailures() 之後，有沒有成績被後端明確拒絕（重試也不會成功的 4xx）。 */
   function rejectedByServer() {
     return failures.some(isPermanentRejection);
+  }
+  /**
+   * 上次 resetFailures() 之後，有沒有成績因為拿不到這一局的票而沒送（#175）。這種成績留在這台電腦，
+   * 背景補拿到票之前離開，之後補送一定被退回：離開詢問不能說會補送。
+   */
+  function missingTicket() {
+    return failures.includes(NO_TICKET);
   }
 
   /** 後端退回時給的原因：detail 字串，或 422 的欄位錯誤清單。讀不到回 null。 */
@@ -448,7 +490,8 @@
     reportRejected,
     /**
      * 這台裝置上所有還沒送出的成績（含賽道攔截的），不分學生與模式：要等那位學生下次在這台電腦登入
-     * （雙人成績要雙人登入）才會補送。正在送的（這一頁或別的分頁，見 isSending）不列。選遊戲頁用來提醒老師。
+     * （雙人成績要雙人登入）才會補送；沒有 ticket 的（拿不到成績票，#175）補送一定被退回。
+     * 正在送的（這一頁或別的分頁，見 isSending；含背景補拿票中的）不列。選遊戲頁用來提醒老師。
      */
     listAllPending: () => {
       const store = storage();
@@ -458,6 +501,7 @@
     isPermanentRejection,
     resetFailures,
     rejectedByServer,
+    missingTicket,
   };
 
   // 頁面關掉時請求會被中斷：拿掉這一頁的送出標記，下一頁載入時馬上補送，不用等標記過期。

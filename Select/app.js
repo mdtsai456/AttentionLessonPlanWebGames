@@ -58,7 +58,8 @@ const players = {
 // 沒有存進系統的成績（見下方 watchUnsentScores）：載入時的補送結束前不列待送，
 // 那時列出來的可能下一秒就送出去了。init() 會用到，要宣告在它之前。
 let pendingChecked = false;
-const UNSENT_STATUS = { rejected: "被退回", pending: "待補送" };
+// noTicket：沒有成績票的待送成績（#175），補送不拿票，送出去一定被退回，不能標成待補送。
+const UNSENT_STATUS = { rejected: "被退回", pending: "待補送", noTicket: "沒有成績票，補送會被退回" };
 
 init();
 
@@ -361,6 +362,7 @@ async function celebrateAttention() {
 // 並可下載成檔案交給管理人員。
 // 待補送的不分學生、模式都列：要處理的是這台電腦。被退回的只列目前登入的學生自己的（#139），
 // 下一位學生登入同一台電腦看不到上一位的；被退回的也會回報後端，老師平台看得到。處理完可以清除。
+// 還沒送出、但沒有成績票的（玩的當下拿不到票，#175）不說會補送：補送時一定被退回。
 // ---------------------------------------------------------------------------
 
 /** 目前登入的學生自己被退回的成績。舊的快取 score-outbox.js 沒有 listOwnRejected，就照舊全部列出。 */
@@ -371,12 +373,15 @@ function ownRejectedScores() {
     : WebGameOutbox.listAllRejected();
 }
 
-/** [{ key, status: "rejected" | "pending", payload }]，被退回的在前。正在送的不列（WebGameOutbox.listAllPending）。 */
+/**
+ * [{ key, status: "rejected" | "pending" | "noTicket", payload }]，被退回的在前。正在送的不列（WebGameOutbox.listAllPending，
+ * 含遊戲頁正在背景補拿票的）。
+ */
 function unsentScores() {
   if (!window.WebGameOutbox) return [];
   const rejected = ownRejectedScores().map(({ key, payload }) => ({ key, status: "rejected", payload }));
   const pending = pendingChecked
-    ? WebGameOutbox.listAllPending().map(({ key, payload }) => ({ key, status: "pending", payload }))
+    ? WebGameOutbox.listAllPending().map(({ key, payload }) => ({ key, status: payload.ticket ? "pending" : "noTicket", payload }))
     : [];
   return rejected.concat(pending);
 }

@@ -154,6 +154,19 @@ test('自己的待送成績補送失敗：列成「待補送」', async ({ page 
   await expect(dialog(page).locator('li')).toContainText('待補送');
 });
 
+// #175：拿不到成績票的待送成績，補送一定被退回（補送不拿票），不能說會補送。
+test('沒有成績票的待送成績：不標「待補送」，標明沒有成績票', async ({ page }) => {
+  await recordWrites(page);
+  const { ticket, ...bare } = score(OTHER, '1140908_EFT');
+  await openSelectWith(page, STUDENT, { webgame_pending_1: bare });
+  await expect(notice(page)).toContainText('這台電腦有 1 筆成績沒有存進系統');
+  await notice(page).getByRole('button', { name: '查看' }).click();
+  const item = dialog(page).locator('li');
+  await expect(item).toHaveCount(1);
+  await expect(item).not.toContainText('待補送');
+  await expect(item).toContainText('沒有成績票');
+});
+
 test('別的分頁正在送的成績（一分鐘內的送出標記）不列；載入時的補送結束前也不列', async ({ page }) => {
   await recordWrites(page);
   let release;

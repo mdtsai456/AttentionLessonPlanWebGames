@@ -352,14 +352,24 @@
   // 成績開局票（#147，見 backend/score_ticket.py）：遊戲開一局、產生 submissionId 時，用這位學生的 token
   // 向後端拿票；存檔時附在 payload.ticket，留底與補送都帶著它。後端只收帶「本人這一局」的票的成績，
   // 別人在這台電腦埋的待送成績拿不到票。只有產生成績的遊戲頁可以替它拿票：
-  // 補送（讀 localStorage 的暫存）不呼叫 attachTicket／ensureTicket，只送暫存裡原本的票。
+  // 補送（讀 localStorage 的暫存）不呼叫 attachTicket／ensureTicket／lateTicket，只送暫存裡原本的票。
   /** 存檔時還沒有票，最多等這麼久（等開局那次，或重拿一次）。 */
   const TICKET_WAIT_MS = 3000;
-  /** 存檔時拿不到票（成績不送、先留底）後，在背景再等票這麼久；晚到的票補進留底。 */
+  /** 存檔時拿不到票（成績不送、先留底）後，背景補拿票（lateTicket）最多試這麼久；晚到的票補進留底。 */
   const TICKET_LATE_MS = 60000;
+  /** 背景補拿票失敗後隔多久再試：從這個值起每次加倍，最多 TICKET_RETRY_MAX_MS；網路恢復（online 事件）時馬上再試。 */
+  const TICKET_RETRY_MS = 1000;
+  const TICKET_RETRY_MAX_MS = 10000;
+  /**
+   * 頁面載入時（登入剛驗證通過，網路一定通）先拿這麼多局的 submissionId 與票（#175）。newSubmissionId 先從這裡取，
+   * 斷線後才開的局（例如再玩一次）也有票。取走一局就補拿一局，網路恢復時也補。
+   */
+  const TICKET_POOL_SIZE = 2;
   // key 見 ticketKey；值 { ticket: 字串或 null, pending: 進行中的請求或 null, startedAt: pending 開始的時間 }。
   // 只放記憶體，不寫 storage。
   const tickets = new Map();
+  // 預拿的 submissionId，先拿的在前；票在 tickets，一樣只放記憶體。
+  const pool = [];
 
   function ticketKey(submissionId, student) {
     return JSON.stringify([String(submissionId), student.grade, student.caseId, student.school]);
@@ -408,21 +418,69 @@
     return pending;
   }
 
+  /** 要替他拿票的登入學生（session.bodies 的索引）。student 有給就只有那位。 */
+  function studentIndexes(session, student) {
+    return session.bodies.flatMap((body, index) =>
+      body.role === "student" && (!student || sameStudent(body, student)) ? [index] : []);
+  }
+
+  /** 這一局、這位學生的票：ready 拿到了、pending 還在拿、failed 沒拿到。 */
+  function ticketState(session, index, submissionId) {
+    const entry = tickets.get(ticketKey(submissionId, session.bodies[index]));
+    if (entry && entry.ticket) return "ready";
+    return entry && entry.pending ? "pending" : "failed";
+  }
+
   /**
-   * 產生這一局的 submissionId（取代直接呼叫 uuid()），並在背景替它拿票，不擋遊戲。
+   * 預拿的局：丟掉有人沒拿到票的，補到 TICKET_POOL_SIZE 局，每局替每位登入學生各拿一張。
+   * 不是遊戲頁（沒有 WEBGAME_GAME_ID）或登入還沒驗證完時不拿。
+   */
+  function fillPool() {
+    const auth = global.WebGameAuth;
+    const session = auth && auth.session;
+    const gameId = global.WEBGAME_GAME_ID;
+    if (!auth || !auth.active || !session || !gameId) return;
+    const indexes = studentIndexes(session);
+    if (indexes.length === 0) return;
+    for (let at = pool.length - 1; at >= 0; at -= 1) {
+      if (indexes.every((index) => ticketState(session, index, pool[at]) !== "failed")) continue;
+      indexes.forEach((index) => tickets.delete(ticketKey(pool[at], session.bodies[index])));
+      pool.splice(at, 1);
+    }
+    while (pool.length < TICKET_POOL_SIZE) {
+      const submissionId = uuid();
+      indexes.forEach((index) => requestTicket(index, gameId, submissionId));
+      pool.push(submissionId);
+    }
+  }
+
+  /** 從預拿的局取一局：這一局要的每位學生都拿到票的優先，其次是都還在拿的。沒有可用的回 null。 */
+  function takeFromPool(session, indexes) {
+    const states = (submissionId) => indexes.map((index) => ticketState(session, index, submissionId));
+    let at = pool.findIndex((submissionId) => states(submissionId).every((state) => state === "ready"));
+    if (at < 0) at = pool.findIndex((submissionId) => states(submissionId).every((state) => state !== "failed"));
+    return at < 0 ? null : pool.splice(at, 1)[0];
+  }
+
+  /**
+   * 產生這一局的 submissionId（取代直接呼叫 uuid()），並確保在背景替它拿票，不擋遊戲。
+   * 先從頁面載入時預拿的局取（見 TICKET_POOL_SIZE），沒有可用的才產生新的、當場拿。
    * student（{ grade, caseId, school }）有給就只替那位拿，沒給就是目前登入的每一位學生（雙人兩位各用自己的 token）。
    * 遊戲用頁面的 window.WEBGAME_GAME_ID。登入還沒驗證完時不拿，存檔時 ensureTicket 會補拿。
    */
   function newSubmissionId(student) {
-    const submissionId = uuid();
     const auth = global.WebGameAuth;
     const session = auth && auth.session;
     const gameId = global.WEBGAME_GAME_ID;
-    if (!auth || !auth.active || !session || !gameId) return submissionId;
-    session.bodies.forEach((body, index) => {
-      if (body.role !== "student" || (student && !sameStudent(body, student))) return;
-      requestTicket(index, gameId, submissionId);
-    });
+    if (!auth || !auth.active || !session || !gameId) return uuid();
+    const indexes = studentIndexes(session, student);
+    if (indexes.length === 0) return uuid();
+    let submissionId = takeFromPool(session, indexes);
+    if (!submissionId) {
+      submissionId = uuid();
+      indexes.forEach((index) => requestTicket(index, gameId, submissionId));
+    }
+    fillPool();
     return submissionId;
   }
 
@@ -434,38 +492,116 @@
     return entry && entry.ticket ? { ...payload, ticket: entry.ticket } : payload;
   }
 
+  /** 不受遊戲暫停影響的計時器：確定離開後遊戲時鐘是暫停的，包過的 setTimeout 不會走。 */
+  function nativeTimers() {
+    const runtime = global.WebGameRuntime;
+    return runtime && runtime.nativeSetTimeout
+      ? { set: runtime.nativeSetTimeout, clear: runtime.nativeClearTimeout }
+      : { set: (fn, ms) => global.setTimeout(fn, ms), clear: (timer) => global.clearTimeout(timer) };
+  }
+
+  /** promise 最多等 ms，逾時回 null。 */
+  async function within(promise, ms) {
+    const timers = nativeTimers();
+    let timer = null;
+    const deadline = new Promise((resolve) => {
+      timer = timers.set(() => resolve(null), ms);
+    });
+    try {
+      return await Promise.race([promise, deadline]);
+    } finally {
+      timers.clear(timer);
+    }
+  }
+
+  /**
+   * 重試前的等待：wait(ms) 等 ms，網路恢復（online 事件）就提早結束；上一次 wait 之後（例如請求還在路上時）
+   * 網路已經恢復過，就不等。用完要 stop()。
+   */
+  function retryWaiter() {
+    const canListen = typeof global.addEventListener === "function";
+    let woke = false;
+    let wake = null;
+    const onOnline = () => {
+      woke = true;
+      if (wake) wake();
+    };
+    if (canListen) global.addEventListener("online", onOnline);
+    return {
+      wait(ms) {
+        return new Promise((resolve) => {
+          const timers = nativeTimers();
+          let timer = null;
+          const done = () => {
+            timers.clear(timer);
+            wake = null;
+            woke = false;
+            resolve();
+          };
+          if (woke) return done();
+          wake = done;
+          timer = timers.set(done, ms);
+        });
+      },
+      stop() {
+        if (canListen) global.removeEventListener("online", onOnline);
+      },
+    };
+  }
+
   /**
    * 存檔時用：還沒有票就等開局那次，或用這位學生的 token 重拿一次，最多 timeoutMs。不會 reject。
    * 回傳帶票的新物件；拿了但拿不到（斷線、逾時、拿票被拒）回傳 null，這時不要送（後端只會拒收）；
    * 不能替它拿（不是目前登入學生的成績、沒有 submissionId）回傳原物件，照原本的方式送。
-   * 開始超過 timeoutMs 的請求不再等，重拿一次。逾時用不受遊戲暫停影響的計時器（確定離開後遊戲時鐘是暫停的）。
+   * 開始超過 timeoutMs 的請求不再等，重拿一次。逾時用不受遊戲暫停影響的計時器。
    */
   async function ensureTicket(payload, { timeoutMs = TICKET_WAIT_MS } = {}) {
     const attached = attachTicket(payload);
     if (!attached || attached.ticket) return attached;
     const index = sessionPlayer(payload);
     if (index < 0 || !payload.data.submissionId) return payload;
-    const runtime = global.WebGameRuntime;
-    const native = runtime && runtime.nativeSetTimeout;
-    let timer = null;
-    const deadline = new Promise((resolve) => {
-      timer = native ? runtime.nativeSetTimeout(() => resolve(null), timeoutMs) : global.setTimeout(() => resolve(null), timeoutMs);
-    });
+    const request = requestTicket(index, gameOfLesson(payload.lessonId), payload.data.submissionId, timeoutMs);
+    const ticket = await within(request, timeoutMs);
+    return ticket ? { ...payload, ticket } : null;
+  }
+
+  /**
+   * 存檔時拿不到票、成績先留底之後，在背景替它拿票（#175）：拿不到就隔一陣子再試（TICKET_RETRY_MS 起加倍），
+   * 網路恢復（online 事件）時馬上再試，直到拿到或超過 timeoutMs。斷線時拿票的請求會立刻失敗，只試一次等於沒有補拿。
+   * 每次最多等 TICKET_WAIT_MS：卡住的請求不一直等，下一次重拿。
+   * 回傳同 ensureTicket：帶票的新物件；超過時限、登入失效（拿票回 401）回傳 null；不能替它拿回傳原物件。不會 reject。
+   */
+  async function lateTicket(payload, { timeoutMs = TICKET_LATE_MS } = {}) {
+    const deadline = Date.now() + timeoutMs;
+    const waiter = retryWaiter();
+    let pause = TICKET_RETRY_MS;
     try {
-      const request = requestTicket(index, gameOfLesson(payload.lessonId), payload.data.submissionId, timeoutMs);
-      const ticket = await Promise.race([request, deadline]);
-      return ticket ? { ...payload, ticket } : null;
+      for (;;) {
+        const left = deadline - Date.now();
+        if (left <= 0) return null;
+        const result = await ensureTicket(payload, { timeoutMs: Math.min(left, TICKET_WAIT_MS) });
+        if (result) return result;
+        if (sessionPlayer(payload) < 0) return null;
+        const rest = deadline - Date.now();
+        if (rest <= 0) return null;
+        await waiter.wait(Math.min(pause, rest));
+        pause = Math.min(pause * 2, TICKET_RETRY_MAX_MS);
+      }
     } finally {
-      if (native) runtime.nativeClearTimeout(timer);
-      else global.clearTimeout(timer);
+      waiter.stop();
     }
   }
+
+  // 頁面載入（登入驗證通過後才會載入這支程式）時預拿；網路恢復時把沒拿到的補拿。
+  fillPool();
+  if (typeof global.addEventListener === "function") global.addEventListener("online", fillPool);
 
   global.WebGameApi = {
     uuid,
     newSubmissionId,
     attachTicket,
     ensureTicket,
+    lateTicket,
     TICKET_WAIT_MS,
     TICKET_LATE_MS,
     SAVE_TIMEOUT_MS,

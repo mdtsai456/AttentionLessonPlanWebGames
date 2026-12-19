@@ -122,6 +122,8 @@
    * 再玩一次時兩個文字分別傳「不存了，再玩一次」「之後補送，再玩一次」。
    * 後端明確拒絕（422 等重試也不會成功的 4xx，由 WebGameOutbox.rejectedByServer() 判斷）時不說網路不穩，
    * 改說系統沒有收下、請告訴老師；有留底時第二個按鈕用 rejectedText（再玩一次時傳「先不管，再玩一次」）。
+   * 拿不到這一局的成績票而沒送（WebGameOutbox.missingTicket()，#175）時也不說會補送：補送不拿票，
+   * 背景補拿到票之前離開，之後補送一定被退回。請學生等網路恢復再試一次，第二個按鈕同樣用 rejectedText。
    */
   window.saveBeforeLeave = async function (save, { giveUpText = '不存了，離開', queuedText = '先離開，之後補送', rejectedText = '先離開' } = {}) {
     const attempt = async () => {
@@ -158,6 +160,7 @@
     const QUEUED = '可能是網路不穩。請按「再試一次」；還是不行的話，成績已經先留在這台電腦，下次在這台電腦登入時補送。';
     const REJECTED = '系統沒有收下這筆成績，再試一次也不會成功。請告訴老師。';
     const REJECTED_QUEUED = '系統沒有收下這筆成績，再試一次也不會成功。成績已經先留在這台電腦，請告訴老師。';
+    const NO_TICKET = '可能是網路不穩。請等網路恢復後按「再試一次」；現在離開的話，這一局的成績可能存不進系統（成績會先留在這台電腦），請告訴老師。';
     // 每次嘗試後重新判斷：留底可能在重試時才成功，也可能一直不能用；失敗原因也可能不同。
     function showFailed() {
       const outbox = window.WebGameOutbox;
@@ -166,6 +169,11 @@
       if (rejected) {
         text.textContent = queued ? REJECTED_QUEUED : REJECTED;
         giveUp.textContent = queued ? rejectedText : giveUpText;
+        return;
+      }
+      if (queued && outbox.missingTicket?.()) {
+        text.textContent = NO_TICKET;
+        giveUp.textContent = rejectedText;
         return;
       }
       text.textContent = queued ? QUEUED : FAILED;
@@ -248,7 +256,7 @@
    * 成績送出期間（promise 還沒結束）直接關分頁、重新整理或按上一頁，也先跳瀏覽器的離開詢問，
    * 所有遊戲都適用（含動物追擊令、賽道攔截自己的離開保護沒涵蓋的時候）。
    * 成績在送出前已經留底（shared/score-outbox.js、賽道攔截的 client.js），關掉也不會丟；
-   * 問這一下是讓它這次就送到，不必等下次在這台電腦登入才補送。
+   * 問這一下是讓它這次就送到，不必等下次在這台電腦登入才補送（拿不到成績票的那筆，補送也送不進去）。
    * 透過 leaveTo 導頁與登入逾時登出（sessionStorage 已清空）不問。回傳原本的 promise。
    */
   window.trackSave = function (promise) {
