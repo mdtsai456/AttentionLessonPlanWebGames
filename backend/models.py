@@ -156,6 +156,12 @@ class StudentLoginRequest(BaseModel):
     password: str = Field(max_length=PASSWORD_MAX_LENGTH)
 
 
+class StudentPairLoginRequest(BaseModel):
+    """雙人登入：依序是學生 1、學生 2 的帳號密碼（issue #138）。"""
+
+    students: list[StudentLoginRequest] = Field(min_length=2, max_length=2)
+
+
 class TeacherLoginResponse(BaseModel):
     token: str
     teacherId: int
@@ -173,6 +179,10 @@ class StudentLoginResponse(BaseModel):
     school: str
     expiresAt: datetime
     expiresIn: int  # 登入剩餘秒數；前端以本機收到回應的時間加上它計算到期，避開裝置時鐘誤差
+
+
+class StudentPairLoginResponse(BaseModel):
+    students: list[StudentLoginResponse]  # 順序同請求：學生 1、學生 2
 
 
 class AttentionResponse(BaseModel):

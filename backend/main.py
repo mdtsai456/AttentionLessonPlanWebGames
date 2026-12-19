@@ -9,6 +9,7 @@
     POST /api/sessions                              學生 token，雙人另需搭檔 token
     POST /api/auth/teacher/login
     POST /api/auth/student/login
+    POST /api/auth/student/pair-login                雙人登入，兩位都通過才一起接手
     POST /api/auth/logout
     GET /api/auth/me                                 老師或學生 token
     POST /api/auth/heartbeat                         老師或學生 token，延長登入

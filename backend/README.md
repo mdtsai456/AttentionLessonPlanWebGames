@@ -12,6 +12,7 @@
 | GET | `/health` | 公開 | 存活檢查 |
 | POST | `/api/sessions` | 學生（本人；雙人另帶 `X-Partner-Authorization`） | 接收遊戲成績，成功後回傳 `sessionId` |
 | POST | `/api/auth/teacher/login` / `/api/auth/student/login` | 公開 | 帳密登入，回 `token`（見 `docs/adr/0004`） |
+| POST | `/api/auth/student/pair-login` | 公開 | 雙人登入：兩位都通過才一起接手登入，任一位失敗都不動（見 [ADR-0005](docs/adr/0005-block-duplicate-login.md)） |
 | GET | `/api/me/students` | 老師 | 登入中老師名下的學生概況 |
 | POST | `/api/me/students/{studentKey}/unlock-login` | 老師 | 解除自己場域某位學生的登入鎖定，回 `{wasLocked}` |
 | GET | `/api/students/{studentKey}/report` | 老師或學生 | ★主要端點：場次明細＋各遊戲彙總＋趨勢 |

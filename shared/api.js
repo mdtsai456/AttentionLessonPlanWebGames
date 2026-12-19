@@ -20,59 +20,93 @@
     });
   }
 
-  /** 讀回應的 detail 字串；讀不到（不是 JSON、沒有 detail）回傳 null。 */
-  async function readDetail(res) {
+  const BAD_LOGIN_FORMAT = "登入伺服器回應格式錯誤，請稍後再試";
+
+  /** 讀錯誤回應的 JSON；不是 JSON 時回傳 null。 */
+  async function readJson(res) {
     try {
-      const detail = (await res.json()).detail;
-      return typeof detail === "string" && detail ? detail : null;
+      return await res.json();
     } catch (_err) {
       return null;
     }
   }
 
+  function detailOf(body) {
+    const detail = body && body.detail;
+    return typeof detail === "string" && detail ? detail : null;
+  }
+
   /**
-   * 401 回應表示帳號或密碼錯誤，回傳 null。429 表示密碼錯太多次、暫停登入，
-   * 直接顯示後端給的訊息。503 帶 detail 時是同時登入的人太多（後端沒有核對密碼），
-   * 也顯示後端訊息；沒有 detail 的 503（例如轉送主機回的）照一般伺服器錯誤處理。
-   * 其他失敗拋出 Error，供畫面顯示伺服器錯誤。
+   * 登入失敗（401 以外）要拋出的錯誤。429 表示密碼錯太多次、暫停登入，顯示後端給的訊息。
+   * 503 帶 detail 時是同時登入的人太多（後端沒有核對密碼），400 帶 detail 時是請求本身不對
+   * （例如雙人登入兩格同一個帳號），也顯示後端訊息；沒有 detail 的 503（例如轉送主機回的）
+   * 照一般伺服器錯誤處理。contact 指定非 5xx 錯誤時的聯絡對象。老師登入失敗時，不提示聯絡老師。
+   */
+  function loginFailure(status, detail, contact) {
+    if (status === 429) return new Error(detail || "密碼錯誤次數太多，請稍後再試");
+    if ((status === 503 || status === 400) && detail) return new Error(detail);
+    return new Error(
+      status >= 500
+        ? `登入伺服器發生錯誤（HTTP ${status}），請稍後再試`
+        : `登入失敗（HTTP ${status}），請聯絡${contact}`
+    );
+  }
+
+  /** 讀 2xx 登入回應的 JSON。讀取時斷線保留原本的 TypeError，讓畫面顯示「後端連不上」。 */
+  async function readLoginBody(res) {
+    try {
+      return await res.json();
+    } catch (err) {
+      if (err && err.name === "TypeError") throw err;
+      throw new Error(BAD_LOGIN_FORMAT);
+    }
+  }
+
+  // 2xx 回應未包含 token 時，視為登入失敗。例如代理伺服器回傳 {}，或 API 位址錯誤。
+  function hasToken(data) {
+    return Boolean(data) && typeof data.token === "string" && Boolean(data.token);
+  }
+
+  /**
+   * 401 回應表示帳號或密碼錯誤，回傳 null。其他失敗拋出 Error（見 loginFailure）。
    * 同帳號在別處登入時，新登入直接接手（見 backend/docs/adr/0005-block-duplicate-login.md），不會回 409。
-   * contact 指定非 5xx 錯誤時的聯絡對象。老師登入失敗時，不提示聯絡老師。
    */
   async function readLoginResponse(res, contact) {
     if (res.status === 401) return null;
-    if (res.status === 429) {
-      throw new Error((await readDetail(res)) || "密碼錯誤次數太多，請稍後再試");
-    }
-    if (res.status === 503) {
-      const detail = await readDetail(res);
-      if (detail) throw new Error(detail);
-    }
-    if (!res.ok) {
-      throw new Error(
-        res.status >= 500
-          ? `登入伺服器發生錯誤（HTTP ${res.status}），請稍後再試`
-          : `登入失敗（HTTP ${res.status}），請聯絡${contact}`
-      );
-    }
-    const badFormat = "登入伺服器回應格式錯誤，請稍後再試";
-    let data;
-    try {
-      data = await res.json();
-    } catch (err) {
-      // 讀取 body 時斷線會產生 TypeError。保留原錯誤，讓畫面顯示「後端連不上」。
-      if (err && err.name === "TypeError") throw err;
-      throw new Error(badFormat);
-    }
-    // 2xx 回應未包含 token 時，視為登入失敗。例如代理伺服器回傳 {}，或 API 位址錯誤。
-    if (!data || typeof data.token !== "string" || !data.token) {
-      throw new Error(badFormat);
-    }
+    if (!res.ok) throw loginFailure(res.status, detailOf(await readJson(res)), contact);
+    const data = await readLoginBody(res);
+    if (!hasToken(data)) throw new Error(BAD_LOGIN_FORMAT);
     return data;
   }
 
   async function loginStudent(account, password) {
     const res = await postJson("/auth/student/login", { account, password });
     return readLoginResponse(res, "老師或管理者");
+  }
+
+  /**
+   * 雙人登入（issue #138）：兩位一起送，後端兩位都核對通過才一起接手登入；
+   * 任一位失敗，兩位原本在別處的登入都不受影響。first、second 是 { account, password }。
+   * 成功回傳 { students: [學生 1 的登入結果, 學生 2 的登入結果] }。
+   * 帳號或密碼錯（401）回傳 { wrongPlayer }：1 或 2，後端沒說是哪一位時是 0。
+   * 其他失敗拋出 Error（見 loginFailure），err.player 同 wrongPlayer。
+   */
+  async function loginStudentPair(first, second) {
+    const res = await postJson("/auth/student/pair-login", {
+      students: [first, second].map(({ account, password }) => ({ account, password })),
+    });
+    if (!res.ok) {
+      const body = await readJson(res);
+      const player = body && (body.player === 1 || body.player === 2) ? body.player : 0;
+      if (res.status === 401) return { wrongPlayer: player };
+      const err = loginFailure(res.status, detailOf(body), "老師或管理者");
+      err.player = player;
+      throw err;
+    }
+    const data = await readLoginBody(res);
+    const students = data && Array.isArray(data.students) ? data.students : [];
+    if (students.length !== 2 || !students.every(hasToken)) throw new Error(BAD_LOGIN_FORMAT);
+    return { students };
   }
 
   async function loginTeacher(account, password) {
@@ -311,6 +345,7 @@
     submitSession,
     sessionPlayer,
     loginStudent,
+    loginStudentPair,
     loginTeacher,
     authGet,
     authPost,

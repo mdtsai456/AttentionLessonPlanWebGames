@@ -282,8 +282,6 @@ async function submitLogin() {
   const teacher = state.role === "teacher";
   const mode = state.mode;
   const dual = mode === "dual";
-  // 雙人模式中目前登入的學生序號，用於錯誤訊息前綴。0 表示未進行登入。
-  let loginSlot = 0;
 
   try {
     if (teacher) {
@@ -296,22 +294,30 @@ async function submitLogin() {
         return;
       }
       results.push(result);
-    } else {
-      for (const [index, account] of accounts.entries()) {
-        loginSlot = index + 1;
-        const result = await WebGameApi.loginStudent(
-          account.username,
-          account.password
-        );
-        if (!result) {
-          errorMsg.textContent = dual
-            ? `學生 ${loginSlot} 帳號或密碼錯誤`
-            : "帳號或密碼錯誤";
-          return;
-        }
-        results.push(result);
+    } else if (dual) {
+      // 兩位一起送：後端兩位都通過才一起接手登入。一位一位登入的話，第二位密碼錯時，
+      // 第一位在別處的登入已經被接手作廢（issue #138，見 ADR 0005）。
+      const pair = await WebGameApi.loginStudentPair(
+        { account: accounts[0].username, password: accounts[0].password },
+        { account: accounts[1].username, password: accounts[1].password }
+      );
+      if (!pair.students) {
+        errorMsg.textContent = pair.wrongPlayer
+          ? `學生 ${pair.wrongPlayer} 帳號或密碼錯誤`
+          : "帳號或密碼錯誤";
+        return;
       }
-      loginSlot = 0;
+      results.push(...pair.students);
+    } else {
+      const result = await WebGameApi.loginStudent(
+        accounts[0].username,
+        accounts[0].password
+      );
+      if (!result) {
+        errorMsg.textContent = "帳號或密碼錯誤";
+        return;
+      }
+      results.push(result);
     }
 
     // 新登入成功後，才登出這台瀏覽器原本的 token（包含按上一頁返回後的再次登入）。
@@ -337,7 +343,8 @@ async function submitLogin() {
     loggedIn = true;
     location.href = teacher ? "../Teacher_platform/index.html" : "../Select/index.html";
   } catch (err) {
-    const prefix = dual && loginSlot ? `學生 ${loginSlot}：` : "";
+    // 雙人登入的錯誤帶著是哪一位（err.player），連不上後端等錯誤沒有。
+    const prefix = dual && err && err.player ? `學生 ${err.player}：` : "";
     errorMsg.textContent = `${prefix}${backendErrorMessage(err)}`;
   } finally {
     // 登入成功並導向頁面時，維持按鈕停用，避免重複送出並取得額外 token。
