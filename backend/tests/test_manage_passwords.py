@@ -1,8 +1,16 @@
-"""重設密碼要在同一個交易內登出該帳號所有現有登入，不讓舊 token 繼續用。"""
+"""重設密碼要在同一個交易內登出該帳號所有現有登入，不讓舊 token 繼續用。
+
+指令列預設產生隨機密碼；自己給的密碼用 getpass 讀、至少 8 個字，不放在指令參數（#149 第 3 項）。
+"""
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+
+import pytest
+
 import manage_passwords
+from auth import verify_password
 
 
 class _Cursor:
@@ -62,16 +70,16 @@ def test_unknown_account_changes_nothing():
     assert not any("DELETE" in s for s, _ in connection.log)
 
 
-def test_main_uses_write_connection(monkeypatch):
-    # 正式站的 DB_USER 只能讀（ADR 0001），重設密碼要走 DB_WRITE_USER。
-    from contextlib import contextmanager
-
+def install_cli(monkeypatch, *args, row=None):
+    """假的寫入連線＋指令參數。回傳連線；連線被打開過才會有 opened = True。"""
     import db
 
-    connection = _Connection({"teacher_id": 7, "account": "T007"})
+    connection = _Connection(row or {"teacher_id": 7, "account": "T007"})
+    connection.opened = False
 
     @contextmanager
     def write_connection():
+        connection.opened = True
         yield connection
 
     def read_only_connection():
@@ -80,11 +88,96 @@ def test_main_uses_write_connection(monkeypatch):
     monkeypatch.setattr(db, "get_write_connection", write_connection)
     monkeypatch.setattr(db, "get_connection", read_only_connection)
     monkeypatch.setenv("TEST_DB_NAME", "AttentionLessonPlan_test")
-    monkeypatch.setattr(
-        manage_passwords.sys,
-        "argv",
-        ["manage_passwords.py", "teacher", "A", "王老師", "new-pass-3"],
-    )
+    monkeypatch.setattr(manage_passwords.sys, "argv", ["manage_passwords.py", *args])
+    return connection
+
+
+def stored_hash(connection) -> str:
+    [params] = [p for s, p in connection.log if s.startswith("UPDATE teacher SET password_hash")]
+    return params[0]
+
+
+def fake_getpass(monkeypatch, *answers):
+    replies = iter(answers)
+    monkeypatch.setattr(manage_passwords.getpass, "getpass", lambda prompt="": next(replies))
+
+
+def test_main_uses_write_connection(monkeypatch):
+    # 正式站的 DB_USER 只能讀（ADR 0001），重設密碼要走 DB_WRITE_USER。
+    connection = install_cli(monkeypatch, "teacher", "A", "王老師")
+
+    manage_passwords.main()
+
+    assert connection.commits == 1
+
+
+def test_main_generates_random_password_by_default(monkeypatch, capsys):
+    connection = install_cli(monkeypatch, "teacher", "A", "王老師")
+
+    manage_passwords.main()
+
+    printed = capsys.readouterr().out
+    line = next(l for l in printed.splitlines() if l.startswith("新密碼："))
+    password = line.removeprefix("新密碼：").split("（")[0]
+    assert len(password) >= 12
+    assert verify_password(password, stored_hash(connection))
+
+
+def test_generated_passwords_differ(monkeypatch, capsys):
+    for _ in range(2):
+        install_cli(monkeypatch, "teacher", "A", "王老師")
+        manage_passwords.main()
+    passwords = [l for l in capsys.readouterr().out.splitlines() if l.startswith("新密碼：")]
+    assert len(set(passwords)) == 2
+
+
+def test_main_ask_reads_password_with_getpass(monkeypatch, capsys):
+    connection = install_cli(monkeypatch, "teacher", "A", "王老師", "--ask")
+    fake_getpass(monkeypatch, "long-enough-pw", "long-enough-pw")
+
+    manage_passwords.main()
+
+    assert verify_password("long-enough-pw", stored_hash(connection))
+    assert "long-enough-pw" not in capsys.readouterr().out
+    assert connection.commits == 1
+
+
+@pytest.mark.parametrize("password", ["", "1234", "a" * (manage_passwords.MIN_PASSWORD_LENGTH - 1)])
+def test_main_ask_rejects_short_password(monkeypatch, password):
+    connection = install_cli(monkeypatch, "teacher", "A", "王老師", "--ask")
+    fake_getpass(monkeypatch, password, password)
+
+    with pytest.raises(SystemExit, match="至少"):
+        manage_passwords.main()
+
+    assert not connection.opened
+
+
+def test_main_ask_rejects_mismatched_confirmation(monkeypatch):
+    connection = install_cli(monkeypatch, "teacher", "A", "王老師", "--ask")
+    fake_getpass(monkeypatch, "long-enough-pw", "long-enough-pX")
+
+    with pytest.raises(SystemExit, match="不一樣"):
+        manage_passwords.main()
+
+    assert not connection.opened
+
+
+def test_main_refuses_password_in_arguments(monkeypatch):
+    """密碼放在指令參數會留在 shell 歷史與程序清單裡。"""
+    connection = install_cli(monkeypatch, "teacher", "A", "王老師", "new-pass-3")
+
+    with pytest.raises(SystemExit, match="--ask"):
+        manage_passwords.main()
+
+    assert not connection.opened
+
+
+def test_main_prod_flag_still_works_with_ask(monkeypatch):
+    connection = install_cli(monkeypatch, "student", "A", "G1_S03", "--ask", "--prod",
+                             row={"student_id": 3, "account": "S003"})
+    monkeypatch.setenv("DB_NAME", "AttentionLessonPlan")
+    fake_getpass(monkeypatch, "long-enough-pw", "long-enough-pw")
 
     manage_passwords.main()
 

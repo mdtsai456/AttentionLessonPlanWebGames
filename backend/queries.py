@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from auth import token_digest
 from db import get_read_connection
 
 # assessment_result.game_type → 各遊戲細部表
@@ -303,13 +304,16 @@ def fetch_student_accounts(school: str) -> list[dict[str, Any]]:
 
 
 def fetch_login_session(token: str) -> dict[str, Any] | None:
-    """查詢登入 token。不存在時，回傳 None，由 router 轉為 401，不區分過期狀態。"""
+    """查詢登入 token。不存在時，回傳 None，由 router 轉為 401，不區分過期狀態。
+
+    用 token_digest(token) 查（表裡只存雜湊）；回傳的欄位不含 token。
+    """
     with get_read_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
-                "SELECT token, subject_type, teacher_id, grade, case_id, school, "
+                "SELECT subject_type, teacher_id, grade, case_id, school, "
                 "expires_at FROM login_session WHERE token = %s",
-                [token],
+                [token_digest(token)],
             )
             return cursor.fetchone()
 

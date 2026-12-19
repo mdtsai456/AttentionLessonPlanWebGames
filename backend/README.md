@@ -249,9 +249,11 @@ KMU 老師登入後，`/api/me/students` 只會看到該場域學生（S001～S0
 重設其他老師密碼：
 
 ```bash
-.\.venv\Scripts\python.exe manage_passwords.py teacher KMU 林老師 test1234
+.\.venv\Scripts\python.exe manage_passwords.py teacher KMU 林老師 --ask
 ```
 
+`--ask` 會用不顯示的輸入問兩次新密碼，至少 8 個字；不加 `--ask` 就產生一組隨機密碼並印出一次。
+密碼不能寫在指令參數裡（會留在 shell 歷史），舊的寫法會被拒絕。
 （要改正式庫才加 `--prod`。測試庫不要加。）
 
 ## Railway 站登入帳號（`AttentionLessonPlan`）
@@ -293,8 +295,10 @@ Railway 專案 `WebGames` 的 `webgames` 服務同時提供前端與 API：
 ```bash
 railway ssh --project 4dd5ada5-d73e-4e52-ad1c-02b04945a52a --environment production --service webgames
 cd /app/backend
-python3 manage_passwords.py teacher KMU 林老師 <新密碼> --prod
+python3 manage_passwords.py teacher KMU 林老師 --prod
 ```
+
+這樣會產生一組隨機密碼並印出一次，抄下來交給本人。要自己指定密碼時加 `--ask`。
 
 `manage_passwords.py` 與 `seed_directory.py` 用寫入帳號（`DB_WRITE_USER`）連線，不用另外設定。
 

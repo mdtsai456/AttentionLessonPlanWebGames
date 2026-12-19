@@ -160,7 +160,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 
 | 欄位 | 型別 | 說明 |
 |---|---|---|
-| `token` PK | varchar(64) | 不透明字串，`Authorization: Bearer` 帶這個 |
+| `token` PK | varchar(64) | `Authorization: Bearer` 帶的 token 的 SHA-256（hex 64 字元，`auth.token_digest`）。不存原本的 token |
 | `subject_type` | enum('teacher','student') | |
 | `teacher_id` FK→`teacher` | int NULL | 老師登入才填 |
 | `grade`,`case_id`,`school` FK→`student` | varchar NULL | 學生登入才填 |
@@ -272,8 +272,9 @@ student ──┘
 uv run python seed_directory.py
 
 # 單一：重設某位老師/學生的密碼（帳號缺的話順便補一個）
-uv run python manage_passwords.py teacher <school> <老師姓名> <新密碼>
-uv run python manage_passwords.py student <school> <studentKey> <新密碼>
+# 預設產生隨機密碼並印出一次；加 --ask 改成自己輸入（不顯示、問兩次、至少 8 個字）
+uv run python manage_passwords.py teacher <school> <老師姓名>
+uv run python manage_passwords.py student <school> <studentKey> --ask
 ```
 
 帳號本身不會出現在任何 API 回應裡（避免順手洩漏登入憑證的一半），要查只能看 DB

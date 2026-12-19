@@ -6,7 +6,7 @@ import { createInput } from './core/input.js?v=2';
 import { AssetLoadError, loadManifest, preloadImages } from './core/assets.js?v=2';
 import { Track } from './game/track.js?v=2';
 import { createStats } from './game/stats.js?v=2';
-import { buildPayload, submitResult, flushPendingResults, failureMessage } from './net/client.js?v=5';
+import { buildPayload, submitResult, flushPendingResults, failureMessage } from './net/client.js?v=6';
 import { resolveSubmitUrl } from './net/apiBase.js';
 import { createOverlays } from './ui/overlays.js?v=4';
 

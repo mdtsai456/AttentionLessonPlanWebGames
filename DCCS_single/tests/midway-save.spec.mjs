@@ -14,6 +14,7 @@ import {
   reachBreak,
   setup,
   stat,
+  unloadGuardActive,
 } from './helpers.mjs';
 
 const V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -91,6 +92,21 @@ test.describe('單人版 中場先送第 3 關', () => {
     expect(stat(pending, 'stage')).toBe(3);
     expect(pending.data.submissionId).toMatch(V4);
   });
+
+  // #145：送出前就先存到本機；中場不在「遊戲中」，但成績還在送時關分頁仍要先問。
+  test('中場第 3 關還在送：已先存到本機、關分頁會先問；送完就清掉、不再問', async ({ page }) => {
+    const { posts, pageErrors, releaseSubmit } = await setup(page, 'single', { hold: true });
+    await reachBreak(page, 'single');
+    await expect.poll(() => posts.length).toBe(1);
+    // 暫存的是成績本文；sentAt 是送出當下才加的（shared/api.js），不在暫存裡。
+    expect(await pendingResults(page)).toEqual(posts.map(({ sentAt, ...body }) => body));
+    expect(await unloadGuardActive(page)).toBe(true);
+
+    releaseSubmit();
+    await expect.poll(() => pendingResults(page).then((list) => list.length)).toBe(0);
+    expect(await unloadGuardActive(page)).toBe(false);
+    expect(pageErrors).toEqual([]);
+  });
 });
 
 test.describe('雙人版 中場先送第 3 關', () => {
@@ -107,6 +123,20 @@ test.describe('雙人版 中場先送第 3 關', () => {
     }
     expect(posts[0].data.pairId).toBe(posts[1].data.pairId);
     expect(posts[0].data.submissionId).not.toBe(posts[1].data.submissionId);
+    expect(pageErrors).toEqual([]);
+  });
+
+  // #145：雙人版的成績由 double.js 在兩位玩家的引擎之外送，引擎的離開保護管不到。
+  test('中場兩筆第 3 關還在送：已先存到本機、關分頁會先問；送完就清掉、不再問', async ({ page }) => {
+    const { posts, pageErrors, releaseSubmit } = await setup(page, 'double', { hold: true });
+    await reachBreak(page, 'double');
+    await expect.poll(() => posts.length).toBe(2);
+    expect((await pendingResults(page)).map((p) => p.data.caseId).sort()).toEqual(['T01', 'T02']);
+    expect(await unloadGuardActive(page)).toBe(true);
+
+    releaseSubmit();
+    await expect.poll(() => pendingResults(page).then((list) => list.length)).toBe(0);
+    expect(await unloadGuardActive(page)).toBe(false);
     expect(pageErrors).toEqual([]);
   });
 

@@ -215,6 +215,7 @@ CREATE TABLE IF NOT EXISTS `teacher` (
 -- teacher_id 與 (grade, case_id, school) 僅有一組為非 NULL。老師登入只填 teacher_id，
 -- 學生登入只填後三個欄位。MySQL／MariaDB 的外鍵包含 NULL 時，不檢查該筆資料，
 -- 因此兩種登入憑證可使用同一張表。
+-- token 欄存的是 token 的 SHA-256（hex 64 字元，auth.token_digest），不存原本的 token。
 CREATE TABLE IF NOT EXISTS `login_session` (
   `token` varchar(64) NOT NULL,
   `subject_type` enum('teacher','student') NOT NULL,

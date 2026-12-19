@@ -58,7 +58,7 @@ erDiagram
         varchar account "全域唯一登入帳號 S001 2026-09"
     }
     login_session {
-        varchar token PK "Authorization Bearer 帶這個"
+        varchar token PK "Bearer token 的 SHA-256，不存原值"
         varchar subject_type "teacher 或 student"
         int teacher_id FK "老師登入才填"
         varchar grade FK "學生登入才填 三欄一組"
@@ -216,7 +216,8 @@ CREATE TABLE IF NOT EXISTS `game_lock` (
 
 ### 新增 `login_session`
 
-帳密登入後發的不透明 token，閒置 30 分鐘過期（heartbeat 延長，最多 8 小時）。故意不叫 `session`——這系統的 `session`
+帳密登入後發的不透明 token，閒置 30 分鐘過期（heartbeat 延長，最多 8 小時）。`token` 欄只存 token 的
+SHA-256（2026-12，#149），欄位型別不變。故意不叫 `session`——這系統的 `session`
 已經是「遊戲場次」（`assessment_result`）的代稱，混在一起會搞混。詳細欄位見上面
 ER 圖，關係見「關係說明」表。
 

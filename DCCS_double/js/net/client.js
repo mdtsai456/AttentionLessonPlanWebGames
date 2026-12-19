@@ -5,8 +5,15 @@ import { resolveSubmitUrl } from './apiBase.js';
 const STATS_PREFIX = 'DCCS_';
 const SUBMIT_TIMEOUT_MS = 15_000;
 
-// 送出失敗的 payload 暫存於 localStorage。使用固定的 key 前綴，供下次開始時重送。
+// 成績送出前先暫存於 localStorage，送成功才刪掉；失敗的留著供下次開始時重送。使用固定的 key 前綴。
 const PENDING_PREFIX = 'dccs_pending_';
+
+// 「這筆暫存正在送」的標記，格式同 shared/score-outbox.js：key 是 SENDING_PREFIX + 暫存的 key，
+// 值是開始送的毫秒。補送（這一頁、或別的分頁的 score-outbox.js）看到新的標記就跳過，不會同一筆送兩次。
+// 頁面關掉時拿掉這一頁的標記（請求會被中斷）；當掉沒拿掉的，超過 SENDING_TTL_MS 就不算數。
+const SENDING_PREFIX = 'webgame_sending_';
+const SENDING_TTL_MS = 60_000;
+const sendingHere = new Set();
 
 // 將伺服器永久拒絕的 payload 移至此 key 前綴。不再重送，並保留資料。
 // 例如，school 未登記於平台名錄時，伺服器回傳 400。重試無法解決此錯誤，
@@ -145,27 +152,104 @@ function withSubmissionId(payload) {
   return { ...payload, data: { ...payload.data, submissionId: window.WebGameApi.uuid() } };
 }
 
+function localStore() {
+  try {
+    return window.localStorage || null;
+  } catch (_err) {
+    // 隱私模式等情況下，讀取 localStorage 可能拋出錯誤。
+    return null;
+  }
+}
+
+/** 暫存一筆；已經在（內容相同）就不再寫。localStorage 不可用時回傳 false。 */
+function keep(key, raw) {
+  const storage = localStore();
+  if (!storage) return false;
+  try {
+    if (storage.getItem(key) !== raw) storage.setItem(key, raw);
+    return true;
+  } catch (_err) {
+    return false;
+  }
+}
+
+function forget(key) {
+  try {
+    localStore()?.removeItem(key);
+  } catch (_err) {
+    // 留著也只是下次多送一次，同一個 submissionId 後端只存一列。
+  }
+}
+
+function markSending(key) {
+  sendingHere.add(key);
+  try {
+    localStore()?.setItem(SENDING_PREFIX + key, String(Date.now()));
+  } catch (_err) {
+    // 只是少了跨分頁的提示。
+  }
+}
+
+function unmarkSending(key) {
+  sendingHere.delete(key);
+  forget(SENDING_PREFIX + key);
+}
+
+/** 這筆暫存是不是正在送（這一頁，或別的分頁一分鐘內開始送的）。過期的標記順手刪掉。 */
+function isSending(key) {
+  if (sendingHere.has(key)) return true;
+  let startedAt = null;
+  try {
+    startedAt = localStore()?.getItem(SENDING_PREFIX + key) ?? null;
+  } catch (_err) {
+    return false;
+  }
+  if (startedAt === null) return false;
+  const age = Date.now() - Number(startedAt);
+  if (age >= 0 && age < SENDING_TTL_MS) return true;
+  forget(SENDING_PREFIX + key);
+  return false;
+}
+
+// 頁面關掉時請求會被中斷：拿掉這一頁的送出標記，下一頁載入時馬上補送，不用等標記過期。
+window.addEventListener('pagehide', () => {
+  for (const key of sendingHere) forget(SENDING_PREFIX + key);
+});
+
 /**
- * POST 至指定端點；失敗時將 payload 暫存於 localStorage，等下次開場重送。
+ * POST 至指定端點。送出前先把 payload 暫存於 localStorage，成功才刪掉：
+ * 請求還在路上時關掉分頁，成績也已經在這台電腦，等下次開場重送。
+ * 送出期間交給 trackSave（shared/leave-confirm.js），直接關分頁或重新整理時繼續跳離開詢問。
  * @param {object} payload
  * @param {{url?: string}} [opts]
  * @returns {Promise<{ok: boolean, detail: string, status?: number|null}>} 失敗時 status 是 HTTP 狀態碼，連不上或逾時為 null
  */
 export async function submitResult(payload, { url = resolveSubmitUrl(), player } = {}) {
   payload = withSubmissionId(payload);
+  // 雙人模式可能在同一毫秒送出兩筆資料。加入亂數，避免 key 重複。
+  const key = `${PENDING_PREFIX}${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const raw = JSON.stringify(payload);
+  const kept = keep(key, raw);
+  if (kept) markSending(key);
+  const sending = postPayload(payload, url, player);
+  if (typeof window.trackSave === 'function') {
+    try {
+      window.trackSave(sending);
+    } catch (_err) {
+      // 少了離開詢問，成績照樣送。
+    }
+  }
   try {
-    const detail = await postPayload(payload, url, player);
+    const detail = await sending;
+    forget(key);
     return { ok: true, detail };
   } catch (err) {
     const message = err && err.message ? err.message : String(err);
-    try {
-      // 雙人模式可能在同一毫秒送出兩筆資料。加入亂數，避免 key 重複。
-      const key = `${PENDING_PREFIX}${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-      localStorage.setItem(key, JSON.stringify(payload));
-    } catch (_storageErr) {
-      // localStorage 不可用時仍回傳原始送出錯誤。
-    }
+    // 已經先暫存；送出途中被清掉（或當時存不進去）就再存一次。localStorage 不可用時仍回傳原始送出錯誤。
+    keep(key, raw);
     return { ok: false, detail: message, status: err && typeof err.status === 'number' ? err.status : null };
+  } finally {
+    if (kept) unmarkSending(key);
   }
 }
 
@@ -234,7 +318,7 @@ function collectByPrefix(prefix) {
 /**
  * 重送所有暫存成績。成功後刪除資料，失敗時保留原資料供下次重送。
  *
- * 不呼叫 submitResult()，因為該函式在失敗時會新增暫存資料。
+ * 不呼叫 submitResult()，因為該函式每次送出都會新增一筆暫存資料。
  * 重送失敗若再新增資料，會使暫存持續增加。
  *
  * @param {{url?: string}} [opts]
@@ -251,6 +335,8 @@ async function flushPending({ url = resolveSubmitUrl() } = {}) {
 
   for (const { key, payload } of pending) {
     if (window.WebGameApi?.sessionPlayer && window.WebGameApi.sessionPlayer(payload) < 0) continue;
+    // 正在送（剛暫存的 submitResult，這一頁或別的分頁）：交給它，不另送一次。
+    if (isSending(key)) continue;
     attempted += 1;
     try {
       await postPayload(payload, url);

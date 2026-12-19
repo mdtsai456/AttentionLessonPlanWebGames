@@ -47,9 +47,9 @@ npm test
 
 - `test:unit`：共用守門、遊戲排程、授權送出，以及老師平台場域總覽的計算。
 - `test:e2e`：用獨立的 Node 測試服務提供靜態頁與驗證資料。
-- `e2e/unload-guard.spec.mjs`：遊戲進行中關分頁先跳瀏覽器的離開詢問；頁面內確認離開、打完六關、登入被清掉（逾時、別的分頁登出）時不問。動物追擊令、賽道攔截自己的離開詢問也一樣。
+- `e2e/unload-guard.spec.mjs`：遊戲進行中關分頁先跳瀏覽器的離開詢問；頁面內確認離開、打完六關、登入被清掉（逾時、別的分頁登出）時不問。動物追擊令、賽道攔截自己的離開詢問也一樣。成績還在送時（選遊戲頁、漂浮泡泡單人與指令出擊打完第 6 關、動物追擊令單人結束後）關分頁照樣會問，送完才不問（#145）。
 - `e2e/leave-save-retry.spec.mjs`：漂浮泡泡、指令出擊離開時存檔失敗或後端 10 秒沒回應，會提示並可再試一次，或先離開、之後補送。
-- `unit/score-outbox.test.mjs`、`e2e/score-outbox.spec.mjs`：送不出去的成績留在 localStorage 之後補送（`shared/score-outbox.js`）：失敗後重新載入補送同一個 `submissionId`、別的學生的不送、雙人成績等雙人登入、永久拒絕移到 rejected 不擋後面、四款單人遊戲與漂浮泡泡雙人送失敗時有留底。
+- `unit/score-outbox.test.mjs`、`e2e/score-outbox.spec.mjs`：送不出去的成績留在 localStorage 之後補送（`shared/score-outbox.js`）：失敗後重新載入補送同一個 `submissionId`、別的學生的不送、雙人成績等雙人登入、永久拒絕移到 rejected 不擋後面、四款單人遊戲與漂浮泡泡雙人送失敗時有留底。#145：送出前就先留底、請求還在路上時已在 localStorage；送出期間有 `webgame_sending_` 標記，補送（這一頁、別的分頁）不會同時送同一筆，標記過期或頁面關掉（`pagehide`）就不算數；補送途中同一局換成較高關卡時不會把它刪掉；送出期間交給 `trackSave`。
 - `e2e/unsent-scores.spec.mjs`：選遊戲頁列出被後端退回的成績（含賽道攔截、別的學生的），可查看並下載；補送被 422 退回後提醒會出現。`e2e/leave-save-retry.spec.mjs` 另有一則確認 422 與 500 顯示不同的訊息。
 - `E2E_PORT` 可指定連接埠，已被佔用就失敗。`SITE_ROOT` 可改測另一份程式。
 - bfcache 的測試要用完整版 Chromium（`channel: chromium`）。電腦不准執行 Playwright 下載的 `chrome.exe`（啟動時出現 `spawn UNKNOWN`）時，設 `E2E_BFCACHE_CHANNEL=chrome` 改用已安裝的 Google Chrome。
