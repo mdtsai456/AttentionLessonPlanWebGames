@@ -79,7 +79,8 @@ test.describe('雙人版 離開：先確認，確定後才存檔', () => {
   });
 
   test('確定離開：每位玩家送一次第 3 關檢查點後回大廳，不跳瀏覽器離開詢問', async ({ page }) => {
-    const { posts, pageErrors } = await setup(page, 'double', { delayMs: 1500 });
+    // 成績先不回應，下面「送出中」的檢查做完才放行；用固定延遲的話機器慢時頁面會先導走（#141）。
+    const { posts, pageErrors, releaseSubmit } = await setup(page, 'double', { hold: true });
     await reachBreak(page, 'double');
     await continueAfterBreak(page);
     await watchTracks(page, 'double');
@@ -99,6 +100,9 @@ test.describe('雙人版 離開：先確認，確定後才存檔', () => {
     expect(posts).toHaveLength(2);
     // 存檔中再按離開（按鈕停用，強制點也不能再問一次或重送）。
     await leave.click({ force: true });
+    await page.waitForTimeout(200);
+    expect(posts).toHaveLength(2);
+    releaseSubmit();
     await page.waitForURL(/\/Select\/index\.html/);
 
     expect(stagesByCase(posts)).toEqual({ T01: [3], T02: [3] });

@@ -220,6 +220,35 @@ test('從上一頁返回登入頁換帳號，其他分頁改用新帳號', async
   await expect(second).toHaveURL(SELECT_URL);
 });
 
+// 換帳號的分頁離開登入頁、下一頁還沒回報「還開著」的空檔裡，被導回登入頁的其他分頁剛好載入：
+// 以前登入頁離開時會先移除自己，這時讀到「沒有分頁開著」就停在登入頁，CI 上偶爾發生。
+// 讓下一頁的 login-share.js 晚 1.5 秒才回來，把空檔拉長到每次都撞上。
+test('換帳號的分頁換頁較慢時，其他分頁仍改用新帳號', async ({ context }) => {
+  await setup(context);
+  const first = await context.newPage();
+  await loginStudent(first);
+  const second = await context.newPage();
+  await second.goto('Select/index.html');
+  await expectVisible(second);
+
+  await first.goBack();
+  await expect(first).toHaveURL(HOME_URL);
+  await first.route('**/shared/login-share.js*', async (route) => {
+    await new Promise((resolve) => { setTimeout(resolve, 1500); });
+    await route.continue();
+  });
+  await first.locator('[data-role="student"]').click();
+  await first.locator('[data-mode="single"]').click();
+  await first.locator('[name="username-0"]').fill('S077');
+  await first.locator('[name="password-0"]').fill('pw');
+  await first.locator('[name="day-0"]').fill('3');
+  await first.locator('#login-form [type="submit"]').click();
+  await first.waitForURL(SELECT_URL);
+
+  await expect.poll(() => sessionSoon(second, 'caseId')).toBe('S77');
+  await expect(second).toHaveURL(SELECT_URL);
+});
+
 test('一個分頁發現登入失效，其他分頁也一起回登入頁', async ({ context, request }) => {
   await setup(context);
   const first = await context.newPage();

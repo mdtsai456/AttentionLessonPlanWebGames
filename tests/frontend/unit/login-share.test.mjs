@@ -376,10 +376,14 @@ test('登入的分頁都關閉（pagehide）後，新分頁不沿用登入', () 
   const b = browser();
   const home = b.open({ page: 'Home' });
   loginIn(home);
-  const select = b.open({ page: 'Select' }); // 新分頁：自動沿用登入，有自己的分頁 id
-  assert.equal(select.session.getItem('user_role'), 'student');
+  // 登入後同一個分頁換到 Select：登入頁離開時保留自己，由 Select 接著回報。
   home.fire('pagehide', {});
   home.closed = true;
+  const first = b.open({ page: 'Select', session: { ...home.session.data } });
+  const select = b.open({ page: 'Select' }); // 新分頁：自動沿用登入，有自己的分頁 id
+  assert.equal(select.session.getItem('user_role'), 'student');
+  first.fire('pagehide', {});
+  first.closed = true;
   select.fire('pagehide', {});
   select.closed = true;
 
@@ -387,6 +391,18 @@ test('登入的分頁都關閉（pagehide）後，新分頁不沿用登入', () 
 
   assert.equal(next.session.getItem('user_role'), null);
   assert.equal(next.replaced.length, 0);
+});
+
+test('登入頁存好副本、換到下一頁的空檔裡，被導回登入頁的其他分頁仍會跟著進入', () => {
+  const b = browser();
+  const home = b.open({ page: 'Home' });
+  loginIn(home);
+  home.fire('pagehide', {}); // 換到 Select，下一頁還沒載入、還沒回報
+  home.closed = true;
+
+  const other = b.open({ page: 'Home' });
+
+  assert.equal(other.login.adopt(), 'student');
 });
 
 test('還有一個分頁開著時，新分頁照常沿用', () => {

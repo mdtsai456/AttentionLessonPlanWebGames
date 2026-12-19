@@ -15,22 +15,24 @@
 | Job | 跑什麼 | 指令 |
 | --- | --- | --- |
 | 單元測試 | `tests/frontend/unit`、`tests/unit`（`*.test.js`）、`DCCS_single/tests` 的引擎單元測試 | 各資料夾的 `npm run test:unit` |
-| Playwright：全站流程 | `tests/frontend/e2e` | `npm run test:e2e -- --retries=1` |
-| Playwright：賽道攔截 | `DCCS_single/tests` 的 `*.spec.mjs`（單人與雙人） | `npx playwright test --retries=2` |
-| 瀏覽器測試：動物追擊令 | `tests/e2e` | `npm run test:e2e`，失敗時整套重跑一次 |
+| Playwright：全站流程 | `tests/frontend/e2e` | `npm run test:e2e` |
+| Playwright：賽道攔截 | `DCCS_single/tests` 的 `*.spec.mjs`（單人與雙人） | `npx playwright test` |
+| 瀏覽器測試：動物追擊令 | `tests/e2e` | `npm run test:e2e` |
+| 瀏覽器測試：勇闖迷宮 | `tools/tgame-tests` | `npm test`（用 Google Chrome） |
 
 CI 沒跑的：
 
-- `tools/tgame-tests`（勇闖迷宮的瀏覽器回歸）：要自己在本機跑。
 - `tests/unit/test_dat_local_sqlite_server.py`（本機 SQLite 成績後端）。
 - `DCCS_single/tests` 的正式長度（`npm run test:full`）。
 - `tests/frontend/live-check.mjs`（要真的後端與 MariaDB）。
 
-全站流程那個 job 加了 `--retries=1`：CI 的機器慢，每次有 1 則左右因為頁面還沒載完就操作而失敗，每次不同則。重跑才過的標成 flaky；常出現在 flaky 清單的測試應該改成先等頁面就緒。
+瀏覽器 job 都不重試（#141）。以前靠重試遮住的時機問題已修掉：
 
-動物追擊令那個 job 在 CI 上偶爾有一則因頁面剛好在導頁而失敗，所以失敗時會整套重跑一次並留下警告，兩次都失敗才算失敗。
+- 全站流程：`cross-tab-login` 換帳號時另一個分頁偶爾停在登入頁，是 `shared/login-share.js` 的問題（登入頁換頁時先把自己從「還開著的分頁」移除），已修；`score-outbox` 的 TGame／IM 案例改成等開局有 submissionId 才存。
+- 賽道攔截：`asset-loading` 雙人版兩位玩家載同一張圖，瀏覽器有時合成一個請求、有時分開送，改成依「第幾次嘗試」判斷，不數請求總數；`single-leave`、`double-leave` 的 `watchedTracks is not iterable` 是延遲送出的成績送完、頁面已回大廳才檢查，改成先擋住送出。
+- 動物追擊令：`Execution context was destroyed` 是登入驗證的 5 秒逾時被假時鐘推到，頁面被導回登入頁；`helpers.js` 改成先等驗證通過才推進假時鐘。
 
-賽道攔截那個 job 加了 `--retries=2`：`asset-loading.spec.mjs` 的雙人版案例時好時壞，原因還沒查。重跑才過的測試在報告裡標成 flaky；失敗時 trace 會上傳成 `dccs-test-results`。
+再看到時好時壞的測試，要查原因修測試或遊戲，不要加回重試。賽道攔截失敗時 trace 會上傳成 `dccs-test-results`。
 
 ## 全站流程
 
@@ -43,6 +45,7 @@ npm test
 
 - `test:unit`：共用守門、遊戲排程、授權送出，以及老師平台場域總覽的計算。
 - `test:e2e`：用獨立的 Node 測試服務提供靜態頁與驗證資料。
+- `e2e/unload-guard.spec.mjs`：遊戲進行中關分頁先跳瀏覽器的離開詢問；頁面內確認離開、打完六關、登入被清掉（逾時、別的分頁登出）時不問。動物追擊令、賽道攔截自己的離開詢問也一樣。
 - `e2e/leave-save-retry.spec.mjs`：漂浮泡泡、指令出擊離開時存檔失敗或後端 10 秒沒回應，會提示並可再試一次，或先離開、之後補送。
 - `unit/score-outbox.test.mjs`、`e2e/score-outbox.spec.mjs`：送不出去的成績留在 localStorage 之後補送（`shared/score-outbox.js`）：失敗後重新載入補送同一個 `submissionId`、別的學生的不送、雙人成績等雙人登入、永久拒絕移到 rejected 不擋後面、四款單人遊戲與漂浮泡泡雙人送失敗時有留底。
 - `e2e/unsent-scores.spec.mjs`：選遊戲頁列出被後端退回的成績（含賽道攔截、別的學生的），可查看並下載；補送被 422 退回後提醒會出現。`e2e/leave-save-retry.spec.mjs` 另有一則確認 422 與 500 顯示不同的訊息。
@@ -118,7 +121,7 @@ npm run test:e2e
 ### 完整流程與穩定性
 
 - `unit/dat-assets.test.js`：素材 URL 篩選、API/body/圖片逾時回退及取消舊圖片請求；跨來源圖片先設 `crossOrigin` 再設 `src`、畫面元素用同樣的 CORS 模式、CORS 失敗改用一般載入。
-- `unit/dat-save.test.js`：同關卡去重、成功才標記、人工重試保留原始成績；成績帶 UUID v4 的 `data.submissionId`，重送沿用同一個 body，不同紀錄、新的一局是新的 id；有 submissionId 時未知結果可由重試或再存一次（離開）重送，沒有時維持不重送；剛等到逾時結果的排隊存檔不立刻重送；中場紀錄未知時六關成績仍送出、可重試；較高關卡已送過時不再送較低的檢查點（已儲存視為完成，未知或失敗改重送較高那筆）；逾時用 `WebGameRuntime.nativeSetTimeout`；有 `WebGameOutbox` 時經過它送出。
+- `unit/dat-save.test.js`：同關卡去重、成功才標記、人工重試保留原始成績；成績帶 UUID v4 的 `data.submissionId`，重送沿用同一個 body，不同紀錄、新的一局是新的 id；有 submissionId 時未知結果可由重試或再存一次（離開）重送，沒有時維持不重送；剛等到逾時結果的排隊存檔不立刻重送；中場紀錄未知時六關成績仍送出、可重試；較高關卡已送過時不再送較低的檢查點（已儲存視為完成，未知或失敗改重送較高那筆）；逾時用 `WebGameRuntime.nativeSetTimeout`；有 `WebGameOutbox` 時經過它送出；後端明確拒絕（422、409）的不重送、不給重試，再存一次（離開、回大廳）直接放行、可以再玩一次，一般的 500 仍要重試。
 - `e2e/dat-lifecycle.test.js`：單／雙人練習轉正式、完整六關及第二局、雙人共同編號更新、已存成績離開不重送、HTTP 500 人工重試、網路中斷與逾時（不自動重送；可按重試或打完後按離開，用同一個 submissionId 重送後回選遊戲頁）；每筆成績帶 UUID v4 的 submissionId，第二局換新的。
 - `e2e/dat-checkpoint.test.js`：第三關回大廳存檔失敗時保留中場；重試成功後離開不重送已存成績。
 - `e2e/dat-assets.test.js`：素材 API 懸置／錯誤／壞 JSON、首張及變身圖片 404、圖片懸置、重玩取消舊動畫。確認備援圖片可見且有實際尺寸。

@@ -21,8 +21,16 @@
     return { body: { ...payload, data: { ...payload.data, submissionId } }, submissionId };
   }
 
+  // 被後端明確拒絕（record.rejected）的不重送：同一筆送幾次都會被拒。
   function resendable(record) {
+    if (record.rejected) return false;
     return record.status === 'failed' || (record.status === 'unknown' && Boolean(record.submissionId));
+  }
+
+  // 沒有要等、也沒有要重送的：已存好，或被後端明確拒絕（成績已由 WebGameOutbox 留在這台電腦）。
+  // 這兩種都放行離開、回大廳與再玩一次；被拒的不放行的話，學生只能關掉分頁。
+  function settled(record) {
+    return record.status === 'saved' || Boolean(record.rejected);
   }
 
   // 確認離開後遊戲時鐘維持暫停，被包裝的 setTimeout 不會觸發；逾時改用原生計時器。
@@ -88,7 +96,8 @@
       record.status = 'saving';
       publish('saving');
       record.pending = request(url, record.body, timeoutMs, record.player).then((outcome) => {
-        // 被拒絕的狀態仍是 failed（可重試、可離開的流程不變），只換訊息。
+        // 被拒絕的狀態仍是 failed，只換訊息、不再重送（見 resendable、settled）。
+        // 這一次照樣回 false：在離開流程中第一次被拒時先留在頁面，讓學生看到「請告訴老師」，再按一次才離開。
         record.rejected = outcome === 'rejected';
         const result = record.rejected ? 'failed' : outcome;
         record.status = result;
@@ -102,7 +111,11 @@
     return {
       get status() { return status; },
       get savedStage() { return savedStage; },
-      canRestart: () => status === 'idle' || status === 'saved',
+      canRestart: () => {
+        if (status === 'idle' || status === 'saved') return true;
+        const record = records.get(latestStage);
+        return status === 'failed' && Boolean(record) && !record.pending && settled(record);
+      },
       get retryable() {
         const record = records.get(latestStage);
         return Boolean(record) && !record.pending && resendable(record);
@@ -122,7 +135,7 @@
           .sort(([a], [b]) => b - a)[0] || [];
         if (target) {
           latestStage = targetStage;
-          if (target.status === 'saved') return Promise.resolve(true);
+          if (settled(target)) return Promise.resolve(true);
           if (target !== waited && resendable(target)) return send(targetStage, target);
           publish(target.status);
           return Promise.resolve(false);

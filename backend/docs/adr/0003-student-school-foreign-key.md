@@ -53,6 +53,8 @@ ALTER TABLE student
 - 順帶：外鍵替 `student.school` 建了索引，`fetch_students(school)` 不再全表掃描。
 - 代價：Unity 端若送出未登記的場域字串，該場結果會被拒（回 400）。上線前務必先
   `seed_directory.py --prod` 把 8 場域灌好，並跟 Unity 對齊場域字串清單。
+  **2026-12-19 補記：** `POST /api/sessions` 後來改成要本人學生 token，後端先比對成績身分
+  與登入學生；表外或打錯的場域會先以 `403`「成績身分與登入學生不符」被拒，走不到這裡的 `400`。
 
 ## 遷移步驟（正式庫）
 

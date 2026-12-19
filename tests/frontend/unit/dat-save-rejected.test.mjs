@@ -21,13 +21,16 @@ function saver(status) {
   return { save: window.DatSave.create({ url: '/api/sessions', onChange: (change) => changes.push(change) }), changes };
 }
 
-test('後端回 422：顯示「系統沒有收下這筆成績，請告訴老師」，狀態仍是 failed、可重試', async () => {
+// 重試也不會成功，所以不給重試鈕；再存一次（離開、回大廳）直接放行，學生不會被困在遊戲頁。
+test('後端回 422：顯示「系統沒有收下這筆成績，請告訴老師」，狀態仍是 failed、不給重試、離開放行', async () => {
   const { save, changes } = saver(422);
   assert.equal(await save.save(3, PAYLOAD, 1), false);
   const last = changes.at(-1);
   assert.equal(last.status, 'failed');
   assert.equal(last.message, '系統沒有收下這筆成績，請告訴老師');
-  assert.equal(last.retryable, true);
+  assert.equal(last.retryable, false);
+  assert.equal(await save.save(3, PAYLOAD, 1), true);
+  assert.equal(save.canRestart(), true);
 });
 
 test('後端回 500：維持「成績儲存失敗，請重試」', async () => {

@@ -339,3 +339,54 @@ test('有 WebGameOutbox 時經過它送出（送失敗會留在 localStorage 之
   assert.equal(sent[0].opts.player, 2);
   assert.equal(sent[0].opts.url, '/sessions');
 });
+
+// 後端明確拒絕（422、409 等，由 WebGameOutbox.isPermanentRejection 判斷）的成績重送也不會成功，
+// 成績已由 WebGameOutbox 留在這台電腦。原本被當成一般失敗，離開、回大廳都會重送、被拒、留在頁面，只能關分頁。
+async function setupRejecting(status) {
+  let calls = 0;
+  const changes = [];
+  const window = {
+    WebGameApi: { uuid: () => '22222222-2222-4222-8222-222222222222' },
+    WebGameOutbox: { isPermanentRejection: (code) => code >= 400 && code < 500 && ![401, 403, 408, 429].includes(code) },
+  };
+  const fetch = async () => { calls++; return { ok: false, status }; };
+  const context = vm.createContext({ window, fetch, AbortController, setTimeout, clearTimeout });
+  vm.runInContext(await readFile(new URL('../../shared/dat-save.js', import.meta.url), 'utf8'), context);
+  const saver = context.window.DatSave.create({ url: '/sessions', onChange: (change) => changes.push(change) });
+  return { saver, changes, calls: () => calls };
+}
+
+test('後端明確拒絕：顯示請告訴老師、不給重試；再存一次（離開、回大廳）不重送直接放行，可以再玩一次', async () => {
+  for (const status of [409, 422]) {
+    const { saver, changes, calls } = await setupRejecting(status);
+    assert.equal(await saver.save(6, { data: { stage: 6 } }), false, '第一次被拒先留在頁面，讓學生看到訊息');
+    assert.equal(saver.status, 'failed');
+    assert.equal(changes.at(-1).message, '系統沒有收下這筆成績，請告訴老師');
+    assert.equal(changes.at(-1).retryable, false);
+    assert.equal(saver.retryable, false);
+    assert.equal(saver.canRestart(), true);
+    assert.equal(await saver.save(6, { data: { stage: 6 } }), true, '離開時再存一次：放行');
+    assert.equal(await saver.save(3, { data: { stage: 3 } }), true, '較低的檢查點也放行，不改送第 3 關');
+    assert.equal(await saver.retry(), false);
+    assert.equal(calls(), 1, '被拒的成績只送一次');
+    assert.equal(saver.savedStage, 0);
+  }
+});
+
+test('中場紀錄被拒後，六關成績仍照常送出（被拒的只有那一筆）', async () => {
+  const { saver, calls } = await setupRejecting(422);
+  assert.equal(await saver.save(3, { data: { stage: 3 } }), false);
+  assert.equal(await saver.save(6, { data: { stage: 6 } }), false);
+  assert.equal(calls(), 2);
+  assert.equal(saver.canRestart(), true);
+});
+
+test('一般的 HTTP 失敗（不是明確拒絕）仍要重試或確認，不放行再玩一次', async () => {
+  const { saver, calls } = await setupRejecting(500);
+  assert.equal(await saver.save(6, { data: { stage: 6 } }), false);
+  assert.equal(saver.status, 'failed');
+  assert.equal(saver.retryable, true);
+  assert.equal(saver.canRestart(), false);
+  assert.equal(await saver.save(6, { data: { stage: 6 } }), false, '離開時再存一次會重送');
+  assert.equal(calls(), 2);
+});

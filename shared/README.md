@@ -9,7 +9,7 @@
 | 檔案 | 誰在用 | 做什麼 |
 | --- | --- | --- |
 | `require-student.js` | 功能頁 | 用 `GET /api/auth/me` 檢查角色、模式與學生欄位。不符回 `Select/` 或 `Home/`。雙人要兩個學生 token。返回 bfcache 時重新驗證，等待期間凍結輸入與計時。 |
-| `login-share.js` | 所有頁面（在 `require-student.js` 之前） | 同一個瀏覽器的分頁共用一組登入：登入資料另存一份副本在 localStorage，新分頁複製到自己的 sessionStorage；登出、失效或換帳號時，其他分頁回登入頁。只在還有這組登入的分頁開著時共用：每個分頁每 10 秒回報一次，關閉時移除；30 秒內沒有分頁回報就不再沿用，整個瀏覽器關掉後下一位要重新登入。超過 3 分鐘沒有分頁回報的副本，在下次有頁面載入時刪除，並向後端登出裡面的 token。登入頁加 `data-restore="manual"`，由 `Home/app.js` 決定要不要直接進入。 |
+| `login-share.js` | 所有頁面（在 `require-student.js` 之前） | 同一個瀏覽器的分頁共用一組登入：登入資料另存一份副本在 localStorage，新分頁複製到自己的 sessionStorage；登出、失效或換帳號時，其他分頁回登入頁。只在還有這組登入的分頁開著時共用：每個分頁每 10 秒回報一次，關閉時移除（登入頁存好副本後換到下一頁那次不移除，免得其他分頁在換頁空檔讀到「沒有分頁開著」）；30 秒內沒有分頁回報就不再沿用，整個瀏覽器關掉後下一位要重新登入。超過 3 分鐘沒有分頁回報的副本，在下次有頁面載入時刪除，並向後端登出裡面的 token。登入頁加 `data-restore="manual"`，由 `Home/app.js` 決定要不要直接進入。 |
 | `api-base.js` | 所有頁面 | 決定後端 API 位址（`window.resolveApiBase()`），規則見下方。在 `<head>` 最先同步載入，其他腳本都用它。 |
 | `api.js` | 登入、選關、成績 | 登入、登出、查報告、送成績。五款遊戲清單 `GAMES`，`dayProgress` 把某一天的場次換成各遊戲 0／50／100 進度（`Select/`、`Teacher_platform/` 共用）。`uuid()` 產生成績的 `submissionId` 與雙人局的 `pairId`。`fetchAssetFiles(game, { player })` 帶該玩家的 token 向後端 `/api/assets/me` 要學生素材（完整網址），沒登入、失敗或 5 秒逾時回空陣列。 |
 | `second-half.js` | 遊戲頁 | `WebGameSecondHalf.startStage(gameId, { mode, slots })` 決定這一局從第幾關開始：每位學生（`slots` 是 `[1]` 或 `[1, 2]`）在同一個課次（登入時填的「第幾天」）、同遊戲、同模式（`single`／`double`）的後端成績都有 stage 3、沒有 stage 4 以上（沒有 stage 的紀錄當成已完成），就回 4，否則回 1。讀報表的方式與 sessionStorage 欄位同選遊戲頁；讀取失敗、缺登入資料或超過 5 秒（`WebGameRuntime.nativeSetTimeout`）都回 1。只在進場自動開始前呼叫；練習模式與「再玩一次」不呼叫。 |
@@ -17,13 +17,13 @@
 | `game-runtime.js` | 遊戲頁 | 驗證或離開期間暫停 `setTimeout` 與動畫幀，回來後扣掉這段時間。`pause(reason)`／`resume(reason)` 依原因計數，全部解除才恢復；`nativeSetTimeout` 給網路請求的逾時用，暫停時照常運作。 |
 | `audio.js` | 遊戲頁 | 答對／答錯／過關提示音，用 Web Audio 即時產生，不需音檔。靜音偏好存在 localStorage。 |
 | `game-lock.js` | 遊戲頁 | 同帳號兩個分頁不能同時玩同一款遊戲：進場向後端取鎖，每 10 秒送心跳（用原生計時器，遊戲暫停時照送），`leaveTo` 離開時釋放；取鎖回應回來前就離開的話，鎖一回來就放掉（見 `backend/docs/adr/0006-game-lock.md`）。 |
-| `leave-confirm.js` | 遊戲頁、`Select/` | 遊戲內的離開確認。「離開」按鈕先呼叫 `confirmLeave()` 顯示頁面內的確認框（開著時暫停遊戲、攔下按鍵、Esc 等於取消），按「離開」才存檔，再用 `leaveTo(url)` 導頁；按「繼續遊戲」什麼都不送，避免取消後檢查點和打完的成績各留一筆。第二個參數可換標題與按鈕文字，`Select/` 的登出確認也用它。直接關閉分頁、重新整理或按上一頁時，遊戲呼叫 `guardUnload(isPlaying)` 掛上瀏覽器的離開詢問：`isPlaying()` 為 true 才問，透過 `leaveTo` 導頁與登入逾時登出（sessionStorage 已清空）不問。EFT、IM、TGame 使用；DAT、DCCS 另有自己的提示。 `saveBeforeLeave(save)` 在離開或再玩一次前把成績存好：失敗時顯示「成績還沒存好」，可再試一次，或「先離開，之後補送」（成績已由 `score-outbox.js` 留在這台電腦；沒能留底時才是「不存了，離開」）。 |
+| `leave-confirm.js` | 遊戲頁、`Select/` | 遊戲內的離開確認。「離開」按鈕先呼叫 `confirmLeave()` 顯示頁面內的確認框（開著時暫停遊戲、攔下按鍵、Esc 等於取消），按「離開」才存檔，再用 `leaveTo(url)` 導頁；按「繼續遊戲」什麼都不送，避免取消後檢查點和打完的成績各留一筆。第二個參數可換標題與按鈕文字，`Select/` 的登出確認也用它。直接關閉分頁、重新整理或按上一頁時，遊戲呼叫 `guardUnload(isPlaying)` 掛上瀏覽器的離開詢問：`isPlaying()` 為 true 才問，透過 `leaveTo` 導頁與登入逾時登出（sessionStorage 已清空）不問。EFT、IM、TGame 使用；DAT、DCCS 另有自己的提示，同樣在 sessionStorage 已清空時不問。 `saveBeforeLeave(save)` 在離開或再玩一次前把成績存好：失敗時顯示「成績還沒存好」，可再試一次，或「先離開，之後補送」（成績已由 `score-outbox.js` 留在這台電腦；沒能留底時才是「不存了，離開」）。 |
 | `score-outbox.js` | 選遊戲頁、動物追擊令、漂浮泡泡、指令出擊、勇闖迷宮 | 送不出去的成績留在 localStorage，之後補送。`WebGameOutbox.submit(payload, opts)` 取代 `WebGameApi.submitSession`（參數、回傳相同）。載入時自動補送一次。規則見下方「成績怎麼送」。在 `api.js` 之後載入。 |
 | `stage-clear.js`、`stage-clear.css` | 過關畫面 | 共用的關卡結束面板。 |
 | `fonts/MaokenAssortedSans-TC.woff2` | 所有頁面 | 全站唯一一份字型（SIL OFL）。由原本的 TTF 用 `pyftsubset 原檔.ttf --unicodes="*" --flavor=woff2` 轉成 woff2，字數不變。各頁的 `@font-face` 都指到這裡，不要再複製到各資料夾。 |
 | `fireworks.js`、`fireworks.css` | `Select/` | 手錶判定專心時的煙火。 |
 | `dat-assets.js` | 動物追擊令 | 經 `api.js` 的 `fetchAssetFiles` 拿這位玩家的 `DAT.assets.files`，失敗時用本機動物圖。跨來源圖片用 `crossOrigin="anonymous"` 載入（素材平台有回 CORS 標頭），失敗再不帶 CORS 重試一次。`isOnAnimal` 判斷準心是否在動物上：中央圓一律算，圓外照目前顯示的圖：本機兔子用 `rabbit-hit-mask.js`，其他圖讀圖片透明度；讀不到透明度時只算中央圓。 |
-| `dat-save.js` | 動物追擊令 | 送出一局成績與畫面上的儲存狀態。經過 `WebGameOutbox.submit` 送，送失敗或結果未確認的成績會留在 localStorage，離開頁面後下次載入再補送。每筆成績第一次送出時帶 `data.submissionId`（`WebGameApi.uuid()`），重送沿用同一個內容，後端回同一個 `sessionId`、不多寫一列。網路中斷或逾時（結果未確認）不會自己重送，但玩家按重試或離開時會重送同一筆；已送過較高關卡就不再送較低的檢查點（已儲存視為完成，未確認或失敗改重送那一筆）。請求逾時用 `WebGameRuntime.nativeSetTimeout`，確認離開後遊戲暫停時仍會逾時。 |
+| `dat-save.js` | 動物追擊令 | 送出一局成績與畫面上的儲存狀態。經過 `WebGameOutbox.submit` 送，送失敗或結果未確認的成績會留在 localStorage，離開頁面後下次載入再補送。每筆成績第一次送出時帶 `data.submissionId`（`WebGameApi.uuid()`），重送沿用同一個內容，後端回同一個 `sessionId`、不多寫一列。網路中斷或逾時（結果未確認）不會自己重送，但玩家按重試或離開時會重送同一筆；已送過較高關卡就不再送較低的檢查點（已儲存視為完成，未確認或失敗改重送那一筆）。被後端明確拒絕（`WebGameOutbox.isPermanentRejection`，例如 422、409）的不重送、不給重試；之後再存同一局（按離開、回大廳）直接放行，`canRestart()` 也放行，學生不會被困在遊戲頁。請求逾時用 `WebGameRuntime.nativeSetTimeout`，確認離開後遊戲暫停時仍會逾時。 |
 | `eft-game-logic.js` | 漂浮泡泡 | 出題、方向判定、`EFT_*` 成績欄位。 |
 | `eft-player.js` | 漂浮泡泡 | 單一玩家的記憶、作答、計時與計分。單人一個，雙人兩個。每關結束留一份成績快照，送檢查點時只算到那一關。 |
 | `eft-assets.js` | 漂浮泡泡 | 經 `api.js` 的 `fetchAssetFiles` 拿這位玩家的 `EFT.assets.files`，並預載箭頭與泡泡。API 或上傳的箭頭超過 5 秒沒回應就改用本機箭頭；本機圖用 `image-wait.js` 等到載完才開局。 |

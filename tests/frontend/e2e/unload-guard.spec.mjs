@@ -1,6 +1,7 @@
 // 漂浮泡泡、指令出擊、勇闖迷宮：遊戲進行中直接關分頁／重新整理／按上一頁，
 // 先跳瀏覽器的離開詢問（和動物追擊令、賽道攔截一樣），避免一不小心就丟掉成績。
 // 已在頁面內確認離開、打完六關、登入逾時登出時不問。
+// 動物追擊令、賽道攔截有自己的 beforeunload，最後一段確認它們在登入被清掉時也放行。
 import { test, expect } from '@playwright/test';
 import { STUDENT, DOUBLE, loginAs, recordWrites } from './helpers.mjs';
 
@@ -138,3 +139,32 @@ test('指令出擊：打完六關後關分頁不問', async ({ page }) => {
   await expect(page.locator('#result')).toBeVisible();
   expect(await closeAndStay(page)).toBeNull();
 });
+
+// 動物追擊令、賽道攔截用自己的 beforeunload，不走 shared/leave-confirm.js 的 guardUnload。
+// 登入逾時、別的分頁登出或換人時，sessionStorage 先清空才導回 Home；這時還攔的話，
+// 「確定離開嗎」會擋住導頁，下一位按「留下」就讓上一位的遊戲留在畫面上。
+const OWN_GUARD_GAMES = [
+  { name: '動物追擊令單人', session: STUDENT, url: 'DAT_single/DAT_single.html?mode=game' },
+  { name: '動物追擊令雙人', session: DOUBLE, url: 'DAT_double/DAT_double.html?mode=game' },
+  { name: '賽道攔截單人', session: STUDENT, url: 'DCCS_single/index.html' },
+  { name: '賽道攔截雙人', session: DOUBLE, url: 'DCCS_double/index.html' },
+];
+
+/** 送一個 beforeunload：被 preventDefault 代表離開保護會跳詢問（同 DCCS_single/tests/helpers.mjs）。 */
+const unloadBlocked = (page) => page.evaluate(() => {
+  const event = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
+});
+
+for (const game of OWN_GUARD_GAMES) {
+  test(`${game.name}：登入被清掉（sessionStorage 已清空）時不攔離開，免得擋住登出`, async ({ page }) => {
+    await recordWrites(page);
+    await loginAs(page, game.session);
+    await page.goto(game.url);
+    // 等遊戲進行到離開保護掛上（素材載完、開始作答或出現關卡提示）。
+    await expect.poll(() => unloadBlocked(page), { timeout: 30_000 }).toBe(true);
+    await page.evaluate(() => sessionStorage.clear());
+    expect(await unloadBlocked(page)).toBe(false);
+  });
+}

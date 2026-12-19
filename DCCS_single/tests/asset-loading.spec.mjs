@@ -34,17 +34,26 @@ async function expectLoaded(page, game) {
   await expect(page.locator(game.errorScreen).first()).toBeHidden();
 }
 
-/** 記錄某張圖被請求的次數，前 failTimes 次用 how 處理（'abort' 或 'hang'），之後正常回應。 */
-async function interceptImage(page, pattern, { failTimes = Infinity, how = 'abort' } = {}) {
-  const state = { requests: 0, failTimes };
+/**
+ * 攔截某張圖，記下每次請求是第幾次嘗試：遊戲重試時網址會加 ?retry=1，第一次沒有，記成 0。
+ * fail(retry) 回傳 true 的那次用 how 處理（'abort' 或 'hang'），其餘正常回應。
+ * 依「第幾次嘗試」決定成敗，不依請求總數：雙人版兩位玩家各載一次同一張圖，
+ * 瀏覽器有時把兩個請求合成一個、有時分開送，總數不固定，以前用總數判斷的測試會時好時壞。
+ */
+async function interceptImage(page, pattern, { fail = () => true, how = 'abort' } = {}) {
+  const state = { tries: [] };
   await page.route(pattern, async (route) => {
-    state.requests += 1;
-    if (state.requests > state.failTimes) return route.continue();
+    const retry = Number(new URL(route.request().url()).searchParams.get('retry') ?? 0);
+    state.tries.push(retry);
+    if (!fail(retry)) return route.continue();
     if (how === 'hang') return; // 不回應，模擬連線停住
     return route.abort('connectionfailed');
   });
   return state;
 }
+
+/** 出現過哪幾次嘗試（去重、排序）：[0, 1] 代表第一次失敗後重試了一次，沒有再試第二次。 */
+const triesSeen = (state) => [...new Set(state.tries)].sort();
 
 for (const game of GAMES) {
   const { mode, path, image } = game;
@@ -67,12 +76,12 @@ for (const game of GAMES) {
 
     test('第一次載入失敗會自動重試，學生不會看到錯誤', async ({ page }) => {
       const { pageErrors } = await setup(page, mode);
-      const state = await interceptImage(page, image, { failTimes: 1 });
+      const state = await interceptImage(page, image, { fail: (retry) => retry === 0 });
 
       await open(page, `${path}${QUERY}`);
 
       await expectLoaded(page, game);
-      expect(state.requests).toBe(2);
+      expect(triesSeen(state)).toEqual([0, 1]);
       expect(pageErrors).toEqual([]);
     });
 
@@ -89,21 +98,24 @@ for (const game of GAMES) {
       await expect(retryButton(page)).toBeVisible();
       await expect(retryButton(page)).toBeFocused();
       await expect(loading(page)).toBeHidden();
-      expect(state.requests).toBe(2);
+      expect(triesSeen(state)).toEqual([0, 1]);
       expect(consoleErrors.some((text) => /Double\.png|Single\.png/.test(text))).toBe(true);
     });
 
     test('按「重新載入」後網路恢復，就能正常進入遊戲', async ({ page }) => {
       await setup(page, mode);
-      // 前兩次（第一次 + 自動重試）失敗，重新載入後恢復。
-      const state = await interceptImage(page, image, { failTimes: 2 });
+      // 按「重新載入」之前一律失敗（第一次 + 自動重試），之後恢復。
+      let online = false;
+      const state = await interceptImage(page, image, { fail: () => !online });
 
       await open(page, `${path}${QUERY}`);
       await expect(retryButton(page)).toBeVisible({ timeout: 30_000 });
+      const failed = state.tries.length;
+      online = true;
       await retryButton(page).click();
 
       await expectLoaded(page, game);
-      expect(state.requests).toBeGreaterThanOrEqual(3);
+      expect(state.tries.length).toBeGreaterThan(failed);
     });
   });
 }
@@ -122,7 +134,7 @@ test('單人：圖片一直沒有回應（連線卡住）時，逾時後顯示�
 
   await expect(errorOverlay(page)).toBeVisible({ timeout: 45_000 });
   await expect(retryButton(page)).toBeVisible();
-  expect(state.requests).toBe(2);
+  expect(state.tries).toEqual([0, 1]);
 });
 
 test('單人：其他錯誤（不是載入失敗）不顯示「重新載入」按鈕', async ({ page }) => {

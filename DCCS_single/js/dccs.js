@@ -230,6 +230,8 @@ export function mountDCCS(options) {
 
     if (shouldGuard) {
       unloadHandler = (event) => {
+        // 登入逾時、別的分頁登出或換人時 sessionStorage 已先清空才導回 Home，這時不問，免得擋住登出。
+        if (!sessionStorage.getItem('user_role')) return;
         event.preventDefault();
         // 舊版瀏覽器需要有值的 returnValue 才會顯示提示。
         event.returnValue = '';

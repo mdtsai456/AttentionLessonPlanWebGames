@@ -126,12 +126,43 @@ app.add_middleware(
 # 要逐頁盤點才能訂出不會擋掉遊戲的規則。這裡只擋最確定沒有副作用的幾項：
 # 不准別的網站用 iframe 嵌入（老師頁被嵌入可做點擊劫持；本站沒有任何頁面用 iframe）、
 # 不准瀏覽器猜檔案類型、跨站連結只送出網域不送完整網址。
+# HSTS：瀏覽器之後一年內都直接用 HTTPS 連這個網域，不先走一趟 HTTP（Railway 雖然會把 HTTP
+# 轉到 HTTPS，但那一趟沒加密，同一個網路上的人可以攔下來換成假的登入頁）。
+# 瀏覽器只認 HTTPS 回應裡的這個標頭，本機用 http://127.0.0.1 開發不受影響。
 _SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
     "Content-Security-Policy": "frame-ancestors 'none'",
     "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Strict-Transport-Security": "max-age=31536000",
 }
+
+
+class ForwardedProtoMiddleware:
+    """採用轉送主機附上的原始協定（X-Forwarded-Proto），讓 request.url 是 https://。
+
+    Railway 的轉送主機用 HTTPS 收件、再用 HTTP 轉給這裡。uvicorn 預設只信任 127.0.0.1 送來的
+    這個標頭，所以 request.url 一直是 http://，StaticFiles 補斜線的轉址（/app/Home → /app/Home/）
+    就轉到 http://，多一趟沒加密的連線。
+
+    只採用協定，不採用 X-Forwarded-For 的來源位址：那個用戶端自己也能填，
+    routers/analysis.py 的稽核紀錄刻意分開記。用 uvicorn 的 --forwarded-allow-ips 會兩個一起換掉。
+    取最後一個值：轉送主機若是附加而不是覆寫，最後一個才是它填的。
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            raw = dict(scope["headers"]).get(b"x-forwarded-proto", b"")
+            proto = raw.decode("latin-1").split(",")[-1].strip().lower()
+            if proto in ("http", "https") and proto != scope.get("scheme"):
+                scope = {**scope, "scheme": proto}
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(ForwardedProtoMiddleware)
 
 
 @app.middleware("http")
