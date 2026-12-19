@@ -168,3 +168,123 @@ for (const game of OWN_GUARD_GAMES) {
     expect(await unloadBlocked(page)).toBe(false);
   });
 }
+
+// ---------------------------------------------------------------------------
+// #145：成績還在送時關分頁，繼續跳離開詢問。遊戲常在打完、切到結果畫面時才送最後一筆，
+// 那時 isPlaying() 已經是 false；成績雖然送出前就留底了，問一下讓它這次就送到。
+// ---------------------------------------------------------------------------
+
+/**
+ * 成績送出的開關：hold 為 true 時請求先不回應，release() 才交給 recordWrites 回 201。
+ * 要在 recordWrites 之後呼叫（後註冊的 route 先處理）。
+ */
+async function holdSaves(page) {
+  const control = { hold: false, held: [] };
+  await page.route('**/api/sessions', (route) => {
+    if (!control.hold) return route.fallback();
+    control.held.push(route);
+  });
+  control.release = async () => {
+    control.hold = false;
+    for (const route of control.held.splice(0)) await route.fallback();
+  };
+  return control;
+}
+
+const pendingScores = (page) => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('webgame_pending_')).length);
+
+test('選遊戲頁：成績還在送時關分頁會問；送完、或登入被清掉（登出）時不問', async ({ page }) => {
+  await recordWrites(page);
+  const saves = await holdSaves(page);
+  await loginAs(page, STUDENT);
+  await page.goto('Select/index.html');
+  await expect.poll(() => page.evaluate(() => !!window.WebGameOutbox)).toBe(true);
+  expect(await unloadBlocked(page)).toBe(false);
+
+  saves.hold = true;
+  await page.evaluate(() => {
+    window.saving = window.WebGameOutbox.submit({
+      lessonId: '1140908_EFT',
+      data: { grade: 'G9', caseId: 'S99', school: 'TEST', currentDay: 3, startTime: 1, endTime: 2, mode: 'single', submissionId: 'play-1', stats: [{ apiname: 'EFT_stage', value: 6 }] },
+    }, { timeoutMs: 30_000 });
+  });
+  await expect.poll(() => saves.held.length).toBe(1);
+  expect(await unloadBlocked(page)).toBe(true);
+  // 登入逾時登出時 sessionStorage 先清空：不能擋住導回 Home。
+  const session = await page.evaluate(() => { const copy = { ...sessionStorage }; sessionStorage.clear(); return copy; });
+  expect(await unloadBlocked(page)).toBe(false);
+  await page.evaluate((copy) => Object.entries(copy).forEach(([key, value]) => sessionStorage.setItem(key, value)), session);
+  expect(await unloadBlocked(page)).toBe(true);
+
+  await saves.release();
+  await page.evaluate(() => window.saving);
+  expect(await unloadBlocked(page)).toBe(false);
+});
+
+test('漂浮泡泡單人：第 6 關成績還在送時關分頁會問；送完才不問', async ({ page }) => {
+  await page.clock.install();
+  await recordWrites(page);
+  const saves = await holdSaves(page);
+  await loginAs(page, STUDENT);
+  await page.goto(GAMES[0].url);
+  await GAMES[0].ready(page);
+  await touch(page);
+  for (let stage = 1; stage <= 6; stage++) {
+    if (stage === 6) saves.hold = true;
+    await page.clock.runFor(65_000);
+    if (stage === 3) await page.click('#btn-continue');
+    else if (stage < 6) await page.click('.shared-stage-clear-btn');
+  }
+  await expect(page.locator('#results')).toBeVisible();
+  await expect.poll(() => saves.held.length).toBe(1);
+  // 送出前就先留底：這時關掉也不會丟。
+  expect(await pendingScores(page)).toBe(1);
+  expect(await closeAndStay(page)).toBe('beforeunload');
+
+  await saves.release();
+  await expect.poll(() => pendingScores(page)).toBe(0);
+  expect(await closeAndStay(page)).toBeNull();
+});
+
+test('指令出擊：第 6 關成績還在送時關分頁會問', async ({ page }) => {
+  await recordWrites(page);
+  const saves = await holdSaves(page);
+  await loginAs(page, STUDENT);
+  await page.goto(GAMES[2].url);
+  await GAMES[2].ready(page);
+  await touch(page);
+  for (let stage = 1; stage <= 6; stage++) {
+    await expect(page.locator('#problem-title')).toHaveText(`第 ${stage} 關`);
+    await page.locator('#start-stage-btn').click();
+    await page.waitForFunction(() => state.stageLive && !state.busy);
+    if (stage === 6) saves.hold = true;
+    await page.evaluate(() => passStage());
+    if (stage === 3) await page.locator('#continue-btn').click();
+    else if (stage < 6) await page.locator('.shared-stage-clear-btn').click();
+  }
+  await expect(page.locator('#result')).toBeVisible();
+  await expect.poll(() => saves.held.length).toBe(1);
+  expect(await closeAndStay(page)).toBe('beforeunload');
+
+  await saves.release();
+  await expect.poll(() => pendingScores(page)).toBe(0);
+  expect(await closeAndStay(page)).toBeNull();
+});
+
+test('動物追擊令單人：打完後成績還在送時離開保護還在；送完才放行', async ({ page }) => {
+  await recordWrites(page);
+  const saves = await holdSaves(page);
+  await loginAs(page, STUDENT);
+  await page.goto(OWN_GUARD_GAMES[0].url);
+  await expect.poll(() => unloadBlocked(page), { timeout: 30_000 }).toBe(true);
+  saves.hold = true;
+  // 直接結束這一局（finishGame 會把 phase 設成 finished，再送第 6 關成績）。
+  await page.evaluate(() => finishGame());
+  await expect.poll(() => saves.held.length).toBe(1);
+  expect(await page.evaluate(() => phase)).toBe('finished');
+  expect(await unloadBlocked(page)).toBe(true);
+
+  await saves.release();
+  await expect.poll(() => pendingScores(page)).toBe(0);
+  expect(await unloadBlocked(page)).toBe(false);
+});

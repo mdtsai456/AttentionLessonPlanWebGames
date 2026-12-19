@@ -17,7 +17,7 @@
 | `game-runtime.js` | 遊戲頁 | 驗證或離開期間暫停 `setTimeout` 與動畫幀，回來後扣掉這段時間。`pause(reason)`／`resume(reason)` 依原因計數，全部解除才恢復；`nativeSetTimeout` 給網路請求的逾時用，暫停時照常運作。 |
 | `audio.js` | 遊戲頁 | 答對／答錯／過關提示音，用 Web Audio 即時產生，不需音檔。靜音偏好存在 localStorage。 |
 | `game-lock.js` | 遊戲頁 | 同帳號兩個分頁不能同時玩同一款遊戲：進場向後端取鎖，每 10 秒送心跳（用原生計時器，遊戲暫停時照送），`leaveTo` 離開時釋放；取鎖回應回來前就離開的話，鎖一回來就放掉（見 `backend/docs/adr/0006-game-lock.md`）。 |
-| `leave-confirm.js` | 遊戲頁、`Select/` | 遊戲內的離開確認。「離開」按鈕先呼叫 `confirmLeave()` 顯示頁面內的確認框（開著時暫停遊戲、攔下按鍵、Esc 等於取消），按「離開」才存檔，再用 `leaveTo(url)` 導頁；按「繼續遊戲」什麼都不送，避免取消後檢查點和打完的成績各留一筆。第二個參數可換標題與按鈕文字，`Select/` 的登出確認也用它。直接關閉分頁、重新整理或按上一頁時，遊戲呼叫 `guardUnload(isPlaying)` 掛上瀏覽器的離開詢問：`isPlaying()` 為 true 才問，透過 `leaveTo` 導頁與登入逾時登出（sessionStorage 已清空）不問。EFT、IM、TGame 使用；DAT、DCCS 另有自己的提示，同樣在 sessionStorage 已清空時不問。 `saveBeforeLeave(save)` 在離開或再玩一次前把成績存好：失敗時顯示「成績還沒存好」，可再試一次，或「先離開，之後補送」（成績已由 `score-outbox.js` 留在這台電腦；沒能留底時才是「不存了，離開」）。 |
+| `leave-confirm.js` | 遊戲頁、`Select/` | 遊戲內的離開確認。「離開」按鈕先呼叫 `confirmLeave()` 顯示頁面內的確認框（開著時暫停遊戲、攔下按鍵、Esc 等於取消），按「離開」才存檔，再用 `leaveTo(url)` 導頁；按「繼續遊戲」什麼都不送，避免取消後檢查點和打完的成績各留一筆。第二個參數可換標題與按鈕文字，`Select/` 的登出確認也用它。直接關閉分頁、重新整理或按上一頁時，遊戲呼叫 `guardUnload(isPlaying)` 掛上瀏覽器的離開詢問：`isPlaying()` 為 true 才問，透過 `leaveTo` 導頁與登入逾時登出（sessionStorage 已清空）不問。EFT、IM、TGame 使用；DAT、DCCS 另有自己的提示，同樣在 sessionStorage 已清空時不問。`trackSave(promise)` 登記一筆正在送的成績：promise 結束前，所有遊戲（含 DAT、DCCS）直接關分頁都會問，同樣在 `leaveTo` 導頁與 sessionStorage 已清空時不問；`score-outbox.js` 的 `submit` 與賽道攔截的 `submitResult` 會自動登記。遊戲常在打完、切到結果畫面時才送最後一筆，那時 `isPlaying()` 已經是 false。 `saveBeforeLeave(save)` 在離開或再玩一次前把成績存好：失敗時顯示「成績還沒存好」，可再試一次，或「先離開，之後補送」（成績已由 `score-outbox.js` 留在這台電腦；沒能留底時才是「不存了，離開」）。 |
 | `score-outbox.js` | 選遊戲頁、動物追擊令、漂浮泡泡、指令出擊、勇闖迷宮 | 送不出去的成績留在 localStorage，之後補送。`WebGameOutbox.submit(payload, opts)` 取代 `WebGameApi.submitSession`（參數、回傳相同）。載入時自動補送一次。規則見下方「成績怎麼送」。在 `api.js` 之後載入。 |
 | `stage-clear.js`、`stage-clear.css` | 過關畫面 | 共用的關卡結束面板。 |
 | `fonts/MaokenAssortedSans-TC.woff2` | 所有頁面 | 全站唯一一份字型（SIL OFL）。由原本的 TTF 用 `pyftsubset 原檔.ttf --unicodes="*" --flavor=woff2` 轉成 woff2，字數不變。各頁的 `@font-face` 都指到這裡，不要再複製到各資料夾。 |
@@ -47,8 +47,9 @@
 
 動物追擊令、漂浮泡泡、指令出擊、勇闖迷宮（單人與雙人）都透過 `WebGameOutbox.submit` 送成績。賽道攔截有自己的一套（`dccs_pending_*`，見 `DCCS_single/README.md`）：永久拒絕與暫時失敗的判斷相同，但每次失敗各留一筆（不合併同一局）。它自己只在開啟賽道攔截時補送；選遊戲頁與另外四款遊戲載入時，`score-outbox.js` 也會替它補送 `dccs_pending_*`（被拒的移到 `dccs_rejected_*`）。
 
-- **留底**：每次送失敗（連不上、逾時、後端回非 2xx）就把成績本文存進 localStorage，key 是 `webgame_pending_<毫秒>_<亂數>`，不含 token。不必等學生按離開，直接關掉分頁也留得住。同一位學生同一局（同一個 `submissionId`）只留一筆：第 6 關取代第 3 關，較低的關卡不會蓋掉較高的。之後同一局送成功就刪掉。
-- **補送**：選遊戲頁與這四款遊戲的頁面載入時（登入驗證通過後）在背景補送一次，不擋住遊戲開始。沿用原本的 `submissionId`，後端認得同一筆，不會多存一列。
+- **留底**：送出**前**就把成績本文存進 localStorage，key 是 `webgame_pending_<毫秒>_<亂數>`，不含 token；送成功才刪掉，失敗（連不上、逾時、後端回非 2xx）就留著。請求還在路上時直接關掉分頁、或雙人另一位的 401 讓頁面導走，成績也已經留在這台電腦。同一位學生同一局（同一個 `submissionId`）只留一筆：第 6 關取代第 3 關，較低的關卡不會蓋掉較高的。同一個 `submissionId` 重送，後端只存一列，所以先留底沒有副作用。
+- **送出中**：送出期間另存 `webgame_sending_<暫存的 key>`（值是開始送的毫秒），送完就刪。補送（這一頁或別的分頁）看到一分鐘內的標記就跳過那一筆，不會和進行中的送出同時送；頁面關掉（`pagehide`）時拿掉這一頁的標記，下一頁可以馬上補送；當掉沒拿掉的標記超過一分鐘就不算數。補送送完時，暫存若已被同一局較高的關卡取代就留著，不會刪掉還沒存好的那筆。送出期間也交給 `leave-confirm.js` 的 `trackSave`，直接關分頁時跳離開詢問。賽道攔截的 `dccs_pending_*` 用同一種標記。
+- **補送**：選遊戲頁與這四款遊戲的頁面載入時（登入驗證通過後）在背景補送一次，不擋住遊戲開始；正在送的（見「送出中」）跳過。沿用原本的 `submissionId`，後端認得同一筆，不會多存一列。
 - **只送本人的**：成績的 `grade`／`caseId`／`school` 與目前登入的學生不同就略過、留在原處，不會用別人的登入送出。
 - **雙人成績**：後端要搭檔的 token，所以單人登入時不送，留到這位學生下次雙人登入（搭檔不必是原本那位）才送。
 - **永久拒絕**：後端回 400～499（401、403、408、429 除外，例如 422 數值超出範圍、409 當天場次已滿）時，把那一筆移到 `webgame_rejected_*`，不再重送，也不擋住後面的成績。選遊戲頁會提醒「這台電腦有 N 筆成績沒有存進系統，請告訴老師」，按「查看」可看清單並下載成 JSON 檔（`WebGameOutbox.listAllRejected()`，連同賽道攔截的 `dccs_rejected_*`，不分學生）。下載不會刪除資料。

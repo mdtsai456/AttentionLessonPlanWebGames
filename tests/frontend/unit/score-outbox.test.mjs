@@ -30,7 +30,7 @@ function score(student, stage, extra = {}) {
 }
 
 /** respond(payload, opts) 回傳 HTTP 狀態碼，或丟出錯誤（連不上）。 */
-function outbox({ stored = {}, bodies = [ME], mode = 'single', respond = () => 201 } = {}) {
+function outbox({ stored = {}, bodies = [ME], mode = 'single', respond = () => 201, extra = {} } = {}) {
   const storage = fakeStorage(stored);
   const calls = [];
   const same = (a, b) => a.grade === b.grade && a.caseId === b.caseId && a.school === b.school;
@@ -51,6 +51,7 @@ function outbox({ stored = {}, bodies = [ME], mode = 'single', respond = () => 2
         return { status, ok: status >= 200 && status < 300 };
       },
     },
+    ...extra,
   };
   vm.runInNewContext(SOURCE, { window, console: { error() {}, warn() {} } });
   const pending = () => Object.entries(storage.dump()).filter(([key]) => key.startsWith('webgame_pending_')).map(([, value]) => JSON.parse(value));
@@ -252,4 +253,118 @@ test('補送：賽道攔截的成績被永久拒絕時移到 dccs_rejected_*', a
   assert.equal(result.rejected, 1);
   assert.equal(storage.getItem('dccs_pending_1'), null);
   assert.equal(storage.getItem('dccs_rejected_1'), JSON.stringify(mine));
+});
+
+// #145：送出前就先留底。請求還在路上時關掉分頁、或雙人另一位的 401 讓頁面導走，成績也已經在這台電腦。
+function deferred() {
+  let resolve;
+  const promise = new Promise((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
+test('submit：送出前就先留底，請求還在路上時已經在 localStorage；送成功才刪掉', async () => {
+  const reply = deferred();
+  const { instance, pending } = outbox({ respond: () => reply.promise });
+  const saving = instance.submit(score(ME, 6));
+  assert.deepEqual(pending(), [score(ME, 6)]);
+  reply.resolve(201);
+  await saving;
+  assert.deepEqual(pending(), []);
+});
+
+test('submit：送出途中暫存被清掉，送失敗時再留一次', async () => {
+  const reply = deferred();
+  const { instance, pending, storage } = outbox({ respond: () => reply.promise });
+  const saving = instance.submit(score(ME, 6));
+  for (const [key] of Object.entries(storage.dump())) storage.removeItem(key);
+  reply.resolve(500);
+  await saving;
+  assert.deepEqual(pending(), [score(ME, 6)]);
+});
+
+test('補送：不會再送一次同一頁正在 submit 的成績', async () => {
+  const reply = deferred();
+  const { instance, calls, pending } = outbox({ respond: () => reply.promise });
+  await instance.flush();
+  const saving = instance.submit(score(ME, 6));
+  const result = await instance.flush();
+  assert.equal(calls.length, 1);
+  assert.equal(result.attempted, 0);
+  reply.resolve(201);
+  await saving;
+  assert.deepEqual(pending(), []);
+});
+
+test('補送：別的分頁正在送（webgame_sending_ 標記一分鐘內）就跳過，標記過期才送', async () => {
+  const key = 'webgame_pending_1';
+  const fresh = outbox({ stored: { [key]: JSON.stringify(score(ME, 6)), [`webgame_sending_${key}`]: String(Date.now()) } });
+  const skipped = await fresh.instance.flush();
+  assert.equal(fresh.calls.length, 0);
+  assert.equal(skipped.attempted, 0);
+  assert.equal(fresh.pending().length, 1);
+
+  const stale = outbox({ stored: { [key]: JSON.stringify(score(ME, 6)), [`webgame_sending_${key}`]: String(Date.now() - 120_000) } });
+  await stale.instance.flush();
+  assert.equal(stale.calls.length, 1);
+  assert.deepEqual(stale.pending(), []);
+  assert.equal(stale.storage.getItem(`webgame_sending_${key}`), null);
+});
+
+test('submit：送出期間留 webgame_sending_ 標記讓別的分頁跳過，送完就拿掉', async () => {
+  const reply = deferred();
+  const { instance, storage } = outbox({ respond: () => reply.promise });
+  const saving = instance.submit(score(ME, 6));
+  const markers = () => Object.keys(storage.dump()).filter((key) => key.startsWith('webgame_sending_'));
+  assert.equal(markers().length, 1);
+  assert.ok(storage.getItem(markers()[0].replace('webgame_sending_', '')), '標記指向那筆暫存');
+  reply.resolve(500);
+  await saving;
+  assert.deepEqual(markers(), []);
+});
+
+test('頁面關掉（pagehide）時拿掉這一頁的送出標記：請求會被中斷，下一頁要能馬上補送', async () => {
+  const listeners = {};
+  const reply = deferred();
+  const { instance, storage } = outbox({
+    respond: () => reply.promise,
+    extra: { addEventListener: (type, fn) => { (listeners[type] ||= []).push(fn); } },
+  });
+  void instance.submit(score(ME, 6));
+  assert.ok(Object.keys(storage.dump()).some((key) => key.startsWith('webgame_sending_')));
+  listeners.pagehide.forEach((fn) => fn({ persisted: false }));
+  assert.equal(Object.keys(storage.dump()).some((key) => key.startsWith('webgame_sending_')), false);
+  assert.equal(Object.keys(storage.dump()).filter((key) => key.startsWith('webgame_pending_')).length, 1);
+});
+
+test('補送：送出途中同一局被換成較高關卡，送完不會把較高的那筆刪掉', async () => {
+  const replies = [];
+  const { instance, pending } = outbox({
+    stored: { webgame_pending_1: JSON.stringify(score(ME, 3)) },
+    respond: () => { const reply = deferred(); replies.push(reply); return reply.promise; },
+  });
+  // 載入時的自動補送正在送第 3 關。
+  assert.equal(replies.length, 1);
+  const saving = instance.submit(score(ME, 6));
+  assert.deepEqual(pending(), [score(ME, 6)]);
+  replies[1].resolve(500);
+  await saving;
+  replies[0].resolve(201);
+  await instance.flush();
+  assert.deepEqual(pending(), [score(ME, 6)]);
+});
+
+test('submit：送出期間交給 trackSave，離開提醒才知道成績還在送', async () => {
+  const tracked = [];
+  const reply = deferred();
+  const { instance } = outbox({ respond: () => reply.promise, extra: { trackSave: (promise) => { tracked.push(promise); return promise; } } });
+  const saving = instance.submit(score(ME, 6));
+  assert.equal(tracked.length, 1);
+  let settled = false;
+  tracked[0].then(() => { settled = true; }, () => { settled = true; });
+  await Promise.resolve();
+  assert.equal(settled, false);
+  reply.resolve(201);
+  await saving;
+  await Promise.resolve();
+  assert.equal(settled, true);
 });

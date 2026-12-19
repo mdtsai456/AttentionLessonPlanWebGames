@@ -21,7 +21,7 @@ async function openClientPage(page, { runtime = false } = {}) {
   await page.evaluate(async () => {
     // 沒有登入資料：只留 uuid，送出走一般 fetch，不走 WebGameApi.submitSession。
     window.WebGameApi = { uuid: window.WebGameApi.uuid };
-    window.client = await import('/DCCS_single/js/net/client.js?v=5');
+    window.client = await import('/DCCS_single/js/net/client.js?v=6');
   });
 }
 
@@ -187,4 +187,79 @@ test('遊戲暫停中（例如確定離開後）送出仍會逾時：逾時不�
   expect(await page.evaluate(() => window.WebGameRuntime.paused)).toBe(true);
   expect(await page.evaluate(() => window.client.listPendingResults().map((p) => p.payload)))
     .toEqual([sentPayload]);
+});
+
+// #145：送出前就先暫存。請求還在路上時關掉分頁（或雙人另一位的 401 讓頁面導走），成績也已經在這台電腦。
+test('送出前就先暫存：請求還在路上時已在待送，成功後才刪掉；失敗時只留一筆', async ({ page }) => {
+  const held = [];
+  await page.route(`**${SUBMIT_PATH}`, (route) => { held.push(route); });
+  const request = page.waitForRequest(`**${SUBMIT_PATH}`);
+  await page.evaluate(({ payload, url }) => {
+    window.result = null;
+    void window.client.submitResult(payload, { url }).then((result) => { window.result = result; });
+  }, { payload, url: SUBMIT_PATH });
+  await request;
+  expect(await page.evaluate(() => window.client.listPendingResults().map((p) => p.payload)))
+    .toEqual([sentPayload]);
+  await held[0].fulfill({ status: 201, body: '{}' });
+  await expect.poll(() => page.evaluate(() => window.result?.ok)).toBe(true);
+  expect(await page.evaluate(() => window.client.listPendingResults())).toEqual([]);
+
+  await page.unroute(`**${SUBMIT_PATH}`);
+  await page.route(`**${SUBMIT_PATH}`, (route) => route.fulfill({ status: 500, body: 'unavailable' }));
+  expect(await page.evaluate(({ payload, url }) => window.client.submitResult(payload, { url }),
+    { payload, url: SUBMIT_PATH })).toMatchObject({ ok: false });
+  expect(await page.evaluate(() => window.client.listPendingResults().map((p) => p.payload)))
+    .toEqual([sentPayload]);
+});
+
+test('送出期間留 webgame_sending_ 標記，補送不會再送那一筆；送完拿掉標記', async ({ page }) => {
+  const held = [];
+  await page.route(`**${SUBMIT_PATH}`, (route) => { held.push(route); });
+  const request = page.waitForRequest(`**${SUBMIT_PATH}`);
+  await page.evaluate(({ payload, url }) => {
+    window.result = null;
+    void window.client.submitResult(payload, { url }).then((result) => { window.result = result; });
+  }, { payload, url: SUBMIT_PATH });
+  await request;
+  const markers = () => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('webgame_sending_')));
+  const [marker] = await markers();
+  expect(marker).toBe(`webgame_sending_${(await page.evaluate(() => window.client.listPendingResults()))[0].key}`);
+  expect(await page.evaluate((url) => window.client.flushPendingResults({ url }), SUBMIT_PATH))
+    .toEqual({ attempted: 0, sent: 0, failed: 0, rejected: 0 });
+  expect(held).toHaveLength(1);
+  await held[0].fulfill({ status: 500, body: 'unavailable' });
+  await expect.poll(() => page.evaluate(() => window.result?.ok)).toBe(false);
+  expect(await markers()).toEqual([]);
+});
+
+test('別的分頁的送出標記過期（超過一分鐘）就照常補送', async ({ page }) => {
+  await page.route(`**${SUBMIT_PATH}`, (route) => route.fulfill({ status: 201, body: '{}' }));
+  await page.evaluate((stored) => {
+    localStorage.setItem('dccs_pending_1', JSON.stringify(stored));
+    localStorage.setItem('webgame_sending_dccs_pending_1', String(Date.now() - 120_000));
+  }, { ...payload, data: { ...payload.data, submissionId: '11111111-2222-4333-8444-555555555555' } });
+  expect(await page.evaluate((url) => window.client.flushPendingResults({ url }), SUBMIT_PATH))
+    .toMatchObject({ attempted: 1, sent: 1 });
+  expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
+});
+
+test('送出期間交給 trackSave（shared/leave-confirm.js），關分頁時繼續跳離開詢問', async ({ page }) => {
+  const held = [];
+  await page.route(`**${SUBMIT_PATH}`, (route) => { held.push(route); });
+  const request = page.waitForRequest(`**${SUBMIT_PATH}`);
+  await page.evaluate(({ payload, url }) => {
+    window.tracked = [];
+    window.trackSave = (promise) => {
+      const entry = { settled: false };
+      window.tracked.push(entry);
+      promise.then(() => { entry.settled = true; }, () => { entry.settled = true; });
+      return promise;
+    };
+    void window.client.submitResult(payload, { url });
+  }, { payload, url: SUBMIT_PATH });
+  await request;
+  expect(await page.evaluate(() => window.tracked)).toEqual([{ settled: false }]);
+  await held[0].fulfill({ status: 201, body: '{}' });
+  await expect.poll(() => page.evaluate(() => window.tracked)).toEqual([{ settled: true }]);
 });

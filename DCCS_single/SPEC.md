@@ -815,11 +815,14 @@ export async function flushPendingResults({ url = resolveSubmitUrl() } = {}) -> 
 - `submitResult` 的**預設**目標由 `js/net/apiBase.js` 的 `resolveSubmitUrl()`
   決定（見 4.13b）。**本模組內不得寫死任何外部網址**；要送到別處由呼叫端用
   第二個參數明示覆寫（`mountDCCS` 的 `submitUrl` 會傳進來）。
-  送失敗時把整包 JSON 存進 `localStorage`（key 前綴 `dccs_pending_`）
-  並回傳 `ok: false`。
+  送出**前**就把整包 JSON 存進 `localStorage`（key 前綴 `dccs_pending_`），
+  送成功才刪掉；失敗時留著並回傳 `ok: false`。請求還在路上時關掉分頁，成績也已經在本機。
+  送出期間另存 `webgame_sending_<暫存的 key>`（開始送的毫秒，送完就刪、`pagehide` 時也刪），
+  `flushPendingResults` 與 `shared/score-outbox.js` 看到一分鐘內的標記就跳過那一筆；
+  也把這次送出交給 `window.trackSave`（`shared/leave-confirm.js`），送出期間關分頁會跳離開詢問。
 - `flushPendingResults` 重送所有暫存成績，**成功的才刪掉**，失敗就整批留到
   下次；遇到第一個失敗即停止（多半是伺服器仍未就緒，continue 也只是白試）。
-  它**不得**走 `submitResult`——那支失敗時會再寫一筆新的暫存，重送一旦失敗
+  它**不得**走 `submitResult`——那支每次送出都會寫一筆新的暫存，重送一旦失敗
   會讓暫存無限增生。`listPendingResults` 順便清掉 JSON 已損毀的殘留。
 - 暫存 key 為 `dccs_pending_<毫秒>_<亂數>`；亂數是必要的，雙人模式兩位玩家
   會在同一毫秒送出，只用時間戳會互相覆蓋。
@@ -1131,8 +1134,8 @@ settle 時解除，不得殘留到遊戲中。
 成績 `POST` 到中介平台的 `POST /api/sessions`（見 `backend/routers/sessions.py`），
 由後端寫進 MariaDB。端點解析見 4.13b。
 
-送不出去時整包 JSON 留在瀏覽器 `localStorage`（key 前綴 `dccs_pending_`），
-下次開場由 `flushPendingResults()` 重送（見 4.13）。**不再有本機 txt 落地**
+送出前整包 JSON 先存進瀏覽器 `localStorage`（key 前綴 `dccs_pending_`），送成功才刪；
+送不出去的下次開場由 `flushPendingResults()` 重送（見 4.13）。**不再有本機 txt 落地**
 ——先前那支 `serve.py` 已整併進中介平台後端，落地檔在雲端部署上也是暫存性質，
 留著只會讓人誤以為資料安全。
 
