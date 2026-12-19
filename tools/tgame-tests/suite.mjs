@@ -581,6 +581,15 @@ for(const game of ['TGame_single','TGame_double']){
       assert.ok(!r.seen.includes('fish'),`「可以吃的食物」不得以魚當錯誤選項：${r.seen}`);assert.ok(!r.preload.includes('fish'));
     }finally{await t.close();}
   });
+  await test(`images ${game} 讀不到 CSV 時預設第 4 關「下雨時用的」不會出現雨靴`,async()=>{
+    const t=await gamePage(game,{noCsv:true});try{
+      await t.ready();
+      const r=await t.page.evaluate(()=>{const seen=new Set();for(let i=0;i<500;i++){const q=makeQuestion(4,i);seen.add(q.leftItem);seen.add(q.rightItem);}return {usingDefault:stageRules===DEFAULT_STAGE_RULES,prompt:stageRules[3].prompt,seen:[...seen],preload:levelItemIds(4)};});
+      assert.ok(r.usingDefault,'應使用預設題目');assert.match(r.prompt,/下雨時用的/);
+      assert.ok(r.seen.includes('umbrella'),`正確選項應是雨傘：${r.seen}`);
+      assert.ok(!r.seen.includes('boot'),`「下雨時用的」不得以雨靴當錯誤選項：${r.seen}`);assert.ok(!r.preload.includes('boot'));
+    }finally{await t.close();}
+  });
 }
 await test('round TGame_double 按鍵開始前的等待不計入反應時間',async()=>{
   const t=await gamePage('TGame_double');try{

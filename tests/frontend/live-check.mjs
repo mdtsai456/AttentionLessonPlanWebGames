@@ -3,6 +3,18 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 const base = process.env.LIVE_BASE_URL || 'http://127.0.0.1:19368';
 assert.ok(['localhost', '127.0.0.1'].includes(new URL(base).hostname), '只允許本機測試服務');
+// 登入帳號：後端指派的 S###／T###，只收 ASCII 英數字（62dd04b 起其他寫法一律當成不存在）。
+// 預設是 seed.py 灌進 _test 庫的學生 S001、S002（同場域）與老師 T001，密碼都是 seed 的測試密碼；
+// 帳號編號不同或密碼另外設過時，用環境變數指定。做法見 tests/README.md 的「全站流程」。
+const accounts = {
+  students: [process.env.LIVE_STUDENT1 || 'S001', process.env.LIVE_STUDENT2 || 'S002'],
+  studentPassword: process.env.LIVE_STUDENT_PASSWORD || 'test1234',
+  teacher: process.env.LIVE_TEACHER || 'T001',
+  teacherPassword: process.env.LIVE_TEACHER_PASSWORD || 'test1234',
+};
+for (const account of [...accounts.students, accounts.teacher]) {
+  assert.match(account, /^[A-Za-z0-9]+$/, `登入帳號只能是英數字（例如 S001、T001）：${account}`);
+}
 const browser = await chromium.launch();
 const result = { flows: [], sessions: [] };
 const games = [
@@ -20,13 +32,15 @@ async function login(page, mode) {
   await page.click('[data-role="student"]');
   await page.click(`[data-mode="${mode === 'double' ? 'dual' : 'single'}"]`);
   for (let index = 0; index < (mode === 'double' ? 2 : 1); index++) {
-    await page.fill(`[name="username-${index}"]`, index ? 'browser-two' : 'browser-one');
-    await page.fill(`[name="password-${index}"]`, 'browser-test-pw');
+    await page.fill(`[name="username-${index}"]`, accounts.students[index]);
+    await page.fill(`[name="password-${index}"]`, accounts.studentPassword);
     await page.fill(`[name="day-${index}"]`, '3');
   }
   await page.click('#login-form [type="submit"]');
   await page.waitForURL('**/app/Select/index.html');
   await ready(page);
+  // 成績的 caseId 要是登入的這幾位學生（帳號可換，不寫死個案編號）。
+  return page.evaluate((count) => Array.from({ length: count }, (_, index) => sessionStorage.getItem(`student${index + 1}_case`)), mode === 'double' ? 2 : 1);
 }
 try {
   for (const mode of ['single', 'double']) {
@@ -41,7 +55,8 @@ try {
         saved.body = await response.json().catch(() => null);
       }
     });
-    await login(page, mode);
+    const caseIds = await login(page, mode);
+    assert.ok(caseIds.every(Boolean), `登入後沒有學生資料：${caseIds}`);
     for (const [id, label, single, double] of games) {
       if (mode === 'double' && !double) continue;
       await page.goto(base + '/app/Select/index.html');
@@ -107,7 +122,7 @@ try {
         assert.ok(pairIds.every((id) => typeof id === 'string' && id.length > 0), label);
         assert.equal(pairIds[0], pairIds[1], label);
       }
-      assert.deepEqual(mine.map((save) => save.request.data.caseId).sort(), mode === 'double' ? ['S88', 'S99'] : ['S99']);
+      assert.deepEqual(mine.map((save) => save.request.data.caseId).sort(), [...caseIds].sort());
       result.flows.push({ mode, game: label, records: mine.length });
       result.sessions.push(...mine.map((save) => ({ sessionId: save.body?.sessionId, ...save.request.data, stats: undefined })));
       console.log(`${mode} ${label}：${mine.length} 筆 201`);
@@ -118,8 +133,8 @@ try {
   const teacherPage = await teacherContext.newPage();
   await teacherPage.goto(base + '/app/Home/index.html');
   await teacherPage.click('[data-role="teacher"]');
-  await teacherPage.fill('[name="username-0"]', 'browser-teacher');
-  await teacherPage.fill('[name="password-0"]', 'browser-test-pw');
+  await teacherPage.fill('[name="username-0"]', accounts.teacher);
+  await teacherPage.fill('[name="password-0"]', accounts.teacherPassword);
   await teacherPage.click('#login-form [type="submit"]');
   await teacherPage.waitForURL('**/app/Teacher_platform/index.html');
   await teacherPage.waitForFunction(() => document.querySelectorAll('#student-select option').length > 1);

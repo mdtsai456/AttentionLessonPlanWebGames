@@ -1,6 +1,6 @@
 // 指令出擊（IM_single）回歸測試：點門、側門自動走路、存檔次數、前往題計時、背包滿提示、長按空白鍵、中場存檔統計。
 import { test, expect } from "@playwright/test";
-import { STUDENT, loginAs, recordWrites } from "./helpers.mjs";
+import { STUDENT, loginAs, recordWrites, waitForPageScripts } from "./helpers.mjs";
 
 const GAME = "IM_single/index.html";
 
@@ -80,6 +80,24 @@ test("#12 點左右側門，自動走路會走到並進門（不會在邊界原�
 
   await page.waitForFunction(() => state.row === 0 && state.col === 1, null, { timeout: 6000 });
   expect(await page.evaluate(() => state.walkTarget)).toBeNull();
+});
+
+// 側門在可走範圍（10～90）外的 8／92。進門後小狗要直接站在範圍內，不能先畫在 8／92、第一次移動才被拉回（#55）。
+test("#55 走過左右側門進入下一個房間，小狗一進門就在可走範圍內", async ({ page }) => {
+  await openGame(page);
+  await waitForPageScripts(page);
+  await beginStage(page);
+  await fixStartRoom(page, { doors: ["right"], playerX: 50 });
+
+  const enter = (dir) => page.evaluate(async (dir) => {
+    await useDoor(dir);
+    return { row: state.row, col: state.col, x: state.playerX, left: document.getElementById("player").style.left };
+  }, dir);
+
+  // 從右門出去，由下一個房間的左側進來。
+  expect(await enter("right")).toEqual({ row: 0, col: 1, x: 10, left: "10%" });
+  // 再從左門回去，由原本房間的右側進來。
+  expect(await enter("left")).toEqual({ row: 0, col: 0, x: 90, left: "90%" });
 });
 
 test("#27 按住空白鍵（自動重複）不會反覆撿起又放回", async ({ page }) => {

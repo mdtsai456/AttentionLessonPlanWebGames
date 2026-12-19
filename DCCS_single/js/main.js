@@ -3,7 +3,7 @@
 import { mountDCCS } from './dccs.js?v=15';
 import { flushPendingResults } from './net/client.js?v=8';
 import { readLobbySession, returnToLobby } from './lobby.js?v=2';
-import { readSessionSecondsOverride, markDebugSession } from './debugParams.js';
+import { readSessionSecondsOverride, readSeedOverride, markDebugSession } from './debugParams.js?v=2';
 
 function goHome() {
   window.location.href = '../Home/index.html';
@@ -30,13 +30,6 @@ function studentFromHome() {
   };
 }
 
-function parseSeed() {
-  const seedParam = new URLSearchParams(window.location.search).get('seed');
-  if (seedParam === null || seedParam === '') return undefined;
-  const n = Number(seedParam);
-  return Number.isNaN(n) ? undefined : n;
-}
-
 async function main() {
   const student = studentFromHome();
   if (student === 'redirect') return;
@@ -59,7 +52,8 @@ async function main() {
     container: document.getElementById('game-root'),
     student,
     startLevel,
-    seed: parseSeed(),
+    // ?seed=、?sessionSeconds= 只在本機開發時生效（debugParams.js）。
+    seed: readSeedOverride(),
     showTutorial: false,
     autoStart: true,
     viewportAspect: null,

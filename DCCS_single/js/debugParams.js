@@ -1,18 +1,54 @@
-// sessionSeconds 僅供開發驗收。縮短場次仍會送出成績，啟用時須顯示警告。
+// 除錯參數（?sessionSeconds=、?seed=）僅供開發驗收，只在本機開發時生效。
+// 正式站忽略它們：改了場次長度或題目順序，成績照樣會送出（#55）。
+// 縮短場次仍會送出成績，啟用時須顯示警告。
 
 const MIN_SECONDS = 5;
 const MAX_SECONDS = 3600;
 
+// 本機開發的主機名稱。location.hostname 的 IPv6 會帶方括號（[::1]）。
+const LOCAL_DEV_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
+
 /**
- * 讀取 ?sessionSeconds=。未提供或無效時，回傳 null。
- * @param {string} [search] 預設使用目前網址的 query string
- * @returns {number | null}
+ * 是否為本機開發（localhost、127.0.0.1、[::1]）。
+ * @param {string} [hostname] 預設使用目前網址的主機名稱
+ * @returns {boolean}
  */
-export function readSessionSecondsOverride(search) {
+export function isLocalDevHost(hostname) {
+  const host = hostname === undefined ? window.location.hostname : hostname;
+  return LOCAL_DEV_HOSTS.has(String(host).toLowerCase());
+}
+
+/**
+ * 讀取除錯參數的原始字串。不是本機開發時一律回傳 null（並提醒已忽略）。
+ * @param {string} name
+ * @param {string} [search]
+ * @param {string} [hostname]
+ * @returns {string | null}
+ */
+function readDebugParam(name, search, hostname) {
   const raw =
     new URLSearchParams(
       search === undefined ? window.location.search : search
-    ).get('sessionSeconds');
+    ).get(name);
+
+  if (raw === null) return null;
+
+  if (!isLocalDevHost(hostname)) {
+    console.warn(`${name} 只在本機開發時生效，已忽略：${raw}`);
+    return null;
+  }
+
+  return raw;
+}
+
+/**
+ * 讀取 ?sessionSeconds=。未提供、無效或不是本機開發時，回傳 null。
+ * @param {string} [search] 預設使用目前網址的 query string
+ * @param {string} [hostname] 預設使用目前網址的主機名稱
+ * @returns {number | null}
+ */
+export function readSessionSecondsOverride(search, hostname) {
+  const raw = readDebugParam('sessionSeconds', search, hostname);
 
   if (raw === null || raw.trim() === '') return null;
 
@@ -31,6 +67,19 @@ export function readSessionSecondsOverride(search) {
   }
 
   return seconds;
+}
+
+/**
+ * 讀取 ?seed=（固定亂數）。未提供、不是數字或不是本機開發時，回傳 undefined。
+ * @param {string} [search] 預設使用目前網址的 query string
+ * @param {string} [hostname] 預設使用目前網址的主機名稱
+ * @returns {number | undefined}
+ */
+export function readSeedOverride(search, hostname) {
+  const raw = readDebugParam('seed', search, hostname);
+  if (raw === null || raw === '') return undefined;
+  const n = Number(raw);
+  return Number.isNaN(n) ? undefined : n;
 }
 
 /**

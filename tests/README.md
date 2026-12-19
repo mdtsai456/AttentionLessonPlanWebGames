@@ -59,7 +59,10 @@ npm test
 - `unit/runtime.test.mjs`、`e2e/clock-jump.spec.mjs`：遊戲排程的暫停與恢復（`shared/game-runtime.js`）。#150：裝置時鐘中途被調快或調慢，關卡截止、時長和暫停的剩餘時間照實際經過的時間算，`startTime`／`endTime` 不會倒過來。
 - `E2E_PORT` 可指定連接埠，已被佔用就失敗。`SITE_ROOT` 可改測另一份程式。
 - bfcache 的測試要用完整版 Chromium（`channel: chromium`）。電腦不准執行 Playwright 下載的 `chrome.exe`（啟動時出現 `spawn UNKNOWN`）時，設 `E2E_BFCACHE_CHANNEL=chrome` 改用已安裝的 Google Chrome。
-- 真實後端與 MariaDB 的瀏覽器檢查是 `LIVE_BASE_URL=http://127.0.0.1:19368 node live-check.mjs`。腳本只接受本機網址。先備好測試帳號再啟動後端，做法見專案根目錄 README 的測試表，以及 [`../backend/README.md`](../backend/README.md)。
+- 真實後端與 MariaDB 的瀏覽器檢查是 `LIVE_BASE_URL=http://127.0.0.1:19368 node live-check.mjs`。腳本只接受本機網址，會在資料庫寫入成績，只能接名稱結尾 `_test` 的測試庫。先備好測試帳號再啟動後端，做法見專案根目錄 README 的測試表，以及 [`../backend/README.md`](../backend/README.md) 的「測試庫登入帳號」：
+  - 帳號是後端指派的 `S###`／`T###`，只收英數字（2026-12-18 起含其他字元的帳號一律當成不存在、回 401）。預設學生 `S001`、`S002`（雙人時兩位一起登入），老師 `T001`；老師要和兩位學生同一個場域，老師平台才看得到他們。
+  - 在 `backend/` 對測試庫跑 `uv run python seed_directory.py`（場域與老師）與 `uv run python seed.py`（清空後灌 18 位假學生，密碼都是 seed 的測試密碼 `test1234`，`S001`～`S006` 和 `T001` 都是 KMU）。老師的密碼是 `seed_directory.py` 隨機產生的，用 `uv run python manage_passwords.py teacher KMU 吳老師 --ask` 重設（至少 8 個字）。
+  - 帳號編號或密碼不同時用環境變數指定：`LIVE_STUDENT1`、`LIVE_STUDENT2`、`LIVE_TEACHER`、`LIVE_STUDENT_PASSWORD`、`LIVE_TEACHER_PASSWORD`（密碼預設都是 `test1234`）。自己設的密碼不要寫進檔案，也不要直接打在指令上留在 shell 歷史，例如先 `read -rs LIVE_TEACHER_PASSWORD && export LIVE_TEACHER_PASSWORD`。
 
 ## 動物追擊令
 
