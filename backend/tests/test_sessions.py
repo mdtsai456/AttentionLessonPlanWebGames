@@ -488,7 +488,7 @@ def test_post_session_rejects_out_of_range_timestamp(write_calls):
         (
             pymysql.IntegrityError(1452, "foreign key"),
             400,
-            "未知的場域（school 尚未登記）",
+            "找不到這位學生，成績沒有存進系統",
         ),
         (pymysql.IntegrityError(1048, "column cannot be null"), 500, "資料庫寫入失敗"),
         (RuntimeError("host=secret-db user=root"), 500, "資料庫寫入失敗"),
