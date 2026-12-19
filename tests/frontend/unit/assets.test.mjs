@@ -138,3 +138,47 @@ test('逾時期限涵蓋 response.json，晚到的內容不會換掉空清單', 
   await Promise.resolve();
   assert.equal(run.timers.size, 0);
 });
+
+// WebGameApi.fetchAssets：除了清單，還回報有沒有因為素材服務出錯而改用內建圖片（#154）。
+const plain = (value) => JSON.parse(JSON.stringify(value));
+
+test('fetchAssets：查成功回清單與 fallback null；老師沒上傳也是 null', async () => {
+  const withFiles = harness(async () => ok({ available: true, ...body('DAT', ['https://assets.example/cat.png']) }));
+  assert.deepEqual(plain(await withFiles.api.fetchAssets('DAT')), { files: ['https://assets.example/cat.png'], fallback: null });
+
+  const empty = harness(async () => ok({ available: true, ...body('DAT', []) }));
+  assert.deepEqual(plain(await empty.api.fetchAssets('DAT')), { files: [], fallback: null });
+});
+
+test('fetchAssets：後端說素材服務沒回應（available false）是 asset-unavailable', async () => {
+  const run = harness(async () => ok({ available: false, ...body('EFT', []) }));
+
+  assert.deepEqual(plain(await run.api.fetchAssets('EFT')), { files: [], fallback: 'asset-unavailable' });
+});
+
+test('fetchAssets：沒 token、HTTP 錯誤、壞 JSON、回應不是物件與斷線都是 asset-unavailable', async () => {
+  const failures = [
+    [async () => ({ ok: false, status: 500, json: async () => ({}) }), {}],
+    [async () => ({ ok: false, status: 401, json: async () => ({}) }), {}],
+    [async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('bad JSON'); } }), {}],
+    [async () => ok(null), {}],
+    [async () => { throw new TypeError('offline'); }, {}],
+    [undefined, { auth: false }],
+  ];
+  for (const [fetchImpl, options] of failures) {
+    const run = harness(fetchImpl, options);
+    assert.deepEqual(plain(await run.api.fetchAssets('DAT')), { files: [], fallback: 'asset-unavailable' });
+    assert.equal(run.timers.size, 0);
+  }
+});
+
+test('fetchAssets：逾時是 asset-timeout', async () => {
+  const run = harness(() => new Promise(() => {}));
+
+  const result = run.api.fetchAssets('DAT', { timeoutMs: 20 });
+  await Promise.resolve();
+  run.expire();
+
+  assert.deepEqual(plain(await result), { files: [], fallback: 'asset-timeout' });
+  assert.equal(run.timers.size, 0);
+});

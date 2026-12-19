@@ -199,18 +199,22 @@
 
   /**
    * 老師在素材服務替學生上傳的圖（動物追擊令、漂浮泡泡共用）。後端 /assets/me 用這位玩家的
-   * 登入帳號查，回傳完整網址。沒登入、失敗或逾時都回空陣列，遊戲改用內建圖片。
+   * 登入帳號查，回傳完整網址。沒登入、失敗或逾時都回空清單，遊戲改用內建圖片。
    * game："DAT" 或 "EFT"；player：1，或雙人的第二位 2。
+   * 回傳 { files, fallback }。fallback 記進成績（shared/assets-used.js，#154）：
+   * 逾時是 asset-timeout；沒 token、連不上、回錯誤、回應壞掉或後端說素材服務沒回應
+   * （available: false）是 asset-unavailable；查成功是 null（老師沒上傳也是 null）。
    */
-  async function fetchAssetFiles(game, { player = 1, timeoutMs = ASSET_TIMEOUT_MS } = {}) {
+  async function fetchAssets(game, { player = 1, timeoutMs = ASSET_TIMEOUT_MS } = {}) {
+    const unavailable = { files: [], fallback: "asset-unavailable" };
     const auth = global.WebGameAuth;
     const token = auth && auth.session && auth.session.tokens ? auth.session.tokens[player - 1] : "";
-    if (!token) return [];
+    if (!token) return unavailable;
     const controller = new AbortController();
     let timer;
     const deadline = new Promise((resolve) => {
       timer = global.setTimeout(() => {
-        resolve([]);
+        resolve({ files: [], fallback: "asset-timeout" });
         controller.abort();
       }, timeoutMs);
     });
@@ -221,11 +225,12 @@
           signal: controller.signal,
         });
         if (res.status === 401) auth.invalidate();
-        if (!res.ok) return [];
+        if (!res.ok) return unavailable;
         const body = await res.json();
-        return httpUrls(body && body[game] && body[game].assets && body[game].assets.files);
+        if (!body || typeof body !== "object" || body.available === false) return unavailable;
+        return { files: httpUrls(body[game] && body[game].assets && body[game].assets.files), fallback: null };
       } catch (_err) {
-        return [];
+        return unavailable;
       }
     })();
     try {
@@ -233,6 +238,11 @@
     } finally {
       global.clearTimeout(timer);
     }
+  }
+
+  /** 只要清單、不管原因時用（同 fetchAssets 的 files）。 */
+  async function fetchAssetFiles(game, options) {
+    return (await fetchAssets(game, options)).files;
   }
 
   function mapGameId(gameType) {
@@ -353,6 +363,7 @@
     logoutAll,
     storedTokens,
     fetchAttention,
+    fetchAssets,
     fetchAssetFiles,
     mapGameId,
     progressFromRecord,
