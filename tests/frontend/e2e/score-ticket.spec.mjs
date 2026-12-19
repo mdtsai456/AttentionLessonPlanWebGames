@@ -72,11 +72,16 @@ async function playEftToMidBreak(page) {
   await page.goto('EFT_single/EFT_single.html');
   await waitForPageScripts(page);
   await expect(page.locator('#bubble-field .bubble')).toHaveCount(3);
-  for (let stage = 1; stage <= 3; stage++) {
+  for (let stage = 1; stage <= 2; stage++) {
     await page.clock.runFor(65_000);
-    if (stage !== 3) await page.click('.shared-stage-clear-btn');
+    await page.click('.shared-stage-clear-btn');
   }
-  await expect(page.locator('#mid-break-modal')).toBeVisible();
+  // 第 3 關（60 秒）一結束就存檔，存檔等票（3 秒）用的也是這個假時鐘：一次快轉過頭，
+  // 票還沒從網路回來就被判成逾時。快轉到快結束，再每次 1 秒，看到中場畫面就停，之後時間照真實速度走。
+  const midBreak = page.locator('#mid-break-modal');
+  await page.clock.runFor(55_000);
+  for (let step = 0; step < 15 && !(await midBreak.isVisible()); step++) await page.clock.runFor(1_000);
+  await expect(midBreak).toBeVisible();
 }
 
 test('漂浮泡泡：存檔時網路斷掉，別人登入不送，本人再登入補送成功', async ({ page }) => {
@@ -130,7 +135,9 @@ test('開局拿票失敗、存檔時網路恢復：存檔時補拿到票並送�
   const ticketRequests = [];
   await page.route('**/api/sessions/ticket', (route) => {
     ticketRequests.push(route.request().postDataJSON());
-    return ticketRequests.length === 1 ? route.abort() : route.fallback();
+    if (ticketRequests.length === 1) return route.abort();
+    // 存檔時的票晚一點才回來（仍在 3 秒內）：等票不能被快轉的遊戲時鐘提早判成逾時。
+    return new Promise((resolve) => setTimeout(resolve, 500)).then(() => route.fallback());
   });
   await loginAs(page, STUDENT);
   await page.evaluate(() => localStorage.clear());
