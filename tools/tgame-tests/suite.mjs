@@ -48,6 +48,10 @@ async function gamePage(game, { stall = false, width = 1440, height = 810, noCsv
     if (reportKey) {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ records: report[decodeURIComponent(reportKey[1])] || [] }) });
     }
+    // 開局拿成績票（#147）：這套測試不驗票，發一張固定的票。
+    if (route.request().method() === 'POST' && url.pathname.endsWith('/sessions/ticket')) {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ticket: 'test-ticket' }) });
+    }
     if (route.request().method() === 'POST' && url.pathname.endsWith('/sessions')) {
       saves.push(JSON.parse(route.request().postData() || '{}'));
       return route.fulfill({ status: 201, contentType: 'application/json', body: '{}' });

@@ -52,8 +52,9 @@
     <script src="../shared/api-base.js"></script>
     <script src="../shared/login-share.js?v=2" data-restore="manual"></script>
     <script src="../shared/session-timeout.js"></script>
-    <!-- ?v=2：雙人登入改呼叫 loginStudentPair（#138），新的 app.js 不能配到快取裡舊的 api.js。 -->
-    <script src="../shared/api.js?v=2"></script>
+    <!-- api.js 的 ?v= 各頁一致；內容改了就一起加一，新的頁面腳本才不會配到快取裡舊的 api.js
+         （v2：雙人登入改呼叫 loginStudentPair，#138；v3：成績開局票 newSubmissionId 等，#147）。 -->
+    <script src="../shared/api.js?v=3"></script>
     <script src="app.js?v=2"></script>
   </body>
 </html>

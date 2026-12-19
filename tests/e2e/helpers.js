@@ -202,6 +202,16 @@ export async function openGame(browser, origin, { game, mode = 'game', assetFile
       sessionPosts.push(body);
     }
     if (routeOverride && await routeOverride({ route, request: req, url, origin, sessionPosts, placeholderPng })) return;
+    // 開局拿成績票（#147）：這套測試不驗票，發一張固定的票。
+    if (pathname === '/api/sessions/ticket') {
+      const headers = {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+        'Access-Control-Allow-Methods': 'POST',
+      };
+      if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+      return route.fulfill({ status: 200, contentType: 'application/json', headers, body: JSON.stringify({ ticket: 'test-ticket' }) });
+    }
     // 後端報表（決定是否從第 4 關開始）：預設沒有紀錄，照舊從第 1 關開始。要模擬這個課次已完成前半時用 routeOverride。
     if (/\/api\/students\/[^/]+\/report$/.test(pathname)) {
       return route.fulfill({

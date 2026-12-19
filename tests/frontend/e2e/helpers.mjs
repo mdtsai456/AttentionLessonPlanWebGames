@@ -1,4 +1,6 @@
 // E2E 共用：登入狀態與請求記錄。
+import { ticketMatches } from "../fake-ticket.mjs";
+
 export const HOME_URL = /\/Home\/index\.html(?:\?.*)?$/;
 
 // 欄位同 Home/app.js 的 storeStudentSession（單人登入）。
@@ -75,7 +77,8 @@ export async function waitForPageScripts(page) {
 }
 
 /**
- * 攔截所有非 GET 請求。/api/sessions 回傳模擬的 201，其他請求皆阻止。
+ * 攔截所有非 GET 請求。/api/sessions 帶本人這一局的成績票（fake-ticket.mjs）回傳模擬的 201，沒有或不符回 400；
+ * 拿成績票（/api/sessions/ticket）交給測試伺服器、不記錄；其他請求皆阻止。
  * 回傳陣列記錄每筆請求與 JSON body。
  * 攔截請求會讓 Chrome 停用 bfcache，因此 bfcache 測試不可使用此函式。
  */
@@ -84,12 +87,16 @@ export async function recordWrites(page) {
   await page.route("**/*", (route) => {
     const request = route.request();
     if (request.method() === "GET") return route.continue();
+    if (/\/api\/sessions\/ticket$/.test(request.url())) return route.continue();
     let body = null;
     try {
       body = JSON.parse(request.postData() || "null");
     } catch {}
     writes.push({ method: request.method(), url: request.url(), body, headers: request.headers() });
     if (/\/api\/sessions$/.test(request.url())) {
+      if (!ticketMatches(body)) {
+        return route.fulfill({ status: 400, contentType: "application/json", body: '{"detail":"成績票無效"}' });
+      }
       return route.fulfill({ status: 201, contentType: "application/json", body: '{"sessionId":1}' });
     }
     return route.abort();
