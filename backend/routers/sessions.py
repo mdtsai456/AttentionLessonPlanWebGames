@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, ConfigDict, field_validator
 
 import queries
+import score_ticket
 import writes
 from assets_used import ASSETS_USED_GAMES, normalize_assets_used
 from converters import normalize_game_type_for_db, to_float, to_int
@@ -109,6 +110,18 @@ class UnityGameDataRequest(BaseModel):
     # 送出當下的裝置時間（Unix 毫秒）。前端每次送出（含補送）都重新填，不跟著成績暫存。
     # 後端用它和伺服器時間的差算出裝置時鐘偏差（見 device_clock_offset）。舊前端不帶，照舊處理。
     sentAt: int | None = None
+    # 開局時向 POST /api/sessions/ticket 拿的成績票（#147，見 score_ticket.py）。
+    # 跟著成績暫存、補送時原樣送；沒有或不符時拒收（400）。
+    ticket: str | None = None
+
+
+class TicketRequest(BaseModel):
+    gameId: str
+    submissionId: str
+
+
+class TicketResponse(BaseModel):
+    ticket: str
 
 
 class SessionAcceptResponse(BaseModel):
@@ -358,6 +371,17 @@ def persist_unity_session(payload: UnityGameDataRequest) -> SessionAcceptRespons
     if game_name in ASSETS_USED_GAMES:
         stats["assets_used"] = normalize_assets_used(game_name, data.assets)
     derived_session_id = submission_session_id(data)
+    # 格式都檢查過之後、查場次數與寫入之前驗票：沒有這位學生開局拿的票就不收（#147）。
+    # 身分已在 create_session 確認等於登入的學生。
+    score_ticket.verify(
+        payload.ticket,
+        grade=data.grade,
+        case_id=data.caseId,
+        school=data.school,
+        game=game_name,
+        submission_id=normalize_submission_id(data.submissionId),
+        now=datetime.now(timezone.utc),
+    )
     # 總校正量：正值是往後移（裝置時鐘慢），負值是往前移（裝置時鐘快）。
     correction = clock_offset - clock_skew
     if abs(correction) > CLOCK_SKEW_WARNING:
@@ -432,6 +456,14 @@ def create_session(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except OutOfRangeError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except score_ticket.TicketError as exc:
+        # 用 400 而不是 403：前端把 403 當成可重試，補送會卡在這筆、擋住後面的成績；
+        # 400 會被移到被退回清單。同一台電腦有人埋假成績時會出現在這裡。
+        logger.warning(
+            "成績票不符，拒收：%s school=%s grade=%s caseId=%s submissionId=%s",
+            exc, data.school, data.grade, data.caseId, data.submissionId,
+        )
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except TooManySessionsError as exc:
         # 用 409 而不是 429：DCCS 補送佇列把 429 當成暫時失敗，會一直重送並卡住後面的成績。
         raise HTTPException(status_code=409, detail="這一天這款遊戲的場次已達上限") from exc
@@ -456,6 +488,27 @@ def create_session(
 
     logger.info("寫入 Unity 場次：sessionId=%s", response.sessionId)
     return response
+
+
+@router.post("/api/sessions/ticket", response_model=TicketResponse)
+def create_ticket(
+    payload: TicketRequest, identity: Identity = Depends(require_student)
+) -> TicketResponse:
+    """學生開一局時拿成績票（#147）。票綁這位學生、這款遊戲與這一局的 submissionId，不寫資料庫。"""
+    if payload.gameId not in KNOWN_GAME_NAMES:
+        raise HTTPException(status_code=400, detail="不支援的遊戲類型")
+    try:
+        submission_id = normalize_submission_id(payload.submissionId)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return TicketResponse(ticket=score_ticket.issue(
+        grade=identity.grade,
+        case_id=identity.case_id,
+        school=identity.school,
+        game=payload.gameId,
+        submission_id=submission_id,
+        now=datetime.now(timezone.utc),
+    ))
 
 
 @router.get("/api/games", response_model=GameListResponse)

@@ -2,6 +2,7 @@
 import pytest
 from auth import token_digest
 from test_sessions import dccs_payload
+from ticket_helpers import with_ticket
 
 
 def payload(grade='G1', case_id='S03', school='測試場域', mode='single'):
@@ -36,7 +37,7 @@ def test_invalid_session_never_writes(client, db, login_as_student, login_as_tea
         db.execute("UPDATE login_session SET expires_at = '2000-01-01' WHERE token = %s", [token_digest(target['Authorization'][7:])])
     if reason.endswith('revoked'):
         assert client.post('/api/auth/logout', headers=target).status_code == 204
-    response = client.post('/api/sessions', json=body, headers=headers)
+    response = client.post('/api/sessions', json=with_ticket(body), headers=headers)
     assert response.status_code == status, response.text
     assert db.query('SELECT COUNT(*) AS n FROM assessment_result') == [{'n': 0}]
 
@@ -46,7 +47,7 @@ def test_double_each_player_is_stored_with_own_identity(client, db, login_as_stu
     _, partner = login_as_student(grade='G2', case_id='S04', school='別的場域')
     for mine, other, body in [(owner,partner,payload(mode='double')), (partner,owner,payload('G2','S04','別的場域','double'))]:
         body['data']['pairId'] = 'pair-test'
-        response = client.post('/api/sessions', json=body, headers={**mine, 'X-Partner-Authorization': other['Authorization']})
+        response = client.post('/api/sessions', json=with_ticket(body), headers={**mine, 'X-Partner-Authorization': other['Authorization']})
         assert response.status_code == 201, response.text
     assert db.query('SELECT grade, case_id, school, mode, pair_id FROM assessment_result ORDER BY grade') == [
         dict(grade='G1', case_id='S03', school='測試場域', mode='double', pair_id='pair-test'),

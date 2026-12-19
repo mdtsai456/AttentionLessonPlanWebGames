@@ -8,6 +8,7 @@ import main
 import queries
 import writes
 from test_sessions import dccs_payload
+from ticket_helpers import with_ticket
 
 
 @pytest.fixture
@@ -31,7 +32,7 @@ def authorized_api(monkeypatch):
 def test_reject_unauthorized_writer(authorized_api, token, status):
     client, calls, _ = authorized_api
     headers = {'Authorization': f'Bearer {token}'} if token else {}
-    response = client.post('/api/sessions', json=dccs_payload(), headers=headers)
+    response = client.post('/api/sessions', json=with_ticket(dccs_payload()), headers=headers)
     assert response.status_code == status
     assert calls == []
 
@@ -41,7 +42,7 @@ def test_reject_other_student_result(authorized_api, field, value):
     client, calls, _ = authorized_api
     payload = dccs_payload()
     payload['data'][field] = value
-    assert client.post('/api/sessions', json=payload, headers={'Authorization':'Bearer owner'}).status_code == 403
+    assert client.post('/api/sessions', json=with_ticket(payload), headers={'Authorization':'Bearer owner'}).status_code == 403
     assert calls == []
 
 
@@ -53,7 +54,7 @@ def test_double_requires_valid_student_partner(authorized_api, partner, status):
     headers = {'Authorization':'Bearer owner'}
     if partner:
         headers['X-Partner-Authorization'] = f'Bearer {partner}'
-    assert client.post('/api/sessions', json=payload, headers=headers).status_code == status
+    assert client.post('/api/sessions', json=with_ticket(payload), headers=headers).status_code == status
     assert len(calls) == (1 if status == 201 else 0)
 
 

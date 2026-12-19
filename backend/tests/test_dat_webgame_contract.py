@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 import main
 import queries
 from routers import sessions
+from ticket_helpers import with_ticket
 
 SCHOOL = "網頁版契約測試"
 
@@ -94,7 +95,7 @@ def assert_six_stage_dat_write(call):
 def test_dat_single_webgame_is_accepted_as_dat(write_calls):
     with TestClient(main.app) as client:
         response = client.post(
-            "/api/sessions", json=webgame_payload(), headers=bearer("S03")
+            "/api/sessions", json=with_ticket(webgame_payload()), headers=bearer("S03")
         )
 
     assert response.status_code == 201, response.text
@@ -111,7 +112,7 @@ def test_dat_double_webgame_stores_each_player_with_shared_pair_id(write_calls):
         responses = [
             client.post(
                 "/api/sessions",
-                json=webgame_payload(case_id, "double", pair_id),
+                json=with_ticket(webgame_payload(case_id, "double", pair_id)),
                 headers=bearer(case_id, partner),
             )
             for case_id, partner in (("S01", "S02"), ("S02", "S01"))

@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 import main
 import queries
 from routers import sessions
+from ticket_helpers import with_ticket
 
 SUBMISSION_ID = "5d0c1e9a-3b7f-4c2d-8e6a-9f1b2c3d4e5f"
 START_MS = 1782877200000
@@ -79,7 +80,7 @@ def test_duplicate_submission_upgrades_with_new_stats(api, monkeypatch):
     monkeypatch.setattr(sessions.writes, "insert_session_with_stats", duplicate_insert)
     monkeypatch.setattr(sessions.writes, "upgrade_session_stats", record_upgrade)
 
-    response = api.post("/api/sessions", json=payload(6, FINAL_END_MS, correct=30))
+    response = api.post("/api/sessions", json=with_ticket(payload(6, FINAL_END_MS, correct=30)))
 
     assert response.status_code == 201
     assert len(upgrades) == 1
@@ -101,7 +102,7 @@ def test_other_integrity_errors_with_submission_id_are_not_upgrades(api, monkeyp
     monkeypatch.setattr(sessions.writes, "insert_session_with_stats", missing_student)
     monkeypatch.setattr(sessions.writes, "upgrade_session_stats", unexpected_upgrade)
 
-    response = api.post("/api/sessions", json=payload(3, MIDWAY_END_MS, correct=12))
+    response = api.post("/api/sessions", json=with_ticket(payload(3, MIDWAY_END_MS, correct=12)))
 
     assert response.status_code == 400
     assert response.json() == {"detail": "找不到這位學生，成績沒有存進系統"}
@@ -117,7 +118,7 @@ def test_upgrade_failure_is_reported_as_write_error(api, monkeypatch):
     monkeypatch.setattr(sessions.writes, "insert_session_with_stats", duplicate_insert)
     monkeypatch.setattr(sessions.writes, "upgrade_session_stats", broken_upgrade)
 
-    response = api.post("/api/sessions", json=payload(6, FINAL_END_MS, correct=30))
+    response = api.post("/api/sessions", json=with_ticket(payload(6, FINAL_END_MS, correct=30)))
 
     assert response.status_code == 500
     assert response.json() == {"detail": "資料庫寫入失敗"}
@@ -150,8 +151,8 @@ def stored(db, session_id):
 
 
 def test_midway_then_final_keeps_one_row_with_final_stats(owner_client, db):
-    midway = owner_client.post("/api/sessions", json=payload(3, MIDWAY_END_MS, correct=12))
-    final = owner_client.post("/api/sessions", json=payload(6, FINAL_END_MS, correct=30))
+    midway = owner_client.post("/api/sessions", json=with_ticket(payload(3, MIDWAY_END_MS, correct=12)))
+    final = owner_client.post("/api/sessions", json=with_ticket(payload(6, FINAL_END_MS, correct=30)))
 
     assert midway.status_code == final.status_code == 201
     session_id = midway.json()["sessionId"]
@@ -166,8 +167,8 @@ def test_midway_then_final_keeps_one_row_with_final_stats(owner_client, db):
 
 
 def test_late_midway_does_not_overwrite_final(owner_client, db):
-    final = owner_client.post("/api/sessions", json=payload(6, FINAL_END_MS, correct=30))
-    late_midway = owner_client.post("/api/sessions", json=payload(3, MIDWAY_END_MS, correct=12))
+    final = owner_client.post("/api/sessions", json=with_ticket(payload(6, FINAL_END_MS, correct=30)))
+    late_midway = owner_client.post("/api/sessions", json=with_ticket(payload(3, MIDWAY_END_MS, correct=12)))
 
     assert final.status_code == late_midway.status_code == 201
     row = stored(db, final.json()["sessionId"])
@@ -177,8 +178,8 @@ def test_late_midway_does_not_overwrite_final(owner_client, db):
 
 
 def test_resending_midway_keeps_midway_stats(owner_client, db):
-    first = owner_client.post("/api/sessions", json=payload(3, MIDWAY_END_MS, correct=12))
-    again = owner_client.post("/api/sessions", json=payload(3, MIDWAY_END_MS, correct=12))
+    first = owner_client.post("/api/sessions", json=with_ticket(payload(3, MIDWAY_END_MS, correct=12)))
+    again = owner_client.post("/api/sessions", json=with_ticket(payload(3, MIDWAY_END_MS, correct=12)))
 
     assert first.status_code == again.status_code == 201
     row = stored(db, first.json()["sessionId"])
@@ -188,9 +189,9 @@ def test_resending_midway_keeps_midway_stats(owner_client, db):
 
 
 def test_different_plays_stay_separate_rows(owner_client, db):
-    first = owner_client.post("/api/sessions", json=payload(6, FINAL_END_MS, correct=30))
+    first = owner_client.post("/api/sessions", json=with_ticket(payload(6, FINAL_END_MS, correct=30)))
     other_play = payload(3, MIDWAY_END_MS, correct=12, submission_id="7a6b5c4d-3e2f-4a1b-9c8d-7e6f5a4b3c2d")
-    second = owner_client.post("/api/sessions", json=other_play)
+    second = owner_client.post("/api/sessions", json=with_ticket(other_play))
 
     assert first.status_code == second.status_code == 201
     assert first.json()["sessionId"] != second.json()["sessionId"]
