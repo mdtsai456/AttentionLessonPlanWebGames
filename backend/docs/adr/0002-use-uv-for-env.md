@@ -29,6 +29,9 @@ lock file。`pip install` 每次都抓當下最新版，本機、CI、部署三�
 - 2026-12-19 補充（#132）：部署已從 Zeabur 換到 Railway，同樣照 `requirements.txt` 安裝。
   `fastapi[standard]` 改成 `fastapi`，讓 `uv.lock` 和 `requirements.txt` 裝的套件一致；
   CI 每次重新 `uv export` 並比對，不一致就失敗。
+- 2026-12-19 補充（#142）：拿掉 `anyio<4.10`，改成 `anyio>=4.14.2`。`uv audit` 查到 4.9.0 有兩則
+  安全性公告（PYSEC-2026-4024、PYSEC-2026-4025）。starlette 還是走舊路徑，所以改在 `pytest.ini`
+  只排除這一則警告：它只在 import 測試用的 `starlette.testclient` 時出現，正式環境不會載入。
 
 ## 效果
 

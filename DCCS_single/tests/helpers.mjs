@@ -22,7 +22,9 @@ const STUDENTS = {
  * 寫入大廳登入資料、攔截登入驗證，並把成績送出位址改到可攔截的同源路徑。
  * @param {import('@playwright/test').Page} page
  * @param {'single' | 'double'} mode
- * @param {{delayMs?: number, fail?: boolean, hang?: boolean}} [submitOptions]
+ * @param {{delayMs?: number, fail?: boolean, hang?: boolean, hold?: boolean}} [submitOptions]
+ *   hold：成績請求先不回應，等測試呼叫回傳的 releaseSubmit() 才回 200。要在「送出中」檢查畫面時用這個，
+ *   不要用 delayMs：機器慢時檢查還沒做完，成績就送完、頁面已經導走了（#141）。
  */
 export async function setup(page, mode, submitOptions = {}) {
   const posts = [];
@@ -74,9 +76,13 @@ export async function setup(page, mode, submitOptions = {}) {
     });
   });
 
+  let releaseSubmit = () => {};
+  const held = submitOptions.hold ? new Promise((resolve) => { releaseSubmit = resolve; }) : null;
+
   await page.route(`**${SUBMIT_PATH}`, async (route) => {
     posts.push(route.request().postDataJSON());
     if (submitOptions.hang) return;
+    if (held) await held;
     if (submitOptions.delayMs) {
       await new Promise((resolve) => setTimeout(resolve, submitOptions.delayMs));
     }
@@ -87,7 +93,7 @@ export async function setup(page, mode, submitOptions = {}) {
     await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
   });
 
-  return { posts, pageErrors };
+  return { posts, pageErrors, releaseSubmit };
 }
 
 // 六關都可出題，整場打完最高到第 6 關（SPEC 4.11）。

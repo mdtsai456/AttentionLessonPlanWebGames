@@ -282,7 +282,13 @@ export async function openGame(browser, origin, { game, mode = 'game', assetFile
   const players = game === 'double' ? [0, 1] : [0];
   const driver = new GameDriver(page, game, players);
   if (realClock) await page.waitForFunction(() => window.__qa.feedback[0].some((t) => /動物身上/.test(t)));
-  else await driver.waitFor(() => window.__qa.feedback[0].some((t) => /動物身上/.test(t)), '遊戲載入完成');
+  else {
+    // 登入驗證（shared/require-student.js）的 5 秒逾時用頁面的計時器，也就是這裡的模擬時鐘。
+    // 先用真實時間等驗證通過，才開始推進模擬時鐘：waitFor 每步推 500 毫秒，CI 較慢、/auth/me 還沒回來時，
+    // 10 步就讓驗證逾時，頁面被導回登入頁，測試看到 Execution context was destroyed 或「等待逾時：遊戲載入完成」。
+    await page.waitForFunction(() => !!window.WebGameAuth);
+    await driver.waitFor(() => window.__qa.feedback[0].some((t) => /動物身上/.test(t)), '遊戲載入完成');
+  }
   return { page, context, driver, errors, pageErrors, sessionPosts, blocked, dialogs, assetRequests };
 }
 

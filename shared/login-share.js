@@ -42,6 +42,11 @@
   const homeHref = new URL("../Home/index.html", entry.src).href;
   const isLoginPage = entry.dataset.restore === "manual";
   let onSharedLogin = null;
+  // 登入頁存好副本後會立刻換到 Select 或老師後台，這次離開不從「還開著的分頁」移除自己。
+  // 否則從離開登入頁到下一頁回報之間，這組登入看起來沒有分頁開著：同時被換帳號導回登入頁的
+  // 其他分頁剛好在這時載入，就不會跟著進入，停在登入頁。分頁如果在這之間被關掉，這筆紀錄
+  // 30 秒沒有更新就不算數，和分頁當掉、沒觸發 pagehide 時一樣。
+  let keepOnLeave = false;
   // 先記住原生的計時器：遊戲頁之後會由 game-runtime.js 換成可暫停的版本，暫停時不能停止回報。
   const nativeSetInterval = typeof global.setInterval === "function" ? global.setInterval.bind(global) : null;
 
@@ -127,6 +132,7 @@
 
   /** 分頁關閉或換頁時移除自己；最後一個分頁關掉後，副本就不再被新分頁沿用。 */
   function dropTab() {
+    if (keepOnLeave) return;
     const mine = sessionStorage.getItem(ID_KEY);
     const id = sessionStorage.getItem(TAB_KEY);
     const alive = readAlive();
@@ -202,6 +208,7 @@
     }
     sessionStorage.setItem(ID_KEY, id);
     beat();
+    keepOnLeave = true;
   }
 
   /** 把副本複製到這個分頁的 sessionStorage（先清空舊內容）。沒有副本、或已沒有分頁開著時回傳 false。 */
@@ -286,7 +293,10 @@
     if (!sessionStorage.getItem("user_role") && readShared() && onSharedLogin) onSharedLogin();
   });
   global.addEventListener("pageshow", (event) => {
-    if (event.persisted && !check()) beat();
+    if (!event.persisted) return;
+    // 從上一頁快取回到登入頁：之後再離開就照常移除自己。
+    keepOnLeave = false;
+    if (!check()) beat();
   });
   global.addEventListener("pagehide", dropTab);
   if (nativeSetInterval) nativeSetInterval(beat, BEAT_MS);

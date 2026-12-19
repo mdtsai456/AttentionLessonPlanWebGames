@@ -318,7 +318,9 @@ for(const game of ['TGame_single','TGame_double']){
   });
   await test(`leave ${game} 遊玩中取消離開照常繼續，確定離開才存已完成關卡`,async()=>{
     const t=await gamePage(game);try{
-      await t.toMidBreak();await t.page.click(next);await t.ready();await t.startTimer();
+      // 中場送第 3 關是非同步的（請求經過攔截），先等它送到，下面「取消離開不得多送」才比得準。
+      await t.toMidBreak();await until(t,()=>t.saves.length===saveCount,'到中場應先送第 3 關');
+      await t.page.click(next);await t.ready();await t.startTimer();
       await t.page.click('#leave-btn');await confirmBox(t).waitFor({state:'visible',timeout:2000});
       assert.equal(await t.page.evaluate(()=>window.WebGameRuntime.paused),true,'確認框開著時遊戲應暫停');
       await t.answer();assert.ok((await t.snapshot()).players.every(p=>p.score===3),'確認框開著時按鍵不得作答');

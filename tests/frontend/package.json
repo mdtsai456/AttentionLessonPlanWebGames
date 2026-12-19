@@ -8,6 +8,6 @@
     "test:e2e": "playwright test --config e2e/playwright.config.mjs"
   },
   "devDependencies": {
-    "@playwright/test": "1.58.2"
+    "@playwright/test": "1.63.0"
   }
 }

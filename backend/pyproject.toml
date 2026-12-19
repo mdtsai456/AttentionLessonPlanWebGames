@@ -8,10 +8,11 @@ dependencies = [
     "uvicorn[standard]>=0.27.0",
     "pymysql>=1.1.0",
     "python-dotenv>=1.0.0",
-    # anyio 4.10 以上版本針對 anyio.abc.BlockingPortal 發出 DeprecationWarning。
-    # starlette.testclient 仍使用舊路徑。pytest.ini 的 filterwarnings=error
-    # 會使測試收集失敗。starlette 修正前，將 anyio 限制在 4.10 以下。
-    "anyio<4.10",
+    # 4.14.2 修正兩則安全性公告（PYSEC-2026-4024、PYSEC-2026-4025），見 issue #142。
+    # 原本限制在 4.10 以下：starlette.testclient 用了 anyio 舊的 BlockingPortal 路徑，新版 anyio
+    # 會發 DeprecationWarning，pytest.ini 的 filterwarnings=error 會讓測試失敗。現在改在
+    # pytest.ini 只排除這一則（只出現在測試用的 starlette.testclient），不再限制 anyio 版本。
+    "anyio>=4.14.2",
 ]
 
 [dependency-groups]
