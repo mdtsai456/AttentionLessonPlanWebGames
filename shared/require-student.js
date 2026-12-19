@@ -102,6 +102,10 @@
         script.textContent = placeholder.textContent;
         placeholder.replaceWith(script);
       }
+      // 腳本載入中又重新驗證（例如登入剛好到期）或離開頁面時，hide() 當下可能還沒有
+      // game-runtime.js 可以暫停；它這時才載完就補上暫停，不然驗證還沒完成遊戲就開局在跑。
+      // 恢復照舊交給那次驗證完成時的 resume()（#55）。
+      if (document.documentElement.style.visibility === 'hidden' && global.WebGameRuntime) global.WebGameRuntime.pause();
     }
 
   }
