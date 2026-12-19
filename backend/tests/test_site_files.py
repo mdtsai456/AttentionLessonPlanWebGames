@@ -121,3 +121,39 @@ def test_every_tracked_game_file_is_served():
         and not _is_known_non_game_file(path)
     ]
     assert blocked == []
+
+
+# 沒有 Cache-Control 時，瀏覽器會自己推算能直接用快取多久，部署後平板可能好幾個小時都跑舊的 JS（#174）。
+@pytest.mark.parametrize(
+    "path",
+    [
+        "Home/",
+        "Home/index.html",
+        "shared/api.js",
+        "Home/style.css",
+        "Home/img/HomeBack.png",
+        "DCCS_single/manifest.json",
+    ],
+)
+def test_site_files_are_revalidated_on_every_load(path):
+    with TestClient(main.app) as client:
+        response = client.get("/app/" + path)
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-cache"
+
+
+@pytest.mark.parametrize("etag_matches, status", [(True, 304), (False, 200)])
+def test_revalidation_returns_304_only_when_file_unchanged(etag_matches, status):
+    with TestClient(main.app) as client:
+        first = client.get("/app/shared/api.js")
+        sent = first.headers["etag"] if etag_matches else '"stale-version"'
+        again = client.get("/app/shared/api.js", headers={"If-None-Match": sent})
+    assert again.status_code == status
+    assert again.content == (b"" if etag_matches else first.content)
+    assert again.headers["cache-control"] == "no-cache"
+
+
+def test_api_cache_headers_are_unchanged():
+    with TestClient(main.app) as client:
+        assert "cache-control" not in client.get("/health").headers
+        assert client.get("/api/auth/me").headers["cache-control"] == "no-store"
