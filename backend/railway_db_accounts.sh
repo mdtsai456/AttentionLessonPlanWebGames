@@ -25,6 +25,12 @@ DATABASE="${DATABASE:-AttentionLessonPlan}"
 READ_USER=app_ro
 WRITE_USER=game_writer
 
+# conda 啟用時把 SSL_CERT_FILE／SSL_CERT_DIR 指到它自己的憑證包，railway CLI 就不信任
+# Windows 憑證庫裡的公司憑證，連線失敗（invalid peer certificate: UnknownIssuer）。
+# 只拿掉 conda 設的（conda 會另外設 __CONDA_OPENSSL_CERT_*_SET），自己設的不動。
+[[ -n "${__CONDA_OPENSSL_CERT_FILE_SET:-}" ]] && unset SSL_CERT_FILE
+[[ -n "${__CONDA_OPENSSL_CERT_DIR_SET:-}" ]] && unset SSL_CERT_DIR
+
 for tool in railway openssl; do
   command -v "$tool" >/dev/null || { echo "找不到 $tool，請先安裝。" >&2; exit 1; }
 done
