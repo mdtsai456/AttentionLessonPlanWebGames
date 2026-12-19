@@ -333,13 +333,19 @@ def is_site_file(relative_path: PurePath) -> bool:
 
 
 class SiteFiles(StaticFiles):
-    """只送 is_site_file 認可的檔案。資料夾網址補 index.html 時也經過這裡。"""
+    """只送 is_site_file 認可的檔案。資料夾網址補 index.html 時也經過這裡。
+
+    一律帶 Cache-Control: no-cache：瀏覽器每次載入都先帶 If-None-Match 問伺服器，
+    沒變回 304、改過就拿新版，部署後不必再對齊各頁的 ?v= 版號（#174）。
+    """
 
     def file_response(self, full_path, stat_result, scope, status_code=200):
         relative = Path(os.path.relpath(full_path, os.path.realpath(self.directory)))
         if not is_site_file(relative):
             raise HTTPException(status_code=404)
-        return super().file_response(full_path, stat_result, scope, status_code)
+        response = super().file_response(full_path, stat_result, scope, status_code)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
 
 
 def mount_site_directories(application: FastAPI, site_root: Path) -> None:
