@@ -286,7 +286,7 @@ AttentionLessonPlanWebGames/
     ├── tests/                                       ← 單元與瀏覽器測試
     └── js/
         ├── config.js
-        ├── debugParams.js                           ← 開發用的場次秒數覆寫
+        ├── debugParams.js                           ← 開發用的場次秒數、亂數種子覆寫（只在本機生效）
         ├── dccs.js                                  ← 公開 API（main 專案的進入點，見 4.15）
         ├── main.js                                  ← 獨立執行用的殼（見 4.14）
         ├── ui/overlays.js                           ← 遊戲自帶的畫面層（見 4.16）
