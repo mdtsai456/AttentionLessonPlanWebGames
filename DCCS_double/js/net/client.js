@@ -221,7 +221,7 @@ window.addEventListener('pagehide', () => {
  * 請求還在路上時關掉分頁，成績也已經在這台電腦，等下次開場重送。
  * 送出期間交給 trackSave（shared/leave-confirm.js），直接關分頁或重新整理時繼續跳離開詢問。
  * 附上開局拿的成績開局票（#147，見 shared/api.js）再暫存；開局還沒拿到就先暫存、標記送出中，
- * 限時補拿一次，拿到就更新暫存再送，拿不到照送（後端拒收，移到 dccs_rejected_）。補送不拿票。
+ * 限時補拿一次，拿到就更新暫存再送；拿不到就不送（見 keepLateTicket），回傳連不上。補送不拿票。
  * @param {object} payload
  * @param {{url?: string}} [opts]
  * @returns {Promise<{ok: boolean, detail: string, status?: number|null}>} 失敗時 status 是 HTTP 狀態碼，連不上或逾時為 null
@@ -238,7 +238,11 @@ export async function submitResult(payload, { url = resolveSubmitUrl(), player }
   const sending = (async () => {
     if (!payload.ticket && typeof api?.ensureTicket === 'function') {
       const ticketed = await api.ensureTicket(payload);
-      if (ticketed && ticketed.ticket) {
+      if (!ticketed) {
+        keepLateTicket(key, raw, payload);
+        throw new Error('拿不到成績票，成績先留在這台電腦');
+      }
+      if (ticketed.ticket) {
         payload = ticketed;
         raw = JSON.stringify(payload);
         keep(key, raw);
@@ -265,6 +269,24 @@ export async function submitResult(payload, { url = resolveSubmitUrl(), player }
   } finally {
     if (kept) unmarkSending(key);
   }
+}
+
+/**
+ * 存檔時拿不到這一局的成績票（斷線、逾時）就不送：送了後端只會以「缺少成績票」拒收，成績就移到被退回。
+ * 背景再等票一陣子，晚到就補進暫存，下次補送帶得到（只有產生成績的這一頁拿得到這一局的票）。
+ * 暫存已經不是當初那筆（例如被刪掉），或正在送，就不動它。
+ */
+function keepLateTicket(key, raw, payload) {
+  const api = window.WebGameApi;
+  Promise.resolve(api.ensureTicket(payload, { timeoutMs: api.TICKET_LATE_MS })).then((ticketed) => {
+    if (!ticketed || !ticketed.ticket || isSending(key)) return;
+    const storage = localStore();
+    try {
+      if (storage && storage.getItem(key) === raw) storage.setItem(key, JSON.stringify(ticketed));
+    } catch (_err) {
+      // 存不進去：下次補送沒有票，後端拒收，移到 dccs_rejected_。
+    }
+  }, () => { /* ensureTicket 不會 reject。 */ });
 }
 
 /**

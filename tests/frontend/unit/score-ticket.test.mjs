@@ -123,18 +123,29 @@ test('ensureTicket：等進行中的那一次，不重拿', async () => {
   assert.equal(calls.length, 1);
 });
 
-test('ensureTicket：超過時間就原樣回傳', async () => {
+test('ensureTicket：超過時間拿不到票回傳 null', async () => {
   const { instance } = api({ mode: 'single', bodies: [FIRST], respond: () => new Promise(() => {}) });
   const id = instance.newSubmissionId();
+  assert.equal(await instance.ensureTicket(score(FIRST, id, 'single'), { timeoutMs: 20 }), null);
+});
+
+test('ensureTicket：上一次等到逾時，再試一次時重新拿票，不再等卡住的那一次', async () => {
+  const { instance, calls } = api({
+    mode: 'single', bodies: [FIRST],
+    respond: (_url, opts, count) => (count === 1 ? new Promise(() => {}) : issued(opts)),
+  });
+  const id = instance.newSubmissionId();
   const payload = score(FIRST, id, 'single');
-  const result = await instance.ensureTicket(payload, { timeoutMs: 20 });
-  assert.equal(result.ticket, undefined);
+  assert.equal(await instance.ensureTicket(payload, { timeoutMs: 20 }), null);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  const retried = await instance.ensureTicket(payload, { timeoutMs: 20 });
+  assert.equal(retried.ticket, `T|one|${id}`);
+  assert.equal(calls.length, 2);
 });
 
 test('拿票回 401 時清除登入', async () => {
   const { instance, invalidated } = api({ mode: 'single', bodies: [FIRST], respond: () => ({ ok: false, status: 401, json: async () => ({}) }) });
-  const result = await instance.ensureTicket(score(FIRST, instance.uuid(), 'single'));
-  assert.equal(result.ticket, undefined);
+  assert.equal(await instance.ensureTicket(score(FIRST, instance.uuid(), 'single')), null);
   assert.equal(invalidated(), true);
 });
 

@@ -160,7 +160,7 @@
    * 送出期間交給 trackSave（shared/leave-confirm.js），直接關分頁或重新整理時繼續跳離開詢問。
    */
   // 遊戲頁存檔：附上開局拿的成績票（#147，見 shared/api.js），留底後送出。開局沒拿到票時先標記送出中
-  // （補送不會搶著送這筆沒票的），限時補拿一次，拿到就更新留底再送；拿不到照送，後端會拒收並移到被退回。
+  // （補送不會搶著送這筆沒票的），限時補拿一次，拿到就更新留底再送；拿不到就不送（見 noTicket）。
   // 補送（flushOnce）不拿票，只送暫存裡原本的票。
   async function submit(payload, opts) {
     const api = global.WebGameApi;
@@ -170,7 +170,8 @@
     const sending = (async () => {
       if (!body.ticket && typeof api.ensureTicket === 'function') {
         const ticketed = await api.ensureTicket(body);
-        if (ticketed && ticketed.ticket) {
+        if (!ticketed) return noTicket(body);
+        if (ticketed.ticket) {
           body = ticketed;
           keep(body);
         }
@@ -185,6 +186,22 @@
     } finally {
       if (key) unmarkSending(key);
     }
+  }
+
+  // 這一頁拿不到這一局的票（斷線、逾時）：不送，送了後端只會以「缺少成績票」拒收，成績就移到被退回。
+  // 當成連不上：留在這台電腦、畫面說網路不穩，「再試一次」會再拿一次票。
+  // 背景再等票一陣子，晚到就補進留底，離開這一頁後的補送也帶得到（只有產生成績的這一頁拿得到這一局的票）。
+  function noTicket(payload) {
+    failures.push(null);
+    const key = keep(payload);
+    const api = global.WebGameApi;
+    Promise.resolve(api.ensureTicket(payload, { timeoutMs: api.TICKET_LATE_MS })).then((ticketed) => {
+      const store = storage();
+      if (!ticketed || !ticketed.ticket || !key || !store) return;
+      // 留底已經換成同一局較高的關卡，或正在重送（那次會自己附票）：不動它。
+      if (unchanged(store, key, payload) && !isSending(store, key)) keep(ticketed);
+    }, () => { /* ensureTicket 不會 reject。 */ });
+    throw new Error('拿不到成績票，成績先留在這台電腦');
   }
 
   async function send(payload, opts) {

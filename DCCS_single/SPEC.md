@@ -835,8 +835,9 @@ export async function flushPendingResults({ url = resolveSubmitUrl() } = {}) -> 
   不改呼叫端傳入的物件），暫存與重送都沿用同一個值。回應逾時但伺服器其實已寫入
   時，重送同一個 `submissionId` 由後端認出是同一筆，不會多一列。
 - `submitResult` 用 `WebGameApi.attachTicket` 把票放進 payload 最外層的 `ticket` 再暫存；開局還沒拿到票時
-  先暫存、標記送出中，用 `WebGameApi.ensureTicket` 最多等 3 秒，拿到就更新暫存再送，拿不到照送
-  （後端回 400，移到 `dccs_rejected_`）。交給 `trackSave` 的 promise 涵蓋等票。`flushPendingResults`
+  先暫存、標記送出中，用 `WebGameApi.ensureTicket` 最多等 3 秒，拿到就更新暫存再送；拿不到就不送，
+  回傳連不上（`status: null`），背景再等票最多 60 秒，晚到就補進暫存（始終沒票的，之後補送時後端回 400，
+  移到 `dccs_rejected_`）。交給 `trackSave` 的 promise 涵蓋等票。`flushPendingResults`
   不拿票，只送暫存裡原本的票。上面「回傳值只能包含 `{ lessonId, data }`」指本機 TXT 的內容；
   送出與暫存的本文另帶 `ticket`。
 

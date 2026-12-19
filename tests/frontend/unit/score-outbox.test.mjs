@@ -415,13 +415,21 @@ test('補送期間也留送出標記：別的分頁不會同時送、選遊戲�
 });
 
 // #147：成績開局票。存檔路徑附票（留底與送出都帶），補送只送暫存裡原本的票。
+// ensured 沒給：拿不到票（ensureTicket 回傳 null）。options 記下每次 ensureTicket 的第二個參數。
 function ticketApi({ attached = null, ensured = null } = {}) {
   const counts = { attach: 0, ensure: 0 };
+  const options = [];
   return {
     counts,
+    options,
     api: {
+      TICKET_LATE_MS: 60000,
       attachTicket(payload) { counts.attach += 1; return attached ? { ...payload, ticket: attached } : payload; },
-      ensureTicket(payload) { counts.ensure += 1; return ensured ? ensured(payload) : Promise.resolve(payload); },
+      ensureTicket(payload, opts) {
+        counts.ensure += 1;
+        options.push(opts);
+        return ensured ? ensured(payload) : Promise.resolve(null);
+      },
     },
   };
 }
@@ -460,13 +468,31 @@ test('沒預取到票：留底當下已標記送出中，拿到票後更新留�
   assert.equal(pending()[0].ticket, 'LATE');
 });
 
-test('拿不到票也照送', async () => {
+test('拿不到票時不送（送了也只會被拒收）：留在這台電腦、算連不上，再試一次會再拿票', async () => {
   const tickets = ticketApi();
-  const { instance, calls } = outbox({ api: tickets.api });
-  const res = await instance.submit(score(ME, 3));
-  assert.equal(res.status, 201);
-  assert.equal(calls.length, 1);
-  assert.equal('ticket' in calls[0].payload, false);
+  const { instance, calls, pending } = outbox({ api: tickets.api });
+  instance.resetFailures();
+  await assert.rejects(instance.submit(score(ME, 3)), /成績票/);
+  assert.equal(calls.length, 0);
+  assert.equal(pending().length, 1);
+  assert.equal(instance.pendingCount(), 1);
+  assert.equal(instance.rejectedByServer(), false);
+});
+
+test('票晚到：補進留底，離開這一頁後的補送帶得到票', async () => {
+  const late = deferred();
+  const tickets = ticketApi({
+    ensured: (payload) => (tickets.counts.ensure === 1 ? Promise.resolve(null) : late.promise.then(() => ({ ...payload, ticket: 'LATE' }))),
+  });
+  const { instance, calls, pending } = outbox({ api: tickets.api });
+  await assert.rejects(instance.submit(score(ME, 3)), /成績票/);
+  assert.equal('ticket' in pending()[0], false);
+  assert.deepEqual({ ...tickets.options[1] }, { timeoutMs: 60000 });
+  late.resolve();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(pending().length, 1);
+  assert.equal(pending()[0].ticket, 'LATE');
+  assert.equal(calls.length, 0);
 });
 
 test('補送不拿票：送出的是暫存原本的內容', async () => {

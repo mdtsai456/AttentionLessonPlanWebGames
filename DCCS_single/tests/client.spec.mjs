@@ -282,3 +282,36 @@ test('送出期間交給 trackSave（shared/leave-confirm.js），關分頁時�
   await held[0].fulfill({ status: 201, body: '{}' });
   await expect.poll(() => page.evaluate(() => window.tracked)).toEqual([{ settled: true }]);
 });
+
+// #147：開局沒拿到成績票、存檔時也拿不到，就不送（送了後端只會以「缺少成績票」拒收）。
+test('拿不到成績票時不送：暫存、回傳連不上；票晚到就補進暫存，下次補送帶得到', async ({ page }) => {
+  const posts = [];
+  await page.route(`**${SUBMIT_PATH}`, (route) => {
+    posts.push(route.request().postDataJSON());
+    return route.fulfill({ status: 200, body: '{}' });
+  });
+  const result = await page.evaluate(({ payload, url }) => {
+    let release;
+    const late = new Promise((resolve) => { release = resolve; });
+    window.releaseTicket = release;
+    window.ensureCalls = [];
+    Object.assign(window.WebGameApi, {
+      TICKET_LATE_MS: 60000,
+      attachTicket: (body) => body,
+      ensureTicket: (body, opts) => {
+        window.ensureCalls.push(opts || null);
+        return window.ensureCalls.length === 1 ? Promise.resolve(null) : late.then(() => ({ ...body, ticket: 'LATE' }));
+      },
+    });
+    return window.client.submitResult(payload, { url });
+  }, { payload, url: SUBMIT_PATH });
+  expect(result).toMatchObject({ ok: false, status: null });
+  expect(posts).toEqual([]);
+  const stored = () => page.evaluate(() => window.client.listPendingResults().map((entry) => entry.payload));
+  expect(await stored()).toEqual([sentPayload]);
+  expect(await page.evaluate(() => window.ensureCalls[1])).toEqual({ timeoutMs: 60000 });
+
+  await page.evaluate(() => window.releaseTicket());
+  await expect.poll(async () => (await stored())[0]?.ticket).toBe('LATE');
+  expect(posts).toEqual([]);
+});
