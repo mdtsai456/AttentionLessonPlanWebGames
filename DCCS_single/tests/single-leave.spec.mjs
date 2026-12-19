@@ -15,6 +15,7 @@ import {
   reachBreak,
   recordNativeDialogs,
   pressAllValveKeys,
+  recordLobbyNavigations,
   setup,
   stat,
   takeQueuedPresses,
@@ -54,13 +55,14 @@ test.describe('單人版 離開：先確認，確定後才存檔', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('第 3 關後確定離開：送一次第 3 關檢查點再回大廳，不跳瀏覽器離開詢問', async ({ page }) => {
+  test('第 3 關後確定離開：送一次第 3 關檢查點再回大廳（只導頁一次），不跳瀏覽器離開詢問', async ({ page }) => {
     // 成績先不回應，下面「送出中」的檢查做完才放行；用固定延遲的話機器慢時頁面會先導走（#141）。
     const { posts, pageErrors, releaseSubmit } = await setup(page, 'single', { hold: true });
     await reachBreak(page, 'single');
     await continueAfterBreak(page);
     await watchTracks(page, 'single');
     const dialogs = recordNativeDialogs(page);
+    const navigations = recordLobbyNavigations(page);
 
     const leave = page.locator('#leave-btn');
     await leave.click();
@@ -79,9 +81,11 @@ test.describe('單人版 離開：先確認，確定後才存檔', () => {
     await page.waitForTimeout(200);
     expect(await leaveDialog(page).count()).toBe(0);
     releaseSubmit();
-    // 送完後 main.js（場次結束）與離開流程都會導向同一頁，第一個導頁可能被第二個取代，
-    // waitForURL 會把被取代的那次當成失敗，所以改看最後停在哪一頁。
+    // 送完後只由 main.js（handle.done 完成）導回選遊戲頁；離開流程只在 finish() 失敗時才自己導頁（#55）。
     await expect(page).toHaveURL(/\/Select\/index\.html/, { timeout: 15_000 });
+    // 多等一下：如果離開流程也導頁，第二次導頁請求會在這段時間出現。
+    await page.waitForTimeout(500);
+    expect(navigations).toHaveLength(1);
 
     expect(posts).toHaveLength(1);
     expect(stat(posts[0], 'stage')).toBe(3);

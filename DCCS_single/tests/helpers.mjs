@@ -222,6 +222,20 @@ export function recordNativeDialogs(page) {
   return dialogs;
 }
 
+/**
+ * 記下導向選遊戲頁的每一次導頁請求（包括被後一次導頁取代、沒有完成的那次）。
+ * 用來確認離開只導頁一次（#55）。
+ */
+export function recordLobbyNavigations(page) {
+  const navigations = [];
+  page.on('request', (request) => {
+    if (request.isNavigationRequest() && new URL(request.url()).pathname === '/Select/index.html') {
+      navigations.push(request.url());
+    }
+  });
+  return navigations;
+}
+
 /** 模擬離頁：beforeunload 被 preventDefault 代表離開保護有作用。 */
 export function unloadGuardActive(page) {
   return page.evaluate(() => {
