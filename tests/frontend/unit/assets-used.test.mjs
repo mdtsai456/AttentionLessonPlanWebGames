@@ -38,6 +38,13 @@ test('編碼壞掉的檔名保留原字串，不丟例外', () => {
   assert.equal(assetName('assets/%E8.png'), 'builtin:%E8.png');
 });
 
+test('超過 255 字的檔名照字元截斷，不會切出半個 emoji（後端存不進半個字）', () => {
+  const { assetName } = load();
+  const name = assetName(`https://a.example/uploads/${'x'.repeat(254)}😀😀.png`);
+
+  assert.equal(name, `${'x'.repeat(254)}😀`);
+});
+
 test('檔名最多 255 個字', () => {
   const { assetName } = load();
 

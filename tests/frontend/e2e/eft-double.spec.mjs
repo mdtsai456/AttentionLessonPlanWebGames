@@ -197,7 +197,7 @@ test('#28 startTime 是牆上時間，不是暫停後的遊戲時鐘', async ({ 
   await page.waitForTimeout(1500);
   const wallStart = await page.evaluate(async () => {
     window.WebGameRuntime.resume();
-    const { players } = await import('/EFT_double/EFT_double.js');
+    const { players } = await import(document.querySelector('script[type="module"][src*="EFT_double.js"]').src);
     const startedAt = Date.now();
     players.forEach((player) => player.startGame());
     await players[0].saveRun(3);
@@ -254,7 +254,7 @@ test('伺服器明確拒絕（400）的檢查點，下次存檔可以重送', as
     : route.fallback()));
   await playStages(page, 1, 3);
   await page.evaluate(async () => {
-    const { players } = await import('/EFT_double/EFT_double.js');
+    const { players } = await import(document.querySelector('script[type="module"][src*="EFT_double.js"]').src);
     await Promise.all(players.map((player) => player.saveRun(3)));
   });
   reject = false;

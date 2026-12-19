@@ -43,7 +43,8 @@
     const name = url
       ? decode(lastSegment(url.pathname)) || url.href
       : `builtin:${decode(lastSegment(src.split(/[?#]/)[0]))}`;
-    return name.slice(0, MAX_NAME_LENGTH);
+    // 照字元（code point）截斷：照 UTF-16 切會切出半個 emoji，後端存不進去。
+    return Array.from(name).slice(0, MAX_NAME_LENGTH).join('');
   }
 
   function addOnce(list, name) {

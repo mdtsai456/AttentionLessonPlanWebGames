@@ -50,6 +50,27 @@ def test_fifty_names_of_255_chars_are_accepted():
     assert json.loads(normalize_assets_used("DAT", {"shown": names, "fallback": None}))["shown"] == names
 
 
+def test_name_with_half_an_emoji_is_stored_as_null(caplog):
+    # 前端截斷檔名時切到 emoji 中間會送出半個字（lone surrogate）。資料庫連線編不出 UTF-8，
+    # 寫入時丟 UnicodeEncodeError，整筆成績被退回 400。這種紀錄要存 NULL，成績照收。
+    raw = json.loads('{"shown": ["a\\ud83d"], "fallback": null}')
+
+    with caplog.at_level(logging.WARNING, logger="assets_used"):
+        assert normalize_assets_used("DAT", raw) is None
+    assert "assets" in caplog.text
+
+
+def test_record_larger_than_the_text_column_is_stored_as_null(caplog):
+    # text 欄位最多 65,535 bytes。中文檔名 50 + 50 個、每個 255 字會超過，MariaDB 拒絕寫入（500），
+    # 成績會一直重送。這種紀錄要存 NULL，成績照收。
+    names = [f"{i:05d}" + "貓" * 250 for i in range(50)]
+    raw = {"shown": names, "fallback": "image-failed", "failed": names}
+
+    with caplog.at_level(logging.WARNING, logger="assets_used"):
+        assert normalize_assets_used("EFT", raw) is None
+    assert "assets" in caplog.text
+
+
 @pytest.mark.parametrize(
     "raw",
     [

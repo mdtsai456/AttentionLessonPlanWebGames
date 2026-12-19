@@ -11,7 +11,7 @@ import {
     ASSET_TARGET_BUBBLE,
     DEFAULT_ARROW_STYLE,
     getArrowPlaceholderPath,
-} from './eft-assets.js';
+} from './eft-assets.js?v=2';
 // 定義 globalThis.WebGameAssetsUsed：記下每局看到的箭頭，隨成績送出（#154）。
 import './assets-used.js';
 

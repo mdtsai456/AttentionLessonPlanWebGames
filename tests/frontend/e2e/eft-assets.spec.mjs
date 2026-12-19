@@ -143,7 +143,7 @@ test('#154 雙人兩位玩家的成績各記各的', async ({ page }) => {
   }
 
   await page.evaluate(async () => {
-    const { players } = await import('/EFT_double/EFT_double.js');
+    const { players } = await import(document.querySelector('script[type="module"][src*="EFT_double.js"]').src);
     await Promise.all(players.map((player) => player.saveRun(3)));
   });
   await expect.poll(() => sessionsOf(writes).length).toBe(2);

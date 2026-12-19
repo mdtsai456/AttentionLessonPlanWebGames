@@ -20,6 +20,8 @@ ASSETS_USED_GAMES = frozenset({"DAT", "EFT"})
 FALLBACK_REASONS = frozenset({None, "asset-timeout", "asset-unavailable", "image-failed"})
 MAX_NAMES = 50
 MAX_NAME_LENGTH = 255
+# text 欄位的上限：超過時 MariaDB 拒絕寫入，整筆成績會失敗。
+MAX_STORED_BYTES = 65_535
 
 
 class _Invalid(ValueError):
@@ -36,6 +38,11 @@ def _names(value: Any) -> list[str]:
         name = item.strip()
         if not name or len(name) > MAX_NAME_LENGTH:
             raise _Invalid
+        try:
+            # 半個 emoji（lone surrogate）編不出 UTF-8，資料庫連線寫入時會丟例外。
+            name.encode("utf-8")
+        except UnicodeEncodeError:
+            raise _Invalid from None
         names.append(name)
     return names
 
@@ -52,10 +59,13 @@ def normalize_assets_used(game_name: str, raw: Any) -> str | None:
         if not isinstance(fallback, (str, type(None))) or fallback not in FALLBACK_REASONS:
             raise _Invalid
         failed = _names(raw.get("failed", []))
+        stored: dict[str, Any] = {"shown": shown, "fallback": fallback}
+        if failed:
+            stored["failed"] = failed
+        text = json.dumps(stored, ensure_ascii=False, separators=(",", ":"))
+        if len(text.encode("utf-8")) > MAX_STORED_BYTES:
+            raise _Invalid
     except _Invalid:
         logger.warning("assets 格式不對，改存 NULL：game=%s", game_name)
         return None
-    stored: dict[str, Any] = {"shown": shown, "fallback": fallback}
-    if failed:
-        stored["failed"] = failed
-    return json.dumps(stored, ensure_ascii=False, separators=(",", ":"))
+    return text

@@ -1,6 +1,6 @@
 import { buildEftStats } from '../shared/eft-game-logic.js';
-import { getEftAssetPaths, resolveArrowAssetsWithReport, waitForEftImages } from '../shared/eft-assets.js';
-import { createEftPlayer } from '../shared/eft-player.js';
+import { getEftAssetPaths, resolveArrowAssetsWithReport, waitForEftImages } from '../shared/eft-assets.js?v=2';
+import { createEftPlayer } from '../shared/eft-player.js?v=2';
 
 // 每關 60 秒，共 6 關。關卡時間內持續出題。單題 10 秒未作答時，計為錯誤並換題。
 const STAGE_COUNT = 6;
