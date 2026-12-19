@@ -100,6 +100,14 @@ def generate_token() -> str:
     return secrets.token_urlsafe(32)
 
 
+def generate_password() -> str:
+    """產生給人抄寫的隨機密碼（12 個 URL 安全字元，約 72 位元）。
+
+    seed_directory.py 批次指派、manage_passwords.py 重設時都用它。
+    """
+    return secrets.token_urlsafe(9)
+
+
 def token_digest(token: str) -> str:
     """login_session.token 存的值：token 的 SHA-256（hex 64 字元，剛好放進 varchar(64)）。
 

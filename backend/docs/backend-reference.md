@@ -265,8 +265,9 @@ student ──┘
 uv run python seed_directory.py
 
 # 單一：重設某位老師/學生的密碼（帳號缺的話順便補一個）
-uv run python manage_passwords.py teacher <school> <老師姓名> <新密碼>
-uv run python manage_passwords.py student <school> <studentKey> <新密碼>
+# 預設產生隨機密碼並印出一次；加 --ask 改成自己輸入（不顯示、問兩次、至少 8 個字）
+uv run python manage_passwords.py teacher <school> <老師姓名>
+uv run python manage_passwords.py student <school> <studentKey> --ask
 ```
 
 帳號本身不會出現在任何 API 回應裡（避免順手洩漏登入憑證的一半），要查只能看 DB
