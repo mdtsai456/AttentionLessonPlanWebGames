@@ -93,9 +93,12 @@ def _token_lifetime_seconds() -> int:
     return int(TOKEN_TTL.total_seconds())
 
 
-@router.post("/api/auth/teacher/login", response_model=TeacherLoginResponse)
-def teacher_login(payload: TeacherLoginRequest) -> TeacherLoginResponse:
-    account_name = payload.account.strip()
+def authenticate_teacher(account_name: str, password: str) -> dict:
+    """核對老師帳號密碼，回傳老師的資料列；不建立登入。
+
+    被鎖定回 429、帳號或密碼錯回 401，失敗次數和 WebGames 登入共用同一把鎖。
+    老師登入和素材平台的帳號核對（routers/asset_service.py）都用它。
+    """
     # 同一個帳號的檢查、驗證、記錄要一氣呵成，否則同時送來的請求會繞過次數限制（見 login_throttle.attempt）。
     with login_throttle.attempt("teacher", account_name):
         retry_after = login_throttle.retry_after_seconds("teacher", account_name)
@@ -106,7 +109,13 @@ def teacher_login(payload: TeacherLoginRequest) -> TeacherLoginResponse:
         except Exception as exc:
             raise db_error(exc) from exc
 
-        _check_password("teacher", account_name, teacher, payload.password)
+        _check_password("teacher", account_name, teacher, password)
+    return teacher
+
+
+@router.post("/api/auth/teacher/login", response_model=TeacherLoginResponse)
+def teacher_login(payload: TeacherLoginRequest) -> TeacherLoginResponse:
+    teacher = authenticate_teacher(payload.account.strip(), payload.password)
 
     token = generate_token()
     expires_at = datetime.now(timezone.utc) + TOKEN_TTL

@@ -214,3 +214,33 @@ def test_fetch_students_of_unknown_school_is_empty(db):
     db.insert_student("G1", "S03", "測試場域")
 
     assert queries.fetch_students("不存在的場域") == []
+
+
+def test_fetch_student_accounts_lists_one_school_by_grade_then_case_id(db):
+    db.insert_student("G2", "S01", "SchoolA", account="S003")
+    db.insert_student("G1", "S02", "SchoolA", account="S002")
+    db.insert_student("G1", "S01", "SchoolA", account="S001")
+    db.insert_student("G1", "S01", "SchoolB", account="S004")
+
+    rows = queries.fetch_student_accounts("SchoolA")
+
+    assert rows == [
+        {"account": "S001", "grade": "G1", "case_id": "S01"},
+        {"account": "S002", "grade": "G1", "case_id": "S02"},
+        {"account": "S003", "grade": "G2", "case_id": "S01"},
+    ]
+
+
+def test_fetch_student_accounts_skips_students_without_an_account(db):
+    db.insert_student("G1", "S01", "SchoolA", account="S001")
+    db.insert_student("G1", "S02", "SchoolA")
+
+    assert [r["account"] for r in queries.fetch_student_accounts("SchoolA")] == ["S001"]
+
+
+def test_fetch_teacher_by_account_returns_the_stored_account(db):
+    db.insert_school("SchoolA")
+    db.insert_teacher("吳老師", "SchoolA", account="T001")
+
+    # MariaDB 比對帳號不分大小寫，回傳的是存在資料庫裡的寫法。
+    assert queries.fetch_teacher_by_account("t001")["account"] == "T001"

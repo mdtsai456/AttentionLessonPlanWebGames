@@ -13,9 +13,7 @@ X-Analysis-Key 標頭裡的通關碼，只存在伺服器環境變數 ANALYSIS_A
 
 from __future__ import annotations
 
-import hmac
 import logging
-import os
 import sys
 from datetime import datetime, timezone
 
@@ -25,12 +23,13 @@ import queries
 from errors import db_error
 from models import AnalysisExport, AnalysisRecord, AnalysisStudent
 from routers.students import build_game_stats, session_fields_from_row
+from service_key import caller as _caller
+from service_key import configured_key, key_matches
 
 router = APIRouter(tags=["analysis"])
 
 TAX_ID = "02750963"  # 分析平台規定的識別後半段，公開資訊。
 KEY_ENV = "ANALYSIS_API_KEY"
-KEY_MIN_LENGTH = 32
 
 # 存取紀錄要留得下來：main.py 沒有設定 logging，root logger 預設只輸出 WARNING 以上，
 # 所以這個 logger 自己帶 handler 與 INFO 等級。
@@ -46,36 +45,11 @@ def _hidden() -> HTTPException:
     return HTTPException(status_code=404, detail="Not Found")
 
 
-FORWARDED_LOG_LIMIT = 200
-
-
-def _caller(request: Request) -> str:
-    """稽核紀錄裡的呼叫者：連線位址，加上轉送主機附上的來源位址。
-
-    部署在 Railway 的轉送主機後面，連線位址永遠是那台主機，看不出是誰；
-    X-Forwarded-For 才有原始來源。但這個標頭呼叫者自己也能填，所以只供事後追查，
-    不可拿來判斷要不要放行。
-    """
-    host = request.client.host if request.client else "unknown"
-    forwarded = request.headers.get("x-forwarded-for")
-    if not forwarded:
-        return host
-    # repr 會把換行等控制字元轉義，避免偽造出另一行紀錄。
-    return f"{host} forwarded={forwarded[:FORWARDED_LOG_LIMIT]!r}"
-
-
-def configured_key() -> str | None:
-    """環境變數裡的通關碼；沒設或太短時回 None（端點視為不存在）。"""
-    key = (os.getenv(KEY_ENV) or "").strip()
-    return key if len(key) >= KEY_MIN_LENGTH else None
-
-
 def check_key(request: Request, x_analysis_key: str | None = Header(default=None)) -> None:
-    expected = configured_key()
+    expected = configured_key(KEY_ENV)
     if expected is None:
         raise _hidden()
-    given = (x_analysis_key or "").encode("utf-8")
-    if not hmac.compare_digest(given, expected.encode("utf-8")):
+    if not key_matches(x_analysis_key, expected):
         access_log.warning("拒絕：通關碼錯誤 ip=%s path=%s", _caller(request), request.url.path)
         raise HTTPException(status_code=401, detail="通關碼錯誤")
 

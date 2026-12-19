@@ -251,7 +251,7 @@ def fetch_teacher_by_account(account: str) -> dict[str, Any] | None:
     with get_read_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
-                "SELECT teacher_id, name, school, password_hash FROM teacher "
+                "SELECT teacher_id, account, name, school, password_hash FROM teacher "
                 "WHERE account = %s",
                 [account],
             )
@@ -284,6 +284,22 @@ def fetch_student_account(grade: str, case_id: str, school: str) -> str | None:
             )
             row = cursor.fetchone()
     return row["account"] if row else None
+
+
+def fetch_student_accounts(school: str) -> list[dict[str, Any]]:
+    """某場域所有學生的登入帳號，依 grade、case_id 排序；還沒有帳號的學生不列。
+
+    只給素材平台核對老師帳號時用（routers/asset_service.py）：老師只能替自己場域的學生上傳素材。
+    """
+    with get_read_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT account, grade, case_id FROM student "
+                "WHERE school = %s AND account IS NOT NULL "
+                "ORDER BY grade, case_id",
+                [school],
+            )
+            return list(cursor.fetchall())
 
 
 def fetch_login_session(token: str) -> dict[str, Any] | None:

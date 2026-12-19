@@ -25,6 +25,7 @@
     GET /api/assets/me                               學生 token，向素材服務查本人素材
     POST /api/game-lock/acquire|heartbeat|release    學生 token，同帳號同遊戲只能一個分頁
     GET /api/analysis/{老師帳號}+{統編}/records       X-Analysis-Key 通關碼，整批匯出
+    POST /api/service/asset-login                    X-Asset-Service-Key 金鑰，素材平台核對老師帳號
     GET /demo                                       轉至 /app/Teacher_platform/index.html
 
 前端位於專案根目錄，由本服務掛載在 /app 底下，和 /api/* 同一個網域。
@@ -49,7 +50,17 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from db import validate_db_settings
-from routers import analysis, assets, attention, auth, directory, game_lock, sessions, students
+from routers import (
+    analysis,
+    asset_service,
+    assets,
+    attention,
+    auth,
+    directory,
+    game_lock,
+    sessions,
+    students,
+)
 
 load_dotenv()
 
@@ -142,6 +153,7 @@ app.include_router(attention.router)
 app.include_router(assets.router)
 app.include_router(game_lock.router)
 app.include_router(analysis.router)
+app.include_router(asset_service.router)
 
 
 @app.get("/")

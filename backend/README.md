@@ -18,6 +18,7 @@
 | POST | `/api/auth/heartbeat` | 老師或學生 | 使用者仍在操作時延長登入，回 `{expiresAt, expiresIn}` |
 | POST | `/api/game-lock/acquire` / `heartbeat` / `release` | 學生 | 同帳號同款遊戲擋掉第二個分頁同時玩（見 [ADR-0006](docs/adr/0006-game-lock.md)） |
 | GET | `/api/analysis/{老師帳號}+02750963/records` | 通關碼（`X-Analysis-Key`） | 給外部分析平台：老師所屬場域全部學生的全部遊玩紀錄（見 [`docs/analysis-export.md`](docs/analysis-export.md)） |
+| POST | `/api/service/asset-login` | 金鑰（`X-Asset-Service-Key`） | 給素材平台的伺服器核對老師帳號密碼，不建立登入（見 [ADR-0007](docs/adr/0007-asset-platform-teacher-login.md)） |
 
 `studentKey` 的格式是 `grade_caseId`，例如 `G1_S03`。學生的唯一鍵是
 `(grade, case_id, school)` —— 不同場域的 `G1_S03` 是不同的學生。
