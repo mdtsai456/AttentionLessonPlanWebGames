@@ -3,15 +3,21 @@
 
   const pendingImageLoads = new WeakMap();
   const elementLoads = new WeakMap();
+  // 每個 <img> 對應的素材紀錄器（shared/assets-used.js，#154）。
+  const elementTrackers = new WeakMap();
 
-  // 這位玩家（1 或雙人的 2）的動物升級清單。素材由 WebGameApi.fetchAssetFiles（shared/api.js）
+  // 這位玩家（1 或雙人的 2）的動物升級清單。素材由 WebGameApi.fetchAssets（shared/api.js）
   // 用玩家的登入帳號向後端要；沒有素材時用預設清單，只有一張時補上預設清單。
-  async function fetchAssetList(player, defaults, timeoutMs = 5000) {
+  // tracker：這位玩家的素材紀錄器；查不到素材的原因（逾時、素材服務出錯）記在上面。
+  async function fetchAssetList(player, defaults, timeoutMs = 5000, tracker = null) {
     const fallback = [...defaults];
     let assets = [];
     try {
-      assets = await window.WebGameApi.fetchAssetFiles('DAT', { player, timeoutMs });
+      const result = await window.WebGameApi.fetchAssets('DAT', { player, timeoutMs });
+      assets = result.files;
+      tracker?.setFallback(result.fallback);
     } catch {
+      tracker?.setFallback('asset-unavailable');
       return fallback;
     }
     if (!assets.length) return fallback;
@@ -82,6 +88,11 @@
     return promise;
   }
 
+  // 之後這個 <img> 真的換上的圖都記進 tracker；載不到而換成備援圖時，原本那張記成載不到。
+  function trackImage(img, tracker) {
+    elementTrackers.set(img, tracker);
+  }
+
   async function setImage(img, src, fallback = 'assets/animals/rabbit.png', timeoutMs = 5000) {
     elementLoads.get(img)?.cancel();
     const promise = loadImage(src, fallback, timeoutMs);
@@ -94,6 +105,11 @@
       if ((img.crossOrigin || null) !== crossOrigin) img.crossOrigin = crossOrigin;
       img.src = result;
       elementLoads.delete(img);
+      const tracker = elementTrackers.get(img);
+      if (tracker) {
+        if (result !== src) tracker.markFailed(src);
+        tracker.markShown(result);
+      }
     }
     return result;
   }
@@ -161,5 +177,5 @@
     return Boolean(mask && mask[y * MASK_SIZE + x]);
   }
 
-  window.DatAssets = { fetchAssetList, loadImage, setImage, isOnAnimal };
+  window.DatAssets = { fetchAssetList, loadImage, setImage, trackImage, isOnAnimal };
 })();

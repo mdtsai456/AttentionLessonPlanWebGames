@@ -1,5 +1,5 @@
 // js/main.js
-import { createPlayer } from './game.js?v=14';
+import { createPlayer } from './game.js?v=15';
 
 let playerPracticeFinished = [false, false];
 let currentGamePairId = "";
@@ -243,7 +243,7 @@ const DEFAULT_ANIMAL_POOL = [
 
 // 1. 取得 P1／P2 的素材清單。後端用各自的登入帳號查；補足動物升級所需的素材。
 async function fetchStudentAssetList(playerIndex) {
-  return window.DatAssets.fetchAssetList(playerIndex + 1, DEFAULT_ANIMAL_POOL);
+  return window.DatAssets.fetchAssetList(playerIndex + 1, DEFAULT_ANIMAL_POOL, undefined, players[playerIndex].assetsTracker);
 }
 
 // 3. 初始化雙人素材與啟動流程。
@@ -281,6 +281,9 @@ async function initDoubleGameWorkflow() {
     window.DatAssets.loadImage(p1List[0]),
     window.DatAssets.loadImage(p2List[0])
   ]);
+  // 第一張上傳圖載不到、換成內建圖片時記下來（#154）。
+  if (p1Initial !== p1List[0]) players[0].assetsTracker.markFailed(p1List[0]);
+  if (p2Initial !== p2List[0]) players[1].assetsTracker.markFailed(p2List[0]);
   p1List[0] = p1Initial;
   p2List[0] = p2Initial;
 

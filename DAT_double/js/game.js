@@ -66,10 +66,14 @@ export function createPlayer(element, bindings, answerCodes, answerLabel, player
   let animalImageGeneration = 0;
   let consecutiveCorrect = 0;
 
+  // 這位玩家這一局看到的動物圖與改用內建的原因，隨成績送出（shared/assets-used.js，#154）。
+  const assetsTracker = window.WebGameAssetsUsed.createTracker();
+
   async function setAnimalAssets(list) {
     animalAssetList = list;
     currentAssetIndex = 0;
     const imgElem = element.querySelector('#animal-image, [data-ui="animal-image"], .animal-image');
+    if (imgElem) window.DatAssets.trackImage(imgElem, assetsTracker);
     if (imgElem && animalAssetList.length > 0) {
       animalImageGeneration++;
       imgElem.style.opacity = '1';
@@ -189,6 +193,7 @@ export function createPlayer(element, bindings, answerCodes, answerLabel, player
     
     // 重新開始遊戲或練習時，重置動物升級狀態。換關時保留動物等級。
     if (resetAnimal) {
+      assetsTracker.startRound();
       consecutiveCorrect = 0;
       currentAssetIndex = 0;
       if (animalAssetList.length > 0) {
@@ -596,6 +601,7 @@ export function createPlayer(element, bindings, answerCodes, answerLabel, player
         mode: 'double',
         pairId: getState().currentGamePairId,
         stats: datStats(stage, stats, stats.at - startedAt),
+        assets: assetsTracker.snapshot(),
       },
     }, playerIndex + 1);
   }
@@ -617,6 +623,7 @@ export function createPlayer(element, bindings, answerCodes, answerLabel, player
     // main.js 呼叫此函式時，若玩家仍在瞄準階段，則同步開始出題。
     forceStart: () => { if (phase === 'aiming' && !paused) showQuestion(); },
     setAnimalAssets,
+    assetsTracker,
     pauseGame: () => { paused = true; },
     resumeGame: () => { paused = false; lastTime = undefined; },
   };
