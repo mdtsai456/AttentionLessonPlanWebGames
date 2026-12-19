@@ -10,6 +10,7 @@ import logging
 import pytest
 from fastapi.testclient import TestClient
 
+import login_throttle
 import main
 import queries
 import writes
@@ -157,6 +158,48 @@ def test_failures_count_toward_the_same_lock_as_webgames_login(api):
     # 老師在 WebGames 登入也被同一把鎖擋住。
     login = api.post("/api/auth/teacher/login", json={"account": "T001", "password": PASSWORD})
     assert login.status_code == 429
+
+
+def _hold(semaphore, count):
+    for _ in range(count):
+        assert semaphore.acquire(blocking=False)
+
+
+def _release(semaphore, count):
+    for _ in range(count):
+        semaphore.release()
+
+
+def test_locked_teacher_gets_429_even_when_every_login_slot_is_taken(api, db, monkeypatch):
+    # issue #148：已鎖定的帳號不排隊等 PBKDF2 名額。
+    for _ in range(login_throttle.MAX_FAILURES):
+        login_throttle.record_failure("teacher", "T001")
+    _hold(login_throttle._HASHING_SLOTS, login_throttle.HASHING_SLOTS)
+    _hold(login_throttle._LOGIN_SLOTS, login_throttle.MAX_CONCURRENT_LOGINS)
+    try:
+        response = call(api)
+    finally:
+        _release(login_throttle._HASHING_SLOTS, login_throttle.HASHING_SLOTS)
+        _release(login_throttle._LOGIN_SLOTS, login_throttle.MAX_CONCURRENT_LOGINS)
+
+    assert response.status_code == 429
+    assert "teacher" not in db
+
+
+def test_too_many_logins_in_progress_is_503_and_not_a_password_failure(api, db, caplog):
+    # issue #148：同時處理中的登入已達上限時立刻回 503，不核對密碼。
+    _hold(login_throttle._LOGIN_SLOTS, login_throttle.MAX_CONCURRENT_LOGINS)
+    try:
+        with caplog.at_level(logging.INFO, logger="asset_service.access"):
+            response = call(api)
+    finally:
+        _release(login_throttle._LOGIN_SLOTS, login_throttle.MAX_CONCURRENT_LOGINS)
+
+    assert response.status_code == 503
+    assert "Retry-After" in response.headers
+    assert "teacher" not in db
+    assert login_throttle.retry_after_seconds("teacher", "T001") == 0
+    assert "status=503" in caplog.text
 
 
 def test_database_failure_is_a_generic_500(api, monkeypatch):

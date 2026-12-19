@@ -39,8 +39,8 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 
 | 方法 | 路徑 | 驗證 | 說明 |
 |---|---|---|---|
-| POST | `/api/auth/teacher/login` | 公開 | body `{account, password}`。成功回 `{token, teacherId, teacherName, school, expiresAt, expiresIn}`；失敗 `401`；同帳號 15 分鐘內錯 10 次 `429` |
-| POST | `/api/auth/student/login` | 公開 | body `{account, password}`。成功回 `{token, studentKey, grade, caseId, school, expiresAt, expiresIn}`；失敗 `401`；同帳號 15 分鐘內錯 10 次 `429` |
+| POST | `/api/auth/teacher/login` | 公開 | body `{account, password}`。成功回 `{token, teacherId, teacherName, school, expiresAt, expiresIn}`；失敗 `401`；同帳號 15 分鐘內錯 10 次 `429`；同時登入的人太多 `503` |
+| POST | `/api/auth/student/login` | 公開 | body `{account, password}`。成功回 `{token, studentKey, grade, caseId, school, expiresAt, expiresIn}`；失敗 `401`；同帳號 15 分鐘內錯 10 次 `429`；同時登入的人太多 `503` |
 | POST | `/api/auth/logout` | 公開（帶 token 才有作用） | 登出當前 token；找不到 token 也回 `204`（冪等） |
 | GET | `/api/auth/me` | 老師或學生 | 由 token 查身分：`{role, school, expiresAt, expiresIn, …}`，`Cache-Control: no-store` |
 | POST | `/api/auth/heartbeat` | 老師或學生 | 使用者仍在操作時延長登入：到期時間延到「現在 + 30 分鐘」，最多到登入後 8 小時，不會縮短。回 `{expiresAt, expiresIn}`；無效或已過期 `401` |
@@ -49,6 +49,11 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 以「收到回應的本機時間 + `expiresIn`」算自動登出時間，裝置時鐘快慢不影響登入長度。
 帳號不存在，或帳號存在但 `password_hash` 是空的／NULL／格式錯誤／演算法不符／迭代次數不合法時，
 後端都會改對一組假雜湊跑一次 PBKDF2 並回登入失敗，「帳號不存在」與「密碼錯誤」回應時間相同。
+
+登入不會拖住其他 API（`login_throttle.attempt`，#148）：已鎖定的帳號不排隊、直接 `429`；同時處理中的登入
+（含排隊等帳號鎖、等 PBKDF2 名額的）最多 16 個，超過的立刻 `503`，排隊合計超過 3 秒也 `503`。
+所有端點都是同步的，共用 AnyIO 預設的 40 條工作執行緒，登入最多占 16 條。`503` 沒有核對密碼，不算失敗次數。
+帳號是連號的，有心人可以把整份名單一起鎖住；學生由老師解除，老師等 15 分鐘，或由維護者重啟服務清掉。
 
 `account` 是後端另外指派的**全域唯一**帳號（老師 `T001`、學生 `S001` 這種格式），
 **不是**老師姓名或 `studentKey`——兩者都只在單一 `school` 內唯一，撐不住不選場域、
@@ -97,7 +102,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 | GET | `/api/attention/me` | 學生 | 轉發手錶服務的專心判定（`routers/attention.py`）。手錶受試者代號是學生的登入帳號（`S001`…），不是場域內的個案編號。位址與金鑰來自 `WATCH_API_BASE`、`WATCH_API_KEY`，沒設位址就不對外呼叫。手錶服務連不上、拒絕金鑰或沒設定時仍回 `200`、`result` 0，`reason` 分別說明，並在伺服器日誌記一行 |
 | GET | `/api/assets/me` | 學生 | 轉發素材服務的學生素材清單（`routers/assets.py`），動物追擊令與漂浮泡泡用。素材編號是學生的登入帳號（`S001`…），不是場域內的個案編號。位址來自 `ASSET_API_BASE`，沒設就不對外呼叫。回應結構同素材服務的 `{"DAT": {"assets": {"files": [...]}}, "EFT": {...}}`，相對路徑補成素材服務底下的完整網址，不含 `studentId`。素材服務連不上、拒收帳號（回 `400`，只在帳號格式不對時發生）或沒設定時仍回 `200` 和空清單，原因只記在伺服器日誌，日誌不記帳號 |
 | GET | `/api/analysis/{老師帳號}+02750963/records` | 通關碼（`X-Analysis-Key`） | 給外部分析平台：老師所屬場域全部學生的全部遊玩紀錄，雙人場次附 `pairId`，不含老師姓名。環境變數 `ANALYSIS_API_KEY` 沒設或少於 32 個字元時回 `404`。詳見 [`analysis-export.md`](analysis-export.md) |
-| POST | `/api/service/asset-login` | 金鑰（`X-Asset-Service-Key`） | 給素材平台的伺服器核對老師帳號密碼（`routers/asset_service.py`，見 [ADR-0007](adr/0007-asset-platform-teacher-login.md)）。不建立 WebGames 的登入，失敗次數和老師登入共用同一把鎖。成功回 `{teacherAccount, teacherName, school, students: [{account, grade, caseId}]}`；帳號密碼錯 `401`、被鎖 `429`。環境變數 `ASSET_SERVICE_KEY` 沒設、少於 32 個字元或金鑰不對時一律回 `404` |
+| POST | `/api/service/asset-login` | 金鑰（`X-Asset-Service-Key`） | 給素材平台的伺服器核對老師帳號密碼（`routers/asset_service.py`，見 [ADR-0007](adr/0007-asset-platform-teacher-login.md)）。不建立 WebGames 的登入，失敗次數和老師登入共用同一把鎖。成功回 `{teacherAccount, teacherName, school, students: [{account, grade, caseId}]}`；帳號密碼錯 `401`、被鎖 `429`、同時登入的人太多 `503`（和老師登入共用同一個上限）。環境變數 `ASSET_SERVICE_KEY` 沒設、少於 32 個字元或金鑰不對時一律回 `404` |
 
 ### 1.8 通用錯誤
 
@@ -105,6 +110,8 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 |---|---|---|
 | 帳號或密碼錯 | `401` | `{"detail":"帳號或密碼錯誤"}` |
 | 同帳號密碼錯太多次 | `429` | 老師：`{"detail":"密碼錯誤次數太多，請 N 分鐘後再試"}`；學生：`{"detail":"密碼錯誤次數太多，請找老師解除鎖定，或 N 分鐘後再試"}`。`Retry-After` 標頭為秒數 |
+| 同時登入的人太多（登入端點、`/api/service/asset-login`） | `503` | `{"detail":"目前登入的人太多，請稍後再試"}`，`Retry-After: 3`。沒有核對密碼，不算一次失敗 |
+| 請求本文超過 64 KiB（所有端點） | `413` | `{"detail":"請求內容太大"}` |
 | 沒帶 token／token 過期或無效 | `401` | `{"detail":"請重新登入"}` |
 | 查到不屬於自己的資料 | `403` | `{"detail":"無權查看其他場域資料"}` |
 | `studentKey` 格式錯 | `400` | `{"detail":"studentKey 格式應為 G1_S03（grade_caseId）"}` |

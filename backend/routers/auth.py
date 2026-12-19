@@ -55,6 +55,18 @@ def _too_many_attempts(role: str, retry_after: int) -> HTTPException:
     )
 
 
+# 登入太多時的 503 建議等幾秒。排隊最多等 login_throttle.QUEUE_TIMEOUT_SECONDS，過一下通常就有空。
+BUSY_RETRY_AFTER_SECONDS = 3
+
+
+def _server_busy() -> HTTPException:
+    return HTTPException(
+        status_code=503,
+        detail="目前登入的人太多，請稍後再試",
+        headers={"Retry-After": str(BUSY_RETRY_AFTER_SECONDS)},
+    )
+
+
 def _lookup(fetch, account_name: str) -> dict | None:
     """帳號一律是英數字。含其他字元的直接當成不存在，不查資料庫。
 
@@ -93,24 +105,35 @@ def _token_lifetime_seconds() -> int:
     return int(TOKEN_TTL.total_seconds())
 
 
+def _authenticate(role: str, fetch, account_name: str, password: str) -> dict:
+    """核對帳號密碼，回傳資料列；不建立登入。
+
+    帳號或密碼錯回 401；被鎖定回 429（不排隊）；同時處理中的登入太多或排隊逾時回 503，
+    這種情況沒有核對密碼，也不算一次失敗（見 login_throttle.attempt、issue #148）。
+    """
+    try:
+        # 同一個帳號的檢查、驗證、記錄要一氣呵成，否則同時送來的請求會繞過次數限制。
+        with login_throttle.attempt(role, account_name):
+            try:
+                account = _lookup(fetch, account_name)
+            except Exception as exc:
+                raise db_error(exc) from exc
+
+            _check_password(role, account_name, account, password)
+    except login_throttle.LockedOut as exc:
+        raise _too_many_attempts(role, exc.retry_after) from None
+    except login_throttle.Busy:
+        raise _server_busy() from None
+    return account
+
+
 def authenticate_teacher(account_name: str, password: str) -> dict:
     """核對老師帳號密碼，回傳老師的資料列；不建立登入。
 
-    被鎖定回 429、帳號或密碼錯回 401，失敗次數和 WebGames 登入共用同一把鎖。
+    錯誤回應同 _authenticate，失敗次數和 WebGames 登入共用同一把鎖。
     老師登入和素材平台的帳號核對（routers/asset_service.py）都用它。
     """
-    # 同一個帳號的檢查、驗證、記錄要一氣呵成，否則同時送來的請求會繞過次數限制（見 login_throttle.attempt）。
-    with login_throttle.attempt("teacher", account_name):
-        retry_after = login_throttle.retry_after_seconds("teacher", account_name)
-        if retry_after:
-            raise _too_many_attempts("teacher", retry_after)
-        try:
-            teacher = _lookup(queries.fetch_teacher_by_account, account_name)
-        except Exception as exc:
-            raise db_error(exc) from exc
-
-        _check_password("teacher", account_name, teacher, password)
-    return teacher
+    return _authenticate("teacher", queries.fetch_teacher_by_account, account_name, password)
 
 
 @router.post("/api/auth/teacher/login", response_model=TeacherLoginResponse)
@@ -139,19 +162,9 @@ def teacher_login(payload: TeacherLoginRequest) -> TeacherLoginResponse:
 
 @router.post("/api/auth/student/login", response_model=StudentLoginResponse)
 def student_login(payload: StudentLoginRequest) -> StudentLoginResponse:
-    account_name = payload.account.strip()
-    # 同一個帳號的檢查、驗證、記錄要一氣呵成，否則同時送來的請求會繞過次數限制（見 login_throttle.attempt）。
-    with login_throttle.attempt("student", account_name):
-        retry_after = login_throttle.retry_after_seconds("student", account_name)
-        if retry_after:
-            raise _too_many_attempts("student", retry_after)
-        try:
-            student = _lookup(queries.fetch_student_by_account, account_name)
-        except Exception as exc:
-            raise db_error(exc) from exc
-
-        _check_password("student", account_name, student, payload.password)
-
+    student = _authenticate(
+        "student", queries.fetch_student_by_account, payload.account.strip(), payload.password
+    )
     grade, case_id, school = student["grade"], student["case_id"], student["school"]
 
     token = generate_token()

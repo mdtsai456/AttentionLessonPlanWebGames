@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -159,5 +164,134 @@ def test_concurrent_wrong_passwords_cannot_exceed_the_failure_limit(monkeypatch,
 
     assert len(verified) == login_throttle.MAX_FAILURES
     assert statuses.count(401) == login_throttle.MAX_FAILURES
-    assert statuses.count(429) == attempts - login_throttle.MAX_FAILURES
+    # 其餘的不是被鎖（429），就是同時處理中的登入已達上限、沒排隊（503，見 issue #148）。
+    assert statuses.count(429) + statuses.count(503) == attempts - login_throttle.MAX_FAILURES
     login_throttle.reset()
+
+
+# issue #148：沒登入的用戶端不能用登入請求拖住整個 API。
+
+ROW = {
+    "teacher_id": 1, "account": "X001", "name": "王老師", "school": "A",
+    "grade": "G1", "case_id": "S01", "password_hash": hash_password("right-password"),
+}
+
+
+@contextmanager
+def _holding(semaphore, count):
+    """測試裡先占住 count 個名額，離開時還回去。"""
+    for _ in range(count):
+        assert semaphore.acquire(blocking=False)
+    try:
+        yield
+    finally:
+        for _ in range(count):
+            semaphore.release()
+
+
+@pytest.mark.parametrize(("path", "fetch_name"), LOGIN_ROUTES)
+def test_locked_account_gets_429_without_queueing(monkeypatch, path, fetch_name):
+    """已鎖定的帳號不排 PBKDF2 名額、也不占登入名額：名額全滿時照樣立刻回 429。"""
+    fetched = []
+    monkeypatch.setattr(queries, fetch_name, lambda account: fetched.append(account) or ROW)
+    monkeypatch.setattr(login_throttle, "QUEUE_TIMEOUT_SECONDS", 30.0)
+    role = "teacher" if "teacher" in path else "student"
+    for _ in range(login_throttle.MAX_FAILURES):
+        login_throttle.record_failure(role, "X001")
+
+    with TestClient(main.app) as client, \
+            _holding(login_throttle._HASHING_SLOTS, login_throttle.HASHING_SLOTS), \
+            _holding(login_throttle._LOGIN_SLOTS, login_throttle.MAX_CONCURRENT_LOGINS):
+        started = time.monotonic()
+        response = client.post(path, json={"account": "X001", "password": "right-password"})
+        elapsed = time.monotonic() - started
+
+    assert response.status_code == 429
+    assert elapsed < 2
+    assert fetched == []
+
+
+@pytest.mark.parametrize(("path", "fetch_name"), LOGIN_ROUTES)
+def test_busy_hashing_slots_time_out_with_503(monkeypatch, path, fetch_name):
+    """PBKDF2 名額一直沒空時，等 QUEUE_TIMEOUT_SECONDS 就回 503，不會一直占著執行緒。"""
+    fetched = []
+    monkeypatch.setattr(queries, fetch_name, lambda account: fetched.append(account) or ROW)
+    monkeypatch.setattr(login_throttle, "QUEUE_TIMEOUT_SECONDS", 0.2)
+    role = "teacher" if "teacher" in path else "student"
+
+    with TestClient(main.app) as client, \
+            _holding(login_throttle._HASHING_SLOTS, login_throttle.HASHING_SLOTS):
+        response = client.post(path, json={"account": "X001", "password": "wrong"})
+
+    assert response.status_code == 503
+    assert int(response.headers["Retry-After"]) > 0
+    assert "稍後" in response.json()["detail"]
+    assert fetched == []
+    # 沒有核對密碼，不算一次失敗。
+    assert login_throttle._failures.get(login_throttle._key(role, "X001")) is None
+
+
+@pytest.mark.parametrize(("path", "fetch_name"), LOGIN_ROUTES)
+def test_too_many_logins_in_progress_is_503_without_waiting(monkeypatch, path, fetch_name):
+    """同時處理中的登入已達上限時立刻回 503，不排隊等。"""
+    fetched = []
+    monkeypatch.setattr(queries, fetch_name, lambda account: fetched.append(account) or ROW)
+    monkeypatch.setattr(login_throttle, "QUEUE_TIMEOUT_SECONDS", 30.0)
+
+    with TestClient(main.app) as client, \
+            _holding(login_throttle._LOGIN_SLOTS, login_throttle.MAX_CONCURRENT_LOGINS):
+        started = time.monotonic()
+        response = client.post(path, json={"account": "X001", "password": "right-password"})
+        elapsed = time.monotonic() - started
+
+    assert response.status_code == 503
+    assert elapsed < 2
+    assert fetched == []
+
+
+def test_login_flood_leaves_worker_threads_for_other_requests(monkeypatch):
+    """大量同時登入時，其他 API（這裡用 /health）不必排在登入後面。
+
+    同步端點共用 AnyIO 的 40 條執行緒。修正前，60 個慢的登入會占滿全部執行緒，
+    /health 要等前面的登入一個個做完；修正後登入最多占 MAX_CONCURRENT_LOGINS 條，其餘立刻回 503。
+    """
+    monkeypatch.setattr(queries, "fetch_student_by_account", lambda account: ROW)
+    hashing_now = 0
+    peak = 0
+    counter_lock = threading.Lock()
+    first_hash = threading.Event()
+
+    def slow_verify(password, stored):
+        nonlocal hashing_now, peak
+        with counter_lock:
+            hashing_now += 1
+            peak = max(peak, hashing_now)
+        first_hash.set()
+        time.sleep(0.3)
+        with counter_lock:
+            hashing_now -= 1
+        return False
+
+    monkeypatch.setattr(auth_router, "verify_password", slow_verify)
+    flood = 60
+
+    with TestClient(main.app) as client, ThreadPoolExecutor(max_workers=flood) as pool:
+        futures = [
+            pool.submit(
+                lambda i=i: client.post(
+                    "/api/auth/student/login", json={"account": f"F{i:03d}", "password": "x"}
+                ).status_code
+            )
+            for i in range(flood)
+        ]
+        assert first_hash.wait(5)
+        started = time.monotonic()
+        health = client.get("/health")
+        health_elapsed = time.monotonic() - started
+        statuses = [f.result() for f in futures]
+
+    assert health.status_code == 200
+    assert health_elapsed < 1.0
+    assert peak <= login_throttle.HASHING_SLOTS
+    assert set(statuses) <= {401, 503}
+    assert statuses.count(503) > 0
