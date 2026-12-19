@@ -132,8 +132,8 @@ def list_teacher_students(
 ) -> TeacherStudentsResponse:
     """回傳指定老師所屬場域的全部學生，供既有呼叫端使用。
 
-    新前端使用 /api/me/students。token 的 teacherId 須等於路徑參數，否則回傳 403。
-    指定的 teacherId 不存在時，回傳 404。
+    新前端使用 /api/me/students。token 的 teacherId 須等於路徑參數，否則回傳 403
+    （不存在的 teacherId 也是 403）。下面的 404 只在老師於請求途中被刪除時才會發生。
     """
     if identity.teacher_id != teacher_id:
         raise HTTPException(status_code=403, detail="無權查看其他場域資料")

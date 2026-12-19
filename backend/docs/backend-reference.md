@@ -220,7 +220,7 @@ student ──┘
 
 | 檔案 | 職責 |
 |---|---|
-| `main.py` | 建立 app、掛載所有 router、CORS 設定、安全標頭、舊網址轉址、`/app` 靜態頁面、`/`、`/health`、`/demo` |
+| `main.py` | 建立 app、掛載所有 router、CORS 設定、安全標頭（含 HSTS）、採用 `X-Forwarded-Proto` 的協定、舊網址轉址、`/app` 靜態頁面、`/`、`/health`、`/demo` |
 | `db.py` | MariaDB 連線設定（read/write 兩組帳密） |
 | `auth.py` | 密碼雜湊（`hash_password`/`verify_password`）、token 產生，純函式 |
 | `errors.py` | 共用的 `db_error()`（DB 例外轉成不洩漏細節的 500） |
@@ -269,4 +269,5 @@ uv run python manage_passwords.py student <school> <studentKey> <新密碼>
 ```
 
 帳號本身不會出現在任何 API 回應裡（避免順手洩漏登入憑證的一半），要查只能看 DB
-的 `teacher.account` / `student.account` 欄位，或上面兩支腳本的輸出。
+的 `teacher.account` / `student.account` 欄位，或上面兩支腳本的輸出。唯一的例外是
+`GET /api/attention/me` 的 `subject`：登入學生本人的帳號換成手錶代號（例如 `S001`），只回給本人。

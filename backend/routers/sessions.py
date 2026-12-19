@@ -433,7 +433,8 @@ def create_session(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except pymysql.IntegrityError as exc:
         if exc.args and exc.args[0] == 1452:
-            # Unity 傳入的場域未登記，student.school 指向 school 的外鍵因此拒絕寫入。
+            # 外鍵拒絕寫入。正常走不到：上面已確認 school 與登入學生一致，登入學生的場域一定已登記，
+            # 打錯的場域會先以 403 被拒。留著處理學生在請求途中被刪除之類的情況。
             logger.warning("未知場域，拒絕寫入：school=%s", payload.data.school)
             raise HTTPException(
                 status_code=400, detail="未知的場域（school 尚未登記）"

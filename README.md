@@ -113,7 +113,7 @@ python tools/build_manifest.py
 
 - 登入頁：<https://webgames-production-a67122fc.up.railway.app/app/Home/index.html>
 - 頁面在 `/app/` 底下，API 走同一個網域的 `/api`，不需要設定 `CORS_ALLOW_ORIGINS`。
-- 後端只提供白名單內的前端目錄（見 `backend/main.py`），不會提供 `backend/`、`tests/`、`tools/`；每個回應都帶安全標頭。
+- 後端只提供白名單內的前端目錄（見 `backend/main.py`），不會提供 `backend/`、`tests/`、`tools/`；每個回應都帶安全標頭（含 HSTS，瀏覽器之後一年內直接走 HTTPS）。Railway 用 HTTPS 收件、HTTP 轉進來，後端照 `X-Forwarded-Proto` 認定原本是 HTTPS，補斜線的轉址不會轉到 `http://`。
 - 登入帳號與維運方式見 [`backend/README.md`](backend/README.md) 的「Railway 站登入帳號」。
 - 動物追擊令、漂浮泡泡的學生素材放在另一個服務：素材平台（Railway 專案 `AttentionLessonPlan`，原始碼 `mdtsai456/AttentionLessonPlan`）。後端 `/api/assets/me` 用學生的登入帳號向它查，位址設在 `webgames` 服務的環境變數 `ASSET_API_BASE`，沒設就一律用內建圖片。上傳素材時要填學生的**登入帳號**（例如 `S017`），不是場域內的個案編號；素材平台收所有登入帳號，沒有 `S100` 的上限。
 
