@@ -204,8 +204,8 @@ FINAL_ASSETS = {"shown": ["a.png", "b.png"], "fallback": None}
 
 
 def test_assets_used_is_stored_and_upgraded_with_final(owner_client, db):
-    midway = owner_client.post("/api/sessions", json=payload(3, MIDWAY_END_MS, correct=12, assets=MIDWAY_ASSETS))
-    final = owner_client.post("/api/sessions", json=payload(6, FINAL_END_MS, correct=30, assets=FINAL_ASSETS))
+    midway = owner_client.post("/api/sessions", json=with_ticket(payload(3, MIDWAY_END_MS, correct=12, assets=MIDWAY_ASSETS)))
+    final = owner_client.post("/api/sessions", json=with_ticket(payload(6, FINAL_END_MS, correct=30, assets=FINAL_ASSETS)))
 
     assert midway.status_code == final.status_code == 201
     row = stored(db, midway.json()["sessionId"])
@@ -215,8 +215,8 @@ def test_assets_used_is_stored_and_upgraded_with_final(owner_client, db):
 
 def test_final_without_assets_keeps_midway_assets(owner_client, db):
     """中場是新版前端送的、打完時換成舊版（或第 6 關的 assets 格式壞掉）：保留中場的紀錄。"""
-    midway = owner_client.post("/api/sessions", json=payload(3, MIDWAY_END_MS, correct=12, assets=MIDWAY_ASSETS))
-    final = owner_client.post("/api/sessions", json=payload(6, FINAL_END_MS, correct=30))
+    midway = owner_client.post("/api/sessions", json=with_ticket(payload(3, MIDWAY_END_MS, correct=12, assets=MIDWAY_ASSETS)))
+    final = owner_client.post("/api/sessions", json=with_ticket(payload(6, FINAL_END_MS, correct=30)))
 
     assert midway.status_code == final.status_code == 201
     row = stored(db, midway.json()["sessionId"])
@@ -225,7 +225,7 @@ def test_final_without_assets_keeps_midway_assets(owner_client, db):
 
 
 def test_old_client_without_assets_stores_null(owner_client, db):
-    response = owner_client.post("/api/sessions", json=payload(6, FINAL_END_MS, correct=30))
+    response = owner_client.post("/api/sessions", json=with_ticket(payload(6, FINAL_END_MS, correct=30)))
 
     assert response.status_code == 201
     assert stored(db, response.json()["sessionId"])["assets_used"] is None
@@ -233,7 +233,7 @@ def test_old_client_without_assets_stores_null(owner_client, db):
 
 def test_assets_with_chinese_names_round_trip(owner_client, db):
     assets = {"shown": ["貓-20261218.png", "builtin:箭頭00.png"], "fallback": "image-failed", "failed": ["狗.png"]}
-    response = owner_client.post("/api/sessions", json=payload(6, FINAL_END_MS, correct=30, assets=assets))
+    response = owner_client.post("/api/sessions", json=with_ticket(payload(6, FINAL_END_MS, correct=30, assets=assets)))
 
     assert response.status_code == 201
     assert json.loads(stored(db, response.json()["sessionId"])["assets_used"]) == assets

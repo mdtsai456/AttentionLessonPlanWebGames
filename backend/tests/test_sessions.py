@@ -1053,7 +1053,7 @@ def test_post_session_passes_valid_assets_to_writer(write_calls, game_name):
     payload["data"]["assets"] = {"shown": ["貓.png", "builtin:dog.png"], "fallback": None}
 
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=payload)
+        response = client.post("/api/sessions", json=with_ticket(payload))
 
     assert response.status_code == 201
     assert write_calls[0]["stats"]["assets_used"] == '{"shown":["貓.png","builtin:dog.png"],"fallback":null}'
@@ -1065,7 +1065,7 @@ def test_post_session_with_bad_assets_still_accepts_score(write_calls, bad_asset
     payload["data"]["assets"] = bad_assets
 
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=payload)
+        response = client.post("/api/sessions", json=with_ticket(payload))
 
     assert response.status_code == 201
     assert write_calls[0]["stats"]["assets_used"] is None
@@ -1074,7 +1074,7 @@ def test_post_session_with_bad_assets_still_accepts_score(write_calls, bad_asset
 def test_post_session_without_assets_stores_null(write_calls):
     """舊前端與暫存中的舊成績沒有 assets。"""
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=_game_payload("EFT"))
+        response = client.post("/api/sessions", json=with_ticket(_game_payload("EFT")))
 
     assert response.status_code == 201
     assert write_calls[0]["stats"]["assets_used"] is None
@@ -1086,7 +1086,7 @@ def test_post_session_ignores_assets_for_other_games(write_calls, game_name):
     payload["data"]["assets"] = {"shown": ["a.png"], "fallback": None}
 
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=payload)
+        response = client.post("/api/sessions", json=with_ticket(payload))
 
     assert response.status_code == 201
     assert "assets_used" not in write_calls[0]["stats"]
