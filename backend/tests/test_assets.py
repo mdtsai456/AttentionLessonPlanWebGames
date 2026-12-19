@@ -23,6 +23,9 @@ from routers.identity import Identity, require_student
 ACCOUNTS = {("G1", "S01", "A"): "S001", ("G1", "S01", "B"): "S007", ("G1", "S02", "A"): None}
 
 EMPTY = {"DAT": {"assets": {"files": []}}, "EFT": {"assets": {"files": []}}}
+# available：這次有沒有向素材服務查成功。前端靠它分辨「老師沒上傳」和「素材服務出錯」（#154）。
+ANSWERED_EMPTY = {"available": True, **EMPTY}
+UNAVAILABLE = {"available": False, **EMPTY}
 
 
 def service_body(dat=(), eft=(), student_id="S001"):
@@ -88,6 +91,7 @@ def test_returns_full_urls_on_the_asset_service(student_client, monkeypatch):
     assert response.status_code == 200
     assert calls == ["S001"]
     assert response.json() == {
+        "available": True,
         "DAT": {"assets": {"files": ["https://assets.test/uploads/S001/DAT/1_cat.png"]}},
         "EFT": {"assets": {"files": ["https://assets.test/uploads/S001/EFT/2_arrow.png"]}},
     }
@@ -100,7 +104,7 @@ def test_response_never_contains_the_login_account(student_client, monkeypatch):
     body = student_client.get("/api/assets/me").json()
 
     assert "studentId" not in body
-    assert set(body) == {"DAT", "EFT"}
+    assert set(body) == {"available", "DAT", "EFT"}
 
 
 def test_same_case_id_in_another_school_asks_for_its_own_assets(student_client, login, monkeypatch):
@@ -141,17 +145,37 @@ def test_keeps_full_http_urls_and_drops_everything_else(student_client, monkeypa
     ]
 
 
+def test_service_answering_with_no_files_is_available(student_client, monkeypatch):
+    """老師沒上傳：素材服務有回應，只是清單是空的。前端用內建圖片，但不算改用內建。"""
+    monkeypatch.setattr(assets, "fetch_asset_list", lambda account: service_body())
+
+    response = student_client.get("/api/assets/me")
+
+    assert response.status_code == 200
+    assert response.json() == ANSWERED_EMPTY
+
+
 @pytest.mark.parametrize(
     "body",
-    [None, [], "oops", {}, {"DAT": None}, {"DAT": {"assets": None}}, {"DAT": {"assets": {"files": "a.png"}}}],
+    [{}, {"DAT": None}, {"DAT": {"assets": None}}, {"DAT": {"assets": {"files": "a.png"}}}],
 )
-def test_malformed_service_response_gives_empty_lists(student_client, monkeypatch, body):
+def test_missing_sections_give_empty_lists_but_count_as_answered(student_client, monkeypatch, body):
     monkeypatch.setattr(assets, "fetch_asset_list", lambda account: body)
 
     response = student_client.get("/api/assets/me")
 
     assert response.status_code == 200
-    assert response.json() == EMPTY
+    assert response.json() == ANSWERED_EMPTY
+
+
+@pytest.mark.parametrize("body", [None, [], "oops"])
+def test_non_object_service_response_is_unavailable(student_client, monkeypatch, body):
+    monkeypatch.setattr(assets, "fetch_asset_list", lambda account: body)
+
+    response = student_client.get("/api/assets/me")
+
+    assert response.status_code == 200
+    assert response.json() == UNAVAILABLE
 
 
 def test_student_without_login_account_gets_empty_lists_without_calling_service(student_client, login, monkeypatch):
@@ -164,7 +188,7 @@ def test_student_without_login_account_gets_empty_lists_without_calling_service(
     response = student_client.get("/api/assets/me")
 
     assert response.status_code == 200
-    assert response.json() == EMPTY
+    assert response.json() == UNAVAILABLE
 
 
 # 素材服務的位址與失敗處理
@@ -209,7 +233,7 @@ def test_unconfigured_service_returns_empty_lists_without_any_request(student_cl
         response = student_client.get("/api/assets/me")
 
     assert response.status_code == 200
-    assert response.json() == EMPTY
+    assert response.json() == UNAVAILABLE
     assert "ASSET_API_BASE" in caplog.text
 
 
@@ -225,7 +249,7 @@ def test_account_rejected_by_service_gives_empty_lists_and_logs_no_account(stude
         response = student_client.get("/api/assets/me")
 
     assert response.status_code == 200
-    assert response.json() == EMPTY
+    assert response.json() == UNAVAILABLE
     assert "HTTP 400" in caplog.text
     assert "S001" not in caplog.text
 
@@ -249,5 +273,5 @@ def test_unreachable_or_broken_service_gives_empty_lists(student_client, monkeyp
         response = student_client.get("/api/assets/me")
 
     assert response.status_code == 200
-    assert response.json() == EMPTY
+    assert response.json() == UNAVAILABLE
     assert "S001" not in caplog.text

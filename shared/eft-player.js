@@ -11,7 +11,9 @@ import {
     ASSET_TARGET_BUBBLE,
     DEFAULT_ARROW_STYLE,
     getArrowPlaceholderPath,
-} from './eft-assets.js';
+} from './eft-assets.js?v=2';
+// 定義 globalThis.WebGameAssetsUsed：記下每局看到的箭頭，隨成績送出（#154）。
+import './assets-used.js';
 
 const STAGE_COUNT = 6;
 const STAGE_MS = 60_000;
@@ -42,6 +44,7 @@ export function createEftPlayer({
     let arrowAssets = [...DEFAULT_ARROW_STYLE];
     let arrowStyleIndex = 0, consecutiveCorrect = 0;
     let clockId = 0;
+    const assetsTracker = globalThis.WebGameAssetsUsed.createTracker();
 
     function setEnabled(enabled) {
         buttons.forEach((button) => { button.disabled = !enabled; });
@@ -76,10 +79,13 @@ export function createEftPlayer({
         return { ...createQuestion(random, arrowAssets.length), style: arrowStyleIndex };
     }
 
-    function setArrowAssets(assets) {
+    // fallback、failed：resolveArrowAssetsWithReport 的報告，記進這位玩家的素材紀錄。
+    function setArrowAssets(assets, { fallback = null, failed = [] } = {}) {
         arrowAssets = Array.isArray(assets) && assets.length ? [...assets] : [...DEFAULT_ARROW_STYLE];
         arrowStyleIndex = 0;
         consecutiveCorrect = 0;
+        assetsTracker.setFallback(fallback);
+        failed.forEach((src) => assetsTracker.markFailed(src));
     }
 
     function shuffle(items) {
@@ -126,11 +132,13 @@ export function createEftPlayer({
         for (let positionIndex = 0; positionIndex < positions.length; positionIndex++) {
             const direction = positionIndex === 0 ? question.direction : pick(['left', 'right']);
             const style = arrowStyleIndex;
+            const arrowSrc = getArrowPlaceholderPath(style, arrowAssets);
+            assetsTracker.markShown(arrowSrc);
             const label = `泡泡：${question.opposite ? '紅色虛線，' : ''}箭頭向${direction === 'left' ? '左' : '右'}`;
             const layers = [
                 { src: ASSET_EMPTY_BUBBLE, zIndex: 0 },
                 {
-                    src: getArrowPlaceholderPath(style, arrowAssets),
+                    src: arrowSrc,
                     zIndex: 1,
                     flipHorizontal: direction === 'right',
                 },
@@ -221,6 +229,7 @@ export function createEftPlayer({
         stageSnapshots = [];
         arrowStyleIndex = 0;
         consecutiveCorrect = 0;
+        assetsTracker.startRound();
         setEnabled(false);
         getUi('bubble-field').replaceChildren();
         delete panel.dataset.result;
@@ -414,6 +423,8 @@ export function createEftPlayer({
     return {
         answer,
         asset,
+        // 這一局看到的箭頭與改用內建的原因，成績的 data.assets（#154）。
+        assetsSnapshot: () => assetsTracker.snapshot(),
         beginStage,
         checkpointStats,
         completedStages,

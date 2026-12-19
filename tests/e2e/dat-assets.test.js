@@ -123,3 +123,85 @@ describe('DAT 素材錯誤回退', () => {
     });
   }
 });
+
+// 素材紀錄（#154）：成績的 data.assets 記下這一局看到的動物圖與改用內建的原因。
+async function waitForPost(session, caseId) {
+  for (let i = 0; i < 300; i++) {
+    const post = session.sessionPosts.filter((p) => p.data.caseId === caseId).at(-1);
+    if (post) return post;
+    await session.page.clock.runFor(100);
+  }
+  throw new Error(`等待 ${caseId} 的成績逾時`);
+}
+
+// 單人直接存一次檔（不必打到中場），只看成績本文帶的 assets。
+async function saveNow(session) {
+  await session.page.evaluate(() => {
+    saveGameDataToBackend({
+      stage: 1, score: 1, wrong: 0, accuracy: 1, duration: 1000, levelAccuracy: '1',
+      avgReactionMs: 500, questionCount: 1, aimRatio: 1, focusMs: 1000,
+    });
+  });
+  return (await waitForPost(session, 'S03')).data.assets;
+}
+
+describe('DAT 成績記下看到的素材圖（#154）', () => {
+  let server;
+  let browser;
+  before(async () => { server = await startStaticServer(); browser = await launchBrowser(); });
+  after(async () => { await browser?.close(); await server?.close(); });
+
+  test('single：打到中場，第 3 關成績帶看過的兩張上傳圖', async () => {
+    const session = await openGame(browser, server.origin, { game: 'single', assetFiles: files });
+    try {
+      for (let i = 0; i < 18; i++) await session.driver.playQuestion('correct');
+      const post = await waitForPost(session, 'S03');
+      assert.equal(post.data.stats.find((stat) => stat.apiname === 'DAT_stage').value, 3);
+      assert.deepEqual(post.data.assets, { shown: ['initial.png', 'evolved.png'], fallback: null });
+    } finally { await session.context.close(); }
+  });
+
+  test('double：兩位玩家的成績各自只有自己的圖', async () => {
+    const perPlayer = {
+      'student-S01': ['/uploads/p1-a.png', '/uploads/p1-b.png'],
+      'student-S02': ['/uploads/p2-a.png'],
+    };
+    const session = await openGame(browser, server.origin, { game: 'double', assetFiles: (token) => perPlayer[token] || [] });
+    try {
+      for (let i = 0; i < 18; i++) await session.driver.playQuestion('correct', 'correct');
+      const p1 = (await waitForPost(session, 'S01')).data.assets;
+      const p2 = (await waitForPost(session, 'S02')).data.assets;
+      assert.deepEqual(p1, { shown: ['p1-a.png', 'p1-b.png'], fallback: null });
+      assert.equal(p2.fallback, null);
+      assert.equal(p2.shown[0], 'p2-a.png');
+      assert.ok(p2.shown.length > 1, '第二位玩家有升級');
+      assert.ok(p2.shown.slice(1).every((name) => name.startsWith('builtin:')), JSON.stringify(p2.shown));
+    } finally { await session.context.close(); }
+  });
+
+  test('single：素材清單逾時，記 asset-timeout 與內建兔子', async () => {
+    const session = await openGame(browser, server.origin, {
+      game: 'single', assetFiles: files,
+      routeOverride: async ({ url }) => new URL(url).pathname === '/api/assets/me',
+    });
+    try {
+      assert.deepEqual(await saveNow(session), { shown: ['builtin:rabbit.png'], fallback: 'asset-timeout' });
+    } finally { await session.context.close(); }
+  });
+
+  test('single：第一張上傳圖 404，記 image-failed 與那張圖', async () => {
+    const session = await openGame(browser, server.origin, {
+      game: 'single', assetFiles: files,
+      routeOverride: async ({ route, url }) => {
+        if (url !== `${assetHost}${files[0]}`) return false;
+        await route.fulfill({ status: 404, body: '' });
+        return true;
+      },
+    });
+    try {
+      assert.deepEqual(await saveNow(session), {
+        shown: ['builtin:rabbit.png'], fallback: 'image-failed', failed: ['initial.png'],
+      });
+    } finally { await session.context.close(); }
+  });
+});

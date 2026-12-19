@@ -1,6 +1,6 @@
 import { buildEftStats } from '../shared/eft-game-logic.js';
-import { getEftAssetPaths, resolveArrowAssets, waitForEftImages } from '../shared/eft-assets.js';
-import { createEftPlayer } from '../shared/eft-player.js';
+import { getEftAssetPaths, resolveArrowAssetsWithReport, waitForEftImages } from '../shared/eft-assets.js?v=2';
+import { createEftPlayer } from '../shared/eft-player.js?v=2';
 
 // 每關 60 秒，共 6 關。關卡時間內持續出題。單題 10 秒未作答時，計為錯誤並換題。
 const STAGE_COUNT = 6;
@@ -70,6 +70,7 @@ function savePlayerRun(player, playerIndex, stage) {
                 pairId,
                 submissionId: playId,
                 stats: buildEftStats(checkpoint),
+                assets: player.assetsSnapshot(),
             },
         }, { player: playerIndex + 1, timeoutMs: window.WebGameApi.SAVE_TIMEOUT_MS }).catch((error) => console.error(error));
 }
@@ -241,10 +242,10 @@ document.getElementById('mid-lobby').addEventListener('click', async () => {
 
 // 兩位玩家的圖全部載完後，才同時開始第一題（載入畫面只顯示一個）。查這個課次的成績和載入素材同時進行；
 // 兩位都只完成前半才從第 4 關開始，查不到或超過 5 秒都從第 1 關開始。素材由後端用各自的登入帳號查。
-const arrowsReady = Promise.all(players.map((player, playerIndex) => resolveArrowAssets(playerIndex + 1)));
-const imagesReady = waitForEftImages(arrowsReady.then(async (arrowAssetsByPlayer) => {
-    const pathsByPlayer = await Promise.all(arrowAssetsByPlayer.map((arrowAssets, playerIndex) => getEftAssetPaths({
-        arrowAssets,
+const arrowsReady = Promise.all(players.map((player, playerIndex) => resolveArrowAssetsWithReport(playerIndex + 1)));
+const imagesReady = waitForEftImages(arrowsReady.then(async (reportsByPlayer) => {
+    const pathsByPlayer = await Promise.all(reportsByPlayer.map((report, playerIndex) => getEftAssetPaths({
+        arrowAssets: report.arrows,
         backgroundAssets: playerIndex === 0 ? ['assets/background.png'] : [],
     })));
     return pathsByPlayer.flat();
@@ -252,9 +253,9 @@ const imagesReady = waitForEftImages(arrowsReady.then(async (arrowAssetsByPlayer
 Promise.all([
     imagesReady.then(() => arrowsReady),
     (window.WebGameSecondHalf ? window.WebGameSecondHalf.startStage('EFT', { mode: 'double', slots: [1, 2] }) : Promise.resolve(1)),
-]).then(([arrowAssetsByPlayer, startStage]) => {
+]).then(([reportsByPlayer, startStage]) => {
     players.forEach((player, playerIndex) => {
-        player.setArrowAssets(arrowAssetsByPlayer[playerIndex]);
+        player.setArrowAssets(reportsByPlayer[playerIndex].arrows, reportsByPlayer[playerIndex]);
     });
     startSession(startStage);
 }).catch((error) => {

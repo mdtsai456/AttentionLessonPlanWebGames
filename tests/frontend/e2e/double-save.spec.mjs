@@ -19,7 +19,7 @@ for (const name of ['DAT', 'EFT', 'TGame', 'DCCS']) {
       });
     } else if (name === 'EFT') {
       await page.evaluate(async () => {
-        const { players } = await import('/EFT_double/EFT_double.js');
+        const { players } = await import(document.querySelector('script[type="module"][src*="EFT_double.js"]').src);
         await Promise.all(players.map((player) => player.saveRun(3)));
       });
     } else if (name === 'TGame') {

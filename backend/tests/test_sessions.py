@@ -1036,3 +1036,57 @@ def test_day_game_limit_counts_only_that_day_and_game(client, db):
     assert post(1) == 409
     assert post(2) == 201
     assert post(1, "EFT") == 201
+
+
+# 素材紀錄（#154）：DAT／EFT 成績的 data.assets 驗證後放進 stats["assets_used"]。
+def _game_payload(game_name: str) -> dict:
+    payload = dccs_payload()
+    payload["lessonId"] = f"lesson25_{game_name}"
+    for stat in payload["data"]["stats"]:
+        stat["apiname"] = stat["apiname"].replace("DCCS_", f"{game_name}_")
+    return payload
+
+
+@pytest.mark.parametrize("game_name", ["DAT", "EFT"])
+def test_post_session_passes_valid_assets_to_writer(write_calls, game_name):
+    payload = _game_payload(game_name)
+    payload["data"]["assets"] = {"shown": ["貓.png", "builtin:dog.png"], "fallback": None}
+
+    with TestClient(main.app) as client:
+        response = client.post("/api/sessions", json=payload)
+
+    assert response.status_code == 201
+    assert write_calls[0]["stats"]["assets_used"] == '{"shown":["貓.png","builtin:dog.png"],"fallback":null}'
+
+
+@pytest.mark.parametrize("bad_assets", ["garbage", 42, [], {"shown": "a.png"}, {"shown": [], "fallback": "boom"}])
+def test_post_session_with_bad_assets_still_accepts_score(write_calls, bad_assets):
+    payload = _game_payload("DAT")
+    payload["data"]["assets"] = bad_assets
+
+    with TestClient(main.app) as client:
+        response = client.post("/api/sessions", json=payload)
+
+    assert response.status_code == 201
+    assert write_calls[0]["stats"]["assets_used"] is None
+
+
+def test_post_session_without_assets_stores_null(write_calls):
+    """舊前端與暫存中的舊成績沒有 assets。"""
+    with TestClient(main.app) as client:
+        response = client.post("/api/sessions", json=_game_payload("EFT"))
+
+    assert response.status_code == 201
+    assert write_calls[0]["stats"]["assets_used"] is None
+
+
+@pytest.mark.parametrize("game_name", ["DCCS", "IM", "TGame"])
+def test_post_session_ignores_assets_for_other_games(write_calls, game_name):
+    payload = _game_payload(game_name)
+    payload["data"]["assets"] = {"shown": ["a.png"], "fallback": None}
+
+    with TestClient(main.app) as client:
+        response = client.post("/api/sessions", json=payload)
+
+    assert response.status_code == 201
+    assert "assets_used" not in write_calls[0]["stats"]

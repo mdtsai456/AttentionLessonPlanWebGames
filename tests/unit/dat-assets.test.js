@@ -8,9 +8,11 @@ const siteRoot = process.env.SITE_ROOT
   ? path.resolve(process.env.SITE_ROOT)
   : path.resolve(import.meta.dirname, '../..');
 const scriptPath = path.join(siteRoot, 'shared/dat-assets.js');
+const trackerPath = path.join(siteRoot, 'shared/assets-used.js');
 const defaults = ['assets/animals/rabbit.png', 'assets/animals/cat.png'];
 
-// assetFiles：替身 WebGameApi.fetchAssetFiles（shared/api.js），不給時頁面上沒有 WebGameApi。
+// assetFiles：替身 WebGameApi.fetchAssets（shared/api.js），不給時頁面上沒有 WebGameApi。
+// 回傳陣列時當成查成功的清單（fallback null）；要模擬逾時等狀況就直接回 { files, fallback }。
 function harness(assetFiles, extra = {}) {
   let nextTimer = 0;
   const timers = new Map();
@@ -20,7 +22,10 @@ function harness(assetFiles, extra = {}) {
     emit(type) { this[`on${type}`]?.(); }
   }
   const context = vm.createContext({
-    window: assetFiles ? { WebGameApi: { fetchAssetFiles: assetFiles } } : {},
+    window: assetFiles ? { WebGameApi: { fetchAssets: async (game, options) => {
+      const result = await assetFiles(game, options);
+      return Array.isArray(result) ? { files: result, fallback: null } : result;
+    } } } : {},
     URL, Image: ControlledImage,
     setTimeout(fn) { const id = ++nextTimer; timers.set(id, fn); return id; },
     clearTimeout(id) { timers.delete(id); },
@@ -30,8 +35,10 @@ function harness(assetFiles, extra = {}) {
   const source = fs.existsSync(scriptPath) ? fs.readFileSync(scriptPath, 'utf8') : '';
   vm.runInContext(source, context, { filename: scriptPath });
   assert.ok(context.window.DatAssets, 'shared script must expose window.DatAssets');
+  vm.runInContext(fs.readFileSync(trackerPath, 'utf8'), context, { filename: trackerPath });
   return {
     ...context.window.DatAssets, images, timers,
+    createTracker: () => context.WebGameAssetsUsed.createTracker(),
     expire() { for (const fn of [...timers.values()]) fn(); },
   };
 }
@@ -193,4 +200,74 @@ test('CORS 與一般載入都失敗才回備援圖，逾時仍有效（R6）', a
   assets.expire();
   assert.equal(await slow, 'fallback.png');
   assert.equal(assets.images[2].onload, null);
+});
+
+// 素材紀錄（#154）：素材清單查不到的原因交給紀錄器；畫面上真的換上的圖才記。
+const plain = (value) => JSON.parse(JSON.stringify(value));
+
+test('素材清單逾時：回預設清單，紀錄器記下 asset-timeout', async () => {
+  const assets = harness(async () => ({ files: [], fallback: 'asset-timeout' }));
+  const tracker = assets.createTracker();
+
+  assert.deepEqual(Array.from(await assets.fetchAssetList(1, defaults, 5000, tracker)), defaults);
+  assert.equal(tracker.snapshot().fallback, 'asset-timeout');
+});
+
+test('素材清單查成功：紀錄器的 fallback 維持 null', async () => {
+  const assets = harness(async () => ['https://assets.example/a.png', 'https://assets.example/b.png']);
+  const tracker = assets.createTracker();
+
+  assert.deepEqual(Array.from(await assets.fetchAssetList(1, defaults, 5000, tracker)), [
+    'https://assets.example/a.png', 'https://assets.example/b.png',
+  ]);
+  assert.equal(tracker.snapshot().fallback, null);
+});
+
+test('頁面沒有 WebGameApi 或查詢丟例外：紀錄器記下 asset-unavailable', async () => {
+  for (const assets of [harness(), harness(async () => { throw new TypeError('offline'); })]) {
+    const tracker = assets.createTracker();
+    assert.deepEqual(Array.from(await assets.fetchAssetList(1, defaults, 5000, tracker)), defaults);
+    assert.equal(tracker.snapshot().fallback, 'asset-unavailable');
+  }
+});
+
+test('trackImage：換上的圖記進 shown，上傳圖載不到時記進 failed', async () => {
+  const assets = harness();
+  const tracker = assets.createTracker();
+  const element = { src: 'initial.png' };
+  assets.trackImage(element, tracker);
+
+  const loaded = assets.setImage(element, 'https://assets.example/uploads/cat.png', 'assets/animals/rabbit.png');
+  assets.images[0].emit('load');
+  await loaded;
+  const failed = assets.setImage(element, 'https://assets.example/uploads/dog.png', 'https://assets.example/uploads/cat.png');
+  assets.images[1].emit('error');
+  await failed;
+
+  assert.deepEqual(plain(tracker.snapshot()), { shown: ['cat.png'], fallback: 'image-failed', failed: ['dog.png'] });
+});
+
+test('trackImage：被新指派取消的舊預載不記', async () => {
+  const assets = harness();
+  const tracker = assets.createTracker();
+  const element = { src: 'initial.png' };
+  assets.trackImage(element, tracker);
+
+  const first = assets.setImage(element, 'assets/animals/cat.png');
+  const second = assets.setImage(element, 'assets/animals/dog.png');
+  assets.images[1].emit('load');
+  await Promise.all([first, second]);
+
+  assert.deepEqual(plain(tracker.snapshot()), { shown: ['builtin:dog.png'], fallback: null });
+});
+
+test('沒有 trackImage 的元素照常換圖，不記任何東西', async () => {
+  const assets = harness();
+  const tracker = assets.createTracker();
+  const element = { src: 'initial.png' };
+
+  const loaded = assets.setImage(element, 'assets/animals/cat.png');
+  assets.images[0].emit('load');
+  assert.equal(await loaded, 'assets/animals/cat.png');
+  assert.deepEqual(plain(tracker.snapshot()), { shown: [], fallback: null });
 });

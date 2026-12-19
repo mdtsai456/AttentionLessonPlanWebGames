@@ -1,6 +1,6 @@
 import { buildEftStats } from '../shared/eft-game-logic.js';
-import { preloadEftAssets } from '../shared/eft-assets.js';
-import { createEftPlayer } from '../shared/eft-player.js';
+import { preloadEftAssets } from '../shared/eft-assets.js?v=2';
+import { createEftPlayer } from '../shared/eft-player.js?v=2';
 
 // 每關 60 秒，共 6 關。關卡時間內持續出題。單題 10 秒未作答時，計為錯誤並換題。
 const STAGE_COUNT = 6;
@@ -135,6 +135,7 @@ async function saveGameDataToBackend(data) {
             mode: 'single',
             submissionId: playId,
             stats: buildEftStats(data),
+            assets: player.assetsSnapshot(),
         },
     };
 
@@ -252,8 +253,8 @@ function preloadGameAssets() {
     Promise.all([
         preloadEftAssets({ player: 1 }),
         (window.WebGameSecondHalf ? window.WebGameSecondHalf.startStage('EFT', { mode: 'single', slots: [1] }) : Promise.resolve(1)),
-    ]).then(([arrowAssets, startStage]) => {
-        player.setArrowAssets(arrowAssets);
+    ]).then(([arrowReport, startStage]) => {
+        player.setArrowAssets(arrowReport.arrows, arrowReport);
         startGame({ startStage });
     }).catch(() => {
         $('feedback').textContent = '遊戲圖片載入失敗，請重新整理';

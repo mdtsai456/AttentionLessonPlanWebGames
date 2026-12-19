@@ -162,6 +162,9 @@ _RETROFIT_COLUMNS = (
      "NOT NULL AUTO_INCREMENT, ADD CONSTRAINT uq_student_id UNIQUE (student_id)"),
     ("student", "account", "ALTER TABLE student ADD COLUMN account varchar(20) "
      "DEFAULT NULL, ADD CONSTRAINT uq_student_account UNIQUE (account)"),
+    # 每局看到的素材圖（#154）。
+    ("dat_result", "assets_used", "ALTER TABLE dat_result ADD COLUMN assets_used text DEFAULT NULL"),
+    ("eft_result", "assets_used", "ALTER TABLE eft_result ADD COLUMN assets_used text DEFAULT NULL"),
 )
 
 

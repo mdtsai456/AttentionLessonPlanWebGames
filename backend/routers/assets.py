@@ -10,7 +10,8 @@
 - 相對路徑用素材服務的網址補成完整網址，完整的 http／https 網址照用，其他丟掉。
   圖片由瀏覽器直接向素材服務載入（素材服務有回 Access-Control-Allow-Origin: *）。
 - 回應與 log 都不放登入帳號（ADR-0004）；素材服務回的 studentId 不轉給前端。
-- 任何失敗都回 200 和空清單，原因只記在 log。前端拿到空清單就用內建圖片。
+- 任何失敗都回 200 和空清單，原因只記在 log，並把 available 設成 false。前端拿到空清單就用內建圖片；
+  available 讓前端分得出「老師沒上傳」和「素材服務出錯」，記進成績（#154）。
 """
 
 from __future__ import annotations
@@ -79,11 +80,16 @@ def _game_files(body: object, game: str, base: str) -> list[str]:
     return [url for url in (_full_url(file, base) for file in files) if url]
 
 
-def _response(body: object = None) -> StudentAssetsResponse:
+def _response(body: object = None, available: bool = True) -> StudentAssetsResponse:
     base = _asset_api_base()
     return StudentAssetsResponse(
-        **{game: {"assets": {"files": _game_files(body, game, base)}} for game in GAMES}
+        available=available,
+        **{game: {"assets": {"files": _game_files(body, game, base)}} for game in GAMES},
     )
+
+
+def _unavailable() -> StudentAssetsResponse:
+    return _response(available=False)
 
 
 @router.get("/api/assets/me", response_model=StudentAssetsResponse)
@@ -95,19 +101,23 @@ def my_assets(identity: Identity = Depends(require_student)) -> StudentAssetsRes
         raise db_error(exc) from exc
     account = (account or "").strip()
     if not account:
-        return _response()
+        return _unavailable()
 
     try:
         body = fetch_asset_list(account)
     except AssetServiceNotConfigured:
         logger.warning("ASSET_API_BASE 未設定，學生素材一律回空清單")
-        return _response()
+        return _unavailable()
     except urllib.error.HTTPError as exc:
         # 400：素材服務不接受這個帳號的格式。WebGames 產生的帳號（S001、S1000…）它都收（#119）。
         logger.warning("素材服務回 HTTP %s，改用內建圖片", exc.code)
-        return _response()
+        return _unavailable()
     # HTTPException：回應到一半斷線或狀態列壞掉，urlopen 不會包成 URLError。
     except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ValueError, OSError) as exc:
         logger.warning("素材服務連線失敗，改用內建圖片：%s", type(exc).__name__)
-        return _response()
+        return _unavailable()
+    if not isinstance(body, dict):
+        # 回應不是 JSON 物件：素材服務壞了，不是「沒上傳」。物件裡少了 DAT／EFT 則當成沒上傳。
+        logger.warning("素材服務回應格式不對，改用內建圖片：%s", type(body).__name__)
+        return _unavailable()
     return _response(body)

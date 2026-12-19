@@ -311,6 +311,12 @@ python3 manage_passwords.py teacher KMU 林老師 --prod
 [`docs/database-schema.md`](docs/database-schema.md)）。日後 `tests/schema.sql` 再加欄位時，
 這個庫要另外執行 `ALTER TABLE`，否則 `/report` 會回 500、選單頁顯示「進度讀取失敗」。
 
+2026-12-19 起 `dat_result`、`eft_result` 多一欄 `assets_used`（每局看到的素材圖，#154）。
+`/report` 不讀這一欄，但 `POST /api/sessions` 會寫：沒先加欄位就部署，動物追擊令和漂浮泡泡的成績
+都會寫入失敗（500，前端留著稍後重送）。所以要先手動備份、用 `root` 對 `AttentionLessonPlan` 與
+`AttentionLessonPlan_test` 加欄位，再合併（SQL 與步驟見
+[`docs/database-schema.md`](docs/database-schema.md)「2026-12-19：`assets_used`」）。
+
 ## 資料庫帳號與權限
 
 依最小權限拆分帳號，不再到處用 root（決策與取捨見

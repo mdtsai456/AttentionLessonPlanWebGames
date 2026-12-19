@@ -87,6 +87,7 @@ def assert_six_stage_dat_write(call):
         "question_count": 36,
         "aim_ratio": 0.8,
         "focus_ms": 288000.0,
+        "assets_used": None,  # 這份成績沒帶 data.assets（#154）
     }
 
 

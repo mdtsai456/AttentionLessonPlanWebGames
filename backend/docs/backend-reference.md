@@ -91,7 +91,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 
 | 方法 | 路徑 | 驗證 | 說明 |
 |---|---|---|---|
-| POST | `/api/sessions` | 學生（本人） | 接收 Unity GameData，寫入一場遊戲結果，成功回 `201 {sessionId}`。`data.grade`／`caseId`／`school` 必須是 Authorization 本人；雙人另帶 `X-Partner-Authorization`（見 `unity-integration-guide.md`）。核心 stat 不是有限數字（`NaN`／`Infinity`／陣列／物件）回 `400` |
+| POST | `/api/sessions` | 學生（本人） | 接收 Unity GameData，寫入一場遊戲結果，成功回 `201 {sessionId}`。`data.grade`／`caseId`／`school` 必須是 Authorization 本人；雙人另帶 `X-Partner-Authorization`（見 `unity-integration-guide.md`）。核心 stat 不是有限數字（`NaN`／`Infinity`／陣列／物件）回 `400`。動物追擊令與漂浮泡泡另帶 `data.assets`（這一局看到的素材圖，見 2.3 的 `assets_used`）；沒帶或格式不對都照收成績，該欄存 NULL |
 
 ### 1.7 遊戲鎖、手錶專心判定與學生素材
 
@@ -101,7 +101,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 | POST | `/api/game-lock/heartbeat` | 學生 | 遊玩中定期延長鎖，成功回 `204` |
 | POST | `/api/game-lock/release` | 學生 | 離開遊戲時釋放鎖，回 `204` |
 | GET | `/api/attention/me` | 學生 | 轉發手錶服務的專心判定（`routers/attention.py`）。手錶受試者代號是學生的登入帳號（`S001`…），不是場域內的個案編號。位址與金鑰來自 `WATCH_API_BASE`、`WATCH_API_KEY`，沒設位址就不對外呼叫。手錶服務連不上、拒絕金鑰或沒設定時仍回 `200`、`result` 0，`reason` 分別說明，並在伺服器日誌記一行 |
-| GET | `/api/assets/me` | 學生 | 轉發素材服務的學生素材清單（`routers/assets.py`），動物追擊令與漂浮泡泡用。素材編號是學生的登入帳號（`S001`…），不是場域內的個案編號。位址來自 `ASSET_API_BASE`，沒設就不對外呼叫。回應結構同素材服務的 `{"DAT": {"assets": {"files": [...]}}, "EFT": {...}}`，相對路徑補成素材服務底下的完整網址，不含 `studentId`。素材服務連不上、拒收帳號（回 `400`，只在帳號格式不對時發生）或沒設定時仍回 `200` 和空清單，原因只記在伺服器日誌，日誌不記帳號 |
+| GET | `/api/assets/me` | 學生 | 轉發素材服務的學生素材清單（`routers/assets.py`），動物追擊令與漂浮泡泡用。素材編號是學生的登入帳號（`S001`…），不是場域內的個案編號。位址來自 `ASSET_API_BASE`，沒設就不對外呼叫。回應是 `{"available": true, "DAT": {"assets": {"files": [...]}}, "EFT": {...}}`：結構同素材服務，相對路徑補成素材服務底下的完整網址，不含 `studentId`。素材服務連不上、拒收帳號（回 `400`，只在帳號格式不對時發生）、回應不是 JSON 物件、學生沒有登入帳號或沒設定時仍回 `200` 和空清單，但 `available` 是 `false`；原因只記在伺服器日誌，日誌不記帳號。前端靠 `available` 分辨「老師沒上傳」（`true`、空清單）和「素材服務出錯」，記進成績的 `assets_used`（#154） |
 | GET | `/api/analysis/{老師帳號}+02750963/records` | 通關碼（`X-Analysis-Key`） | 給外部分析平台：老師所屬場域全部學生的全部遊玩紀錄，雙人場次附 `pairId`，不含老師姓名。環境變數 `ANALYSIS_API_KEY` 沒設或少於 32 個字元時回 `404`。詳見 [`analysis-export.md`](analysis-export.md) |
 | POST | `/api/service/asset-login` | 金鑰（`X-Asset-Service-Key`） | 給素材平台的伺服器核對老師帳號密碼（`routers/asset_service.py`，見 [ADR-0007](adr/0007-asset-platform-teacher-login.md)）。不建立 WebGames 的登入，失敗次數和老師登入共用同一把鎖。成功回 `{teacherAccount, teacherName, school, students: [{account, grade, caseId}]}`；帳號密碼錯 `401`、被鎖 `429`、同時登入的人太多 `503`（和老師登入共用同一個上限）。環境變數 `ASSET_SERVICE_KEY` 沒設、少於 32 個字元或金鑰不對時一律回 `404` |
 
@@ -208,6 +208,13 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 專屬欄位數：`dat_result` +13、`dccs_result` +7、`eft_result` +10、`im_result` +11、
 `tgame_result` +1（`TGame_obstacleHitCount`）。目前 API 不回傳這些專屬欄位，只回
 上表的核心 5 欄與 5 個共同欄位（見 `models.GameStats`）。
+
+`dat_result`、`eft_result` 另有 `assets_used`（text NULL，2026-12-19 加入，#154）：這一局看到的素材圖，
+JSON 字串，例如 `{"shown":["貓-20261218.png","builtin:dog.png"],"fallback":null}`。`shown` 依出現順序、
+不重複，上傳的圖記檔名，內建圖片記 `builtin:` 加檔名；`fallback` 是改用內建圖片的原因
+（`asset-timeout`、`asset-unavailable`、`image-failed` 或 `null`）；`failed` 是載不到的上傳圖，空的不存。
+由 `POST /api/sessions` 的 `data.assets` 驗證後寫入（`assets_used.py`），格式不對存 NULL：`shown`、`failed` 各最多 50 個、
+每個最多 255 字，檔名編不出 UTF-8（半個 emoji）或整筆超過 text 欄位的 65,535 bytes 也算格式不對。API 與匯出目前都不回傳。
 
 ### 2.4 關係一句話版
 

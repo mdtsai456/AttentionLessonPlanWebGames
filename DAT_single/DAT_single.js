@@ -30,6 +30,8 @@ let animalAssetList = [];       // 儲存該學生所有可用動物圖片的 UR
 let currentAssetIndex = 0;     // 目前顯示的圖片索引
 let consecutiveCorrect = 0;    // 連續答對且瞄準成功的次數
 const STREAK_TO_EVOLVE = 5;    // 每次動物升級所需的連續答對題數
+// 這一局看到的動物圖與改用內建的原因，隨成績送出（shared/assets-used.js，#154）。
+const assetsTracker = window.WebGameAssetsUsed.createTracker();
 
 const STAGE_COUNT = isPractice ? 1 : 6;
 const QUESTIONS_PER_STAGE = 2;
@@ -56,6 +58,7 @@ function showSaveStatus({ status, message, retryable }) {
 // startStage 為 4 時是後半那一局：統計從 0 開始，只算第 4～6 關。「再玩一次」不帶參數，從第 1 關開始。
 function startGame(startStage = 1) {
   if (phase === 'finished' && saver && !saver.canRestart()) return;
+  assetsTracker.startRound();
   saver = window.DatSave.create({ url: `${window.resolveApiBase()}/sessions`, onChange: showSaveStatus });
   $('save-status').textContent = '';
   $('retry-save').hidden = true;
@@ -605,7 +608,8 @@ async function saveGameDataToBackend(data) {
         { apiname: "DAT_questionCount", value: data.questionCount },
         { apiname: "DAT_aimRatio", value: data.aimRatio },
         { apiname: "DAT_focusMs", value: data.focusMs },
-      ]
+      ],
+      assets: assetsTracker.snapshot(),
     }
   };
 
@@ -720,10 +724,10 @@ const DEFAULT_ANIMAL_POOL = [
 ];
 
 async function fetchStudentAssets() {
-  // 後端用這位學生的登入帳號查素材（shared/api.js 的 fetchAssetFiles）。
+  // 後端用這位學生的登入帳號查素材（shared/api.js 的 fetchAssets）。
   console.log('[流程 1] 向後端要學生素材：GET /api/assets/me');
 
-  animalAssetList = await window.DatAssets.fetchAssetList(1, DEFAULT_ANIMAL_POOL);
+  animalAssetList = await window.DatAssets.fetchAssetList(1, DEFAULT_ANIMAL_POOL, undefined, assetsTracker);
 
   currentAssetIndex = 0;
   console.log(`[素材載入完成] 最終素材清單共有 ${animalAssetList.length} 張圖:`, animalAssetList);
@@ -744,6 +748,8 @@ async function initGameWorkflow() {
   if (animalElem) animalElem.style.visibility = 'hidden';
   if (crosshairElem) crosshairElem.style.visibility = 'hidden';
 
+  const animalImgElem = $('animal-image');
+  if (animalImgElem) window.DatAssets.trackImage(animalImgElem, assetsTracker);
   const animalAssetUrl = await fetchStudentAssets();
 
   // 2. 並行預載背景、準心與動物圖片。
@@ -752,9 +758,9 @@ async function initGameWorkflow() {
     window.DatAssets.loadImage('assets/crosshair.png', 'assets/crosshair.png'),
     window.DatAssets.loadImage(animalAssetUrl)
   ]);
+  if (finalAnimalSrc !== animalAssetUrl) assetsTracker.markFailed(animalAssetUrl);
   animalAssetList[0] = finalAnimalSrc;
 
-  const animalImgElem = $('animal-image');
   if (animalImgElem) {
     await window.DatAssets.setImage(animalImgElem, finalAnimalSrc);
     console.log(`[DOM 更新] 套用初始動物素材: ${finalAnimalSrc}`);

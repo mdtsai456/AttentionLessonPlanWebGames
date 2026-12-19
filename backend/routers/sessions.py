@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, field_validator
 
 import queries
 import writes
+from assets_used import ASSETS_USED_GAMES, normalize_assets_used
 from converters import normalize_game_type_for_db, to_float, to_int
 from models import GameItem, GameListResponse
 from routers.identity import Identity, get_current_identity, require_student
@@ -79,6 +80,9 @@ class UnityGamePayload(BaseModel):
     # submissionId」推導場次 UUID（見 submission_session_id），重複寫入撞主鍵就當作
     # 已收過（見 create_session）。必填：沒帶的話每次送出都會多一列。
     submissionId: str
+    # 這一局看到的素材圖（DAT／EFT，shared/assets-used.js 的快照，#154）。不在這裡驗證：
+    # 格式不對只存 NULL，不能讓整筆成績被 422 退回。舊前端與暫存中的舊成績沒有這個欄位。
+    assets: Any = None
 
     @field_validator("grade", "caseId", "school")
     @classmethod
@@ -351,6 +355,8 @@ def persist_unity_session(payload: UnityGameDataRequest) -> SessionAcceptRespons
                        data.school, data.grade, data.caseId)
 
     stats = unity_core_stats(game_name, data.stats)
+    if game_name in ASSETS_USED_GAMES:
+        stats["assets_used"] = normalize_assets_used(game_name, data.assets)
     derived_session_id = submission_session_id(data)
     # 總校正量：正值是往後移（裝置時鐘慢），負值是往前移（裝置時鐘快）。
     correction = clock_offset - clock_skew
