@@ -14,7 +14,7 @@ LIMIT = main.MAX_REQUEST_BODY_BYTES
 
 
 def test_limit_is_64_kib():
-    # 和瀏覽器 fetch keepalive 的上限相同；一筆成績約 1 KB。
+    # 成績本文約 1 KB。score-outbox.js 把 413 當成永久拒絕，所以上限要遠大於正常的成績。
     assert LIMIT == 64 * 1024
 
 

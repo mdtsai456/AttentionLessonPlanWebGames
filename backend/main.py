@@ -114,7 +114,9 @@ app = FastAPI(
 
 # 請求本文的上限。uvicorn 和 Starlette 都不限制，很大的 POST 會整個收進記憶體後才被 Pydantic 擋下；
 # Railway 的轉送主機也沒有本文大小上限（只限標頭合計 32 KB、本文 5 分鐘內傳完）。
-# 一筆成績約 1 KB，登入更小。64 KiB 也是瀏覽器 fetch keepalive 的上限。
+# 實測成績本文約 1 KB（每款遊戲的 stats 只有 7–15 項），登入更小，64 KiB 留了很大的餘裕。
+# 上限一定要遠大於任何正常的成績本文：shared/score-outbox.js 把 413 當成永久拒絕，
+# 成績會被移到 rejected、不再重送。
 MAX_REQUEST_BODY_BYTES = 64 * 1024
 
 
