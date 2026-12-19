@@ -192,7 +192,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 | `pair_id` | varchar(36) NULL | 雙人局的兩筆共用；後端只存，僅分析匯出會回傳 |
 | `current_day` | int | 第幾個施測日 |
 | `received_at` | datetime NULL | 伺服器收到這筆成績的時間（UTC，#140）；第 6 關覆寫時更新。僅分析匯出回傳 |
-| `clock_correction_seconds` | int NULL | 起訖時間校正了幾秒（正值往後移＝裝置時鐘慢）。和 `received_at` 一起更新 |
+| `clock_correction_seconds` | int NULL | 起訖時間校正了幾秒（正值往後移＝裝置時鐘慢）。和 `received_at` 一起更新；第 6 關覆寫時是第 6 關那次的校正，`start_time` 沿用第 3 關的 |
 | `ticket_issued_at` | datetime NULL | 開局票的簽發時間（UTC），即開局時的伺服器時間 |
 
 **`dat_result`／`dccs_result`／`eft_result`／`im_result`／`tgame_result`** — 各遊戲細部成績

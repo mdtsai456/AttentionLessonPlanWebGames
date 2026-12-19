@@ -96,3 +96,42 @@ test('標記失敗時說明，按鈕可以再按', async ({ page }) => {
   await expect(page.locator('#rejected-status')).toHaveText('標記失敗，請稍後再試。');
   await expect(button).toBeEnabled();
 });
+
+test('這一筆已不存在（404，例如學生被刪除）時也當成處理完，重新讀取', async ({ page }) => {
+  await routeRejected(page, [
+    { school: 'TEST', total: 1, rejected: [ITEM] },
+    { school: 'TEST', total: 0, rejected: [] },
+  ], { status: 404, body: { detail: '查無這筆紀錄' } });
+  await openTeacher(page);
+  await page.locator('#rejected-tbody').getByRole('button', { name: /已處理/ }).click();
+  await expect(panel(page)).toBeHidden();
+  await expect(page.locator('#rejected-status')).toHaveText('');
+});
+
+test('重新整理還在讀時按「已處理」：等那次讀完再重讀一次，不會又畫出剛處理的那一列', async ({ page }) => {
+  // 第 1 次讀取：有一筆。第 2 次（重新整理）卡住，回的是標記前的清單。第 3 次：已經沒有了。
+  const replies = [[ITEM], [ITEM], []];
+  let reads = 0;
+  let releaseRefresh;
+  const refreshHeld = new Promise((resolve) => { releaseRefresh = resolve; });
+  await page.route('**/api/me/rejected-scores', async (route) => {
+    const index = Math.min(reads, replies.length - 1);
+    reads += 1;
+    if (index === 1) await refreshHeld;
+    const rejected = replies[index];
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ school: 'TEST', total: rejected.length, rejected }) });
+  });
+  await page.route('**/api/me/rejected-scores/*/resolve', (route) => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify({ resolved: true }),
+  }));
+  await openTeacher(page);
+  await expect(page.locator('#rejected-tbody tr')).toHaveCount(1);
+
+  await page.locator('#rejected-refresh').click();
+  await expect.poll(() => reads).toBe(2);
+  await page.locator('#rejected-tbody').getByRole('button', { name: /已處理/ }).click();
+  releaseRefresh();
+
+  await expect.poll(() => reads).toBe(3);
+  await expect(panel(page)).toBeHidden();
+});

@@ -116,6 +116,19 @@ def test_malformed_fields_are_stored_as_null_instead_of_422(api, recorded):
     )
 
 
+@pytest.mark.parametrize("text", ["--5", "²", "٣", "1e3", "3.0", ""])
+def test_numeric_looking_strings_that_are_not_integers_are_stored_as_null(api, recorded, text):
+    # str.isdigit() 認「²」、lstrip("-") 吃掉多個負號，int() 會丟例外而回 500，
+    # 那台電腦的回報就一直卡在這一筆。
+    body = report_body(currentDay=text, stage=text, status=text, endTime=text)
+
+    response = api.post("/api/sessions/rejections", json=body, headers=auth("student"))
+
+    assert response.status_code == 201
+    call = recorded[0]
+    assert (call["current_day"], call["stage"], call["status"], call["played_at"]) == (None, None, None, None)
+
+
 def test_empty_report_is_still_recorded(api, recorded):
     response = api.post("/api/sessions/rejections", json={}, headers=auth("student"))
 
@@ -293,6 +306,25 @@ def test_resolved_report_reopens_when_a_later_stage_is_rejected(client, db, logi
     assert (item["id"], item["stage"], item["status"], item["reason"]) == (rejection_id, 6, 409, "第 6 關")
     row = db.query("SELECT resolved_at, resolved_by FROM rejected_score WHERE id = %s", [rejection_id])[0]
     assert row == {"resolved_at": None, "resolved_by": None}
+
+
+def test_resolved_report_without_a_stage_reopens_when_a_stage_is_rejected(client, db, login_as_student, login_as_teacher):
+    _, student = login_as_student(school="A")
+    _, teacher = login_as_teacher(school="A")
+
+    client.post("/api/sessions/rejections", json=report_body(stage=None), headers=student)
+    rejection_id = client.get("/api/me/rejected-scores", headers=teacher).json()["rejected"][0]["id"]
+    client.post(f"/api/me/rejected-scores/{rejection_id}/resolve", headers=teacher)
+
+    # 不知道關卡的那一列處理完，同一局又回報第 6 關：比「不知道」多了新的成績，要重新列出。
+    client.post("/api/sessions/rejections", json=report_body(stage=6), headers=student)
+    assert client.get("/api/me/rejected-scores", headers=teacher).json()["total"] == 1
+
+    # 同一關、或又不知道關卡的回報，不會再把處理過的打開。
+    client.post(f"/api/me/rejected-scores/{rejection_id}/resolve", headers=teacher)
+    client.post("/api/sessions/rejections", json=report_body(stage=6), headers=student)
+    client.post("/api/sessions/rejections", json=report_body(stage=None), headers=student)
+    assert client.get("/api/me/rejected-scores", headers=teacher).json()["total"] == 0
 
 
 def test_reports_without_submission_id_are_separate_rows(client, db, login_as_student):

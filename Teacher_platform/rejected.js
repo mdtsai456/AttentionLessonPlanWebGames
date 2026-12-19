@@ -107,13 +107,16 @@
     status.textContent = "";
     try {
       const res = await global.WebGameApi.authPost(`/me/rejected-scores/${encodeURIComponent(id)}/resolve`, token);
-      // 404：別人已經處理掉，或不是這個場域的；都當成不用再列。
+      // 已經有人處理過是 200 {resolved: false}。404 是這一筆已不存在（例如學生被刪除）或不是這個場域的：
+      // 都當成不用再列。
       if (!res.ok && res.status !== 404) throw new Error(`HTTP ${res.status}`);
     } catch (_err) {
       button.disabled = false;
       status.textContent = "標記失敗，請稍後再試。";
       return;
     }
+    // 正在讀的清單是標記之前發出的，可能還有這一列：等它結束再重讀一次。
+    if (loading) await loading;
     await load();
   }
 

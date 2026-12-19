@@ -6,7 +6,9 @@
     uv run uvicorn main:app --reload --host 127.0.0.1 --port 5001
 
 端點：
-    POST /api/sessions                              學生 token，雙人另需搭檔 token
+    POST /api/sessions                              學生 token，雙人另需搭檔 token，帶成績開局票
+    POST /api/sessions/ticket                        學生 token，開局拿這一局的成績開局票
+    POST /api/sessions/rejections                    學生 token，回報這台電腦上被退回的成績
     POST /api/auth/teacher/login
     POST /api/auth/student/login
     POST /api/auth/student/pair-login                雙人登入，兩位都通過才一起接手
@@ -17,6 +19,8 @@
     GET /api/schools/{school}/teachers               需要老師 token，只能查自己的場域
     GET /api/me/students                             老師 token
     POST /api/me/students/{studentKey}/unlock-login  老師 token，解除自己場域學生的登入鎖定
+    GET /api/me/rejected-scores                      老師 token，自己場域還沒處理的被退回成績
+    POST /api/me/rejected-scores/{id}/resolve        老師 token，標記已處理
     GET /api/students?school=測試場域                  老師 token
     GET /api/students/{studentKey}/sessions?school=…  需要 token
     GET /api/students/{studentKey}/report?school=…    需要 token

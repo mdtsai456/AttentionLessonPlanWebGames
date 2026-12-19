@@ -16,6 +16,7 @@ localStorage（shared/score-outbox.js、賽道攔截的 client.js）。學生沒
 from __future__ import annotations
 
 import logging
+import re
 import sys
 from datetime import datetime, timezone
 from typing import Any
@@ -84,11 +85,15 @@ class RejectedScoreReport(BaseModel):
     reason: Any = None
 
 
+_INT_TEXT = re.compile(r"-?[0-9]+")
+
+
 def _int_in(value: Any, low: int, high: int) -> int | None:
     """整數（或整數字串）且在 [low, high] 內就回傳，否則 None。布林不算。"""
     if isinstance(value, bool):
         return None
-    if isinstance(value, str) and value.strip().lstrip("-").isdigit():
+    # 只認 ASCII 數字：str.isdigit() 也認「²」等字元，int() 會丟例外變成 500。
+    if isinstance(value, str) and _INT_TEXT.fullmatch(value.strip()):
         value = int(value.strip())
     if isinstance(value, float) and value.is_integer():
         value = int(value)

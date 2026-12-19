@@ -455,8 +455,8 @@ def record_rejected_score(
                 "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
                 "ON DUPLICATE KEY UPDATE "
                 # 先算已處理與否：MariaDB 依序套用，stage 要等這兩欄比完才更新。
-                "  resolved_at = IF(VALUES(stage) > stage, NULL, resolved_at), "
-                "  resolved_by = IF(VALUES(stage) > stage, NULL, resolved_by), "
+                "  resolved_at = IF(VALUES(stage) > COALESCE(stage, 0), NULL, resolved_at), "
+                "  resolved_by = IF(VALUES(stage) > COALESCE(stage, 0), NULL, resolved_by), "
                 "  status = VALUES(status), reason = VALUES(reason), "
                 "  stage = GREATEST(COALESCE(stage, VALUES(stage)), COALESCE(VALUES(stage), stage))",
                 [grade, case_id, school, game_type, mode, submission_id, current_day, stage,

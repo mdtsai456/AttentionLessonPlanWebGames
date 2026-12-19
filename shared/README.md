@@ -57,7 +57,7 @@
 - **失敗訊息**：`saveBeforeLeave` 每次存檔前呼叫 `WebGameOutbox.resetFailures()`，存完用 `rejectedByServer()` 判斷。被後端永久拒絕時顯示「系統沒有收下這筆成績，再試一次也不會成功…請告訴老師」，其餘顯示「可能是網路不穩」。動物追擊令（`dat-save.js`）被拒時顯示「系統沒有收下這筆成績，請告訴老師」。
 - **暫時失敗**：連不上、5xx、401、403、408、429 時留在待送，這次不再往下送，等下次載入頁面。
 - **退回原因**：移到 `webgame_rejected_*`／`dccs_rejected_*` 時，在那一筆加 `rejection: {status, reason, at}`（HTTP 狀態碼、後端回的 `detail`，422 的欄位錯誤合成一行，與當下時間）。賽道攔截自己（`client.js`）移過去的沒有這個欄位。
-- **回報被退回的成績**（#139）：每次補送（`flush()`）結束後，在背景把目前登入學生自己的被退回成績（成績本文的 `grade`／`caseId`／`school` 與登入學生相同）逐筆 `POST /api/sessions/rejections`，用那位學生自己的 token。只送摘要（`lessonId`、`submissionId`、`mode`、`currentDay`、`stage`、`endTime`、`status`、`reason`），不送成績數字。後端回 `recorded: true` 才在那一筆標 `rejection.reported = true`，之後不再回報；連不上、5xx、`recorded: false` 就這次停下，下次載入再報。同一時間只跑一輪（`reportRejected()`）。`listOwnRejected()` 列出目前登入學生自己的被退回成績，`clearOwnRejected()` 從這台電腦刪掉它們（選遊戲頁的「清除被退回的成績」）。
+- **回報被退回的成績**（#139）：每次補送（`flush()`）結束後，在背景把目前登入學生自己的被退回成績（成績本文的 `grade`／`caseId`／`school` 與登入學生相同）逐筆 `POST /api/sessions/rejections`，用那位學生自己的 token。只送摘要（`lessonId`、`submissionId`、`mode`、`currentDay`、`stage`、`endTime`、`status`、`reason`），不送成績數字。後端回 `recorded: true` 才在那一筆標 `rejection.reported = true`，之後不再回報；`recorded: false`（這位學生沒處理的已達上限）跳過這一筆、繼續下一筆，連不上或非 2xx 就這次停下，下次載入再報（401 時清掉登入）。同一時間只跑一輪（`reportRejected()`）。`listOwnRejected()` 列出目前登入學生自己的被退回成績，`clearOwnRejected()` 從這台電腦刪掉它們（選遊戲頁的「清除被退回的成績」）。
 - **留在這台電腦的成績**：選遊戲頁會提醒「這台電腦有 N 筆成績沒有存進系統，請告訴老師」，被拒絕的與還沒補送的都算（`WebGameOutbox.listOwnRejected()`、`WebGameOutbox.listAllPending()`，連同賽道攔截的 `dccs_*`）：被拒絕的只算目前登入學生自己的（其他學生的會在他們登入時回報給老師平台），待補送的不分學生與模式。待補送的要等那位學生下次在這台電腦登入（雙人成績要雙人登入）才會送，所以列出來讓老師知道，可下載成 JSON 檔交給管理人員；正在送的（見「送出中」）不列，選遊戲頁自己載入時的補送結束前也不列待補送。下載不會刪除資料。
 - **限制**：暫存在這台電腦這個瀏覽器的 localStorage。換一台電腦不會補送；清除瀏覽器資料就沒了。
 

@@ -31,7 +31,7 @@ curl -H "X-Analysis-Key: $ANALYSIS_API_KEY" \
 {
   "probeId": "T001+02750963",
   "school": "KMU",
-  "generatedAt": "2026-12-16T08:30:00+00:00",
+  "generatedAt": "2026-12-21T08:30:00+00:00",
   "studentCount": 2,
   "totalSessions": 1,
   "students": [
@@ -46,12 +46,12 @@ curl -H "X-Analysis-Key: $ANALYSIS_API_KEY" \
           "gameType": "EFT",
           "mode": "double",
           "currentDay": 3,
-          "startTime": "2026-12-01 01:00:00",
-          "endTime": "2026-12-01 01:06:12",
+          "startTime": "2026-12-21 01:00:00",
+          "endTime": "2026-12-21 01:06:12",
           "pairId": "5d1c…",
-          "receivedAt": "2026-12-01 01:06:15",
+          "receivedAt": "2026-12-21 01:06:15",
           "clockCorrectionSeconds": 0,
-          "ticketIssuedAt": "2026-12-01 00:59:58",
+          "ticketIssuedAt": "2026-12-21 00:59:58",
           "stats": {
             "correctCount": 52, "wrongCount": 8, "accuracy": 0.8667,
             "duration": 372000, "stage": 6,
@@ -77,7 +77,9 @@ curl -H "X-Analysis-Key: $ANALYSIS_API_KEY" \
 - `receivedAt`、`clockCorrectionSeconds`、`ticketIssuedAt`（#140）由後端記下，不受裝置時鐘影響，格式同 `startTime`：
   - `receivedAt`：伺服器收到這筆成績的時間。第 6 關覆寫第 3 關的那一筆是收到第 6 關的時間。
   - `clockCorrectionSeconds`：後端把裝置送來的起訖時間校正了幾秒。正值是往後移（裝置時鐘慢），負值是往前移
-    （裝置時鐘快），`0` 是沒校正。`startTime`／`endTime` 已經是校正後的值。
+    （裝置時鐘快），`0` 是沒校正。`startTime`／`endTime` 已經是校正後的值。第 6 關覆寫第 3 關的那一筆，這個值是
+    第 6 關那次的校正（套在 `endTime`）；`startTime` 沿用第 3 關存進來的值，兩次送出時裝置時鐘不同的話，
+    `startTime` 的校正量可能不一樣。
   - `ticketIssuedAt`：開局票的簽發時間，也就是開局時的伺服器時間。
   - 這一局真正的起訖大致落在 `ticketIssuedAt` 與 `receivedAt` 之間；離線玩、晚好幾天才送出的成績，`receivedAt`
     會比 `endTime` 晚很多。2026-12-19 之前寫入的場次這三欄都是 `null`。
