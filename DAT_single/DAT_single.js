@@ -771,7 +771,9 @@ async function initGameWorkflow() {
 initGameWorkflow();
 requestAnimationFrame(tick);
 
+// 登入逾時、別的分頁登出或換人時 sessionStorage 已先清空才導回 Home，這時不問，免得擋住登出。
 function blockUnload(event) {
+  if (!sessionStorage.getItem('user_role')) return;
   if (['aiming', 'answer'].includes(phase)) {
     event.preventDefault();
     event.returnValue = '';

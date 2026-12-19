@@ -169,7 +169,7 @@ DMS 若要，需請後端加。
 | `GET /schools` | `GET /api/schools` | 須老師 token；場域清單，已依 `sort_order` 排好 |
 | `GET /teachers` | `GET /api/schools/{school}/teachers` | 須老師 token，只能查自己的場域，別的場域 → **403**。**沒有「全部老師」端點** |
 | `GET /students` | `GET /api/students?school={school}` | 須老師 token；`school` 選填，不給預設老師自己的場域，帶別的場域回 **403** |
-| （老師視角學生清單） | `GET /api/teachers/{teacherId}/students` | 須老師本人 token，查別人的 id → **403**；回該老師場域的全部學生（含零場次）；未知 id → **404** |
+| （老師視角學生清單） | `GET /api/teachers/{teacherId}/students` | 須老師本人 token；回該老師場域的全部學生（含零場次）；別人的或不存在的 id 一律 **403** |
 | `GET /students/{caseId}/progress` | `GET /api/students/{studentKey}/report?school={school}` | ⚠️ key 是 **`grade_caseId`**（例 `G1_S03`）不是單純 caseId；**一定要帶 `school`**；端點名是 `report` |
 | （場次時間軸，輕量） | `GET /api/students/{studentKey}/sessions?school={school}` | 只有時間、沒分數；可選 `?game_type=` `?mode=` |
 | `GET /sessions` | ❌ **沒有**「全站所有場次」端點 | 場次一定掛在某學生底下查 |

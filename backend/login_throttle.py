@@ -35,7 +35,8 @@ _failures: dict[str, list[float]] = {}
 # 用固定數量的鎖分攤，不為每個帳號各建一把（帳號名稱由用戶端決定，會被塞爆）。
 _ATTEMPT_LOCKS = [threading.Lock() for _ in range(64)]
 # 同時在算 PBKDF2 的登入上限。每次登入（包含不存在的帳號）都要算一次，
-# 不設上限的話，大量同時登入會占滿所有工作執行緒，其他 API 跟著卡住。
+# 不設上限的話，大量同時登入會把 CPU 吃光。這只限制 CPU：排隊等的登入仍各占一個
+# 工作執行緒（同步端點共用 AnyIO 預設的 40 個），大量同時登入還是會拖慢其他 API。
 _HASHING_SLOTS = threading.BoundedSemaphore(4)
 
 

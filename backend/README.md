@@ -42,7 +42,8 @@ DAT／DCCS／EFT／TGame 有「單人版」與「雙人版」（一台裝置兩�
 `Retry-After` 標頭給秒數），期間密碼正確也一樣要等；登入成功會清掉紀錄。計數只放在
 記憶體，以帳號計、不看 IP，服務重啟就歸零（`login_throttle.py`）。
 同一個帳號的登入一次只處理一個，同時送來的錯誤密碼不能繞過次數限制；同時在驗證密碼的登入最多 4 個，
-其餘排隊，避免大量登入請求占滿後端。
+其餘排隊，限制的是密碼雜湊吃掉的 CPU。排隊的登入仍各占一個工作執行緒（同步端點共用 AnyIO 預設的
+40 個），所以大量同時登入還是會讓其他 API 變慢；要擋這種情況得在前面加整體的流量限制。
 學生被鎖時，同場域的老師可以在老師平台解除；老師帳號被鎖只能等。
 用 `manage_passwords.py` 換密碼時，會一併登出該帳號所有現有登入。
 
@@ -348,7 +349,7 @@ python3 manage_passwords.py teacher KMU 林老師 <新密碼> --prod
 
 | 檔案 | 職責 |
 |---|---|
-| `main.py` | 建立 app、掛載 router、CORS、安全標頭、`/` 與 `/health` |
+| `main.py` | 建立 app、掛載 router、CORS、安全標頭（含 HSTS）、採用 `X-Forwarded-Proto` 的協定、`/` 與 `/health` |
 | `db.py` | MariaDB 連線設定 |
 | `auth.py` | 密碼雜湊、登入 token 產生（純函式） |
 | `login_throttle.py` | 登入失敗次數限制（同帳號 15 分鐘內錯 10 次暫停登入） |
