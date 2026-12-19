@@ -441,7 +441,9 @@ def record_rejected_score(
     """記下一筆被退回的成績。
 
     同一位學生、同一款遊戲、同一個 submissionId 只留一列（uq_rejected_play）：再回報時更新狀態碼、
-    原因與較高的關卡，不動第一次回報的時間，也不改「已處理」。沒有 submissionId 的各算一列。
+    原因與較高的關卡，不動第一次回報的時間。已處理的那一列只有在回報的關卡比原本高時（例如第 3 關
+    處理完，第 6 關又被退回）才重新列出，這是老師還沒看過的成績；同一關重複回報不改「已處理」。
+    沒有 submissionId 的各算一列。
     學生不在 student 表時由外鍵擋下（errno 1452）。
     """
     with get_write_connection() as connection:
@@ -452,6 +454,9 @@ def record_rejected_score(
                 " played_at, status, reason, reported_at) "
                 "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
                 "ON DUPLICATE KEY UPDATE "
+                # 先算已處理與否：MariaDB 依序套用，stage 要等這兩欄比完才更新。
+                "  resolved_at = IF(VALUES(stage) > stage, NULL, resolved_at), "
+                "  resolved_by = IF(VALUES(stage) > stage, NULL, resolved_by), "
                 "  status = VALUES(status), reason = VALUES(reason), "
                 "  stage = GREATEST(COALESCE(stage, VALUES(stage)), COALESCE(VALUES(stage), stage))",
                 [grade, case_id, school, game_type, mode, submission_id, current_day, stage,

@@ -269,9 +269,30 @@ def test_report_list_and_resolve_round_trip(client, db, login_as_student, login_
     assert row["resolved_by"] == teacher_id
     assert row["resolved_at"] is not None
 
-    # 已處理的那一筆再被回報也不會重新出現。
-    client.post("/api/sessions/rejections", json=report_body(), headers=student)
+    # 已處理的那一筆再被回報同一關或較低的關卡，不會重新出現。
+    client.post("/api/sessions/rejections", json=report_body(stage=6), headers=student)
+    client.post("/api/sessions/rejections", json=report_body(stage=3), headers=student)
     assert client.get("/api/me/rejected-scores", headers=teacher).json()["total"] == 1
+
+
+def test_resolved_report_reopens_when_a_later_stage_is_rejected(client, db, login_as_student, login_as_teacher):
+    _, student = login_as_student(school="A")
+    _, teacher = login_as_teacher(school="A")
+
+    client.post("/api/sessions/rejections", json=report_body(stage=3, status=422, reason="第 3 關"), headers=student)
+    rejection_id = client.get("/api/me/rejected-scores", headers=teacher).json()["rejected"][0]["id"]
+    assert client.post(f"/api/me/rejected-scores/{rejection_id}/resolve", headers=teacher).json() == {"resolved": True}
+    assert client.get("/api/me/rejected-scores", headers=teacher).json()["total"] == 0
+
+    # 同一局打完第 6 關又被退回：老師還沒看過這筆成績，要重新列出。
+    client.post("/api/sessions/rejections", json=report_body(stage=6, status=409, reason="第 6 關"), headers=student)
+
+    listed = client.get("/api/me/rejected-scores", headers=teacher).json()
+    assert listed["total"] == 1
+    item = listed["rejected"][0]
+    assert (item["id"], item["stage"], item["status"], item["reason"]) == (rejection_id, 6, 409, "第 6 關")
+    row = db.query("SELECT resolved_at, resolved_by FROM rejected_score WHERE id = %s", [rejection_id])[0]
+    assert row == {"resolved_at": None, "resolved_by": None}
 
 
 def test_reports_without_submission_id_are_separate_rows(client, db, login_as_student):

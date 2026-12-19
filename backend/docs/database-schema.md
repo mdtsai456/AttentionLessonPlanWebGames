@@ -176,37 +176,20 @@ erDiagram
 上線順序（Railway 會在 `main` 一更新就部署，新版後端寫成績時就要有這三欄，所以先改資料庫再合併）：
 
 1. 在 Railway 的 mariadb 服務手動建一份磁碟區備份（見 `README.md`「備份與還原」）。
-2. 用 `root` 對 `AttentionLessonPlan` 與 `AttentionLessonPlan_test` 各執行一次：
+2. 用 `root` 對 `AttentionLessonPlan` 與 `AttentionLessonPlan_test` 各執行一次
+   [`migrations/20261219_received_at_rejected_score.sql`](../migrations/20261219_received_at_rejected_score.sql)
+   （`assessment_result` 加三欄、建 `rejected_score`；可以重複執行）。在 repo 根目錄用 Git Bash
+   （終端機有啟用 conda 時先 `unset SSL_CERT_FILE SSL_CERT_DIR`，見 `README.md`）：
 
-   ```sql
-   ALTER TABLE assessment_result
-     ADD COLUMN IF NOT EXISTS received_at datetime DEFAULT NULL,
-     ADD COLUMN IF NOT EXISTS clock_correction_seconds int DEFAULT NULL,
-     ADD COLUMN IF NOT EXISTS ticket_issued_at datetime DEFAULT NULL;
-
-   CREATE TABLE IF NOT EXISTS `rejected_score` (
-     `id` int NOT NULL AUTO_INCREMENT,
-     `grade` varchar(20) NOT NULL,
-     `case_id` varchar(50) NOT NULL,
-     `school` varchar(100) NOT NULL,
-     `game_type` varchar(20) NOT NULL,
-     `mode` enum('single','double') NOT NULL DEFAULT 'single',
-     `submission_id` varchar(36) DEFAULT NULL,
-     `current_day` int DEFAULT NULL,
-     `stage` int DEFAULT NULL,
-     `played_at` datetime DEFAULT NULL,
-     `status` int DEFAULT NULL,
-     `reason` varchar(255) DEFAULT NULL,
-     `reported_at` datetime NOT NULL,
-     `resolved_at` datetime DEFAULT NULL,
-     `resolved_by` int DEFAULT NULL,
-     PRIMARY KEY (`id`),
-     UNIQUE KEY `uq_rejected_play` (`grade`, `case_id`, `school`, `game_type`, `submission_id`),
-     KEY `idx_rejected_open` (`school`, `resolved_at`),
-     CONSTRAINT `fk_rejected_student` FOREIGN KEY (`grade`, `case_id`, `school`)
-       REFERENCES `student` (`grade`, `case_id`, `school`) ON DELETE CASCADE ON UPDATE CASCADE
-   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+   ```bash
+   for db in AttentionLessonPlan AttentionLessonPlan_test; do
+     railway ssh --project 4dd5ada5-d73e-4e52-ad1c-02b04945a52a --environment production --service mariadb -- \
+       sh -c "mariadb -uroot -p\"\$MARIADB_ROOT_PASSWORD\" $db" < backend/migrations/20261219_received_at_rejected_score.sql
+   done
    ```
+
+   檔案的定義和 `tests/schema.sql` 相同，`tests/test_migrations.py` 會比對，CI 也會在測試庫上從舊的樣子
+   跑兩次確認結果一樣。
 
    `ALTER` 只在表尾加可為 NULL 的欄位，既有資料不變，舊版後端照常運作（它不寫這三欄）。
    `app_ro`／`game_writer` 的權限是整個資料庫（`railway_db_accounts.sh`），新表不用另外授權。

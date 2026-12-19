@@ -94,7 +94,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 | 方法 | 路徑 | 驗證 | 說明 |
 |---|---|---|---|
 | POST | `/api/sessions` | 學生（本人） | 接收 Unity GameData，寫入一場遊戲結果，成功回 `201 {sessionId}`。`data.grade`／`caseId`／`school` 必須是 Authorization 本人；雙人另帶 `X-Partner-Authorization`（見 `unity-integration-guide.md`）。核心 stat 不是有限數字（`NaN`／`Infinity`／陣列／物件）回 `400`。動物追擊令與漂浮泡泡另帶 `data.assets`（這一局看到的素材圖，見 2.3 的 `assets_used`）；沒帶或格式不對都照收成績，該欄存 NULL。payload 頂層要帶開局拿的 `ticket`（成績開局票，見 [ADR-0008](adr/0008-score-ticket.md)）：沒有、簽章錯、身分／遊戲／`submissionId` 不符、超過 30 天都回 `400`（`detail` 是 `缺少成績票`／`成績票無效`／`成績票與這筆成績不符`／`成績票已過期`），不寫入 |
-| POST | `/api/sessions/rejections` | 學生 | 那台電腦回報一筆被後端退回（`400`、`409`、`422` 等）的成績（#139，`routers/rejected_scores.py`）。本文是那筆成績的摘要 `{lessonId, submissionId, mode, currentDay, stage, endTime, status, reason}`，欄位都可省略、格式不對的存 NULL，不回 `422`。身分只取 token。同一位學生、同一款遊戲、同一個 `submissionId` 只留一列（再回報就更新原因）。回 `201 {recorded: true}`；這位學生已有 50 筆沒處理時不存、回 `{recorded: false}`。不存成績內容 |
+| POST | `/api/sessions/rejections` | 學生 | 那台電腦回報一筆被後端退回（`400`、`409`、`422` 等）的成績（#139，`routers/rejected_scores.py`）。本文是那筆成績的摘要 `{lessonId, submissionId, mode, currentDay, stage, endTime, status, reason}`，欄位都可省略、格式不對的存 NULL，不回 `422`。身分只取 token。同一位學生、同一款遊戲、同一個 `submissionId` 只留一列：再回報就更新原因與較高的關卡，已處理的那一列在關卡比原本高時重新列出。回 `201 {recorded: true}`；這位學生已有 50 筆沒處理時不存、回 `{recorded: false}`。不存成績內容 |
 | POST | `/api/sessions/ticket` | 學生 | 開一局時拿這一局的成績開局票：本文 `{gameId, submissionId}`，回 `200 {ticket}`，不寫資料庫。票綁這位學生、遊戲與 `submissionId`，30 天內有效。`gameId` 不是五款遊戲之一、`submissionId` 不是 UUID 回 `400`。環境變數 `SCORE_TICKET_KEY`（簽章金鑰，至少 32 個字元）沒設時後端不啟動 |
 
 ### 1.7 遊戲鎖、手錶專心判定與學生素材
