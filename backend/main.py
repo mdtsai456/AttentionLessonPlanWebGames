@@ -47,7 +47,7 @@ from pathlib import Path, PurePath
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from db import validate_db_settings
@@ -112,6 +112,72 @@ def _docs_urls() -> dict[str, str | None]:
 app = FastAPI(
     title="ADHD Game Data API", version="0.3.0", lifespan=lifespan, **_docs_urls()
 )
+
+# 請求本文的上限。uvicorn 和 Starlette 都不限制，很大的 POST 會整個收進記憶體後才被 Pydantic 擋下；
+# Railway 的轉送主機也沒有本文大小上限（只限標頭合計 32 KB、本文 5 分鐘內傳完）。
+# 實測成績本文約 1 KB（每款遊戲的 stats 只有 7–15 項），登入更小，64 KiB 留了很大的餘裕。
+# 上限一定要遠大於任何正常的成績本文：shared/score-outbox.js 把 413 當成永久拒絕，
+# 成績會被移到 rejected、不再重送。
+MAX_REQUEST_BODY_BYTES = 64 * 1024
+
+
+class RequestSizeLimitMiddleware:
+    """本文超過 max_bytes 就回 413，不交給後面的程式（issue #148）。
+
+    有 Content-Length 時先看它，超過就不讀本文。沒有（分段傳送）時邊讀邊算，超過就停。
+    沒超過的本文整段收好再交出去：上限很小，先收完不占什麼記憶體。
+    """
+
+    def __init__(self, app, max_bytes: int) -> None:
+        self.app = app
+        self.max_bytes = max_bytes
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        declared = dict(scope["headers"]).get(b"content-length")
+        if declared is not None and not (declared.isdigit() and int(declared) <= self.max_bytes):
+            await self._too_large(scope, receive, send)
+            return
+
+        body = bytearray()
+        while True:
+            message = await receive()
+            if message["type"] != "http.request":
+                # 用戶端在送完之前就斷線：照原樣交給後面，讓它看到斷線。
+                await self.app(scope, _replay([message], receive), send)
+                return
+            body += message.get("body", b"")
+            if len(body) > self.max_bytes:
+                await self._too_large(scope, receive, send)
+                return
+            if not message.get("more_body", False):
+                break
+
+        whole = {"type": "http.request", "body": bytes(body), "more_body": False}
+        await self.app(scope, _replay([whole], receive), send)
+
+    @staticmethod
+    async def _too_large(scope, receive, send) -> None:
+        response = JSONResponse({"detail": "請求內容太大"}, status_code=413)
+        await response(scope, receive, send)
+
+
+def _replay(messages: list, receive):
+    """先交出已經讀到的訊息，之後照常讀（例如等用戶端斷線）。"""
+    pending = list(messages)
+
+    async def replayed():
+        if pending:
+            return pending.pop(0)
+        return await receive()
+
+    return replayed
+
+
+# 最先加入的在最內層：413 也會帶 CORS 與安全標頭。
+app.add_middleware(RequestSizeLimitMiddleware, max_bytes=MAX_REQUEST_BODY_BYTES)
 
 # 使用 Bearer token，不使用 cookie，故 allow_credentials=False。
 # allow_origins 清單限制可存取的來源，不以 method／header 限制來源。

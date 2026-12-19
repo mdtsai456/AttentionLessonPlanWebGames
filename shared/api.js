@@ -20,22 +20,32 @@
     });
   }
 
+  /** 讀回應的 detail 字串；讀不到（不是 JSON、沒有 detail）回傳 null。 */
+  async function readDetail(res) {
+    try {
+      const detail = (await res.json()).detail;
+      return typeof detail === "string" && detail ? detail : null;
+    } catch (_err) {
+      return null;
+    }
+  }
+
   /**
    * 401 回應表示帳號或密碼錯誤，回傳 null。429 表示密碼錯太多次、暫停登入，
-   * 直接顯示後端給的訊息。其他失敗拋出 Error，供畫面顯示伺服器錯誤。
+   * 直接顯示後端給的訊息。503 帶 detail 時是同時登入的人太多（後端沒有核對密碼），
+   * 也顯示後端訊息；沒有 detail 的 503（例如轉送主機回的）照一般伺服器錯誤處理。
+   * 其他失敗拋出 Error，供畫面顯示伺服器錯誤。
    * 同帳號在別處登入時，新登入直接接手（見 backend/docs/adr/0005-block-duplicate-login.md），不會回 409。
    * contact 指定非 5xx 錯誤時的聯絡對象。老師登入失敗時，不提示聯絡老師。
    */
   async function readLoginResponse(res, contact) {
     if (res.status === 401) return null;
     if (res.status === 429) {
-      let detail = null;
-      try {
-        detail = (await res.json()).detail;
-      } catch (_err) {
-        // 讀不到 body 時，仍顯示下面的預設訊息。
-      }
-      throw new Error(detail || "密碼錯誤次數太多，請稍後再試");
+      throw new Error((await readDetail(res)) || "密碼錯誤次數太多，請稍後再試");
+    }
+    if (res.status === 503) {
+      const detail = await readDetail(res);
+      if (detail) throw new Error(detail);
     }
     if (!res.ok) {
       throw new Error(
