@@ -142,6 +142,10 @@ docker run -d --name alp-test-db -p 3306:3306 \
 - CI 用 3.13；專案下限是 3.11（`pyproject.toml` 的 `requires-python`）。Railway 正式環境的 Python 是建置時用 apt 裝的 `python3`，沒有釘版本。
 - 正式庫升版時，workflow 的映像版本與上面這一節要一起改。
 
+[`.github/workflows/dependency-audit.yml`](../.github/workflows/dependency-audit.yml) 每週一跑一次
+`uv audit`（查 `uv.lock`）和四個前端測試資料夾的 `npm audit`，改到相依套件的 PR 也會跑（#142）。
+查到已知弱點就失敗。本機要查時在 `backend/` 執行 `uv audit --locked`。
+
 ## 假資料（seed）
 
 `seed.py` 灌一批可重現的假資料，供本機開發／demo 看 API 與老師平台：3 校 × 6 生共 18 位學生，
