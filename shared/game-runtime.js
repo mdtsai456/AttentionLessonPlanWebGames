@@ -1,4 +1,6 @@
 // 從 bfcache 返回並等待驗證時，暫停遊戲排程。計時扣除離開頁面與等待驗證的時間，並保留遊戲狀態。
+// 遊戲時鐘（now）跟著 performance.now 走：裝置時鐘中途被調快或調慢（例如 Windows 自動校正），
+// 關卡截止與時長照樣是實際經過的時間。Date.now 只在 toWallTime 換回裝置時間（startTime／endTime）時用。
 (function (global) {
   const timeout = global.setTimeout.bind(global);
   const clear = global.clearTimeout.bind(global);
@@ -6,6 +8,13 @@
   const cancelRaf = global.cancelAnimationFrame.bind(global);
   const wallNow = Date.now.bind(Date);
   const perfNow = global.performance.now.bind(global.performance);
+  // 遊戲時鐘的起點對齊載入時的裝置時間：數值和 Date.now() 一樣是毫秒時間戳，只是之後不受裝置時鐘調整影響。
+  // 遊戲時鐘維持整數毫秒（起點、暫停累計、換算差都取整數）：後端的 startTime／endTime 要整數。
+  const clockBase = Math.round(wallNow() - perfNow());
+  // 裝置時間比 clockBase + performance.now 快多少。載入時是 0；差超過 1 秒才當成裝置時鐘被調整過、重新記下。
+  // 平常不重算：Date.now 是整數毫秒，每次重讀會有零頭，同一局的 endTime − startTime 就不會剛好等於 duration。
+  const WALL_JUMP_MS = 1000;
+  let wallAhead = 0;
   const tasks = new Map();
   const offsets = [];
   // 編號從 10 億起算，不與瀏覽器原生計時器的編號（從 1 起算的小整數）重疊。
@@ -16,9 +25,8 @@
   // 暫停原因：每個暫停者各自掛一個，全部解除才真正恢復。
   // 例如離開確認框開著時，登入驗證完成的 resume() 不能讓遊戲繼續跑。
   const holds = new Set();
-  let pausedAt = 0;
   let pausedPerf = 0;
-  let wallOffset = 0;
+  // 累計暫停的時間（performance.now 的毫秒）。
   let perfOffset = 0;
 
   function arm(task) {
@@ -30,7 +38,7 @@
         task.callback(time - perfOffset);
       });
     } else {
-      task.due = wallNow() + task.remaining;
+      task.due = perfNow() + task.remaining;
       task.native = timeout(() => {
         if (!tasks.has(task.id) || paused) return;
         if (task.interval) { task.remaining = task.delay; arm(task); }
@@ -60,30 +68,37 @@
     // 不受暫停影響的原生計時器：給網路請求的逾時用（例如確認離開後遊戲暫停、成績照常送出）。
     nativeSetTimeout: (fn, delay, ...args) => timeout(fn, delay, ...args),
     nativeClearTimeout: (id) => clear(id),
-    now: () => (paused ? pausedAt : wallNow()) - wallOffset,
+    now: () => clockBase + Math.floor(paused ? pausedPerf : perfNow()) - perfOffset,
+    /**
+     * 把 now() 的值換成那一刻的裝置時間（加回那一刻以前的暫停，再換成裝置時鐘）。
+     * 裝置時鐘中途被調整過，同一局的 startTime、endTime 都用現在的時鐘換算，結束不會早於開始。
+     */
     toWallTime(value) {
       const offset = offsets.findLast((point) => value >= point.clock);
-      return value + (offset ? offset.offset : 0);
+      const ahead = wallNow() - (clockBase + perfNow());
+      if (Math.abs(ahead - wallAhead) > WALL_JUMP_MS) wallAhead = Math.round(ahead);
+      return Math.round(value + (offset ? offset.offset : 0) + wallAhead);
     },
     performanceNow: () => (paused ? pausedPerf : perfNow()) - perfOffset,
     get paused() { return paused; },
     pause(reason = "default") {
       holds.add(reason);
       if (paused) return;
-      paused = true; pausedAt = wallNow(); pausedPerf = perfNow();
+      paused = true; pausedPerf = perfNow();
       global.dispatchEvent(new Event("webgame:pause"));
       for (const task of tasks.values()) {
         if (task.frame) cancelRaf(task.native);
-        else { clear(task.native); task.remaining = Math.max(0, task.due - pausedAt); }
+        else { clear(task.native); task.remaining = Math.max(0, task.due - pausedPerf); }
       }
     },
     resume(reason = "default") {
       holds.delete(reason);
       if (!paused || holds.size) return;
-      const clock = pausedAt - wallOffset;
-      wallOffset += wallNow() - pausedAt;
-      offsets.push({ clock, offset: wallOffset });
-      perfOffset += perfNow() - pausedPerf;
+      // 暫停當下的遊戲時鐘；之後記下的時間在 toWallTime 要加回這次以前所有的暫停。
+      const clock = clockBase + Math.floor(pausedPerf) - perfOffset;
+      // 往下取整：恢復後的 now() 不會比暫停時小。
+      perfOffset += Math.floor(perfNow() - pausedPerf);
+      offsets.push({ clock, offset: perfOffset });
       paused = false;
       for (const task of tasks.values()) arm(task);
     },

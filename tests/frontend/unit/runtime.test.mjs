@@ -62,3 +62,98 @@ test('nativeSetTimeout 的編號交給 clearTimeout：清掉那個原生計時�
   for (const task of [...native.values()]) task.fn();
   assert.equal(frames, 1);
 });
+
+// #150：遊戲中途 Windows 把快了 10 分鐘的裝置時鐘往回調。關卡截止與時長要照實際經過的時間，
+// 不能變成負數或灌大；startTime／endTime 用現在的裝置時間換算，結束一定不早於開始。
+test('裝置時鐘中途往回調：遊戲時鐘照實際經過的時間走，暫停的剩餘時間不受影響，起訖時間用現在的裝置時間換算', () => {
+  let wall = 1_000_000 + 600_000;
+  let perf = 0;
+  let serial = 0;
+  const native = new Map();
+  const window = {
+    setTimeout: (fn, delay) => { native.set(++serial, { fn, due: perf + delay }); return serial; },
+    clearTimeout: (id) => native.delete(id),
+    requestAnimationFrame: (fn) => { native.set(++serial, { fn: () => fn(perf), due: perf + 16 }); return serial; },
+    cancelAnimationFrame: (id) => native.delete(id),
+    performance: { now: () => perf }, dispatchEvent: () => {},
+  };
+  vm.runInNewContext(fs.readFileSync(`${SITE_ROOT}/shared/game-runtime.js`, 'utf8'), { window, Date: { now: () => wall }, Event: class {} });
+  const runtime = window.WebGameRuntime;
+  const start = runtime.now();
+  window.setTimeout(() => {}, 60_000);
+
+  perf += 30_000; wall += 30_000;
+  wall -= 600_000; // 校正時鐘：往回 10 分鐘
+  perf += 1_000; wall += 1_000;
+  assert.equal(runtime.now() - start, 31_000);
+
+  runtime.pause();
+  assert.equal(native.size, 0);
+  perf += 9_000; wall += 9_000;
+  runtime.resume();
+  // 暫停前已過 31 秒，剩 29 秒。
+  assert.deepEqual([...native.values()].map((task) => task.due), [perf + 29_000]);
+
+  perf += 29_000; wall += 29_000;
+  const end = runtime.now();
+  assert.equal(end - start, 60_000);
+  const startWall = runtime.toWallTime(start);
+  const endWall = runtime.toWallTime(end);
+  assert.equal(endWall, wall);
+  // 起訖相差實際經過的時間（含暫停的 9 秒），不會是負的。
+  assert.equal(endWall - startWall, 69_000);
+});
+
+test('遊戲時鐘的數值對齊載入時的裝置時間（毫秒時間戳），沒有 toWallTime 的舊用法也看得懂', () => {
+  const window = {
+    setTimeout: () => 1, clearTimeout: () => {}, requestAnimationFrame: () => 1, cancelAnimationFrame: () => {},
+    performance: { now: () => 1234.5 }, dispatchEvent: () => {},
+  };
+  vm.runInNewContext(fs.readFileSync(`${SITE_ROOT}/shared/game-runtime.js`, 'utf8'), { window, Date: { now: () => 1_765_000_000_000 }, Event: class {} });
+  assert.equal(window.WebGameRuntime.now(), 1_765_000_000_000);
+  assert.equal(window.WebGameRuntime.toWallTime(window.WebGameRuntime.now()), 1_765_000_000_000);
+});
+
+test('裝置時鐘沒被調整時，toWallTime 的差剛好等於遊戲時鐘的差：Date.now 整數毫秒的零頭不算', () => {
+  let perf = 0.3;
+  let wall = 1_765_000_000_000;
+  const window = {
+    setTimeout: () => 1, clearTimeout: () => {}, requestAnimationFrame: () => 1, cancelAnimationFrame: () => {},
+    performance: { now: () => perf }, dispatchEvent: () => {},
+  };
+  vm.runInNewContext(fs.readFileSync(`${SITE_ROOT}/shared/game-runtime.js`, 'utf8'), { window, Date: { now: () => wall }, Event: class {} });
+  const runtime = window.WebGameRuntime;
+  const start = runtime.now();
+  perf = 2447.5;
+  wall = 1_765_000_002_447;
+  const end = runtime.now();
+  const startWall = runtime.toWallTime(start);
+  wall += 1;
+  const endWall = runtime.toWallTime(end);
+  assert.equal(endWall - startWall, end - start);
+});
+
+test('performance.now 有小數時，now() 與 toWallTime() 仍是整數毫秒（後端的 startTime／endTime 要整數），暫停前後 now() 不倒退', () => {
+  let perf = 10.7;
+  let wall = 1_765_000_000_000;
+  const window = {
+    setTimeout: () => 1, clearTimeout: () => {}, requestAnimationFrame: () => 1, cancelAnimationFrame: () => {},
+    performance: { now: () => perf }, dispatchEvent: () => {},
+  };
+  vm.runInNewContext(fs.readFileSync(`${SITE_ROOT}/shared/game-runtime.js`, 'utf8'), { window, Date: { now: () => wall }, Event: class {} });
+  const runtime = window.WebGameRuntime;
+  const values = [];
+  const sample = () => {
+    const value = runtime.now();
+    values.push(value);
+    assert.ok(Number.isInteger(value), `now() ${value}`);
+    assert.ok(Number.isInteger(runtime.toWallTime(value)), `toWallTime(${value})`);
+  };
+  sample();
+  perf = 1234.9; wall += 1224; sample();
+  runtime.pause();
+  perf = 2000.2; wall += 765; sample();
+  runtime.resume(); sample();
+  perf = 2000.9; sample();
+  for (let i = 1; i < values.length; i += 1) assert.ok(values[i] >= values[i - 1], values.join(','));
+});
