@@ -6,7 +6,7 @@ import { createInput } from './core/input.js?v=2';
 import { AssetLoadError, loadManifest, preloadImages } from './core/assets.js?v=2';
 import { Track } from './game/track.js?v=2';
 import { createStats } from './game/stats.js?v=2';
-import { buildPayload, submitResult, flushPendingResults, failureMessage } from './net/client.js?v=7';
+import { buildPayload, submitResult, flushPendingResults, failureMessage } from './net/client.js?v=8';
 import { resolveSubmitUrl } from './net/apiBase.js';
 import { createOverlays } from './ui/overlays.js?v=4';
 
@@ -444,8 +444,9 @@ export function mountDCCS(options) {
   }
 
   // 這一局的 submissionId：中場先送的第 3 關與打完的第 6 關共用，後端用較高關卡更新同一列。
-  // 一次 mountDCCS 就是一局；第一次組成績時才產生（UUID 由 shared/api.js 提供）。
-  let playSubmissionId = null;
+  // 一次 mountDCCS 就是一局；開局就產生，同時用這位學生的登入在背景拿這一局的成績開局票
+  // （#147，shared/api.js 的 newSubmissionId）。存檔時才拿，網路正不穩，拿不到就送不進去。
+  const playSubmissionId = window.WebGameApi.newSubmissionId(student);
 
   function buildResultPayload(
     summary,
@@ -471,7 +472,6 @@ export function mountDCCS(options) {
 
       summary,
     });
-    playSubmissionId = playSubmissionId || window.WebGameApi.uuid();
     payload.data.submissionId = playSubmissionId;
     return payload;
   }
