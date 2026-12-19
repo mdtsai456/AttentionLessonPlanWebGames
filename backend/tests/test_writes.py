@@ -77,7 +77,7 @@ def test_insert_session_does_not_create_missing_student(db):
         writes.insert_session_with_stats("G9", "S99", SCHOOL, START, "DCCS", 1, END, STATS)
 
     assert excinfo.value.args[0] == 1452
-    assert db.query("SELECT 1 FROM student WHERE grade = 'G9' AND case_id = 'S99'") == []
+    assert not db.query("SELECT 1 FROM student WHERE grade = 'G9' AND case_id = 'S99'")
     assert db.query("SELECT COUNT(*) AS n FROM assessment_result") == [{"n": 0}]
 
 
