@@ -228,7 +228,7 @@ student ──┘
 
 | 檔案 | 職責 |
 |---|---|
-| `main.py` | 建立 app、掛載所有 router、CORS 設定、安全標頭（含 HSTS）、採用 `X-Forwarded-Proto` 的協定、舊網址轉址、`/app` 靜態頁面、`/`、`/health`、`/demo` |
+| `main.py` | 建立 app、掛載所有 router、CORS 設定、安全標頭（含 HSTS）、採用 `X-Forwarded-Proto` 的協定、舊網址轉址、`/app` 靜態頁面（只送遊戲用的副檔名）、`/`、`/health`、`/demo` |
 | `db.py` | MariaDB 連線設定（read/write 兩組帳密） |
 | `auth.py` | 密碼雜湊（`hash_password`/`verify_password`）、token 產生，純函式 |
 | `errors.py` | 共用的 `db_error()`（DB 例外轉成不洩漏細節的 500） |

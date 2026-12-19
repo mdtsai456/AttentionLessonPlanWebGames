@@ -29,6 +29,7 @@
     GET /demo                                       轉至 /app/Teacher_platform/index.html
 
 前端位於專案根目錄，由本服務掛載在 /app 底下，和 /api/* 同一個網域。
+資料夾裡只送遊戲用的檔案類型；README、規格、tests/ 與本機腳本回 404（見 is_site_file）。
 /app 只掛載本機存在的目錄。API 服務只有 backend/ 時，略過缺少的目錄，仍可啟動。
 不掛載已移除的 frontend/。
 
@@ -41,10 +42,10 @@ from __future__ import annotations
 
 import os
 from contextlib import asynccontextmanager
-from pathlib import Path
+from pathlib import Path, PurePath
 
 from dotenv import load_dotenv
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -304,6 +305,33 @@ _SITE_DIRECTORIES = (
 )
 
 
+# 遊戲資料夾裡也放了說明、規格、測試與本機開發腳本。只送下面這些副檔名，
+# 其餘（README.md、SPEC.md、levels.json、tests/、*.py、點開頭的檔案）回 404（#158）。
+# 遊戲要用新的檔案類型時加在這裡；tests/test_site_files.py 會抓到漏加的。
+_SITE_FILE_SUFFIXES = frozenset({".html", ".js", ".css", ".png", ".csv", ".woff2"})
+# JSON 只送 DCCS 的 manifest.json；同資料夾的 levels.json 只給 tools/build_manifest.py 用。
+_SITE_JSON_FILES = frozenset({"manifest.json"})
+
+
+def is_site_file(relative_path: PurePath) -> bool:
+    """relative_path 是相對遊戲資料夾的路徑。大小寫不分，Windows 本機開發時也擋得住。"""
+    parts = [part.lower() for part in relative_path.parts]
+    if not parts or any(part.startswith(".") or part == "tests" for part in parts):
+        return False
+    name = parts[-1]
+    return name in _SITE_JSON_FILES or PurePath(name).suffix in _SITE_FILE_SUFFIXES
+
+
+class SiteFiles(StaticFiles):
+    """只送 is_site_file 認可的檔案。資料夾網址補 index.html 時也經過這裡。"""
+
+    def file_response(self, full_path, stat_result, scope, status_code=200):
+        relative = Path(os.path.relpath(full_path, os.path.realpath(self.directory)))
+        if not is_site_file(relative):
+            raise HTTPException(status_code=404)
+        return super().file_response(full_path, stat_result, scope, status_code)
+
+
 def mount_site_directories(application: FastAPI, site_root: Path) -> None:
     """只掛載存在的目錄。目錄不存在時，StaticFiles 會在啟動時拋出錯誤。"""
     for directory_name in _SITE_DIRECTORIES:
@@ -312,7 +340,7 @@ def mount_site_directories(application: FastAPI, site_root: Path) -> None:
             continue
         application.mount(
             f"/app/{directory_name}",
-            StaticFiles(directory=directory, html=True),
+            SiteFiles(directory=directory, html=True),
             name=f"site-{directory_name}",
         )
 

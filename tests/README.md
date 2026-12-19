@@ -20,6 +20,8 @@
 | 瀏覽器測試：動物追擊令 | `tests/e2e` | `npm run test:e2e` |
 | 瀏覽器測試：勇闖迷宮 | `tools/tgame-tests` | `npm test`（用 Google Chrome） |
 
+另外 `.github/workflows/dependency-audit.yml` 每週一對 `tests/`、`tests/frontend/`、`DCCS_single/tests/`、`tools/tgame-tests/` 跑 `npm audit`（只讀 `package-lock.json`），改到 `package.json` 或 `package-lock.json` 的 PR 也會跑（#142）。
+
 CI 沒跑的：
 
 - `tests/unit/test_dat_local_sqlite_server.py`（本機 SQLite 成績後端）。
