@@ -115,7 +115,10 @@ python tools/build_manifest.py
 - 頁面在 `/app/` 底下，API 走同一個網域的 `/api`，不需要設定 `CORS_ALLOW_ORIGINS`。
 - 後端只提供白名單內的前端目錄（見 `backend/main.py`），不會提供 `backend/`、`tests/`、`tools/`；每個回應都帶安全標頭（含 HSTS，瀏覽器之後一年內直接走 HTTPS）。Railway 用 HTTPS 收件、HTTP 轉進來，後端照 `X-Forwarded-Proto` 認定原本是 HTTPS，補斜線的轉址不會轉到 `http://`。
 - 登入帳號與維運方式見 [`backend/README.md`](backend/README.md) 的「Railway 站登入帳號」。
-- 動物追擊令、漂浮泡泡的學生素材放在另一個服務：素材平台（Railway 專案 `AttentionLessonPlan`，原始碼 `mdtsai456/AttentionLessonPlan`）。後端 `/api/assets/me` 用學生的登入帳號向它查，位址設在 `webgames` 服務的環境變數 `ASSET_API_BASE`，沒設就一律用內建圖片。上傳素材時要填學生的**登入帳號**（例如 `S017`），不是場域內的個案編號；素材平台收所有登入帳號，沒有 `S100` 的上限。
+- 動物追擊令、漂浮泡泡的學生素材放在另一個服務：[素材平台](https://attentionlessonplan-production.up.railway.app/)（Railway 專案 `AttentionLessonPlan`，原始碼 `mdtsai456/AttentionLessonPlan`）。後端 `/api/assets/me` 用學生的登入帳號向它查，位址設在 `webgames` 服務的環境變數 `ASSET_API_BASE`，沒設就一律用內建圖片。
+- 上傳素材：老師打開素材平台，用老師平台的帳號密碼登入，從下拉選單選自己學校的學生。選單寫成「S017（G1_S01）」：前面是學生的**登入帳號**，括號裡是年級和個案編號，素材存在登入帳號底下。老師只看得到、只能上傳和刪除自己學校的學生；剛新增的學生要重新登入素材平台才會出現。維護者用素材平台自己的 `admin` 帳號，可以動所有學生。
+  - 素材平台把帳號密碼送到這裡的 `POST /api/service/asset-login` 核對，不會建立登入，所以不會把老師從老師平台踢出去；錯太多次和老師平台共用同一把鎖。兩個 Railway 專案的環境變數 `ASSET_SERVICE_KEY` 要設同一個值，見 [ADR 0007](backend/docs/adr/0007-asset-platform-teacher-login.md)。
+  - 誰在什麼時候上傳、刪除了哪張圖，記在素材平台的 `/data/audit.jsonl`；刪除的圖搬進 `/data/trash/`，可以手動還原。查看方式見素材平台的 README。
 
 前端若另外放在別的網域，要用 `window.API_BASE_URL` 指定後端位址，並在後端的 `CORS_ALLOW_ORIGINS` 放行該網域（只填 origin，不含路徑或結尾斜線，多個用逗號分隔）。
 
