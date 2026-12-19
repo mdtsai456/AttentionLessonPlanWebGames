@@ -70,12 +70,18 @@ test('抄來的票換一局不能用', async ({ page }) => {
   expect(await stored(page, 'webgame_pending_')).toEqual([]);
 });
 
-/** 漂浮泡泡單人打到中場（第 3 關存檔）。要先 loginAs。 */
-async function playEftToMidBreak(page) {
+/** 漂浮泡泡單人打到中場（第 3 關存檔）。要先 loginAs。afterStart：開局（第 1 關出現泡泡）之後要做的事。 */
+async function playEftToMidBreak(page, { afterStart } = {}) {
   await page.clock.install();
   await page.goto('EFT_single/EFT_single.html');
   await waitForPageScripts(page);
   await expect(page.locator('#bubble-field .bubble')).toHaveCount(3);
+  if (afterStart) await afterStart();
+  await runEftToMidBreak(page);
+}
+
+/** 從第 1 關開始打到中場（第 3 關存檔）。 */
+async function runEftToMidBreak(page) {
   for (let stage = 1; stage <= 2; stage++) {
     await page.clock.runFor(65_000);
     await page.click('.shared-stage-clear-btn');
@@ -137,19 +143,123 @@ test('漂浮泡泡：存檔時網路斷掉，別人登入不送，本人再登�
 test('開局拿票失敗、存檔時網路恢復：存檔時補拿到票並送成功', async ({ page }) => {
   const writes = await recordWrites(page);
   const ticketRequests = [];
+  // 頁面載入時的預拿（#175）與開局那次都失敗；開局之後才恢復。
+  let ticketsDown = true;
   await page.route('**/api/sessions/ticket', (route) => {
     ticketRequests.push(route.request().postDataJSON());
-    if (ticketRequests.length === 1) return route.abort();
+    if (ticketsDown) return route.abort();
     // 存檔時的票晚一點才回來（仍在 3 秒內）：等票不能被快轉的遊戲時鐘提早判成逾時。
     return new Promise((resolve) => setTimeout(resolve, 500)).then(() => route.fallback());
   });
   await loginAs(page, STUDENT);
   await page.evaluate(() => localStorage.clear());
-  await playEftToMidBreak(page);
+  await playEftToMidBreak(page, { afterStart: () => { ticketsDown = false; } });
   await expect.poll(() => sessionsOf(writes).length).toBe(1);
   const sent = sessionsOf(writes)[0].body;
   expect(sent.ticket).toBe(fakeTicket(MINE, 'EFT', sent.data.submissionId));
-  expect(ticketRequests.map((request) => request.submissionId)).toEqual([sent.data.submissionId, sent.data.submissionId]);
+  const forThisPlay = ticketRequests.filter((request) => request.submissionId === sent.data.submissionId);
+  expect(forThisPlay.length).toBeGreaterThanOrEqual(2);
+  expect(ticketRequests.at(-1).submissionId).toBe(sent.data.submissionId);
+  await expect.poll(() => stored(page, 'webgame_pending_')).toEqual([]);
+  expect(await stored(page, 'webgame_rejected_')).toEqual([]);
+});
+
+/**
+ * 拿票與送成績的網路開關：network.offline 時兩者都立刻失敗（斷線）。要在 recordWrites 之後呼叫。
+ * network.tickets：依序記下每次拿票的 submissionId。
+ */
+async function controlNetwork(page, offline) {
+  const network = { offline, tickets: [] };
+  await page.route('**/api/sessions/ticket', (route) => {
+    network.tickets.push(route.request().postDataJSON().submissionId);
+    return network.offline ? route.abort() : route.fallback();
+  });
+  await page.route('**/api/sessions', (route) => (network.offline ? route.abort() : route.fallback()));
+  return network;
+}
+
+/** 目前這一頁的 navigator.onLine 改說斷線（Wi-Fi 斷掉時瀏覽器知道）。換頁就失效。 */
+const reportOffline = (page) => page.evaluate(() => Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false }));
+
+// #175：教室 Wi-Fi 斷了，學生按「再玩一次」開新的一局。頁面載入時預拿的票讓這一局也有票，
+// 照畫面「先離開，之後補送」，網路回來後補送得進去，不會被退回。
+// 網路通時開的局不用預拿的票，當場拿：票的簽發時間是開局時間（ticket_issued_at，#140）。
+test('斷線後才開的局（再玩一次）：用頁面載入時預拿的票，照畫面先離開，網路回來後補送成功', async ({ page }) => {
+  const writes = await recordWrites(page);
+  const network = await controlNetwork(page, false);
+  await loginAs(page, STUDENT);
+  await page.evaluate(() => localStorage.clear());
+  await playEftToMidBreak(page);
+  await page.click('#btn-continue');
+  for (let stage = 4; stage <= 6; stage++) {
+    await page.clock.runFor(65_000);
+    if (stage !== 6) await page.click('.shared-stage-clear-btn');
+  }
+  await expect(page.locator('#results')).toBeVisible();
+  await expect.poll(() => sessionsOf(writes).length).toBe(2);
+  const firstPlay = sessionsOf(writes)[0].body.data.submissionId;
+  // 頁面載入時先預拿兩局（最先的兩次拿票）；網路通時開的第一局不用它們。
+  const prefetched = network.tickets.slice(0, 2);
+  expect(prefetched).not.toContain(firstPlay);
+
+  network.offline = true;
+  await reportOffline(page);
+  await page.click('#restart');
+  await expect(page.locator('#results')).toBeHidden();
+  await expect(page.locator('#bubble-field .bubble')).toHaveCount(3);
+  await runEftToMidBreak(page);
+  await expect.poll(async () => (await stored(page, 'webgame_pending_')).length).toBe(1);
+  const [kept] = await stored(page, 'webgame_pending_');
+  const { submissionId } = kept.data;
+  expect(submissionId).not.toBe(firstPlay);
+  expect(prefetched).toContain(submissionId);
+  expect(kept.ticket).toBe(fakeTicket(MINE, 'EFT', submissionId));
+
+  await page.click('#btn-lobby');
+  await failedDialog(page).getByRole('button', { name: '先離開，之後補送', exact: true }).click();
+  await page.waitForURL('**/Select/index.html');
+
+  // 網路回來，學生再進選遊戲頁：補送帶的是預拿的那張票，後端收下。
+  network.offline = false;
+  await page.goto('Select/index.html');
+  await waitForPageScripts(page);
+  await expect.poll(() => sessionsOf(writes).length).toBe(3);
+  const resent = sessionsOf(writes)[2].body;
+  expect(resent.data.submissionId).toBe(submissionId);
+  expect(resent.ticket).toBe(fakeTicket(MINE, 'EFT', submissionId));
+  await expect.poll(() => stored(page, 'webgame_pending_')).toEqual([]);
+  expect(await stored(page, 'webgame_rejected_')).toEqual([]);
+});
+
+// #175：從頁面載入起就拿不到票（預拿、開局、存檔時都斷線）：這筆之後補送一定被退回，畫面不能說會補送。
+// 學生留在畫面上，網路回來時背景補拿到票，補進留底，按「再試一次」就送得進去。
+test('拿不到票時：離開詢問不說之後補送；網路回來後背景補拿到票，再試一次送得進去', async ({ page }) => {
+  const writes = await recordWrites(page);
+  const network = await controlNetwork(page, true);
+  await loginAs(page, STUDENT);
+  await page.evaluate(() => localStorage.clear());
+  await playEftToMidBreak(page);
+  await expect.poll(async () => (await stored(page, 'webgame_pending_')).length).toBe(1);
+  const [kept] = await stored(page, 'webgame_pending_');
+  expect(kept.ticket).toBeUndefined();
+
+  await page.click('#btn-lobby');
+  const dialog = failedDialog(page);
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('button', { name: '先離開，之後補送', exact: true })).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: '先離開', exact: true })).toBeVisible();
+  await expect(dialog).not.toContainText('補送');
+  await expect(dialog).toContainText('請告訴老師');
+
+  network.offline = false;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  const ticket = fakeTicket(MINE, 'EFT', kept.data.submissionId);
+  await expect.poll(async () => (await stored(page, 'webgame_pending_'))[0]?.ticket).toBe(ticket);
+  expect(sessionsOf(writes)).toHaveLength(0);
+
+  await dialog.getByRole('button', { name: '再試一次', exact: true }).click();
+  await page.waitForURL('**/Select/index.html');
+  expect(sessionsOf(writes).map((write) => write.body.ticket)).toContain(ticket);
   await expect.poll(() => stored(page, 'webgame_pending_')).toEqual([]);
   expect(await stored(page, 'webgame_rejected_')).toEqual([]);
 });

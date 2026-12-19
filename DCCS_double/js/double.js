@@ -1,7 +1,7 @@
-import { mountDCCS, buildTutorialContent } from './dccs.js?v=15';
+import { mountDCCS, buildTutorialContent } from './dccs.js?v=16';
 import { AssetLoadError, loadManifest } from './core/assets.js?v=2';
 import { ensureOverlayStyles, renderTutorialInto } from './ui/overlays.js';
-import { submitResult, failureMessage, flushPendingResults } from './net/client.js?v=8';
+import { submitResult, failureMessage, flushPendingResults } from './net/client.js?v=9';
 import { readLobbySession, resolveCurrentDay, returnToLobby } from './lobby.js?v=2';
 import { readSessionSecondsOverride, markDebugSession } from './debugParams.js?v=2';
 

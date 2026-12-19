@@ -190,6 +190,16 @@ function markSending(key) {
   }
 }
 
+/** 這一頁還在送（或等票）的標記重新計時：跨分頁看到的「開始送的時間」換成現在。 */
+function touchSending(key) {
+  if (!sendingHere.has(key)) return;
+  try {
+    localStore()?.setItem(SENDING_PREFIX + key, String(Date.now()));
+  } catch (_err) {
+    // 只是少了跨分頁的提示。
+  }
+}
+
 function unmarkSending(key) {
   sendingHere.delete(key);
   forget(SENDING_PREFIX + key);
@@ -221,10 +231,11 @@ window.addEventListener('pagehide', () => {
  * 請求還在路上時關掉分頁，成績也已經在這台電腦，等下次開場重送。
  * 送出期間交給 trackSave（shared/leave-confirm.js），直接關分頁或重新整理時繼續跳離開詢問。
  * 附上開局拿的成績開局票（#147，見 shared/api.js）再暫存；開局還沒拿到就先暫存、標記送出中，
- * 限時補拿一次，拿到就更新暫存再送；拿不到就不送（見 keepLateTicket），回傳連不上。補送不拿票。
+ * 限時補拿一次，拿到就更新暫存再送；拿不到就不送、背景繼續補拿（見 keepLateTicket），回傳連不上與 noTicket。補送不拿票。
  * @param {object} payload
  * @param {{url?: string}} [opts]
- * @returns {Promise<{ok: boolean, detail: string, status?: number|null}>} 失敗時 status 是 HTTP 狀態碼，連不上或逾時為 null
+ * @returns {Promise<{ok: boolean, detail: string, status?: number|null, noTicket?: true}>}
+ *   失敗時 status 是 HTTP 狀態碼，連不上或逾時為 null；拿不到這一局的成績票而沒送時 noTicket 為 true（#175）
  */
 export async function submitResult(payload, { url = resolveSubmitUrl(), player } = {}) {
   payload = withSubmissionId(payload);
@@ -235,12 +246,14 @@ export async function submitResult(payload, { url = resolveSubmitUrl(), player }
   let raw = JSON.stringify(payload);
   const kept = keep(key, raw);
   if (kept) markSending(key);
+  // 背景補拿票接手了送出中標記（keepLateTicket）：這裡不拿掉。
+  let handedOff = false;
   const sending = (async () => {
     if (!payload.ticket && typeof api?.ensureTicket === 'function') {
       const ticketed = await api.ensureTicket(payload);
       if (!ticketed) {
-        keepLateTicket(key, raw, payload);
-        throw new Error('拿不到成績票，成績先留在這台電腦');
+        handedOff = kept && keepLateTicket(key, raw, payload);
+        throw Object.assign(new Error('拿不到成績票，成績先留在這台電腦'), { noTicket: true });
       }
       if (ticketed.ticket) {
         payload = ticketed;
@@ -265,41 +278,49 @@ export async function submitResult(payload, { url = resolveSubmitUrl(), player }
     const message = err && err.message ? err.message : String(err);
     // 已經先暫存；送出途中被清掉（或當時存不進去）就再存一次（帶票的最新內容）。localStorage 不可用時仍回傳原始送出錯誤。
     keep(key, raw);
-    return { ok: false, detail: message, status: err && typeof err.status === 'number' ? err.status : null };
+    const failed = { ok: false, detail: message, status: err && typeof err.status === 'number' ? err.status : null };
+    return err && err.noTicket ? { ...failed, noTicket: true } : failed;
   } finally {
-    if (kept) unmarkSending(key);
+    if (kept && !handedOff) unmarkSending(key);
   }
 }
 
 /**
  * 存檔時拿不到這一局的成績票（斷線、逾時）就不送：送了後端只會以「缺少成績票」拒收，成績就移到被退回。
- * 背景再等票一陣子，晚到就補進暫存，下次補送帶得到（只有產生成績的這一頁拿得到這一局的票）。
- * 暫存已經不是當初那筆（例如被刪掉），或正在送，就不動它。
+ * 背景繼續補拿票（WebGameApi.lateTicket：斷線時隔一陣子再試、網路恢復時馬上試，#175），拿到就補進暫存，
+ * 下次補送帶得到（只有產生成績的這一頁拿得到這一局的票）。暫存已經不是當初那筆（例如被刪掉）就不動它。
+ * 補拿期間留著送出中標記（重新計時）：別的分頁的補送不會先把沒票的這筆送出去，送了一定被退回。
+ * 補拿最久和標記的期限（SENDING_TTL_MS）一樣長：每次重拿前再重新計時，最後幾秒也不會過期。
+ * 回傳 true 表示接手了標記，補拿結束時拿掉。
  */
 function keepLateTicket(key, raw, payload) {
   const api = window.WebGameApi;
-  Promise.resolve(api.ensureTicket(payload, { timeoutMs: api.TICKET_LATE_MS })).then((ticketed) => {
-    if (!ticketed || !ticketed.ticket || isSending(key)) return;
+  if (typeof api?.lateTicket !== 'function') return false;
+  markSending(key);
+  Promise.resolve(api.lateTicket(payload, { beforeTry: () => touchSending(key) })).then((ticketed) => {
+    if (!ticketed || !ticketed.ticket) return;
     const storage = localStore();
     try {
       if (storage && storage.getItem(key) === raw) storage.setItem(key, JSON.stringify(ticketed));
     } catch (_err) {
       // 存不進去：下次補送沒有票，後端拒收，移到 dccs_rejected_。
     }
-  }, () => { /* ensureTicket 不會 reject。 */ });
+  }, () => { /* lateTicket 不會 reject。 */ }).finally(() => unmarkSending(key));
+  return true;
 }
 
 /**
- * 給學生看的送出失敗訊息：被後端拒絕時請他告訴老師，其餘（連不上、逾時、5xx、登入失效）說明下次在這台電腦登入時補送
+ * 給學生看的送出失敗訊息：被後端拒絕時請他告訴老師；拿不到成績票而沒送的（noTicket，#175）不說會補送：
+ * 補送不拿票，背景補拿到票之前離開，之後補送一定被退回。其餘（連不上、逾時、5xx、登入失效）說明下次在這台電腦登入時補送
  * （只有這台電腦有這筆暫存；選遊戲頁會列出來給老師看）。
  * 原始錯誤（狀態碼與回應本文）只寫到 console，不顯示在畫面上。
- * @param {{status?: number|null, detail?: string}} result submitResult 的失敗結果
+ * @param {{status?: number|null, detail?: string, noTicket?: true}} result submitResult 的失敗結果
  */
 export function failureMessage(result) {
   console.error('成績送出失敗：', result && result.detail);
-  return isPermanentRejection(result && result.status)
-    ? '系統沒有收下這筆成績，已先留在這台電腦。請告訴老師。'
-    : '成績送出失敗，可能是網路不穩。已先留在這台電腦，下次在這台電腦登入時補送。';
+  if (isPermanentRejection(result && result.status)) return '系統沒有收下這筆成績，已先留在這台電腦。請告訴老師。';
+  if (result && result.noTicket) return '成績送出失敗，可能是網路不穩，這一局的成績可能存不進系統。已先留在這台電腦，請告訴老師。';
+  return '成績送出失敗，可能是網路不穩。已先留在這台電腦，下次在這台電腦登入時補送。';
 }
 
 /**

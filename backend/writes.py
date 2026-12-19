@@ -123,6 +123,7 @@ def upgrade_session_stats(
     有更新時，received_at 與 clock_correction_seconds 換成這一次的（和結束時間、成績一起，#140；
     receipt 沒給就保留原值）；沒更新時保留第一次收到的。ticket_issued_at 同一局本來就相同，
     只在原本是 NULL（這個欄位上線前寫入的第 3 關）時補上。
+    ticket_issued_at 是開局時的伺服器時間；裝置說斷線時開的局用頁面載入時預拿的票（#175），這個時間會早於真正開局，只能當下限。
     """
     table_name = GAME_RESULT_TABLES.get(game_type)
     if table_name is None:

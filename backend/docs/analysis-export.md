@@ -80,7 +80,7 @@ curl -H "X-Analysis-Key: $ANALYSIS_API_KEY" \
     （裝置時鐘快），`0` 是沒校正。`startTime`／`endTime` 已經是校正後的值。第 6 關覆寫第 3 關的那一筆，這個值是
     第 6 關那次的校正（套在 `endTime`）；`startTime` 沿用第 3 關存進來的值，兩次送出時裝置時鐘不同的話，
     `startTime` 的校正量可能不一樣。
-  - `ticketIssuedAt`：開局票的簽發時間，也就是開局時的伺服器時間。
+  - `ticketIssuedAt`：開局票的簽發時間，也就是開局時的伺服器時間。裝置說斷線時開的局用頁面載入時預拿的票（#175），這個時間會早於真正開局，只能當下限。
   - 這一局真正的起訖大致落在 `ticketIssuedAt` 與 `receivedAt` 之間；離線玩、晚好幾天才送出的成績，`receivedAt`
     會比 `endTime` 晚很多。2026-12-19 之前寫入的場次這三欄都是 `null`。
 - `stats` 的欄位和 `/report` 的 `records[].stats` 相同（定義見

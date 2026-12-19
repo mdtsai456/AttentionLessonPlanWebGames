@@ -105,6 +105,7 @@ def verify(
     """票能用就回傳簽發時間（UTC naive，到秒），不能用丟 TicketError。
 
     簽發時間是伺服器在開局時的時間，不受裝置時鐘影響（#140 存成 assessment_result.ticket_issued_at）。
+    裝置說斷線時開的局用頁面載入時預拿的票（#175），這個時間會早於真正開局，只能當下限。
     submission_id 要先正規化；now 是有時區的 UTC。
     """
     if not ticket:

@@ -21,7 +21,7 @@ async function openClientPage(page, { runtime = false } = {}) {
   await page.evaluate(async () => {
     // 沒有登入資料：只留 uuid，送出走一般 fetch，不走 WebGameApi.submitSession。
     window.WebGameApi = { uuid: window.WebGameApi.uuid };
-    window.client = await import('/DCCS_single/js/net/client.js?v=8');
+    window.client = await import('/DCCS_single/js/net/client.js?v=9');
   });
 }
 
@@ -294,13 +294,13 @@ test('拿不到成績票時不送：暫存、回傳連不上；票晚到就補�
     let release;
     const late = new Promise((resolve) => { release = resolve; });
     window.releaseTicket = release;
-    window.ensureCalls = [];
+    window.lateCalls = 0;
     Object.assign(window.WebGameApi, {
-      TICKET_LATE_MS: 60000,
       attachTicket: (body) => body,
-      ensureTicket: (body, opts) => {
-        window.ensureCalls.push(opts || null);
-        return window.ensureCalls.length === 1 ? Promise.resolve(null) : late.then(() => ({ ...body, ticket: 'LATE' }));
+      ensureTicket: () => Promise.resolve(null),
+      lateTicket: (body) => {
+        window.lateCalls += 1;
+        return late.then(() => ({ ...body, ticket: 'LATE' }));
       },
     });
     return window.client.submitResult(payload, { url });
@@ -309,9 +309,109 @@ test('拿不到成績票時不送：暫存、回傳連不上；票晚到就補�
   expect(posts).toEqual([]);
   const stored = () => page.evaluate(() => window.client.listPendingResults().map((entry) => entry.payload));
   expect(await stored()).toEqual([sentPayload]);
-  expect(await page.evaluate(() => window.ensureCalls[1])).toEqual({ timeoutMs: 60000 });
+  expect(await page.evaluate(() => window.lateCalls)).toBe(1);
 
   await page.evaluate(() => window.releaseTicket());
   await expect.poll(async () => (await stored())[0]?.ticket).toBe('LATE');
   expect(posts).toEqual([]);
+});
+
+// #175：背景等票最久和送出中標記的期限一樣長（一分鐘）：每次重試前把標記重新計時，
+// 等票的最後幾秒別的分頁也不會當成過期、先把沒票的那筆送出去。
+test('背景等票期間，每次重試前把送出中標記重新計時；補拿結束就拿掉', async ({ page }) => {
+  const { hasHook, age, key } = await page.evaluate(async ({ payload, url }) => {
+    let release;
+    const late = new Promise((resolve) => { release = resolve; });
+    window.releaseTicket = release;
+    Object.assign(window.WebGameApi, {
+      attachTicket: (body) => body,
+      ensureTicket: () => Promise.resolve(null),
+      lateTicket: (_body, opts) => {
+        window.lateOptions = opts;
+        return late.then(() => null);
+      },
+    });
+    await window.client.submitResult(payload, { url });
+    const [{ key: pendingKey }] = window.client.listPendingResults();
+    const markKey = `webgame_sending_${pendingKey}`;
+    // 已經等了快一分鐘：別的分頁再過一下就會當成過期。
+    localStorage.setItem(markKey, String(Date.now() - 59_000));
+    const hook = window.lateOptions && window.lateOptions.beforeTry;
+    if (typeof hook === 'function') hook();
+    return { hasHook: typeof hook === 'function', age: Date.now() - Number(localStorage.getItem(markKey)), key: pendingKey };
+  }, { payload, url: SUBMIT_PATH });
+  expect(hasHook).toBe(true);
+  expect(age).toBeLessThan(1000);
+  await page.evaluate(() => window.releaseTicket());
+  await expect.poll(() => page.evaluate((pendingKey) => localStorage.getItem(`webgame_sending_${pendingKey}`), key)).toBeNull();
+});
+
+// #175：拿不到票的那筆之後補送一定被退回（補送不拿票），失敗訊息不能說下次登入時補送。
+test('拿不到成績票的失敗訊息不說下次登入時補送', async ({ page }) => {
+  const { result, message, network } = await page.evaluate(async ({ payload, url }) => {
+    Object.assign(window.WebGameApi, {
+      attachTicket: (body) => body,
+      ensureTicket: () => Promise.resolve(null),
+      lateTicket: () => Promise.resolve(null),
+    });
+    const submitted = await window.client.submitResult(payload, { url });
+    return {
+      result: submitted,
+      message: window.client.failureMessage(submitted),
+      network: window.client.failureMessage({ ok: false, status: null, detail: 'Failed to fetch' }),
+    };
+  }, { payload, url: SUBMIT_PATH });
+  expect(result).toMatchObject({ ok: false, status: null, noTicket: true });
+  expect(message).not.toContain('補送');
+  expect(message).toContain('請告訴老師');
+  // 有票、只是連不上：照舊說下次登入時補送。
+  expect(network).toContain('下次在這台電腦登入時補送');
+});
+
+// #175：用真的 shared/api.js。斷線時拿票的 fetch 立刻失敗；背景補拿票要重試到網路回來，
+// 這段期間留著送出中標記（別的分頁不會先把沒票的那筆送出去）。
+test('拿票立刻失敗、網路回來後：背景重拿到票補進暫存；等票期間保留送出中標記，之後補送帶得到票', async ({ page }) => {
+  const student = { grade: 'G1', caseId: 'T01', school: 'A' };
+  const mine = { lessonId: '1140908_DCCS', data: { ...student, mode: 'single', currentDay: 1, startTime: 1, endTime: 2, stats: [] } };
+  let offline = true;
+  const tickets = [];
+  const posts = [];
+  await page.route('**/__test__/api/sessions/ticket', (route) => {
+    tickets.push(route.request().postDataJSON());
+    if (offline) return route.abort();
+    const { submissionId } = route.request().postDataJSON();
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ticket: `T|${submissionId}` }) });
+  });
+  await page.route(`**${SUBMIT_PATH}`, (route) => {
+    posts.push(route.request().postDataJSON());
+    return route.fulfill({ status: 201, contentType: 'application/json', body: '{"sessionId":"s"}' });
+  });
+  // 換回真的 shared/api.js，加上登入過的學生。
+  await page.addScriptTag({ url: '/shared/api.js?real' });
+  await page.evaluate((body) => {
+    window.resolveApiBase = () => `${location.origin}/__test__/api`;
+    window.WebGameAuth = {
+      active: true,
+      session: { mode: 'single', bodies: [{ role: 'student', ...body }], tokens: ['token-1'] },
+      invalidate() {},
+    };
+  }, student);
+
+  const result = await page.evaluate(({ payload, url }) => window.client.submitResult(payload, { url }), { payload: mine, url: SUBMIT_PATH });
+  expect(result).toMatchObject({ ok: false, status: null });
+  expect(posts).toEqual([]);
+  const entries = () => page.evaluate(() => window.client.listPendingResults());
+  const [{ key, payload: kept }] = await entries();
+  expect(kept.ticket).toBeUndefined();
+  const mark = () => page.evaluate((pendingKey) => localStorage.getItem(`webgame_sending_${pendingKey}`), key);
+  expect(await mark()).not.toBeNull();
+
+  offline = false;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect.poll(async () => (await entries())[0]?.payload.ticket).toBe(`T|${kept.data.submissionId}`);
+  await expect.poll(mark).toBeNull();
+  expect(await page.evaluate((url) => window.client.flushPendingResults({ url }), SUBMIT_PATH))
+    .toMatchObject({ attempted: 1, sent: 1 });
+  expect(posts.map((post) => post.ticket)).toEqual([`T|${kept.data.submissionId}`]);
+  expect(await entries()).toEqual([]);
 });

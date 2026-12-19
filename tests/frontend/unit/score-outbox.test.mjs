@@ -6,6 +6,8 @@ import vm from 'node:vm';
 import { SITE_ROOT } from '../site.mjs';
 
 const SOURCE = fs.readFileSync(`${SITE_ROOT}/shared/score-outbox.js`, 'utf8');
+const API_BASE_SOURCE = fs.readFileSync(`${SITE_ROOT}/shared/api-base.js`, 'utf8');
+const API_SOURCE = fs.readFileSync(`${SITE_ROOT}/shared/api.js`, 'utf8');
 const ME = { grade: 'G1', caseId: 'S01', school: 'A' };
 const PARTNER = { grade: 'G2', caseId: 'S02', school: 'B' };
 const OTHER = { grade: 'G3', caseId: 'S03', school: 'A' };
@@ -29,9 +31,8 @@ function score(student, stage, extra = {}) {
   };
 }
 
-/** respond(payload, opts) 回傳 HTTP 狀態碼，或丟出錯誤（連不上）。 */
-function outbox({ stored = {}, bodies = [ME], mode = 'single', respond = () => 201, extra = {}, api = {} } = {}) {
-  const storage = fakeStorage(stored);
+/** respond(payload, opts) 回傳 HTTP 狀態碼，或丟出錯誤（連不上）。storage 給了就共用（同一台電腦的另一個分頁）。 */
+function outbox({ stored = {}, storage = fakeStorage(stored), bodies = [ME], mode = 'single', respond = () => 201, extra = {}, api = {} } = {}) {
   const calls = [];
   const same = (a, b) => a.grade === b.grade && a.caseId === b.caseId && a.school === b.school;
   const window = {
@@ -421,19 +422,26 @@ test('補送期間也留送出標記：別的分頁不會同時送、選遊戲�
 
 // #147：成績開局票。存檔路徑附票（留底與送出都帶），補送只送暫存裡原本的票。
 // ensured 沒給：拿不到票（ensureTicket 回傳 null）。options 記下每次 ensureTicket 的第二個參數。
-function ticketApi({ attached = null, ensured = null } = {}) {
-  const counts = { attach: 0, ensure: 0 };
+// late 沒給：背景補拿票（lateTicket）也拿不到。lateOptions 記下每次 lateTicket 的第二個參數。
+function ticketApi({ attached = null, ensured = null, late = null } = {}) {
+  const counts = { attach: 0, ensure: 0, late: 0 };
   const options = [];
+  const lateOptions = [];
   return {
     counts,
     options,
+    lateOptions,
     api: {
-      TICKET_LATE_MS: 60000,
       attachTicket(payload) { counts.attach += 1; return attached ? { ...payload, ticket: attached } : payload; },
       ensureTicket(payload, opts) {
         counts.ensure += 1;
         options.push(opts);
         return ensured ? ensured(payload) : Promise.resolve(null);
+      },
+      lateTicket(payload, opts) {
+        counts.late += 1;
+        lateOptions.push(opts);
+        return late ? late(payload) : Promise.resolve(null);
       },
     },
   };
@@ -486,18 +494,128 @@ test('拿不到票時不送（送了也只會被拒收）：留在這台電腦�
 
 test('票晚到：補進留底，離開這一頁後的補送帶得到票', async () => {
   const late = deferred();
-  const tickets = ticketApi({
-    ensured: (payload) => (tickets.counts.ensure === 1 ? Promise.resolve(null) : late.promise.then(() => ({ ...payload, ticket: 'LATE' }))),
-  });
+  const tickets = ticketApi({ late: (payload) => late.promise.then(() => ({ ...payload, ticket: 'LATE' })) });
   const { instance, calls, pending } = outbox({ api: tickets.api });
   await assert.rejects(instance.submit(score(ME, 3)), /成績票/);
   assert.equal('ticket' in pending()[0], false);
-  assert.deepEqual({ ...tickets.options[1] }, { timeoutMs: 60000 });
+  assert.equal(tickets.counts.late, 1);
   late.resolve();
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(pending().length, 1);
   assert.equal(pending()[0].ticket, 'LATE');
   assert.equal(calls.length, 0);
+});
+
+test('背景等票期間，每次重試前把送出中標記重新計時（等票的最後幾秒別的分頁也不會當成過期），不多算一筆', async () => {
+  const late = deferred();
+  const tickets = ticketApi({ late: () => late.promise.then(() => null) });
+  const { instance, storage } = outbox({ api: tickets.api });
+  await assert.rejects(instance.submit(score(ME, 3)), /成績票/);
+  const marks = () => Object.keys(storage.dump()).filter((key) => key.startsWith('webgame_sending_'));
+  const [mark] = marks();
+  assert.ok(mark);
+  // 已經等了快一分鐘（SENDING_TTL_MS）：別的分頁再過一下就會當成過期。
+  storage.setItem(mark, String(Date.now() - 59_000));
+  const { beforeTry } = tickets.lateOptions[0] || {};
+  assert.equal(typeof beforeTry, 'function', 'lateTicket 要拿到 beforeTry');
+  beforeTry();
+  assert.ok(Date.now() - Number(storage.getItem(mark)) < 1000, '重試前要重新計時');
+  // 重新計時不算多送一筆：補拿結束就拿掉標記。
+  late.resolve();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(marks(), []);
+});
+
+test('拿不到票時記下來（missingTicket）：離開詢問不能說之後補送得進去', async () => {
+  const tickets = ticketApi();
+  let status = 201;
+  const { instance } = outbox({ api: tickets.api, respond: () => status });
+  instance.resetFailures();
+  assert.equal(instance.missingTicket(), false);
+  await assert.rejects(instance.submit(score(ME, 3)), /成績票/);
+  assert.equal(instance.missingTicket(), true);
+  assert.equal(instance.rejectedByServer(), false);
+  instance.resetFailures();
+  assert.equal(instance.missingTicket(), false);
+  // 有票、只是送不出去（500）：之後補送得進去，不算。
+  const withTicket = outbox({ api: ticketApi({ attached: 'T' }).api, respond: () => 500 });
+  withTicket.instance.resetFailures();
+  await withTicket.instance.submit(score(ME, 3));
+  assert.equal(withTicket.instance.missingTicket(), false);
+  status = 201;
+});
+
+// #175：用真的 shared/api.js。斷線時拿票的 fetch 立刻失敗（不是卡住）。
+/** 同一個 window 載入 api-base.js、api.js 與 score-outbox.js；network.offline 時所有請求立刻失敗。 */
+function withRealApi({ storage = fakeStorage(), network = { offline: false } } = {}) {
+  const posts = [];
+  const events = new EventTarget();
+  const fetch = async (url, opts) => {
+    if (network.offline) throw new TypeError('Failed to fetch');
+    const body = JSON.parse(opts.body);
+    if (url.endsWith('/sessions/ticket')) {
+      return { ok: true, status: 200, json: async () => ({ ticket: `T|${opts.headers.Authorization}|${body.submissionId}` }) };
+    }
+    posts.push(body);
+    return { ok: true, status: 201, json: async () => ({ sessionId: 's' }) };
+  };
+  const window = {
+    location: { hostname: 'localhost', protocol: 'http:', pathname: '/app/EFT_single/EFT_single.html', origin: 'http://localhost:5001' },
+    localStorage: storage,
+    WebGameAuth: { active: true, session: { mode: 'single', bodies: [{ role: 'student', ...ME }], tokens: ['token-0'] }, invalidate() {} },
+    setTimeout,
+    clearTimeout,
+    addEventListener: events.addEventListener.bind(events),
+    removeEventListener: events.removeEventListener.bind(events),
+    dispatchEvent: events.dispatchEvent.bind(events),
+  };
+  vm.runInNewContext(API_BASE_SOURCE, { window });
+  vm.runInNewContext(API_SOURCE, { window, crypto: globalThis.crypto, fetch, AbortController });
+  vm.runInNewContext(SOURCE, { window, console: { error() {}, warn() {} } });
+  const pending = () => Object.entries(storage.dump()).filter(([key]) => key.startsWith('webgame_pending_')).map(([, value]) => JSON.parse(value));
+  return { instance: window.WebGameOutbox, window, storage, posts, pending };
+}
+
+/** 等 check() 回傳真值，最多 timeoutMs。 */
+async function until(check, timeoutMs = 1000) {
+  const end = Date.now() + timeoutMs;
+  while (!check()) {
+    if (Date.now() > end) return false;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  return true;
+}
+
+test('拿票立刻失敗（斷線）、網路回來後：背景重拿到票補進留底，之後的補送送得進去', async () => {
+  const network = { offline: true };
+  const tab = withRealApi({ network });
+  await assert.rejects(tab.instance.submit(score(ME, 3)), /成績票/);
+  assert.equal('ticket' in tab.pending()[0], false);
+  network.offline = false;
+  tab.window.dispatchEvent(new Event('online'));
+  assert.equal(await until(() => tab.pending()[0]?.ticket), true, '網路回來後留底應補上票');
+  assert.equal(tab.pending()[0].ticket, 'T|Bearer token-0|play-1');
+  await tab.instance.flush();
+  assert.equal(tab.posts.length, 1);
+  assert.equal(tab.posts[0].ticket, 'T|Bearer token-0|play-1');
+  assert.deepEqual(tab.pending(), []);
+});
+
+test('背景等票期間保留送出中標記：別的分頁補送不會先把沒票的那筆送出去', async () => {
+  const network = { offline: true };
+  const storage = fakeStorage();
+  const tab = withRealApi({ storage, network });
+  await assert.rejects(tab.instance.submit(score(ME, 3)), /成績票/);
+  assert.equal(Object.keys(storage.dump()).some((key) => key.startsWith('webgame_sending_webgame_pending_')), true);
+  // 網路回來的一瞬間，另一個分頁（例如選遊戲頁）載入、補送，票還沒補拿到。
+  network.offline = false;
+  const other = outbox({ storage });
+  await other.instance.flush();
+  assert.deepEqual(other.calls, []);
+  // 收尾：讓這一頁的背景補拿結束。
+  tab.window.dispatchEvent(new Event('online'));
+  assert.equal(await until(() => tab.pending()[0]?.ticket), true);
+  assert.equal(await until(() => !Object.keys(storage.dump()).some((key) => key.startsWith('webgame_sending_'))), true, '拿到票後要拿掉送出中標記');
 });
 
 test('補送不拿票：送出的是暫存原本的內容', async () => {

@@ -11,7 +11,9 @@ test('單人：開局就拿票，送出的成績帶自己這一局的票', async
   await reachBreak(page, 'single');
   await expect.poll(() => posts.length).toBe(1);
   const { submissionId } = posts[0].data;
-  expect(tickets).toEqual([{ token: 'token-1', gameId: 'DCCS', submissionId }]);
+  expect(tickets).toContainEqual({ token: 'token-1', gameId: 'DCCS', submissionId });
+  // 頁面載入時另外預拿幾局（#175）：都是本人、這款遊戲的票。
+  expect(tickets.every((ticket) => ticket.token === 'token-1' && ticket.gameId === 'DCCS')).toBe(true);
   expect(posts[0].ticket).toBe(`test-ticket|token-1|${submissionId}`);
   expect(pageErrors).toEqual([]);
 });
@@ -24,7 +26,7 @@ test('雙人：兩位各用自己的登入拿票，各自的成績帶各自的�
     const token = post.data.caseId === 'T01' ? 'token-1' : 'token-2';
     expect(post.ticket).toBe(`test-ticket|${token}|${post.data.submissionId}`);
   }
-  expect(tickets.map((ticket) => ticket.token).sort()).toEqual(['token-1', 'token-2']);
+  expect([...new Set(tickets.map((ticket) => ticket.token))].sort()).toEqual(['token-1', 'token-2']);
   expect(pageErrors).toEqual([]);
 });
 
