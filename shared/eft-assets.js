@@ -17,25 +17,30 @@ function defaultArrowAssets() {
     return [...DEFAULT_ARROW_STYLE];
 }
 
-/**
- * 這位玩家（1，或雙人的第二位 2）的箭頭：第一個固定是內建箭頭，後面接老師上傳的圖。
- * 素材由 WebGameApi.fetchAssetFiles（shared/api.js）用玩家的登入帳號向後端要，回傳完整網址。
- */
-export function getArrowAssets(player = 1) {
+// 每位玩家只查一次：{ arrows, fallback }。fallback 是查不到素材的原因（記進成績，#154）。
+function requestArrowAssets(player) {
     const cachedRequest = arrowAssetRequests.get(player);
     if (cachedRequest) return cachedRequest;
 
     const request = (async () => {
         try {
-            const files = await globalThis.WebGameApi.fetchAssetFiles('EFT', { player, timeoutMs: ASSET_TIMEOUT_MS });
-            return files.length ? [DEFAULT_ARROW_STYLE[0], ...files] : defaultArrowAssets();
+            const { files, fallback } = await globalThis.WebGameApi.fetchAssets('EFT', { player, timeoutMs: ASSET_TIMEOUT_MS });
+            return { arrows: files.length ? [DEFAULT_ARROW_STYLE[0], ...files] : defaultArrowAssets(), fallback };
         } catch {
-            return defaultArrowAssets();
+            return { arrows: defaultArrowAssets(), fallback: 'asset-unavailable' };
         }
     })();
 
     arrowAssetRequests.set(player, request);
     return request;
+}
+
+/**
+ * 這位玩家（1，或雙人的第二位 2）的箭頭：第一個固定是內建箭頭，後面接老師上傳的圖。
+ * 素材由 WebGameApi.fetchAssets（shared/api.js）用玩家的登入帳號向後端要，回傳完整網址。
+ */
+export async function getArrowAssets(player = 1) {
+    return (await requestArrowAssets(player)).arrows;
 }
 
 export function getArrowPlaceholderPath(index, arrowAssets = DEFAULT_ARROW_STYLE) {
@@ -88,19 +93,27 @@ async function preloadLocalImage(src) {
 /**
  * 決定每個位置用哪張箭頭：素材 API 上傳的圖 5 秒內載得到就用它，否則換成內建箭頭。
  * 內建箭頭不在這裡等，交給 waitForEftImages 一起等到載完。
+ * 回傳 { arrows, fallback, failed }：fallback 是查不到素材的原因，failed 是換成內建箭頭的上傳圖
+ * （交給玩家的 setArrowAssets，記進成績，#154）。
  */
-export async function resolveArrowAssets(player = 1) {
-    const arrowAssets = await getArrowAssets(player);
-    return Promise.all(arrowAssets.map(async (src, index) => {
-        const fallback = getArrowPlaceholderPath(index);
-        if (src === fallback) return src;
+export async function resolveArrowAssetsWithReport(player = 1) {
+    const { arrows: requested, fallback } = await requestArrowAssets(player);
+    const arrows = await Promise.all(requested.map(async (src, index) => {
+        const placeholder = getArrowPlaceholderPath(index);
+        if (src === placeholder) return src;
         try {
             await preloadImage(src);
             return src;
         } catch {
-            return fallback;
+            return placeholder;
         }
     }));
+    const failed = requested.filter((src, index) => arrows[index] !== src);
+    return { arrows, fallback, failed };
+}
+
+export async function resolveArrowAssets(player = 1) {
+    return (await resolveArrowAssetsWithReport(player)).arrows;
 }
 
 /**
@@ -117,9 +130,10 @@ export async function waitForEftImages(paths, { zIndex = 205 } = {}) {
     await Promise.all((await paths).map((src) => preloadLocalImage(src)));
 }
 
+// 回傳 resolveArrowAssetsWithReport 的 { arrows, fallback, failed }。
 export async function preloadEftAssets(options = {}) {
-    const arrowsReady = resolveArrowAssets(options.player);
-    const pathsReady = arrowsReady.then((arrowAssets) => getEftAssetPaths({ ...options, arrowAssets }));
+    const reportReady = resolveArrowAssetsWithReport(options.player);
+    const pathsReady = reportReady.then(({ arrows }) => getEftAssetPaths({ ...options, arrowAssets: arrows }));
     await waitForEftImages(pathsReady, options);
-    return arrowsReady;
+    return reportReady;
 }

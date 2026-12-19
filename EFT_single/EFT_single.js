@@ -135,6 +135,7 @@ async function saveGameDataToBackend(data) {
             mode: 'single',
             submissionId: playId,
             stats: buildEftStats(data),
+            assets: player.assetsSnapshot(),
         },
     };
 
@@ -252,8 +253,8 @@ function preloadGameAssets() {
     Promise.all([
         preloadEftAssets({ player: 1 }),
         (window.WebGameSecondHalf ? window.WebGameSecondHalf.startStage('EFT', { mode: 'single', slots: [1] }) : Promise.resolve(1)),
-    ]).then(([arrowAssets, startStage]) => {
-        player.setArrowAssets(arrowAssets);
+    ]).then(([arrowReport, startStage]) => {
+        player.setArrowAssets(arrowReport.arrows, arrowReport);
         startGame({ startStage });
     }).catch(() => {
         $('feedback').textContent = '遊戲圖片載入失敗，請重新整理';

@@ -70,3 +70,51 @@ test('R3 遊戲暫停時（例如確定離開、存檔中）按鈕與 answer() �
   state = await page.evaluate(() => window.player.getState());
   expect(state.index).toBe(1);
 });
+
+// 素材紀錄（#154）：畫上去的箭頭依序記下，隨成績送出（assetsSnapshot）。
+async function untilPhase(page, phase) {
+  for (let i = 0; i < 60; i++) {
+    if (await page.evaluate(() => window.player.getState().phase) === phase) return;
+    await page.clock.runFor(100);
+  }
+  throw new Error(`等不到 ${phase}`);
+}
+
+async function answerCorrectly(page) {
+  await untilPhase(page, 'answer');
+  await page.evaluate(() => {
+    const { direction, opposite } = window.player.getState().question;
+    window.player.answer(opposite ? (direction === 'left' ? 'right' : 'left') : direction);
+  });
+}
+
+test('#154 答對 5 題換上傳的箭頭後，紀錄依序是內建箭頭與上傳的箭頭', async ({ page }) => {
+  await page.route('https://assets.test/**', (route) => route.fulfill({ status: 404, body: '' }));
+  await openHarness(page);
+  await page.evaluate(() => window.player.setArrowAssets(['assets/arrow/箭頭00.png', 'https://assets.test/uploads/A.png']));
+
+  for (let i = 0; i < 5; i++) await answerCorrectly(page);
+  await page.clock.runFor(1_100);
+  await untilPhase(page, 'answer');
+
+  expect(await page.evaluate(() => window.player.getState().arrowStyleIndex)).toBe(1);
+  expect(await page.evaluate(() => window.player.assetsSnapshot())).toEqual({
+    shown: ['builtin:箭頭00.png', 'A.png'], fallback: null,
+  });
+});
+
+test('#154 素材清單的原因與載不到的圖整場都在，新的一局只清看過的箭頭', async ({ page }) => {
+  await openHarness(page);
+  await page.evaluate(() => window.player.setArrowAssets(['assets/arrow/箭頭00.png'], {
+    fallback: 'asset-timeout', failed: ['https://assets.test/uploads/B.png'],
+  }));
+  await untilPhase(page, 'answer');
+
+  expect(await page.evaluate(() => window.player.assetsSnapshot())).toEqual({
+    shown: ['builtin:箭頭00.png'], fallback: 'asset-timeout', failed: ['B.png'],
+  });
+  await page.evaluate(() => window.player.startGame());
+  expect(await page.evaluate(() => window.player.assetsSnapshot())).toEqual({
+    shown: [], fallback: 'asset-timeout', failed: ['B.png'],
+  });
+});
