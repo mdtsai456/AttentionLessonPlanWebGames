@@ -1,7 +1,7 @@
 """場域與老師名錄的 API。
 
-GET /api/schools 與 GET /api/schools/{school}/teachers 是公開端點，只回傳名錄資訊。
-查詢學生資料的 /api/me/students 與 /api/teachers/{id}/students 需要登入 token。
+所有端點都需要老師的登入 token。GET /api/schools 回傳場域清單；
+GET /api/schools/{school}/teachers 只能查自己的場域（老師編號就是登入帳號，不對外公開）。
 老師只能查詢自己的場域，見 docs/adr/0004-teacher-student-password-login.md。
 POST /api/me/students/{studentKey}/unlock-login 讓老師解除自己場域學生的登入鎖定。
 """
@@ -24,7 +24,7 @@ from models import (
     UnlockLoginResponse,
 )
 from errors import db_error
-from routers.identity import Identity, require_teacher
+from routers.identity import Identity, require_same_school, require_teacher
 from routers.students import build_student_list_items, parse_student_key
 
 router = APIRouter(tags=["directory"])
@@ -39,8 +39,8 @@ if not unlock_log.handlers:
 
 
 @router.get("/api/schools", response_model=SchoolListResponse)
-def list_schools() -> SchoolListResponse:
-    """回傳場域清單，供第一層下拉選單使用。固定回傳 200，沒有場域時回傳空陣列。"""
+def list_schools(_: Identity = Depends(require_teacher)) -> SchoolListResponse:
+    """回傳場域清單。需要老師登入；沒有場域時回傳 200 與空陣列。"""
     try:
         rows = queries.fetch_schools()
     except Exception as exc:
@@ -55,10 +55,14 @@ def list_schools() -> SchoolListResponse:
 
 
 @router.get("/api/schools/{school}/teachers", response_model=TeacherListResponse)
-def list_teachers(school: str) -> TeacherListResponse:
-    """回傳指定場域的老師清單。未知場域回傳 200 與空陣列，表示篩選後沒有資料。"""
+def list_teachers(
+    school: str, identity: Identity = Depends(require_teacher)
+) -> TeacherListResponse:
+    """回傳自己場域的老師清單。別的場域（包含不存在的場域）一律 403。"""
+    school = school.strip()
+    require_same_school(identity, school)
     try:
-        rows = queries.fetch_teachers(school.strip())
+        rows = queries.fetch_teachers(school)
     except Exception as exc:
         raise db_error(exc) from exc
 

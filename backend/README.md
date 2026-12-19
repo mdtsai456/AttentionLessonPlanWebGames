@@ -79,8 +79,8 @@ uv sync --group dev         # 依 uv.lock 建 .venv 並裝好相依套件
 uv run uvicorn main:app --reload --host 127.0.0.1 --port 5001
 ```
 
-Windows PowerShell 相同，指令逐字照打即可。互動式文件在
-<http://127.0.0.1:5001/docs>。
+Windows PowerShell 相同，指令逐字照打即可。互動式文件（`/docs`）預設關閉，
+在 `.env` 設 `API_DOCS=1` 後重啟，看 <http://127.0.0.1:5001/docs>。正式站不設這個變數。
 
 `requirements.txt` / `requirements-dev.txt` 是 `uv export` 的產物。Railway 建置時照
 `requirements.txt` 安裝，**不要手改**。改相依請改 `pyproject.toml`，再執行：

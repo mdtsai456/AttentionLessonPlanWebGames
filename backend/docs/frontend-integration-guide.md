@@ -21,7 +21,7 @@
 | 本機後端 | `http://127.0.0.1:5001` |
 
 存活檢查：`GET {BASE_URL}/health` → `{"status":"ok"}`。
-互動式 API 文件（Swagger UI）：`{BASE_URL}/docs`。
+互動式 API 文件（Swagger UI）：`/docs` 預設關閉，正式站沒有；本機在 `backend/.env` 設 `API_DOCS=1` 後看 `http://127.0.0.1:5001/docs`。
 
 `/demo` 已轉至 `/app/Teacher_platform/index.html`。現行登入入口為 `/app/Home/index.html`，
 舊 `/app/index.html`、`/app/dms.html`、`/app/games.html` 及遊戲入口統一轉至新版。
@@ -46,8 +46,8 @@
 - 後端會**強制**做場域隔離，不是只有前端 UI 藏起來：老師 token 查別場域一律
   `403`；學生 token 只能查自己，查別人也是 `403`。就算你手動用 curl 帶著自己的
   token 打別人的資料也一樣會被擋。
-- `GET /api/schools`、`GET /api/schools/{school}/teachers` 維持公開，但**不再是
-  登入流程的一部分**——登入頁不用呼叫這兩支。
+- `GET /api/schools`、`GET /api/schools/{school}/teachers` **不是登入流程的一部分**，
+  登入頁不用呼叫。2026-12-19 起這兩支要帶老師 token，後者只能查自己的場域。
 
 登入端點見 §2.0。前端狀態機（§6）也一併更新——`Teacher_platform/` 現在直接信任登入結果，
 不再有「選場域→選老師」兩層下拉。
@@ -95,7 +95,7 @@
 登入後的回應（`TeacherLoginResponse.school`／`StudentLoginResponse.school`）給的是
 **代碼**（例如 `KMU`），不是 `displayName`。目前的老師頁（`Teacher_platform/`）直接顯示代碼，
 沒有另外轉成中文顯示名稱——如果你想顯示更友善的名稱，可以自己呼叫 `GET /api/schools`
-（公開端點）把代碼對照成 `displayName`，**不要在前端寫死對照表**，場域字串之前就
+（須老師 token）把代碼對照成 `displayName`，**不要在前端寫死對照表**，場域字串之前就
 翻過一次盤，別重演。
 
 ---
@@ -188,8 +188,7 @@ GET  /api/students/{studentKey}/report?school={school}  （帶 Authorization）
 
 #### 之後怎麼用 `token`
 
-拿到 `token` 後，**除了 `/api/schools`、`/api/schools/{school}/teachers`、
-`/api/auth/*/login`、`/api/games` 之外的所有端點都要帶**：
+拿到 `token` 後，**除了 `/api/auth/*/login`、`/api/games` 之外的所有端點都要帶**：
 
 ```js
 fetch(url, { headers: { Authorization: `Bearer ${token}` } })
@@ -207,7 +206,7 @@ fetch(url, { headers: { Authorization: `Bearer ${token}` } })
 場域清單。**不再是登入流程的一部分**（登入表單只有帳號＋密碼），留著給你需要把
 `school` 代碼轉成中文顯示名稱時用（見 §0.5）。
 
-**Request**：無參數。
+**Request**：無參數，header 帶老師的 `Authorization: Bearer <token>`。沒帶回 `401`，學生 token 回 `403`。
 
 **Response 200**
 ```json
@@ -231,8 +230,8 @@ fetch(url, { headers: { Authorization: `Bearer ${token}` } })
 
 ### 2.2 `GET /api/schools/{school}/teachers`
 
-某場域的老師清單。**不再是登入流程的一部分**——登入不用選老師姓名，直接輸入帳號
-密碼即可。保留這支給其他可能用得到「某場域有哪些老師」的畫面。
+自己場域的老師清單，要帶老師 token。**不再是登入流程的一部分**——登入不用選老師姓名，
+直接輸入帳號密碼即可。`teacherId` 就是老師的登入帳號編號，所以不對沒登入的人公開。
 
 **Request**：`{school}` 是**路徑參數**，中文要 encode。
 
@@ -258,8 +257,7 @@ const url = `${BASE}/api/schools/${encodeURIComponent(school)}/teachers`;
 | `teachers[].name` | string | 顯示名稱 |
 
 - 已依 `teacherId`（＝建立順序）排序。
-- **未知場域回 `200` + `teachers: []`**，不是 404。正常流程下你是從 `/api/schools`
-  拿到的場域，不會走到這裡。
+- **`{school}` 不是自己的場域（包含不存在的場域）回 `403`**。沒帶 token 回 `401`。
 
 ---
 

@@ -4,11 +4,10 @@
 ④ Game／Mode ⑤ Progress 怎麼計算 ⑥ DMS 要透過哪些 FastAPI API 查 MariaDB。
 
 > **最終依據**：正式 API 契約看 [`docs/frontend-integration-guide.md`](frontend-integration-guide.md)，
-> 線上互動文件看 `{BASE_URL}/docs`（Swagger UI）。這份是重點整理。
+> 互動文件（Swagger UI）：`/docs` 預設關閉，正式站沒有；本機在 `backend/.env` 設 `API_DOCS=1` 後看 `http://127.0.0.1:5001/docs`。這份是重點整理。
 >
 > **前端 / DMS 不直接連 MariaDB**，一律走 FastAPI 的 `/api/*`。後端所有 SQL 集中在
-> `queries.py` 一個模組、走唯讀連線。除 `/api/schools`、
-> `/api/schools/{school}/teachers`、`/api/games` 外，都要帶 `Authorization: Bearer <token>`
+> `queries.py` 一個模組、走唯讀連線。除 `/api/games` 與登入端點外，都要帶 `Authorization: Bearer <token>`
 > （帳密登入，見 [ADR-0004](adr/0004-teacher-student-password-login.md)）。
 
 ---
@@ -21,7 +20,7 @@
 | 正式（Railway） | `https://webgames-production-a67122fc.up.railway.app` | 跟著 `main` 分支部署；原本的 Zeabur 站已停用 |
 
 - 存活檢查：`GET {BASE_URL}/health` → `{"status":"ok"}`
-- API 文件：`{BASE_URL}/docs`
+- API 文件：`/docs` 預設關閉，正式站沒有；本機在 `backend/.env` 設 `API_DOCS=1` 後看 `http://127.0.0.1:5001/docs`
 - 一律 UTF-8 JSON。沒有 cookie／session，`fetch` **不要**帶 `credentials: 'include'`。
 - 時間字串格式一律 `"YYYY-MM-DD HH:MM:SS"`（空格分隔、到秒、**無時區**）。
 - 未結束的場次：`endTime` 是**空字串 `""`**（不是 `null`）。
@@ -70,7 +69,7 @@ school ──(fk_student_school)──▶ student ──(fk_assessment_student)�
   | `KMU` | 高雄醫學大學 |
   | `NTHU-01` … `NTHU-07` | 清華大學（第一場…第七場） |
 
-  **前端不要寫死任何場域字串。** 一律 `GET /api/schools` 拿清單、顯示 `displayName`、
+  **前端不要寫死任何場域字串。** 一律 `GET /api/schools`（須老師 token）拿清單、顯示 `displayName`、
   把 `school` 原樣存起來、後續 API 原樣帶回。
 
 ---
@@ -167,8 +166,8 @@ DMS 若要，需請後端加。
 
 | 設想的路徑 | ✅ 實際端點 | 備註 |
 |---|---|---|
-| `GET /schools` | `GET /api/schools` | 場域清單，已依 `sort_order` 排好 |
-| `GET /teachers` | `GET /api/schools/{school}/teachers` | **沒有「全部老師」端點** —— 老師一定隸屬某場域 |
+| `GET /schools` | `GET /api/schools` | 須老師 token；場域清單，已依 `sort_order` 排好 |
+| `GET /teachers` | `GET /api/schools/{school}/teachers` | 須老師 token，只能查自己的場域，別的場域 → **403**。**沒有「全部老師」端點** |
 | `GET /students` | `GET /api/students?school={school}` | 須老師 token；`school` 選填，不給預設老師自己的場域，帶別的場域回 **403** |
 | （老師視角學生清單） | `GET /api/teachers/{teacherId}/students` | 須老師本人 token，查別人的 id → **403**；回該老師場域的全部學生（含零場次）；未知 id → **404** |
 | `GET /students/{caseId}/progress` | `GET /api/students/{studentKey}/report?school={school}` | ⚠️ key 是 **`grade_caseId`**（例 `G1_S03`）不是單純 caseId；**一定要帶 `school`**；端點名是 `report` |
@@ -183,14 +182,14 @@ DMS 若要，需請後端加。
 ```json
 { "schools": [ { "school": "KMU", "displayName": "高雄醫學大學" } ] }
 ```
-沒有場域時 `schools: []`（仍 200）。
+須老師 token。沒有場域時 `schools: []`（仍 200）。
 
 #### `GET /api/schools/{school}/teachers`
 `{school}` 是路徑參數（代碼是純 ASCII，不用 encode）。
 ```json
 { "school": "KMU", "teachers": [ { "teacherId": 1, "name": "吳老師" } ] }
 ```
-未知場域 → `200` + `teachers: []`。
+須老師 token，`{school}` 必須是自己的場域；別的場域（含不存在的）→ `403`。
 
 #### `GET /api/teachers/{teacherId}/students`
 ```json

@@ -28,7 +28,7 @@
 | 誰 | 怎麼用 |
 |---|---|
 | **Unity** | 每個場域的 build 把 `data.school` 送**上表第一欄的字串**（例 `"NTHU-03"`）。寫死前請逐字對照本表 |
-| **前端** | 不要寫死。呼叫 `GET /api/schools` 取得清單，顯示 `displayName`，把 `school` 原樣帶回後續 API |
+| **前端** | 不要寫死。呼叫 `GET /api/schools`（須老師 token）取得清單，顯示 `displayName`，把 `school` 原樣帶回後續 API |
 | **後端** | `seed_directory.py` 的 `SCHOOLS` 常數即為本表。改字串 = 改常數 + 重跑 |
 
 ## 待廠商補（不影響開工）

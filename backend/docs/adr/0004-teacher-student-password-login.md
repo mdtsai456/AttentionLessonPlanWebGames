@@ -47,6 +47,9 @@ mockup 隱含的需求，所以改成另外發一組**全域唯一**的帳號。
 6. **`GET /api/schools`、`GET /api/schools/{school}/teachers` 維持公開**，但**不
    再是登入流程的一部分**——前端登入頁不用呼叫這兩支。它們留著給之後別的用途
    （例如管理後台要顯示場域清單）。
+   **2026-12-19 修訂：這兩支改為需要老師 token，老師清單只能查自己的場域。**
+   原因：老師清單會回傳姓名與 `teacherId`，沒登入的人拿得到；現行前端沒有任何
+   頁面呼叫它們，公開沒有用途。
 7. **新增 `GET /api/me/students`**，身份完全來自 token，取代前端自己組
    `teacherId` 呼叫 `/api/teachers/{teacherId}/students`（舊端點保留相容，但加上
    「token 的 teacherId 必須等於路徑參數」的檢查）。

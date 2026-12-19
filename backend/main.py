@@ -12,8 +12,8 @@
     POST /api/auth/logout
     GET /api/auth/me                                 老師或學生 token
     POST /api/auth/heartbeat                         老師或學生 token，延長登入
-    GET /api/schools                                公開端點
-    GET /api/schools/{school}/teachers               公開端點
+    GET /api/schools                                需要老師 token
+    GET /api/schools/{school}/teachers               需要老師 token，只能查自己的場域
     GET /api/me/students                             老師 token
     POST /api/me/students/{studentKey}/unlock-login  老師 token，解除自己場域學生的登入鎖定
     GET /api/students?school=測試場域                  老師 token
@@ -82,8 +82,24 @@ async def lifespan(_: FastAPI):
     yield
 
 
+def _docs_urls() -> dict[str, str | None]:
+    """互動式文件（/docs、/redoc、/openapi.json）的路徑；預設全部關閉。
+
+    它把每一支端點與欄位都列給沒登入的人看，正式站不需要。
+    本機開發要用時在 .env 設 API_DOCS=1。
+    """
+    enabled = (os.getenv("API_DOCS") or "").strip() == "1"
+    return {
+        "docs_url": "/docs" if enabled else None,
+        "redoc_url": "/redoc" if enabled else None,
+        "openapi_url": "/openapi.json" if enabled else None,
+    }
+
+
 # version 是開發時手動訂的版本號
-app = FastAPI(title="ADHD Game Data API", version="0.3.0", lifespan=lifespan)
+app = FastAPI(
+    title="ADHD Game Data API", version="0.3.0", lifespan=lifespan, **_docs_urls()
+)
 
 # 使用 Bearer token，不使用 cookie，故 allow_credentials=False。
 # allow_origins 清單限制可存取的來源，不以 method／header 限制來源。
@@ -133,7 +149,6 @@ def root() -> dict[str, str]:
     return {
         "status": "ok",
         "message": "API is running",
-        "docs": "/docs",
         "health": "/health",
     }
 
