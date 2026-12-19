@@ -49,49 +49,61 @@ def test_teacher_students_response_counts_match():
 # 存取測試資料庫
 
 
-def test_schools_are_ordered_by_sort_order(client, db):
+def test_schools_are_ordered_by_sort_order(client, db, login_as_teacher):
+    # 先登入：login_as_teacher 會用預設值建立場域 A，之後再覆寫成要測的順序。
+    _, headers = login_as_teacher(school="A")
     db.insert_school("C", "場域C", sort_order=0)
     db.insert_school("A", "場域A", sort_order=1)
     db.insert_school("B", "場域B", sort_order=2)
 
-    body = client.get("/api/schools").json()
+    body = client.get("/api/schools", headers=headers).json()
 
     assert [s["school"] for s in body["schools"]] == ["C", "A", "B"]
     assert body["schools"][0]["displayName"] == "場域C"
 
 
-def test_schools_empty_is_200_with_empty_list(client, db):
-    body = client.get("/api/schools").json()
-    assert body == {"schools": []}
-
-
-def test_teachers_are_scoped_to_their_school(client, db):
+def test_teachers_lists_own_school_ordered_by_teacher_id(client, db, login_as_teacher):
     db.insert_school("A")
     db.insert_school("B")
-    a_wu = db.insert_teacher("吳老師", "A")
-    b_wu = db.insert_teacher("吳老師", "B")
+    first, headers = login_as_teacher(name="林老師", school="A")
+    second = db.insert_teacher("吳老師", "A")
+    other_school = db.insert_teacher("吳老師", "B")
 
-    body = client.get("/api/schools/A/teachers").json()
+    body = client.get("/api/schools/A/teachers", headers=headers).json()
 
     assert body["school"] == "A"
-    assert [t["teacherId"] for t in body["teachers"]] == [a_wu]
-    assert b_wu not in [t["teacherId"] for t in body["teachers"]]
-
-
-def test_teachers_ordered_by_teacher_id(client, db):
-    db.insert_school("A")
-    first = db.insert_teacher("林老師", "A")
-    second = db.insert_teacher("吳老師", "A")
-
-    body = client.get("/api/schools/A/teachers").json()
-
     assert [t["teacherId"] for t in body["teachers"]] == [first, second]
+    assert other_school not in [t["teacherId"] for t in body["teachers"]]
 
 
-def test_unknown_school_teachers_is_200_empty_not_404(client, db):
-    response = client.get("/api/schools/不存在/teachers")
-    assert response.status_code == 200
-    assert response.json() == {"school": "不存在", "teachers": []}
+def test_teachers_of_another_school_is_403(client, db, login_as_teacher):
+    db.insert_school("B")
+    db.insert_teacher("吳老師", "B")
+    _, headers = login_as_teacher(school="A")
+
+    for school in ("B", "不存在"):
+        response = client.get(f"/api/schools/{school}/teachers", headers=headers)
+        assert response.status_code == 403
+        assert "teachers" not in response.json()
+
+
+@pytest.mark.parametrize("path", ["/api/schools", "/api/schools/A/teachers"])
+def test_directory_requires_login(client, db, path):
+    db.insert_school("A")
+    db.insert_teacher("吳老師", "A")
+
+    response = client.get(path)
+
+    assert response.status_code == 401
+    assert "吳老師" not in response.text
+
+
+@pytest.mark.parametrize("path", ["/api/schools", "/api/schools/A/teachers"])
+def test_directory_rejects_student_token(client, db, login_as_student, path):
+    db.insert_school("A")
+    _, headers = login_as_student(school="A")
+
+    assert client.get(path, headers=headers).status_code == 403
 
 
 def test_teacher_students_lists_whole_school_including_zero_session(
@@ -177,10 +189,13 @@ def test_duplicate_teacher_in_same_school_is_rejected(db):
         db.insert_teacher("吳老師", "A")
 
 
-def test_directory_db_error_returns_500_without_leaking(client, db, break_query):
+def test_directory_db_error_returns_500_without_leaking(
+    client, db, break_query, login_as_teacher
+):
+    _, headers = login_as_teacher()
     break_query("fetch_schools")
 
-    response = client.get("/api/schools")
+    response = client.get("/api/schools", headers=headers)
 
     assert response.status_code == 500
     assert response.json() == {"detail": "資料庫查詢失敗"}

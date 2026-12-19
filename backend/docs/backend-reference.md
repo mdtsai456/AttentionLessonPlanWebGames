@@ -31,8 +31,8 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 | 方法 | 路徑 | 驗證 | 說明 |
 |---|---|---|---|
 | GET | `/health` | 公開 | 存活檢查，回 `{"status":"ok"}` |
-| GET | `/` | 公開 | 根路徑，回基本資訊 + `/docs` 連結 |
-| GET | `/docs` | 公開 | Swagger UI 互動式文件 |
+| GET | `/` | 公開 | 根路徑，回基本資訊 |
+| GET | `/docs` | 預設關閉 | Swagger UI 互動式文件（連同 `/redoc`、`/openapi.json`）。環境變數 `API_DOCS=1` 才開，正式站不設 |
 | GET | `/demo` | 公開 | 舊入口，轉址（`307`）到 `/app/Teacher_platform/index.html` |
 
 ### 1.2 帳密登入（`routers/auth.py`）
@@ -59,8 +59,8 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 
 | 方法 | 路徑 | 驗證 | 說明 |
 |---|---|---|---|
-| GET | `/api/schools` | 公開 | 場域清單（`school` 代碼 + `displayName`），依 `sort_order` 排序 |
-| GET | `/api/schools/{school}/teachers` | 公開 | 某場域的老師清單（`teacherId` + `name`）。未知場域回 `200` + 空陣列，不是 `404` |
+| GET | `/api/schools` | 老師 | 場域清單（`school` 代碼 + `displayName`），依 `sort_order` 排序 |
+| GET | `/api/schools/{school}/teachers` | 老師 | 自己場域的老師清單（`teacherId` + `name`）。別的場域（含不存在的）回 `403` |
 | GET | `/api/me/students` | 老師 | **登入後請用這支**：老師名下（＝其場域全部）學生概況，身份完全來自 token，不接受任何參數 |
 | POST | `/api/me/students/{studentKey}/unlock-login` | 老師 | 解除自己場域某位學生的登入鎖定（密碼錯太多次的暫停登入）。回 `{wasLocked: true/false}`，沒被鎖也回 `200`；場域只取自 token，別的場域的學生回 `404`。每次解除都寫一筆 log（`auth.unlock`）。 |
 | GET | `/api/teachers/{teacherId}/students` | 老師（限本人） | 同上，舊端點，保留給相容用途（舊測試）。`teacherId` 不是自己的 token → `403`；查無此老師 → `404`（理論上打不到，因為 token 一定對應存在的老師） |
