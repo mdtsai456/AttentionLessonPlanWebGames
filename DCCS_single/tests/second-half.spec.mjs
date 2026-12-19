@@ -318,3 +318,40 @@ test.describe('雙人版 同一個課次已完成前半：兩人都符合才從�
     expect(pageErrors).toEqual([]);
   });
 });
+
+// #150：中場休息時第 3 關存檔失敗（dccs_pending_* 還在這台電腦），學生重新整理。賽道攔截自己的補送和
+// 查報表同時開始的話，報表在補送寫進去之前就回來，又從第 1 關開始。補送結束才查報表。
+test('單人版 第 3 關成績還在這台電腦：先補送完才查報表，從第 4 關開始', async ({ page }) => {
+  await setup(page, 'single');
+  const resent = [];
+  let saved = false;
+  // 後註冊的 route 優先：補送慢一點，報表若沒等補送，一定先回來。
+  await page.route('**/__test__/api/sessions', async (route) => {
+    resent.push(route.request().postDataJSON());
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    saved = true;
+    await route.fulfill({ status: 201, contentType: 'application/json', body: '{"sessionId":1}' });
+  });
+  await page.addInitScript(() => {
+    window.sessionStorage.setItem('student1_key', 'G1_T01');
+    if (window.sessionStorage.getItem('seeded')) return;
+    window.sessionStorage.setItem('seeded', '1');
+    window.localStorage.setItem('dccs_pending_1_seed', JSON.stringify({
+      lessonId: 'lesson_DCCS',
+      data: {
+        grade: 'G1', caseId: 'T01', school: 'TEST', currentDay: 1, mode: 'single',
+        startTime: 1765000000000, endTime: 1765000060000, submissionId: 'midway-play',
+        stats: [{ apiname: 'DCCS_stage', value: 3 }],
+      },
+    }));
+  });
+  await page.route('**/api/students/*/report*', (route) => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({ records: saved ? [firstHalf('single', { submissionId: 'midway-play' })] : [] }),
+  }));
+  await page.goto(`/DCCS_single/index.html${QUERY}`);
+
+  await expect(singleLevelMessage(page)).toHaveText('準備開始第 4 關！', { timeout: 30_000 });
+  expect(resent.map((payload) => payload.data.submissionId)).toEqual(['midway-play']);
+  expect(await pendingResults(page)).toEqual([]);
+});

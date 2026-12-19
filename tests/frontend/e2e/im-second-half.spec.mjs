@@ -155,3 +155,39 @@ test('IM 後半：結算畫面「再玩一次」是新的一局，從第 1 關�
   await expect.poll(() => stages(writes)).toEqual([6, 3]);
   expect(sessionsOf(writes)[1].body.data.submissionId).not.toBe(firstId);
 });
+
+// #150：中場休息時第 3 關存檔失敗，學生重新整理遊戲頁。載入時的補送和查報表同時開始的話，
+// 報表在補送寫進去之前就回來，又從第 1 關開始，那天會多一筆第 3 關。補送結束才查報表。
+test('IM：第 3 關成績還在這台電腦，載入時先補送完才查報表，從第 4 關開始', async ({ page }) => {
+  const writes = [];
+  let saved = false;
+  await page.route('**/api/sessions', async (route) => {
+    writes.push(route.request().postDataJSON());
+    // 補送慢一點：報表若沒等補送，一定先回來。
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    saved = true;
+    await route.fulfill({ status: 201, contentType: 'application/json', body: '{"sessionId":1}' });
+  });
+  await page.route('**/api/students/*/report*', (route) => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({ records: saved ? [firstHalfRecord('IM')] : [] }),
+  }));
+  await loginAs(page, STUDENT);
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('webgame_pending_1', JSON.stringify({
+      lessonId: '1140908_IM',
+      data: {
+        grade: 'G9', caseId: 'S99', school: 'TEST', currentDay: 3, mode: 'single',
+        startTime: 1765000000000, endTime: 1765000060000, submissionId: 'midway-play',
+        stats: [{ apiname: 'IM_stage', value: 3 }],
+      },
+    }));
+  });
+  await page.goto('IM_single/index.html');
+  await page.waitForFunction(() => typeof state !== 'undefined' && state.task && state.rooms.length);
+  await expect(page.locator('#problem-title')).toHaveText('第 4 關');
+  expect(await taskId(page)).toBe('P004');
+  expect(writes.map((body) => body.data.submissionId)).toEqual(['midway-play']);
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('webgame_pending_')))).toEqual([]);
+});

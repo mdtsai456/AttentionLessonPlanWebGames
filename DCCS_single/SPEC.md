@@ -671,6 +671,7 @@ export function createStats() -> {
 - `duration` 毫秒（整數）。**本場的實際遊玩時間**（2026-10-20 起），和其他四個遊戲
   的定義一致：用 `WebGameRuntime` 的遊戲時鐘（`WebGameRuntime.now()`）計算，扣掉暫停
   （離開確認框、從上一頁返回），**包含**關卡提示、過關畫面與中場休息的時間。
+  遊戲時鐘跟著 `performance.now()` 走，裝置時鐘中途被調整也不影響 `duration`。
   - `dccs.js` 在第一個關卡提示（一般是第 1 關，後半那一局是第 4 關）按下繼續時記下
     遊戲時鐘作為起點；`startTime` 用 `WebGameRuntime.toWallTime(起點)` 換回真實時間。
     所以後半那一局的 `duration` 只算第 4～6 關。

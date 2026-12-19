@@ -135,8 +135,18 @@ for(const game of ['TGame_single','TGame_double']) {
   await test(`round ${game} 到期後即使 tick 未執行也不計分`,async()=>{
     const t=await gamePage(game);try{
       await t.ready();if(game==='TGame_double'){await t.answer();await t.advance(2600);}
-      const before=await t.snapshot();await t.page.clock.setSystemTime(new Date(await t.page.evaluate(()=>Date.now()+61000)));await t.answer();
+      const before=await t.snapshot();
+      // 停掉每秒的 tick（例如分頁在背景被節流），再讓實際時間過 61 秒：截止看遊戲時鐘，不靠 tick。
+      await t.page.evaluate(g=>clearInterval(g==='TGame_double'?session.timerId:state.timerId),game);await t.advance(61000);await t.answer();
       const after=await t.snapshot();assert.deepEqual(after.players.map(p=>p.answers.length),before.players.map(p=>p.answers.length));assert.equal(after.playing,false);
+    }finally{await t.close();}
+  });
+  // #150：裝置時鐘被往前調（setSystemTime 只動 Date、不動 performance.now），不算時間到。
+  await test(`round ${game} 裝置時鐘往前跳 61 秒，作答照常計分、關卡沒有結束`,async()=>{
+    const t=await gamePage(game);try{
+      await t.ready();if(game==='TGame_double'){await t.answer();await t.advance(2600);}
+      const before=await t.snapshot();await t.page.clock.setSystemTime(new Date(await t.page.evaluate(()=>Date.now()+61000)));await t.answer();
+      const after=await t.snapshot();assert.deepEqual(after.players.map(p=>p.answers.length),before.players.map(p=>p.answers.length+1));assert.equal(after.playing,true);
     }finally{await t.close();}
   });
   await test(`round ${game} 長按不得帶入下一題`,async()=>{

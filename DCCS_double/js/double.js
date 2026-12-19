@@ -1,7 +1,7 @@
 import { mountDCCS, buildTutorialContent } from './dccs.js?v=14';
 import { AssetLoadError, loadManifest } from './core/assets.js?v=2';
 import { ensureOverlayStyles, renderTutorialInto } from './ui/overlays.js';
-import { submitResult, failureMessage } from './net/client.js?v=7';
+import { submitResult, failureMessage, flushPendingResults } from './net/client.js?v=7';
 import { readLobbySession, resolveCurrentDay, returnToLobby } from './lobby.js?v=2';
 import { readSessionSecondsOverride, markDebugSession } from './debugParams.js';
 
@@ -1020,10 +1020,12 @@ async function bootFromLobby() {
 
   cameFromLobby = true;
 
-  // 兩位學生這個課次都已完成前半才從第 4 關開始；最多等 5 秒，不會 reject。
+  // 兩位學生這個課次都已完成前半才從第 4 關開始；不會 reject。
+  // 先等這台電腦的待送成績補送完（最多 3 秒，和 mountDCCS 的補送是同一次），再查報表（最多 5 秒）。
   // 不在這裡等：startSession 先顯示載入畫面、綁好離開，查詢和載入關卡資料、圖片同時進行。
-  const startLevel =
-    window.WebGameSecondHalf ? window.WebGameSecondHalf.startStage('DCCS', { mode: 'double', slots: [1, 2] }) : 1;
+  const startLevel = window.WebGameSecondHalf
+    ? window.WebGameSecondHalf.startStage('DCCS', { mode: 'double', slots: [1, 2], flush: () => flushPendingResults() })
+    : 1;
 
   await startSession(
     { grade: lobby1.grade, caseId: lobby1.caseId, school: lobby1.school, currentDay: day1 },
