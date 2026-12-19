@@ -27,7 +27,7 @@
 
 ## 環境術語
 
-- **正式庫(production)** — `AttentionLessonPlan`,遠端 MariaDB。**現況:沒有真實研究資料**(2026-07-10 查證時只有 5 筆佔位測試資料;之後陸續灌入 `seed.py` 的假資料),團隊視其為可拋棄。因此 mock data 可經 `seed.py --prod` 灌入(先清空再灌)。日後若真的裝進真實研究資料,此決定需重新檢視——屆時假資料應改帶可撿回的標記,勿與真資料混灌。
+- **正式庫(production)** — `AttentionLessonPlan`,Railway `WebGames` 專案的 `mariadb` 服務。**現況:全部是 DEMO 假資料**(48 位學生、16 位老師的帳號,成績由 `seed.py --prod --scores-only` 產生),之後會放真實收案資料,收案前要清掉 DEMO 資料(見 issue #121)。不要跑不帶 `--scores-only` 的 `seed.py --prod`:它會清空全部學生帳號。真資料進來後 `--prod` 一律不能再用,#121 會把它拿掉。細節見 `README.md`「Railway 站登入帳號」。
 - **測試庫(test DB)** — `AttentionLessonPlan_test`,名稱以 `_test` 結尾。測試套件每次跑會清空它;`tests/conftest.py` 拒絕在非 `_test` 庫上執行。
 
 ## 存取帳號(最小權限,見 [ADR-0001](docs/adr/0001-least-privilege-db-accounts.md))

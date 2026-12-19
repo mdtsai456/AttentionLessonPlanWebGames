@@ -322,7 +322,8 @@ const url = `${BASE}/api/schools/${encodeURIComponent(school)}/teachers`;
 
 - **零場次的學生也會列出**（`sessionCount: 0`）—— 這是名冊，不是「玩過的人」。
 - 排序：`school, grade, caseId`。
-- **未知 `teacherId` 回 `404`**：`{"detail": "查無此老師"}`。（與端點 2.2 不同 —— 這裡指名一個特定實體）
+- **`teacherId` 不是登入老師自己的回 `403`**：`{"detail": "無權查看其他場域資料"}`。後端另有一個 `404`「查無此老師」，
+  只有登入老師自己的資料不見了才會出現，實際上碰不到。
 
 ---
 
@@ -337,7 +338,8 @@ const url = `${BASE}/api/schools/${encodeURIComponent(school)}/teachers`;
 |---|---|---|---|
 | `school` | query | 否 | 不給預設為登入老師自己的場域。**帶了跟自己場域不同的值會 403**，不會回別人的資料，也不會回「所有場域」 |
 
-**Response 200**：形狀與 2.3 相同。
+**Response 200**：`{school, studentCount, students}`。`students[]` 的欄位與 2.3 相同；沒有 `teacherId`、`teacherName`。
+`school` 回顯查詢參數，沒帶 `school` 時為 `null`。
 **Response 403**：`school` 跟登入老師的場域不同。
 
 > 名冊沒有「學生姓名」欄位，只有 `studentKey`（`G1_S01` 這種）。
@@ -560,8 +562,9 @@ const url = `${BASE}/api/schools/${encodeURIComponent(school)}/teachers`;
 | 沒帶 token / token 無效或過期（受保護端點） | `401` | `{"detail":"請重新登入"}` | 清掉本地登入狀態，導回登入頁 |
 | 查到不屬於自己的資料（老師查別場域、學生查別人） | `403` | `{"detail":"無權查看其他場域資料"}` | 顯示「無權限」，不是「查無資料」 |
 | `studentKey` 格式錯（不是 `grade_caseId`） | `400` | `{"detail":"studentKey 格式應為 G1_S03（grade_caseId）"}` | 檢查自己組的字串 |
-| 未知 `teacherId`（2.3.1 舊端點，理論上不會發生） | `404` | `{"detail":"查無此老師"}` | 回登入頁 |
-| 未知場域 / 未知學生 / 篩選後為空 | `200` | 空陣列或空 records | 顯示「查無資料」空狀態，**不是錯誤** |
+| `teacherId` 不是登入老師自己的（2.3.1 舊端點） | `403` | `{"detail":"無權查看其他場域資料"}` | 顯示「無權限」 |
+| 未知場域（跟登入老師的場域不同） | `403` | `{"detail":"無權查看其他場域資料"}` | 顯示「無權限」 |
+| 自己場域內的未知學生 / 篩選後為空 | `200` | 空陣列或空 records | 顯示「查無資料」空狀態，**不是錯誤** |
 | 後端 DB 掛掉 | `500` | `{"detail":"資料庫查詢失敗"}` | 顯示通用錯誤 + 重試按鈕。**訊息不含細節**，別想從 body 解析原因 |
 | 少必填 query（如漏 `school`） | `422` | FastAPI 驗證錯誤結構 | 開發期修好即可 |
 
