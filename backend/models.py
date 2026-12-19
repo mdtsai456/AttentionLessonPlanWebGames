@@ -203,6 +203,9 @@ class GameAssets(BaseModel):
 class StudentAssetsResponse(BaseModel):
     """結構同素材服務的回應，但不含 studentId（登入帳號不放進 GET 回應）。"""
 
+    # 這次有沒有向素材服務查成功。False：沒設定、連不上、回錯誤或學生沒有登入帳號。
+    # 前端靠它分辨「老師沒上傳」和「素材服務出錯而改用內建圖片」，記進成績（#154）。
+    available: bool = True
     DAT: GameAssets = Field(default_factory=GameAssets)
     EFT: GameAssets = Field(default_factory=GameAssets)
 

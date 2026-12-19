@@ -101,7 +101,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 | POST | `/api/game-lock/heartbeat` | 學生 | 遊玩中定期延長鎖，成功回 `204` |
 | POST | `/api/game-lock/release` | 學生 | 離開遊戲時釋放鎖，回 `204` |
 | GET | `/api/attention/me` | 學生 | 轉發手錶服務的專心判定（`routers/attention.py`）。手錶受試者代號是學生的登入帳號（`S001`…），不是場域內的個案編號。位址與金鑰來自 `WATCH_API_BASE`、`WATCH_API_KEY`，沒設位址就不對外呼叫。手錶服務連不上、拒絕金鑰或沒設定時仍回 `200`、`result` 0，`reason` 分別說明，並在伺服器日誌記一行 |
-| GET | `/api/assets/me` | 學生 | 轉發素材服務的學生素材清單（`routers/assets.py`），動物追擊令與漂浮泡泡用。素材編號是學生的登入帳號（`S001`…），不是場域內的個案編號。位址來自 `ASSET_API_BASE`，沒設就不對外呼叫。回應結構同素材服務的 `{"DAT": {"assets": {"files": [...]}}, "EFT": {...}}`，相對路徑補成素材服務底下的完整網址，不含 `studentId`。素材服務連不上、拒收帳號（回 `400`，只在帳號格式不對時發生）或沒設定時仍回 `200` 和空清單，原因只記在伺服器日誌，日誌不記帳號 |
+| GET | `/api/assets/me` | 學生 | 轉發素材服務的學生素材清單（`routers/assets.py`），動物追擊令與漂浮泡泡用。素材編號是學生的登入帳號（`S001`…），不是場域內的個案編號。位址來自 `ASSET_API_BASE`，沒設就不對外呼叫。回應是 `{"available": true, "DAT": {"assets": {"files": [...]}}, "EFT": {...}}`：結構同素材服務，相對路徑補成素材服務底下的完整網址，不含 `studentId`。素材服務連不上、拒收帳號（回 `400`，只在帳號格式不對時發生）、回應不是 JSON 物件、學生沒有登入帳號或沒設定時仍回 `200` 和空清單，但 `available` 是 `false`；原因只記在伺服器日誌，日誌不記帳號。前端靠 `available` 分辨「老師沒上傳」（`true`、空清單）和「素材服務出錯」，記進成績的 `assets_used`（#154） |
 | GET | `/api/analysis/{老師帳號}+02750963/records` | 通關碼（`X-Analysis-Key`） | 給外部分析平台：老師所屬場域全部學生的全部遊玩紀錄，雙人場次附 `pairId`，不含老師姓名。環境變數 `ANALYSIS_API_KEY` 沒設或少於 32 個字元時回 `404`。詳見 [`analysis-export.md`](analysis-export.md) |
 | POST | `/api/service/asset-login` | 金鑰（`X-Asset-Service-Key`） | 給素材平台的伺服器核對老師帳號密碼（`routers/asset_service.py`，見 [ADR-0007](adr/0007-asset-platform-teacher-login.md)）。不建立 WebGames 的登入，失敗次數和老師登入共用同一把鎖。成功回 `{teacherAccount, teacherName, school, students: [{account, grade, caseId}]}`；帳號密碼錯 `401`、被鎖 `429`、同時登入的人太多 `503`（和老師登入共用同一個上限）。環境變數 `ASSET_SERVICE_KEY` 沒設、少於 32 個字元或金鑰不對時一律回 `404` |
 
