@@ -27,7 +27,6 @@ display_name 使用 ON DUPLICATE KEY UPDATE。修改老師名稱時，須先清�
 from __future__ import annotations
 
 import os
-import secrets
 import sys
 
 from dotenv import load_dotenv
@@ -114,7 +113,9 @@ def _table_exists(cursor, table: str) -> bool:
 
 def _generate_readable_password() -> str:
     """產生長度適合人工抄寫的隨機密碼，供管理者交給老師。"""
-    return secrets.token_urlsafe(9)
+    from auth import generate_password
+
+    return generate_password()
 
 
 def seed(connection) -> tuple[int, int, list[tuple[str, str, str, str]]]:

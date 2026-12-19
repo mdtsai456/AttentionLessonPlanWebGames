@@ -98,3 +98,21 @@ def teacher_account(teacher_id: int) -> str:
 def generate_token() -> str:
     """產生不可預測的登入 token。使用 URL 安全字元，可放入 Authorization header。"""
     return secrets.token_urlsafe(32)
+
+
+def generate_password() -> str:
+    """產生給人抄寫的隨機密碼（12 個 URL 安全字元，約 72 位元）。
+
+    seed_directory.py 批次指派、manage_passwords.py 重設時都用它。
+    """
+    return secrets.token_urlsafe(9)
+
+
+def token_digest(token: str) -> str:
+    """login_session.token 存的值：token 的 SHA-256（hex 64 字元，剛好放進 varchar(64)）。
+
+    讀得到資料表的人（唯讀帳號 app_ro、匯出的備份）因此拿不到能用的 token（#149）。
+    token 是 256 位元亂數，猜不到也查不到表，不需要加鹽或 PBKDF2 這類慢雜湊。
+    只在 writes.py／queries.py 讀寫 login_session 時呼叫；router 和前端一律用原本的 token。
+    """
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()

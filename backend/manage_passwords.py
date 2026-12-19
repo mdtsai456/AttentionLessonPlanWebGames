@@ -6,19 +6,29 @@ seed_directory.py 用於批次指派帳號。本腳本用於忘記密碼、人�
 操作正式資料庫時，須加入 --prod，改讀 DB_NAME。
 連線用寫入帳號 DB_WRITE_USER／DB_WRITE_PASSWORD：依 ADR-0001，正式站的 DB_USER 只能讀。
 
-    uv run python manage_passwords.py teacher <school> <name> <new_password>
-    uv run python manage_passwords.py student <school> <studentKey> <new_password>
-    uv run python manage_passwords.py teacher <school> <name> <new_password> --prod
+預設產生一組隨機密碼並印出一次。要自己指定密碼時加 --ask，程式會用不顯示的輸入
+問兩次，至少 8 個字。密碼不接受放在指令參數裡：會留在 shell 歷史和程序清單（#149）。
+
+    uv run python manage_passwords.py teacher <school> <name>
+    uv run python manage_passwords.py student <school> <studentKey>
+    uv run python manage_passwords.py teacher <school> <name> --ask
+    uv run python manage_passwords.py teacher <school> <name> --prod
 """
 
 from __future__ import annotations
 
+import getpass
 import os
 import sys
 
 from dotenv import load_dotenv
 
 load_dotenv()
+
+# 自己指定的密碼至少幾個字。登入每個帳號一天大約能猜 960 次，帳號又是連號，
+# 4 位數字密碼一班幾小時內就可能被猜中；預設的隨機密碼是 12 個字。
+MIN_PASSWORD_LENGTH = 8
+_FLAGS = ("--prod", "--ask")
 
 
 def _assert_test_database(name: str) -> None:
@@ -108,14 +118,34 @@ def set_student_password(
     return account
 
 
+def _ask_password() -> str:
+    """用不顯示的輸入問兩次。太短或兩次不同就結束，不碰資料庫。"""
+    first = getpass.getpass(f"新密碼（至少 {MIN_PASSWORD_LENGTH} 個字）：")
+    if len(first) < MIN_PASSWORD_LENGTH:
+        raise SystemExit(f"密碼至少要 {MIN_PASSWORD_LENGTH} 個字，沒有更新。")
+    if getpass.getpass("再輸入一次：") != first:
+        raise SystemExit("兩次輸入的密碼不一樣，沒有更新。")
+    return first
+
+
 def main() -> None:
-    argv = [arg for arg in sys.argv[1:] if arg != "--prod"]
-    if len(argv) != 4:
+    argv = [arg for arg in sys.argv[1:] if arg not in _FLAGS]
+    if len(argv) == 4:
+        raise SystemExit(
+            "不再接受把密碼寫在指令參數裡（會留在 shell 歷史和程序清單）。"
+            "拿掉密碼讓程式產生隨機密碼，或加 --ask 自己輸入。"
+        )
+    if len(argv) != 3:
         raise SystemExit(__doc__)
 
-    role, school, identifier, new_password = argv
+    role, school, identifier = argv
     if role not in ("teacher", "student"):
         raise SystemExit(f"第一個參數要是 teacher 或 student，收到：{role}")
+
+    from auth import generate_password
+
+    asked = "--ask" in sys.argv[1:]
+    new_password = _ask_password() if asked else generate_password()
 
     target_db = _resolve_target(sys.argv[1:])
     os.environ["DB_NAME"] = target_db
@@ -131,6 +161,8 @@ def main() -> None:
         raise SystemExit(f"查無此{'老師' if role == 'teacher' else '學生'}：{school} / {identifier}")
 
     print(f"已在 {target_db} 更新 {role} {school}/{identifier} 的密碼。登入帳號：{account}")
+    if not asked:
+        print(f"新密碼：{new_password}（只顯示這一次，請交給本人）")
 
 
 if __name__ == "__main__":
