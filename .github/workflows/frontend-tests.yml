@@ -73,6 +73,49 @@ jobs:
       - name: Playwright
         run: npm run test:e2e
 
+  # 暫時（合併前拿掉）：在 CI 上重複跑改到的 spec，證明不再時好時壞（#141 後續）。
+  e2e-repeat-after:
+    name: 暫時：改過的 spec 重複 20 次
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: tests/frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: tests/frontend/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test --config e2e/playwright.config.mjs --repeat-each=20 leave-confirm idle-timeout unload-guard bfcache
+
+  # 對照組：同樣重複 20 次，但 leave-confirm、idle-timeout 用修正前（PR base）的版本。
+  e2e-repeat-before:
+    name: 暫時：修正前的 spec 重複 20 次（對照）
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: tests/frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: tests/frontend/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: 換回修正前的 spec
+        run: |
+          git fetch --depth=1 origin ${{ github.event.pull_request.base.sha }}
+          git checkout FETCH_HEAD -- e2e/leave-confirm.spec.mjs e2e/idle-timeout.spec.mjs
+          git diff --stat HEAD
+      - run: npx playwright test --config e2e/playwright.config.mjs --repeat-each=20 leave-confirm idle-timeout
+
   e2e-dccs:
     name: Playwright：賽道攔截（DCCS_single/tests）
     runs-on: ubuntu-latest
