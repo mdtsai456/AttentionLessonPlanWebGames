@@ -148,7 +148,10 @@ test('補送：被後端永久拒絕的移到 rejected，不擋住後面的成�
     });
     const result = await instance.flush();
     assert.deepEqual(pending(), [], `HTTP ${status}`);
-    assert.deepEqual(rejected(), [bad], `HTTP ${status}`);
+    assert.deepEqual(rejected().map(({ rejection, ...entry }) => entry), [bad], `HTTP ${status}`);
+    // #139：記下退回的狀態碼與時間，選遊戲頁的下載檔與回報老師平台用。
+    assert.equal(rejected()[0].rejection.status, status);
+    assert.equal(typeof rejected()[0].rejection.at, 'number');
     assert.equal(result.rejected, 1);
     assert.equal(result.sent, 1);
   }
@@ -253,7 +256,9 @@ test('補送：賽道攔截的成績被永久拒絕時移到 dccs_rejected_*', a
   const result = await instance.flush();
   assert.equal(result.rejected, 1);
   assert.equal(storage.getItem('dccs_pending_1'), null);
-  assert.equal(storage.getItem('dccs_rejected_1'), JSON.stringify(mine));
+  const { rejection, ...moved } = JSON.parse(storage.getItem('dccs_rejected_1'));
+  assert.deepEqual(moved, mine);
+  assert.equal(rejection.status, 422);
 });
 
 // #145：送出前就先留底。請求還在路上時關掉分頁、或雙人另一位的 401 讓頁面導走，成績也已經在這台電腦。
@@ -506,4 +511,164 @@ test('補送不拿票：送出的是暫存原本的內容', async () => {
   await instance.flush();
   assert.equal(tickets.counts.attach + tickets.counts.ensure, 0);
   assert.deepEqual(JSON.parse(JSON.stringify(calls.map((call) => call.payload))), [ticketed, bare]);
+});
+
+// ---------------------------------------------------------------------------
+// #139：被退回的成績記下原因、只給本人看、可以清除，並回報後端讓老師平台看得到。
+// ---------------------------------------------------------------------------
+
+/** 有 clone().json() 的假回應，像 fetch 的 Response。 */
+function response(status, body) {
+  return { status, ok: status >= 200 && status < 300, clone: () => ({ json: async () => body }), json: async () => body };
+}
+
+test('被退回時記下後端給的原因：detail 字串，或 422 的欄位錯誤', async () => {
+  for (const [body, reason] of [
+    [{ detail: '缺少成績票' }, '缺少成績票'],
+    [{ detail: [{ loc: ['body', 'data', 'currentDay'], msg: '第幾天必須是 1 到 24' }, { loc: ['body', 'lessonId'], msg: 'Field required' }] },
+      'data.currentDay：第幾天必須是 1 到 24；lessonId：Field required'],
+    [{ unexpected: true }, null],
+  ]) {
+    const { instance, rejected } = outbox({
+      stored: { webgame_pending_1: JSON.stringify(score(ME, 3)) },
+      api: { submitSession: async () => response(422, body) },
+    });
+    await instance.flush();
+    assert.equal(rejected()[0].rejection.reason, reason);
+  }
+});
+
+test('listOwnRejected／clearOwnRejected：只看得到、只清得掉目前登入學生自己的；待補送的不動', () => {
+  const mineEft = score(ME, 3, { submissionId: 'a' });
+  const mineDccs = { lessonId: 'lesson_DCCS', data: { ...ME, mode: 'double', submissionId: 'b', stats: [] } };
+  const partners = score(PARTNER, 3, { submissionId: 'c' });
+  const theirs = score(OTHER, 3, { submissionId: 'd' });
+  const pendingMine = score(ME, 6, { submissionId: 'e' });
+  const stored = {
+    webgame_rejected_1: JSON.stringify(mineEft),
+    dccs_rejected_2: JSON.stringify(mineDccs),
+    webgame_rejected_3: JSON.stringify(partners),
+    webgame_rejected_4: JSON.stringify(theirs),
+    webgame_pending_5: JSON.stringify(pendingMine),
+  };
+  const single = outbox({ stored, respond: () => 500 });
+  assert.deepEqual(Array.from(single.instance.listOwnRejected(), ({ key }) => key), ['webgame_rejected_1', 'dccs_rejected_2']);
+  const double = outbox({ stored, bodies: [ME, PARTNER], mode: 'double', respond: () => 500 });
+  assert.deepEqual(Array.from(double.instance.listOwnRejected(), ({ key }) => key), ['webgame_rejected_1', 'webgame_rejected_3', 'dccs_rejected_2']);
+
+  assert.equal(single.instance.clearOwnRejected(), 2);
+  const left = Object.keys(single.storage.dump()).filter((key) => !key.startsWith('webgame_sending_')).sort();
+  assert.deepEqual(left, ['webgame_pending_5', 'webgame_rejected_3', 'webgame_rejected_4']);
+});
+
+test('沒有學生登入時 listOwnRejected 是空的', () => {
+  const { instance } = outbox({ stored: { webgame_rejected_1: JSON.stringify(score(ME, 3)) }, bodies: [] });
+  assert.equal(instance.listOwnRejected().length, 0);
+  assert.equal(instance.clearOwnRejected(), 0);
+});
+
+/** 可設定回應的假 fetch；記下每次的網址、標頭與本文。 */
+function fakeFetch(respond = () => response(201, { recorded: true })) {
+  const requests = [];
+  const fetch = async (url, init) => {
+    requests.push({ url, headers: init.headers, body: JSON.parse(init.body) });
+    return respond(requests.length);
+  };
+  return { fetch, requests };
+}
+
+function reporting(options = {}, respond) {
+  const net = fakeFetch(respond);
+  const box = outbox({ ...options, extra: { resolveApiBase: () => 'https://api.test/api', fetch: net.fetch } });
+  const entry = (key) => JSON.parse(box.storage.getItem(key));
+  return { ...box, ...net, entry };
+}
+
+test('回報：本人被退回的成績用本人的 token 回報摘要，成功後標記 reported，不再回報', async () => {
+  const mine = { ...score(ME, 3, { submissionId: 'play-a', currentDay: 4, endTime: 1765000060000 }), ticket: 'SECRET-TICKET',
+    rejection: { status: 400, reason: '缺少成績票', at: 1 } };
+  const partners = { ...score(PARTNER, 6, { submissionId: 'play-b', mode: 'double' }), rejection: { status: 409, reason: '已達上限', at: 2 } };
+  const theirs = { ...score(OTHER, 3, { submissionId: 'play-c' }), rejection: { status: 400, reason: 'x', at: 3 } };
+  const { instance, requests, entry } = reporting({
+    stored: {
+      webgame_rejected_1: JSON.stringify(mine),
+      webgame_rejected_2: JSON.stringify(partners),
+      webgame_rejected_3: JSON.stringify(theirs),
+    },
+    bodies: [ME, PARTNER],
+    mode: 'double',
+  });
+
+  assert.equal(await instance.reportRejected(), 2);
+  assert.deepEqual(requests.map(({ url, headers }) => [url, headers.Authorization]), [
+    ['https://api.test/api/sessions/rejections', 'Bearer token-0'],
+    ['https://api.test/api/sessions/rejections', 'Bearer token-1'],
+  ]);
+  assert.deepEqual(requests[0].body, {
+    lessonId: '1140908_EFT', submissionId: 'play-a', mode: 'single', currentDay: 4, stage: 3,
+    endTime: 1765000060000, status: 400, reason: '缺少成績票',
+  });
+  assert.equal(JSON.stringify(requests).includes('SECRET-TICKET'), false);
+  assert.equal(entry('webgame_rejected_1').rejection.reported, true);
+  assert.equal(entry('webgame_rejected_1').rejection.reason, '缺少成績票');
+  assert.equal(entry('webgame_rejected_3').rejection.reported, undefined);
+
+  assert.equal(await instance.reportRejected(), 0);
+  assert.equal(requests.length, 2);
+});
+
+test('回報：賽道攔截自己移過去的被退回成績（沒有 rejection）也回報，狀態碼與原因是 null', async () => {
+  const dccs = { lessonId: 'lesson_DCCS', data: { ...ME, mode: 'single', submissionId: 'd-1', stats: [{ apiname: 'DCCS_stage', value: 6 }] } };
+  const { instance, requests, entry } = reporting({ stored: { dccs_rejected_1: JSON.stringify(dccs) } });
+
+  await instance.reportRejected();
+
+  assert.equal(requests[0].body.status, null);
+  assert.equal(requests[0].body.reason, null);
+  assert.equal(requests[0].body.stage, 6);
+  assert.equal(entry('dccs_rejected_1').rejection.reported, true);
+});
+
+test('回報：後端沒記（已達上限）就不標記；連不上、5xx 就停，下次再試', async () => {
+  const stored = {
+    webgame_rejected_1: JSON.stringify(score(ME, 3, { submissionId: 'a' })),
+    webgame_rejected_2: JSON.stringify(score(ME, 3, { submissionId: 'b' })),
+  };
+  const full = reporting({ stored }, () => response(201, { recorded: false }));
+  assert.equal(await full.instance.reportRejected(), 0);
+  assert.equal(full.requests.length, 2);
+  assert.equal(full.entry('webgame_rejected_1').rejection, undefined);
+
+  const down = reporting({ stored }, () => response(503, {}));
+  await down.instance.reportRejected();
+  assert.equal(down.requests.length, 1);
+
+  const offline = reporting({ stored }, () => { throw new TypeError('Failed to fetch'); });
+  await offline.instance.reportRejected();
+  assert.equal(offline.requests.length, 1);
+  assert.equal(offline.entry('webgame_rejected_1').rejection, undefined);
+});
+
+test('回報途中被清掉的不會被寫回來', async () => {
+  let box;
+  box = reporting({ stored: { webgame_rejected_1: JSON.stringify(score(ME, 3)) } }, () => {
+    box.instance.clearOwnRejected();
+    return response(201, { recorded: true });
+  });
+  await box.instance.reportRejected();
+  assert.equal(box.storage.getItem('webgame_rejected_1'), null);
+});
+
+test('補送完在背景回報：剛被退回的那筆帶著原因回報', async () => {
+  const net = fakeFetch();
+  const { instance, rejected } = outbox({
+    stored: { webgame_pending_1: JSON.stringify(score(ME, 3, { submissionId: 'z' })) },
+    api: { submitSession: async () => response(400, { detail: '缺少成績票' }) },
+    extra: { resolveApiBase: () => '/api', fetch: net.fetch },
+  });
+  await instance.flush();
+  await instance.reportRejected();
+  assert.equal(net.requests.length, 1);
+  assert.equal(net.requests[0].body.reason, '缺少成績票');
+  assert.equal(rejected()[0].rejection.reported, true);
 });

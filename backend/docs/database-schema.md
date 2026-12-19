@@ -1,12 +1,15 @@
 # 資料庫結構（中介平台 `AttentionLessonPlan`）
 
-MariaDB。11 張表：3 張「參照 / 名冊」+ 1 張「登入憑證」+ 1 張「遊戲鎖」+
-1 張「場次索引」+ 5 張「各遊戲細部成績」。
+MariaDB。12 張表：3 張「參照 / 名冊」+ 1 張「登入憑證」+ 1 張「遊戲鎖」+
+1 張「場次索引」+ 5 張「各遊戲細部成績」+ 1 張「被退回成績的回報」。
 
 - 精確 DDL：[`tests/schema.sql`](../tests/schema.sql)（正式庫與測試庫都照這份建）
 - 2026-11-13：新增 `game_lock`（同帳號兩個分頁不能同時玩同一款遊戲），**已在測試庫與正式庫建立**。
   SQL 見下方「2026-11-13：新增 `game_lock`」；決策脈絡見 [`adr/0006`](adr/0006-game-lock.md)。
 - API 層的濃縮總覽（含端點）：[`backend-reference.md`](backend-reference.md)
+- 2026-12-19：`assessment_result` 加 `received_at`、`clock_correction_seconds`、`ticket_issued_at`
+  （後端收件時記下的時間，#140）；新增 `rejected_score`（被退回成績的回報，#139）。
+  SQL 與上線順序見下方「2026-12-19：收件時間與被退回成績」。上方 PNG 還沒畫 `rejected_score`，以 mermaid 為準。
 - 2026-12-19：`dat_result`、`eft_result` 各加 `assets_used`（每局看到的素材圖，#154）。
   SQL 與上線順序見下方「2026-12-19：`assets_used`」。
 - 2026-09-29：五張 `*_result` 各加 5 個共同欄位（`level_accuracy`、`avg_reaction_ms`、
@@ -38,6 +41,7 @@ erDiagram
     teacher           ||--o{ login_session     : "老師登入的 token（0 或 1 筆）"
     student           ||--o{ login_session     : "學生登入的 token（0 或 1 筆）"
     student           ||--o{ game_lock         : "每款遊戲最多一個持有中的分頁"
+    student           ||--o{ rejected_score    : "被退回成績的回報 2026-12"
 
     school {
         varchar school PK "場域代碼 KMU NTHU-01..07"
@@ -80,6 +84,19 @@ erDiagram
         enum mode "single 或 double  本輪新增"
         varchar pair_id "雙人局連結 UUID  本輪新增"
         int current_day "第幾個施測日"
+        datetime received_at "伺服器收件時間 2026-12"
+        int clock_correction_seconds "起訖校正秒數 2026-12"
+        datetime ticket_issued_at "開局票簽發時間 2026-12"
+    }
+    rejected_score {
+        int id PK "自動編號"
+        varchar grade FK "三欄一組 FK 到 student"
+        varchar game_type "遊戲"
+        varchar submission_id "同一局只留一列"
+        int status "退回的 HTTP 狀態碼"
+        varchar reason "退回原因"
+        datetime reported_at "第一次回報"
+        datetime resolved_at "老師標記已處理"
     }
     dat_result {
         varchar pk_4cols PK "grade case_id school uuid  FK 到 assessment_result"
@@ -128,6 +145,7 @@ erDiagram
 | `school` → `student` | 一個場域有多位學生。`student.school` 有外鍵 `fk_student_school` 指向 `school.school`（`ON UPDATE CASCADE`）—— 場域字串沒登記就插不進學生 |
 | `student` → `assessment_result` | 一位學生有多場遊玩紀錄。學生唯一鍵是 `(grade, case_id, school)` 三欄複合 —— **不同場域的 `G1_S03` 是不同的學生** |
 | `assessment_result` → 五張 `*_result` | 一場 = 一列 `assessment_result`（索引 + 共同欄位）+ 一列對應遊戲的細部表。`game_type` 決定掛哪張。刪 `assessment_result` 會連帶刪細部列（`ON DELETE CASCADE`） |
+| `student` → `rejected_score` | 被後端退回的成績的回報（#139）：誰、哪一款、為什麼，不含成績內容。學生被刪會連帶刪掉（`ON DELETE CASCADE`） |
 | `teacher`／`student` → `login_session` | 帳密登入後發的 token（2026-09）。一筆 `login_session` 只填其中一組外鍵（`teacher_id` 或 `grade`+`case_id`+`school`），另一組全 NULL——MySQL/MariaDB 的複合外鍵只要有一欄 NULL 就不檢查該筆，所以兩種登入共用一張表不用拆開。登出或帳號被刪會連帶清掉 token（`ON DELETE CASCADE`） |
 
 > `school → teacher → student` 是「大到小」的階層，三者靠 `school` 字串（`KMU`、`NTHU-01`…`07`）串起來。
@@ -136,6 +154,65 @@ erDiagram
 > 若日後要「每位老師各帶一部分學生」，才需要 `student.teacher_id` 或 `teacher_student` 表。
 
 ---
+
+## 2026-12-19：收件時間與被退回成績（#140、#139）
+
+**`assessment_result` 加 3 欄（#140）**：後端寫入成績時填，不收前端傳來的值。這之前寫入的場次都是 NULL。
+
+| 欄位 | 型別 | 說明 |
+|---|---|---|
+| `received_at` | datetime | 伺服器收到這筆成績的時間（UTC）。第 6 關覆寫第 3 關時換成第 6 關收到的時間；重送同一筆不動 |
+| `clock_correction_seconds` | int | 起訖時間校正了幾秒：正值是往後移（裝置時鐘慢），負值是往前移（裝置時鐘快），0 是沒校正。和 `received_at` 一起更新 |
+| `ticket_issued_at` | datetime | 開局票的簽發時間（UTC），也就是開局時的伺服器時間（#147）。同一局都一樣；原本是 NULL 時第 6 關補上 |
+
+`received_at` 和 `ticket_issued_at` 都是伺服器時間，不受裝置影響：這一局真正的起訖大致落在兩者之間，
+要查「這筆的起訖可不可信」時拿來對照。分析匯出（[`analysis-export.md`](analysis-export.md)）帶這三欄；
+老師平台與學生的 `/report` 不帶。
+
+**新表 `rejected_score`（#139）**：被後端退回（400、409、422 等）的成績只留在學生那台電腦。學生在那台電腦
+登入時，前端回報「誰、哪一款、第幾天、關卡、退回的狀態碼與原因」，老師平台列出來，處理完標記已處理。
+不存成績內容。精確欄位見 [`tests/schema.sql`](../tests/schema.sql)，端點見 [`backend-reference.md`](backend-reference.md)。
+
+上線順序（Railway 會在 `main` 一更新就部署，新版後端寫成績時就要有這三欄，所以先改資料庫再合併）：
+
+1. 在 Railway 的 mariadb 服務手動建一份磁碟區備份（見 `README.md`「備份與還原」）。
+2. 用 `root` 對 `AttentionLessonPlan` 與 `AttentionLessonPlan_test` 各執行一次：
+
+   ```sql
+   ALTER TABLE assessment_result
+     ADD COLUMN IF NOT EXISTS received_at datetime DEFAULT NULL,
+     ADD COLUMN IF NOT EXISTS clock_correction_seconds int DEFAULT NULL,
+     ADD COLUMN IF NOT EXISTS ticket_issued_at datetime DEFAULT NULL;
+
+   CREATE TABLE IF NOT EXISTS `rejected_score` (
+     `id` int NOT NULL AUTO_INCREMENT,
+     `grade` varchar(20) NOT NULL,
+     `case_id` varchar(50) NOT NULL,
+     `school` varchar(100) NOT NULL,
+     `game_type` varchar(20) NOT NULL,
+     `mode` enum('single','double') NOT NULL DEFAULT 'single',
+     `submission_id` varchar(36) DEFAULT NULL,
+     `current_day` int DEFAULT NULL,
+     `stage` int DEFAULT NULL,
+     `played_at` datetime DEFAULT NULL,
+     `status` int DEFAULT NULL,
+     `reason` varchar(255) DEFAULT NULL,
+     `reported_at` datetime NOT NULL,
+     `resolved_at` datetime DEFAULT NULL,
+     `resolved_by` int DEFAULT NULL,
+     PRIMARY KEY (`id`),
+     UNIQUE KEY `uq_rejected_play` (`grade`, `case_id`, `school`, `game_type`, `submission_id`),
+     KEY `idx_rejected_open` (`school`, `resolved_at`),
+     CONSTRAINT `fk_rejected_student` FOREIGN KEY (`grade`, `case_id`, `school`)
+       REFERENCES `student` (`grade`, `case_id`, `school`) ON DELETE CASCADE ON UPDATE CASCADE
+   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+   ```
+
+   `ALTER` 只在表尾加可為 NULL 的欄位，既有資料不變，舊版後端照常運作（它不寫這三欄）。
+   `app_ro`／`game_writer` 的權限是整個資料庫（`railway_db_accounts.sh`），新表不用另外授權。
+3. 確認兩個庫都有這三欄與新表，再合併。
+
+退回：新版後端在沒有這三欄時寫成績會失敗，所以要退回時先把程式退回舊版，再視需要刪欄位與表。
 
 ## 2026-12-19：`assets_used`（#154）
 

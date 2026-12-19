@@ -802,3 +802,32 @@ body {
     transition: border-color 0.15s, background 0.15s;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   被退回的成績（#139，rejected.js） */
+
+.rejected-card {
+  border-left: 4px solid #e0a020;
+}
+
+.rejected-card .ov-head h2 {
+  color: #8a5a00;
+}
+
+.rejected-status {
+  margin-top: 0.5rem;
+  color: #b91c1c;
+}
+
+.rejected-status:empty {
+  display: none;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

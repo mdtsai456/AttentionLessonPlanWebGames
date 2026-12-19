@@ -99,6 +99,10 @@ export async function recordWrites(page) {
       }
       return route.fulfill({ status: 201, contentType: "application/json", body: '{"sessionId":1}' });
     }
+    // 被退回的成績回報（#139）。
+    if (/\/api\/sessions\/rejections$/.test(request.url())) {
+      return route.fulfill({ status: 201, contentType: "application/json", body: '{"recorded":true}' });
+    }
     return route.abort();
   });
   return writes;

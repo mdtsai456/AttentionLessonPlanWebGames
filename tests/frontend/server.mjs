@@ -63,6 +63,12 @@ http.createServer(async (req, res) => {
     if (!ticketMatches(await readJson(req))) return json(res, 400, { detail: '成績票無效' });
     return json(res, 201, { sessionId: 'http-test-session', message: '已接收' });
   }
+  // 被退回的成績回報（#139）：只要是學生登入就收。
+  if (url.pathname === '/api/sessions/rejections') {
+    if (!ticketOwner(token)) return json(res, 401, { detail: '請重新登入' });
+    return json(res, 201, { recorded: true });
+  }
+  if (url.pathname === '/api/me/rejected-scores') return json(res, 200, { school: 'TEST', total: 0, rejected: [] });
   if (url.pathname === '/api/attention/me') return json(res, 200, { result: 0 });
   // 同後端沒設 ASSET_API_BASE：沒有學生素材，遊戲立刻用內建圖片。
   if (url.pathname === '/api/assets/me') return json(res, 200, { DAT: { assets: { files: [] } }, EFT: { assets: { files: [] } } });

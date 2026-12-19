@@ -12,7 +12,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
   [`adr/0004-teacher-student-password-login.md`](adr/0004-teacher-student-password-login.md)
 - Unity 對接細節：[`unity-integration-guide.md`](unity-integration-guide.md)
 
-最後更新：2026-12-18。
+最後更新：2026-12-19。
 
 ---
 
@@ -69,6 +69,8 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 | GET | `/api/schools/{school}/teachers` | 老師 | 自己場域的老師清單（`teacherId` + `name`）。別的場域（含不存在的）回 `403` |
 | GET | `/api/me/students` | 老師 | **登入後請用這支**：老師名下（＝其場域全部）學生概況，身份完全來自 token，不接受任何參數 |
 | POST | `/api/me/students/{studentKey}/unlock-login` | 老師 | 解除自己場域某位學生的登入鎖定（密碼錯太多次的暫停登入）。回 `{wasLocked: true/false}`，沒被鎖也回 `200`；場域只取自 token，別的場域的學生回 `404`。每次解除都寫一筆 log（`auth.unlock`）。 |
+| GET | `/api/me/rejected-scores` | 老師 | 自己場域還沒處理的「被退回的成績」回報（#139，`routers/rejected_scores.py`），新到舊最多 200 筆。回 `{school, total, rejected: [{id, studentKey, account, gameType, mode, currentDay, stage, playedAt, status, reason, reportedAt}]}`，`total` 是全部沒處理的筆數。場域只取自 token |
+| POST | `/api/me/rejected-scores/{id}/resolve` | 老師 | 標記一筆被退回的成績已處理，從清單拿掉。回 `{resolved: true}`；已經處理過回 `{resolved: false}`；不存在或別的場域回 `404`。每次標記寫一筆 log（`rejected_scores`） |
 | GET | `/api/teachers/{teacherId}/students` | 老師（限本人） | 同上，舊端點，保留給相容用途（舊測試）。`teacherId` 不是自己的 token → `403`；查無此老師 → `404`（理論上打不到，因為 token 一定對應存在的老師） |
 
 ### 1.4 學生資料（`routers/students.py`）
@@ -92,6 +94,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 | 方法 | 路徑 | 驗證 | 說明 |
 |---|---|---|---|
 | POST | `/api/sessions` | 學生（本人） | 接收 Unity GameData，寫入一場遊戲結果，成功回 `201 {sessionId}`。`data.grade`／`caseId`／`school` 必須是 Authorization 本人；雙人另帶 `X-Partner-Authorization`（見 `unity-integration-guide.md`）。核心 stat 不是有限數字（`NaN`／`Infinity`／陣列／物件）回 `400`。動物追擊令與漂浮泡泡另帶 `data.assets`（這一局看到的素材圖，見 2.3 的 `assets_used`）；沒帶或格式不對都照收成績，該欄存 NULL。payload 頂層要帶開局拿的 `ticket`（成績開局票，見 [ADR-0008](adr/0008-score-ticket.md)）：沒有、簽章錯、身分／遊戲／`submissionId` 不符、超過 30 天都回 `400`（`detail` 是 `缺少成績票`／`成績票無效`／`成績票與這筆成績不符`／`成績票已過期`），不寫入 |
+| POST | `/api/sessions/rejections` | 學生 | 那台電腦回報一筆被後端退回（`400`、`409`、`422` 等）的成績（#139，`routers/rejected_scores.py`）。本文是那筆成績的摘要 `{lessonId, submissionId, mode, currentDay, stage, endTime, status, reason}`，欄位都可省略、格式不對的存 NULL，不回 `422`。身分只取 token。同一位學生、同一款遊戲、同一個 `submissionId` 只留一列（再回報就更新原因）。回 `201 {recorded: true}`；這位學生已有 50 筆沒處理時不存、回 `{recorded: false}`。不存成績內容 |
 | POST | `/api/sessions/ticket` | 學生 | 開一局時拿這一局的成績開局票：本文 `{gameId, submissionId}`，回 `200 {ticket}`，不寫資料庫。票綁這位學生、遊戲與 `submissionId`，30 天內有效。`gameId` 不是五款遊戲之一、`submissionId` 不是 UUID 回 `400`。環境變數 `SCORE_TICKET_KEY`（簽章金鑰，至少 32 個字元）沒設時後端不啟動 |
 
 ### 1.7 遊戲鎖、手錶專心判定與學生素材
@@ -122,7 +125,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 
 ---
 
-## 2. 資料庫結構總覽（MariaDB，11 張表）
+## 2. 資料庫結構總覽（MariaDB，12 張表）
 
 完整 ER 圖見 [`database-schema.md`](database-schema.md)；這裡列出每張表現在的完整欄位。
 
@@ -188,6 +191,9 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 | `mode` | enum('single','double') | 預設 `single` |
 | `pair_id` | varchar(36) NULL | 雙人局的兩筆共用；後端只存，僅分析匯出會回傳 |
 | `current_day` | int | 第幾個施測日 |
+| `received_at` | datetime NULL | 伺服器收到這筆成績的時間（UTC，#140）；第 6 關覆寫時更新。僅分析匯出回傳 |
+| `clock_correction_seconds` | int NULL | 起訖時間校正了幾秒（正值往後移＝裝置時鐘慢）。和 `received_at` 一起更新 |
+| `ticket_issued_at` | datetime NULL | 開局票的簽發時間（UTC），即開局時的伺服器時間 |
 
 **`dat_result`／`dccs_result`／`eft_result`／`im_result`／`tgame_result`** — 各遊戲細部成績
 
@@ -217,11 +223,26 @@ JSON 字串，例如 `{"shown":["貓-20261218.png","builtin:dog.png"],"fallback"
 由 `POST /api/sessions` 的 `data.assets` 驗證後寫入（`assets_used.py`），格式不對存 NULL：`shown`、`failed` 各最多 50 個、
 每個最多 255 字，檔名編不出 UTF-8（半個 emoji）或整筆超過 text 欄位的 65,535 bytes 也算格式不對。API 與匯出目前都不回傳。
 
+**`rejected_score`** — 被後端退回的成績的回報（2026-12-19 加入，#139）。不存成績內容
+
+| 欄位 | 型別 | 說明 |
+|---|---|---|
+| `id` PK | int AUTO_INCREMENT | 老師標記已處理時用 |
+| `grade`,`case_id`,`school` FK→`student` | varchar | 回報的學生（取自 token），`ON DELETE CASCADE` |
+| `game_type` | varchar(20) | 存法同 `assessment_result.game_type`；認不得的照原字串，沒帶存 `未知` |
+| `mode` | enum('single','double') | |
+| `submission_id` | varchar(36) NULL | 和前三欄、`game_type` 一起 `UNIQUE`：同一局只留一列 |
+| `current_day`／`stage`／`played_at` | int／int／datetime NULL | 被退回那筆的施測日、關卡、結束時間 |
+| `status`／`reason` | int／varchar(255) NULL | 退回的 HTTP 狀態碼與原因（後端回的 `detail`） |
+| `reported_at` | datetime | 第一次回報的伺服器時間；再回報不動 |
+| `resolved_at`／`resolved_by` | datetime／int NULL | 老師標記已處理的時間與 `teacher_id` |
+
 ### 2.4 關係一句話版
 
 ```
 school ──┬── teacher（同場域老師看同場域全部學生，靠 school 字串推導，無中介表）
-         └── student ── assessment_result ── 五張 *_result（依 game_type 分流）
+         └── student ──┬── assessment_result ── 五張 *_result（依 game_type 分流）
+                       └── rejected_score（被退回成績的回報，老師標記已處理）
 teacher ──┐
           ├── login_session（老師/學生登入後各自的 token，互斥：一筆只填其中一組 FK）
 student ──┘
@@ -253,6 +274,7 @@ student ──┘
 | `routers/game_lock.py` | `/api/game-lock/acquire`、`heartbeat`、`release` |
 | `routers/attention.py` | `/api/attention/me`（轉發手錶專心判定） |
 | `routers/assets.py` | `/api/assets/me`（轉發學生素材清單） |
+| `routers/rejected_scores.py` | `/api/sessions/rejections`（學生回報被退回的成績）、`/api/me/rejected-scores`（老師列出、標記已處理） |
 | `routers/analysis.py` | `/api/analysis/{老師帳號}+統編/records`（外部分析平台整批匯出；通關碼驗證、存取紀錄） |
 | `routers/identity.py` | 「每次 API 呼叫都驗身份」的 dependency（`Identity`/`get_current_identity`/`require_teacher`/授權檢查），獨立成模組是為了避免 `routers/auth.py` 和 `routers/students.py` 互相 import 造成循環匯入 |
 | `seed.py` | 灌假成績到 `_test`（`--prod` 才碰正式庫），假學生密碼固定 `test1234` |
