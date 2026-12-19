@@ -60,3 +60,32 @@ def test_unknown_account_changes_nothing():
     connection = _Connection(None)
     assert manage_passwords.set_teacher_password(connection, "A", "沒有這人", "x") is None
     assert not any("DELETE" in s for s, _ in connection.log)
+
+
+def test_main_uses_write_connection(monkeypatch):
+    # 正式站的 DB_USER 只能讀（ADR 0001），重設密碼要走 DB_WRITE_USER。
+    from contextlib import contextmanager
+
+    import db
+
+    connection = _Connection({"teacher_id": 7, "account": "T007"})
+
+    @contextmanager
+    def write_connection():
+        yield connection
+
+    def read_only_connection():
+        raise AssertionError("重設密碼不可使用 DB_USER 的連線")
+
+    monkeypatch.setattr(db, "get_write_connection", write_connection)
+    monkeypatch.setattr(db, "get_connection", read_only_connection)
+    monkeypatch.setenv("TEST_DB_NAME", "AttentionLessonPlan_test")
+    monkeypatch.setattr(
+        manage_passwords.sys,
+        "argv",
+        ["manage_passwords.py", "teacher", "A", "王老師", "new-pass-3"],
+    )
+
+    manage_passwords.main()
+
+    assert connection.commits == 1

@@ -55,8 +55,11 @@ DAT／DCCS／EFT／TGame 有「單人版」與「雙人版」（一台裝置兩�
 
 ```bash
 uv run python seed_directory.py          # → TEST_DB_NAME 的 _test 庫
-DB_USER=root DB_PASSWORD='<root密碼>' uv run python seed_directory.py --prod
+uv run python seed_directory.py --prod   # → DB_NAME 的正式庫
 ```
+
+它用寫入帳號（`DB_WRITE_USER`）連線。兩張表已存在時只寫資料，寫入帳號就夠；表不存在時要建表，
+寫入帳號沒有 `CREATE` 權限，要把 `DB_WRITE_USER`／`DB_WRITE_PASSWORD` 換成 root 再跑。
 
 單一老師/學生要重設密碼用 `manage_passwords.py`（見 `docs/backend-reference.md` §3.4）。
 
@@ -263,18 +266,23 @@ Railway 專案 `WebGames` 的 `webgames` 服務同時提供前端與 API：
 假成績由 `seed.py --prod --scores-only` 產生，規則見上方「假資料（seed）」。
 學生與老師帳號是先前建立的，重灌成績時不動：
 
-- 要換一批成績，在這個庫執行 `python3 seed.py --prod --scores-only`。它替庫裡現有的 48 位學生
-  重新產生成績，帳號、密碼、`student_id` 都保留。
+- 要換一批成績，在這個庫執行
+  `DB_USER="$DB_WRITE_USER" DB_PASSWORD="$DB_WRITE_PASSWORD" python3 seed.py --prod --scores-only`。
+  `seed.py` 用 `DB_USER` 連線，這個服務的 `DB_USER` 只能讀，所以要在前面換成寫入帳號。
+  它替庫裡現有的 48 位學生重新產生成績，帳號、密碼、`student_id` 都保留。
 - **不要**在這個庫跑不帶 `--scores-only` 的 `seed.py --prod`：它會清空全部學生，只留下預設的 18 位，
   學生帳號也不會從 `S001` 重新編號，因為 `student_id` 是 `AUTO_INCREMENT`。
 
-要在這個庫執行腳本，用 Railway CLI 連進服務。容器裡的指令是 `python3`，程式在 `/app/backend`：
+要在這個庫執行腳本，用 Railway CLI 連進服務。容器裡的指令是 `python3`，程式在 `/app/backend`。
+`railway ssh` 的 `--project` 只接受專案 ID，不接受名稱 `WebGames`：
 
 ```bash
-railway ssh --project WebGames --environment production --service webgames
+railway ssh --project 4dd5ada5-d73e-4e52-ad1c-02b04945a52a --environment production --service webgames
 cd /app/backend
 python3 manage_passwords.py teacher KMU 林老師 <新密碼> --prod
 ```
+
+`manage_passwords.py` 與 `seed_directory.py` 用寫入帳號（`DB_WRITE_USER`）連線，不用另外設定。
 
 密碼只存 PBKDF2 雜湊，從資料庫或 Railway 後台都讀不回明碼，忘記只能重設。
 
@@ -291,14 +299,16 @@ python3 manage_passwords.py teacher KMU 林老師 <新密碼> --prod
 | 帳號 | 權限 | 綁定庫 | 用途 |
 |---|---|---|---|
 | `app_ro` | `SELECT`（含 `login_session`：每次驗證 token 都要查） | 正式庫 | 部署的讀取 API。`.env`／部署平台的環境變數設它 |
-| `game_writer` | 見下方清單 | 正式庫 | 部署的寫入：成績、登入、心跳、遊戲鎖 |
+| `game_writer` | `SELECT, INSERT, UPDATE, DELETE`（整庫） | 正式庫 | 部署的寫入：成績、登入、心跳、遊戲鎖。`manage_passwords.py`、`seed_directory.py` 也用它 |
 | `seeder` | `SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER` | **只** `_test` | 本機 `seed.py`（預設）與測試套件 |
-| `root` | 全權 | 全域 | 只人工維運；正式庫灌注走它 |
+| `root` | 全權 | 全域 | 只人工維運：改表結構、建帳號 |
 
-- `game_writer` 實際用到的權限（`writes.py` 全部走寫入連線）。只給 `INSERT` 的話，
-  登入、heartbeat、第 6 關升級第 3 關的存檔都會回 500，遊戲鎖也會失效：
+- `game_writer` 用整庫授權（`ON AttentionLessonPlan.*`），新增資料表不必補授權。它沒有
+  `CREATE`、`DROP`、`ALTER`：app 出錯時刪不掉表，也改不了表結構。但它可以 `DELETE`，
+  成績被整批刪掉只能靠備份救回。
+- app 的寫入都在 `writes.py`，全部走寫入連線。用到的表：
 
-  | 表 | 權限 | 用在 |
+  | 表 | 用到 | 用在 |
   |---|---|---|
   | `student` | `INSERT` | 送成績時補建學生（`INSERT IGNORE`） |
   | `assessment_result`、五張 `*_result` | `SELECT, INSERT, UPDATE` | 送成績；第 6 關覆寫第 3 關的中途存檔 |
@@ -311,10 +321,25 @@ python3 manage_passwords.py teacher KMU 林老師 <新密碼> --prod
   `seeder`。
 - App 啟動時會檢查 `DB_USER`、`DB_PASSWORD`、`DB_WRITE_USER`、
   `DB_WRITE_PASSWORD`，缺少或空白就拒絕啟動。
-- Railway 的 `webgames` 服務沒有照這張表拆分：`DB_USER` 與 `DB_WRITE_USER` 都是同一個
-  `webgames` 帳號，讀、寫、改表結構都用它。
-- host 目前皆 `'@%'`；取得固定對外 IP 後再收緊。
-- 密碼須在上線前輪換，各帳號各自一組。
+- Railway：`webgames` 服務用 `app_ro`／`game_writer` 連 `AttentionLessonPlan`；
+  `webgames-test` 服務用 `wg_stage_reader`（只有 `SELECT`）／`wg_stage_writer`
+  （`SELECT, INSERT, UPDATE, DELETE`）連 `AttentionLessonPlan_test`。
+- `app_ro`、`game_writer` 由 [`railway_db_accounts.sh`](railway_db_accounts.sh) 建立：在本機產生密碼，
+  建帳號、授權，再寫進 `webgames` 的四個 `DB_*` 變數，密碼不會出現在畫面上。輪換密碼也是重跑它，
+  跑完要馬上重新部署 `webgames`（腳本最後會印出指令）。Windows 用 Git Bash 執行：
+
+  ```bash
+  bash backend/railway_db_accounts.sh
+  ```
+
+- 改表結構時，`railway ssh` 進 `mariadb` 容器用 root 執行：
+
+  ```bash
+  railway ssh --project 4dd5ada5-d73e-4e52-ad1c-02b04945a52a --environment production --service mariadb
+  mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" AttentionLessonPlan
+  ```
+
+- host 皆 `'%'`。Railway 的 `mariadb` 只開內網，沒有對外的連線方式。
 
 ## 模組
 

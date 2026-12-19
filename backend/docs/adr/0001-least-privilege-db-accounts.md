@@ -3,7 +3,7 @@
 日期:2026-07-10 · 狀態:accepted
 
 > 修訂（2026-12）：部署已由 Zeabur 改為 Railway，文中的 Zeabur 與舊資料庫主機是當時的狀況。
-> Railway 站的資料庫帳號還沒照這份拆開，進度見 issue #117。
+> Railway 站的資料庫帳號已在 2026-12-19 照這份拆開，見文末「後續實施」。
 
 ## 脈絡
 
@@ -54,3 +54,15 @@ root 手動執行。理由:`seeder` 是每天跑測試、且會被編進測試�
   `GRANT SELECT ON AttentionLessonPlan.teacher TO 'app_ro'@'%';`
   `seeder` 是 `_test` 庫級授權，已涵蓋這兩張新表，不需額外處理。
   `seed_directory.py --prod` 灌參照資料時走 root（不是 `seeder`，`seeder` 無正式庫權限）。
+  2026-12-19 補充：Railway 的 `app_ro` 是整庫 `SELECT`，不需要這兩行；`seed_directory.py --prod`
+  改走寫入帳號，只有表還不存在時才要用 root。
+- 2026-12-19 Railway（issue #117）：`webgames` 服務原本讀寫共用 `webgames` 帳號，也就是
+  `mariadb` 映像依 `MARIADB_USER` 建立的帳號，對正式庫有含 `CREATE`、`DROP`、`ALTER` 的整庫權限。
+  改成 `app_ro`（整庫 `SELECT`）與 `game_writer`（整庫 `SELECT, INSERT, UPDATE, DELETE`），
+  由 `backend/railway_db_accounts.sh` 建立，`webgames` 帳號刪除。
+  - Railway 的 `mariadb` 只開內網，當初要防的「root 開在公網」不存在。這次拆分主要是讓
+    app 出錯時刪不掉表、改不了表結構；整批 `DELETE` 擋不住，要靠備份。
+  - `game_writer` 改用整庫授權，不再逐表授權，跟 `webgames-test` 的 `wg_stage_writer` 一樣，
+    新增資料表不必補授權。
+  - `manage_passwords.py`、`seed_directory.py` 改用寫入連線，因為 `DB_USER` 只能讀了。
+    改表結構照舊由 root 在 `mariadb` 容器裡執行。

@@ -50,6 +50,91 @@ def test_resolve_target_requires_test_db_name(monkeypatch):
         seed_directory._resolve_target()
 
 
+class _Cursor:
+    """記錄執行過的 SQL；information_schema 的查詢依 existing_tables 回答。"""
+
+    def __init__(self, log, existing_tables):
+        self.log, self.existing_tables = log, existing_tables
+        self.last = ("", None)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def execute(self, sql, params=None):
+        self.last = (" ".join(sql.split()), params)
+        self.log.append(self.last[0])
+
+    def executemany(self, sql, rows):
+        self.log.append(" ".join(sql.split()))
+
+    def fetchone(self):
+        sql, params = self.last
+        if "information_schema.TABLES" in sql:
+            return {"n": 1 if params[0] in self.existing_tables else 0}
+        return {"n": 0}
+
+    def fetchall(self):
+        return []
+
+
+class _Connection:
+    def __init__(self, existing_tables):
+        self.log, self.existing_tables, self.commits = [], existing_tables, 0
+
+    def cursor(self):
+        return _Cursor(self.log, self.existing_tables)
+
+    def commit(self):
+        self.commits += 1
+
+
+def test_seed_skips_create_table_when_tables_exist():
+    # 正式站的寫入帳號沒有 CREATE 權限；表已存在時，連 CREATE TABLE IF NOT EXISTS 都不能送。
+    connection = _Connection({"school", "teacher"})
+
+    seed_directory.seed(connection)
+
+    assert not any(sql.startswith("CREATE TABLE") for sql in connection.log)
+    assert connection.commits == 1
+
+
+def test_seed_creates_missing_tables():
+    connection = _Connection(set())
+
+    seed_directory.seed(connection)
+
+    created = [sql for sql in connection.log if sql.startswith("CREATE TABLE")]
+    assert [sql.split("`")[1] for sql in created] == ["school", "teacher"]
+
+
+def test_main_uses_write_connection(monkeypatch):
+    # 正式站的 DB_USER 只能讀（ADR 0001），補名錄要走 DB_WRITE_USER。
+    from contextlib import contextmanager
+
+    import db
+
+    connection = _Connection({"school", "teacher"})
+
+    @contextmanager
+    def write_connection():
+        yield connection
+
+    def read_only_connection():
+        raise AssertionError("補名錄不可使用 DB_USER 的連線")
+
+    monkeypatch.setattr(db, "get_write_connection", write_connection)
+    monkeypatch.setattr(db, "get_connection", read_only_connection)
+    monkeypatch.setenv("TEST_DB_NAME", "AttentionLessonPlan_test")
+    monkeypatch.setattr(seed_directory.sys, "argv", ["seed_directory.py"])
+
+    seed_directory.main()
+
+    assert connection.commits == 1
+
+
 # 存取測試資料庫
 
 

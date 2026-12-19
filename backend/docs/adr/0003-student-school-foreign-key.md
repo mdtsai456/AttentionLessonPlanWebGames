@@ -56,7 +56,7 @@ ALTER TABLE student
 
 ## 遷移步驟（正式庫）
 
-1. `DB_USER=root … python seed_directory.py --prod`（確認 8 場域都在）。
+1. `DB_WRITE_USER=root DB_WRITE_PASSWORD=… python seed_directory.py --prod`（確認 8 場域都在）。
 2. 對 `AttentionLessonPlan` 執行上面的 `ALTER TABLE`（`student` 為空，秒完成）。
 3. `_test` 庫 DROP + 依新 `tests/schema.sql` 重建，或同樣跑一次 `ALTER`。
 4. `uv run pytest` 全綠。

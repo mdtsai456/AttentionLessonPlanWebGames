@@ -96,7 +96,7 @@ mockup 隱含的需求，所以改成另外發一組**全域唯一**的帳號。
      ADD CONSTRAINT uq_student_account UNIQUE (account);
    -- login_session 的 CREATE TABLE 見 tests/schema.sql
    ```
-2. `DB_USER=root … uv run python seed_directory.py --prod`（幫還沒有帳號的老師
+2. `DB_WRITE_USER=root DB_WRITE_PASSWORD=… uv run python seed_directory.py --prod`（幫還沒有帳號的老師
    指派 `account` + 密碼，印出明碼一次，自行轉交給對應老師）。
 3. 學生帳密視廠商決定的發放流程，逐位用 `manage_passwords.py --prod` 設定
    （沒有 account 的學生會順便補一個）。
