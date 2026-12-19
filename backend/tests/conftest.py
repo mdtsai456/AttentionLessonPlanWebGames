@@ -21,6 +21,8 @@ import pytest
 from dotenv import load_dotenv
 
 load_dotenv()
+# 成績開局票（#147）的測試用假金鑰；後端沒有它不會啟動。正式金鑰只設在部署平台。
+os.environ.setdefault("SCORE_TICKET_KEY", "test-only-score-ticket-key-0123456789abcdef")
 
 SCHEMA_PATH = pathlib.Path(__file__).parent / "schema.sql"
 

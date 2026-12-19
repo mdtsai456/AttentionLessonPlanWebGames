@@ -51,6 +51,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
+import score_ticket
 from db import validate_db_settings
 from routers import (
     analysis,
@@ -92,6 +93,8 @@ def _cors_origins() -> list[str]:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     validate_db_settings()
+    # 成績開局票的金鑰沒設就不啟動：不能靜默放行成績（#147）。
+    score_ticket.validate_settings()
     yield
 
 
