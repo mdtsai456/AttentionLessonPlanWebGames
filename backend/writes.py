@@ -202,6 +202,47 @@ def replace_login_session(
     created_at 和 insert_login_session 一樣存 Python 算的 UTC 時間（8 小時上限要用）。
     """
     created_at = datetime.now(timezone.utc)
+    with get_write_connection() as connection:
+        with connection.cursor() as cursor:
+            _take_over(
+                cursor, token, subject_type, created_at, expires_at,
+                teacher_id=teacher_id, grade=grade, case_id=case_id, school=school,
+            )
+        connection.commit()
+
+
+def replace_student_login_sessions(
+    grants: list[tuple[str, str, str, str]], expires_at: datetime
+) -> None:
+    """雙人登入：替每位學生做 replace_login_session 的接手，全部在同一個交易內完成（issue #138）。
+
+    grants 是 (token, grade, case_id, school)。任何一位寫入失敗時都不 commit，
+    連線關閉時整個交易撤銷，每位原本的登入都還在，不會只接手到一位。
+    """
+    created_at = datetime.now(timezone.utc)
+    with get_write_connection() as connection:
+        with connection.cursor() as cursor:
+            for token, grade, case_id, school in grants:
+                _take_over(
+                    cursor, token, "student", created_at, expires_at,
+                    grade=grade, case_id=case_id, school=school,
+                )
+        connection.commit()
+
+
+def _take_over(
+    cursor,
+    token: str,
+    subject_type: str,
+    created_at: datetime,
+    expires_at: datetime,
+    *,
+    teacher_id: int | None = None,
+    grade: str | None = None,
+    case_id: str | None = None,
+    school: str | None = None,
+) -> None:
+    """刪掉同一帳號原本的登入（學生另外清遊戲鎖），再新增這次的。不 commit，由呼叫端決定。"""
     if subject_type == "teacher":
         where, params = "subject_type = 'teacher' AND teacher_id = %s", [teacher_id]
     else:
@@ -209,28 +250,25 @@ def replace_login_session(
             "subject_type = 'student' AND grade = %s AND case_id = %s AND school = %s",
             [grade, case_id, school],
         )
-    with get_write_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(f"DELETE FROM login_session WHERE {where}", params)
-            if subject_type == "student":
-                try:
-                    cursor.execute(
-                        "DELETE FROM game_lock WHERE grade = %s AND case_id = %s AND school = %s",
-                        [grade, case_id, school],
-                    )
-                except pymysql.err.ProgrammingError as exc:
-                    # 1146：正式庫還沒建 game_lock（見 docs/database-schema.md）。沒有鎖可清，登入照常。
-                    if exc.args[0] != 1146:
-                        raise
+    cursor.execute(f"DELETE FROM login_session WHERE {where}", params)
+    if subject_type == "student":
+        try:
             cursor.execute(
-                "INSERT INTO login_session "
-                "(token, subject_type, teacher_id, grade, case_id, school, "
-                " created_at, expires_at) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
-                [token_digest(token), subject_type, teacher_id, grade, case_id, school,
-                 created_at, expires_at],
+                "DELETE FROM game_lock WHERE grade = %s AND case_id = %s AND school = %s",
+                [grade, case_id, school],
             )
-        connection.commit()
+        except pymysql.err.ProgrammingError as exc:
+            # 1146：正式庫還沒建 game_lock（見 docs/database-schema.md）。沒有鎖可清，登入照常。
+            if exc.args[0] != 1146:
+                raise
+    cursor.execute(
+        "INSERT INTO login_session "
+        "(token, subject_type, teacher_id, grade, case_id, school, "
+        " created_at, expires_at) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+        [token_digest(token), subject_type, teacher_id, grade, case_id, school,
+         created_at, expires_at],
+    )
 
 
 def extend_login_session(

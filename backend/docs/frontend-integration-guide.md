@@ -107,7 +107,7 @@
 ```
 POST /api/auth/student/login {account, password}
     → 拿到 token + studentKey/grade/caseId/school（顯示用）
-    → 雙人模式兩位都要各自成功登入才算完成
+    （雙人模式改用 POST /api/auth/student/pair-login，兩位一起送、兩位都通過才登入）
     → 進遊戲大廳（Select/），不再是進度頁
 ```
 
@@ -182,8 +182,28 @@ GET  /api/students/{studentKey}/report?school={school}  （帶 Authorization）
 `Retry-After: 3`。後端沒有核對密碼，不算一次失敗；顯示訊息，讓使用者過幾秒再按一次。
 `shared/api.js` 有 `detail` 時顯示它，沒有 `detail` 的 `503`（例如轉送主機回的）照一般伺服器錯誤顯示。
 
-雙人模式呼叫兩次（兩位學生的帳密各自驗證），**兩次都成功才算登入完成**；哪一次
-失敗就告訴使用者是「學生1」還是「學生2」的帳密有問題。
+雙人模式**不要**呼叫這支兩次，改用下面的 `pair-login`：一位一位登入的話，第二位密碼錯時，
+第一位在別處的登入已經被接手作廢（#138）。
+
+#### `POST /api/auth/student/pair-login`（雙人模式）
+
+**Request body**：依序是學生 1、學生 2，剛好兩位。
+```json
+{ "students": [ { "account": "S001", "password": "..." }, { "account": "S002", "password": "..." } ] }
+```
+
+**Response 200**：兩位都核對通過，後端在同一個交易裡替兩位接手登入（各自原本的登入失效，同單人登入）。
+`students` 每一項同單人登入的回應，順序同請求。
+```json
+{ "students": [ { "token": "…", "studentKey": "G1_S01", … }, { "token": "…", "studentKey": "G1_S02", … } ] }
+```
+
+**失敗**：任一位失敗時兩位都**不**接手，兩位原本在別處的登入都不受影響。依序核對，學生 1 失敗就不核對學生 2。
+狀態碼和 `detail` 同單人登入（`401`、`429`、`503`、`500`），多一個 `player` 欄位（`1` 或 `2`）說是哪一位，
+例如 `{"detail":"帳號或密碼錯誤","player":2}`。兩格填同一個帳號回 `400`
+`{"detail":"兩位學生要使用不同的帳號"}`（不核對密碼）。
+`shared/api.js` 的 `loginStudentPair()` 包好了：成功回 `{students}`，`401` 回 `{wrongPlayer}`，
+其他失敗拋出的錯誤帶 `err.player`；`Home/app.js` 據此顯示「學生 2 帳號或密碼錯誤」「學生 1：…」。
 
 #### `POST /api/auth/logout`
 
@@ -595,7 +615,7 @@ const url = `${BASE}/api/schools/${encodeURIComponent(school)}/teachers`;
   進 Select/ → 選遊戲 → Tutorial/ 說明頁 → 遊戲
 學生（雙人）：
   選模式=雙人
-  兩組帳號+密碼，各自 POST /api/auth/student/login（都要成功）
+  兩組帳號+密碼，一起 POST /api/auth/student/pair-login（兩位都通過才登入）
             → state.student1Token / state.student2Token（各自的 token/身份）
   進 Select/ → 只顯示有雙人版的遊戲
 ```

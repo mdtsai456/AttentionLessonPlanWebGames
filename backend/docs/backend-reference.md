@@ -41,6 +41,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 |---|---|---|---|
 | POST | `/api/auth/teacher/login` | 公開 | body `{account, password}`。成功回 `{token, teacherId, teacherName, school, expiresAt, expiresIn}`；失敗 `401`；同帳號 15 分鐘內錯 10 次 `429`；同時登入的人太多 `503` |
 | POST | `/api/auth/student/login` | 公開 | body `{account, password}`。成功回 `{token, studentKey, grade, caseId, school, expiresAt, expiresIn}`；失敗 `401`；同帳號 15 分鐘內錯 10 次 `429`；同時登入的人太多 `503` |
+| POST | `/api/auth/student/pair-login` | 公開 | 雙人登入。body `{students: [{account, password}, {account, password}]}`（剛好兩位）。兩位都核對通過，才在同一個交易裡替兩位接手登入，成功回 `{students: [單人登入的回應 ×2]}`。任一位失敗時兩位都不接手，原本在別處的登入不受影響；錯誤同單人登入（`401`／`429`／`503`／`500`），多一個 `player`（`1` 或 `2`）。依序核對，學生 1 失敗就不核對學生 2。兩格同一個帳號 `400`（見 [ADR-0005](adr/0005-block-duplicate-login.md) 的 2026-12-19 修訂） |
 | POST | `/api/auth/logout` | 公開（帶 token 才有作用） | 登出當前 token；找不到 token 也回 `204`（冪等） |
 | GET | `/api/auth/me` | 老師或學生 | 由 token 查身分：`{role, school, expiresAt, expiresIn, …}`，`Cache-Control: no-store` |
 | POST | `/api/auth/heartbeat` | 老師或學生 | 使用者仍在操作時延長登入：到期時間延到「現在 + 30 分鐘」，最多到登入後 8 小時，不會縮短。回 `{expiresAt, expiresIn}`；無效或已過期 `401` |

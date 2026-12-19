@@ -12,6 +12,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response
+from fastapi.responses import JSONResponse
 
 import login_throttle
 import queries
@@ -29,6 +30,8 @@ from errors import db_error
 from models import (
     StudentLoginRequest,
     StudentLoginResponse,
+    StudentPairLoginRequest,
+    StudentPairLoginResponse,
     TeacherLoginRequest,
     TeacherLoginResponse,
 )
@@ -136,6 +139,24 @@ def authenticate_teacher(account_name: str, password: str) -> dict:
     return _authenticate("teacher", queries.fetch_teacher_by_account, account_name, password)
 
 
+def authenticate_student(account_name: str, password: str) -> dict:
+    """核對學生帳號密碼，回傳學生的資料列；不建立登入。錯誤回應同 _authenticate。"""
+    return _authenticate("student", queries.fetch_student_by_account, account_name, password)
+
+
+def _student_login_response(student: dict, token: str, expires_at: datetime) -> StudentLoginResponse:
+    grade, case_id = student["grade"], student["case_id"]
+    return StudentLoginResponse(
+        token=token,
+        studentKey=f"{grade}_{case_id}",
+        grade=grade,
+        caseId=case_id,
+        school=student["school"],
+        expiresAt=expires_at,
+        expiresIn=_token_lifetime_seconds(),
+    )
+
+
 @router.post("/api/auth/teacher/login", response_model=TeacherLoginResponse)
 def teacher_login(payload: TeacherLoginRequest) -> TeacherLoginResponse:
     teacher = authenticate_teacher(payload.account.strip(), payload.password)
@@ -162,29 +183,78 @@ def teacher_login(payload: TeacherLoginRequest) -> TeacherLoginResponse:
 
 @router.post("/api/auth/student/login", response_model=StudentLoginResponse)
 def student_login(payload: StudentLoginRequest) -> StudentLoginResponse:
-    student = _authenticate(
-        "student", queries.fetch_student_by_account, payload.account.strip(), payload.password
-    )
-    grade, case_id, school = student["grade"], student["case_id"], student["school"]
+    student = authenticate_student(payload.account.strip(), payload.password)
 
     token = generate_token()
     expires_at = datetime.now(timezone.utc) + TOKEN_TTL
     try:
         # 新登入接手：同帳號原本的登入失效（見 docs/adr/0005-block-duplicate-login.md）。
         writes.replace_login_session(
-            token, "student", expires_at, grade=grade, case_id=case_id, school=school
+            token, "student", expires_at,
+            grade=student["grade"], case_id=student["case_id"], school=student["school"],
         )
     except Exception as exc:
         raise db_error(exc) from exc
 
-    return StudentLoginResponse(
-        token=token,
-        studentKey=f"{grade}_{case_id}",
-        grade=grade,
-        caseId=case_id,
-        school=school,
-        expiresAt=expires_at,
-        expiresIn=_token_lifetime_seconds(),
+    return _student_login_response(student, token, expires_at)
+
+
+def _pair_login_error(player: int, exc: HTTPException) -> JSONResponse:
+    """單人登入的錯誤回應加上 player（1 或 2），前端據此顯示是哪一位。"""
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": exc.detail, "player": player},
+        headers=exc.headers,
+    )
+
+
+def _same_student() -> HTTPException:
+    return HTTPException(status_code=400, detail="兩位學生要使用不同的帳號")
+
+
+@router.post("/api/auth/student/pair-login", response_model=StudentPairLoginResponse)
+def student_pair_login(payload: StudentPairLoginRequest) -> StudentPairLoginResponse | JSONResponse:
+    """雙人登入：兩位都核對通過，才在同一個交易裡替兩位接手登入（issue #138）。
+
+    任一位失敗時兩位都不接手，原本在別處的登入都不受影響（ADR 0005 的 2026-12-19 修訂）。
+    依序核對，第一位失敗就不核對第二位；錯誤回應同單人登入，多一個 player 欄位。
+
+    兩位一定要各自進出 login_throttle.attempt()，不可以把兩次包在一起：帳號鎖是不可重入的
+    threading.Lock，兩個帳號分到同一把鎖時會卡住自己；兩次都要等 PBKDF2 名額時，
+    幾對同時登入、各拿一個名額再等第二個，就會一起卡住。
+    """
+    account_names = [credentials.account.strip() for credentials in payload.students]
+    if account_names[0].lower() == account_names[1].lower():
+        raise _same_student()
+
+    students = []
+    for player, (account_name, credentials) in enumerate(
+        zip(account_names, payload.students), start=1
+    ):
+        try:
+            students.append(authenticate_student(account_name, credentials.password))
+        except HTTPException as exc:
+            return _pair_login_error(player, exc)
+
+    keys = [(s["grade"], s["case_id"], s["school"]) for s in students]
+    if keys[0] == keys[1]:
+        raise _same_student()
+
+    expires_at = datetime.now(timezone.utc) + TOKEN_TTL
+    tokens = [generate_token() for _ in students]
+    try:
+        # 新登入接手兩位，在同一個交易內完成（見 docs/adr/0005-block-duplicate-login.md）。
+        writes.replace_student_login_sessions(
+            [(token, *key) for token, key in zip(tokens, keys)], expires_at
+        )
+    except Exception as exc:
+        raise db_error(exc) from exc
+
+    return StudentPairLoginResponse(
+        students=[
+            _student_login_response(student, token, expires_at)
+            for student, token in zip(students, tokens)
+        ]
     )
 
 

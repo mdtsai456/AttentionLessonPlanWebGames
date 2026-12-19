@@ -52,7 +52,8 @@
     <script src="../shared/api-base.js"></script>
     <script src="../shared/login-share.js?v=2" data-restore="manual"></script>
     <script src="../shared/session-timeout.js"></script>
-    <script src="../shared/api.js"></script>
-    <script src="app.js"></script>
+    <!-- ?v=2：雙人登入改呼叫 loginStudentPair（#138），新的 app.js 不能配到快取裡舊的 api.js。 -->
+    <script src="../shared/api.js?v=2"></script>
+    <script src="app.js?v=2"></script>
   </body>
 </html>
