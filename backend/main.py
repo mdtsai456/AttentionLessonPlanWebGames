@@ -61,6 +61,7 @@ from routers import (
     auth,
     directory,
     game_lock,
+    rejected_scores,
     sessions,
     students,
 )
@@ -256,6 +257,7 @@ app.include_router(assets.router)
 app.include_router(game_lock.router)
 app.include_router(analysis.router)
 app.include_router(asset_service.router)
+app.include_router(rejected_scores.router)
 
 
 @app.get("/")

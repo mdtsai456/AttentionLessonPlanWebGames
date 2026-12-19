@@ -418,3 +418,68 @@ def release_game_lock(
                 [grade, case_id, school, game_id, lock_id],
             )
         connection.commit()
+
+
+# 被退回的成績（#139，routers/rejected_scores.py）。
+
+
+def record_rejected_score(
+    *,
+    grade: str,
+    case_id: str,
+    school: str,
+    game_type: str,
+    mode: str,
+    submission_id: str | None,
+    current_day: int | None,
+    stage: int | None,
+    played_at: datetime | None,
+    status: int | None,
+    reason: str | None,
+    reported_at: datetime,
+) -> None:
+    """記下一筆被退回的成績。
+
+    同一位學生、同一款遊戲、同一個 submissionId 只留一列（uq_rejected_play）：再回報時更新狀態碼、
+    原因與較高的關卡，不動第一次回報的時間，也不改「已處理」。沒有 submissionId 的各算一列。
+    學生不在 student 表時由外鍵擋下（errno 1452）。
+    """
+    with get_write_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO rejected_score "
+                "(grade, case_id, school, game_type, mode, submission_id, current_day, stage, "
+                " played_at, status, reason, reported_at) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+                "ON DUPLICATE KEY UPDATE "
+                "  status = VALUES(status), reason = VALUES(reason), "
+                "  stage = GREATEST(COALESCE(stage, VALUES(stage)), COALESCE(VALUES(stage), stage))",
+                [grade, case_id, school, game_type, mode, submission_id, current_day, stage,
+                 played_at, status, reason, reported_at],
+            )
+        connection.commit()
+
+
+def resolve_rejected_score(
+    rejection_id: int, school: str, teacher_id: int | None, resolved_at: datetime
+) -> bool | None:
+    """老師標記已處理。回傳 True（這次才標記）、False（之前已處理），查無（或別的場域）回傳 None。"""
+    with get_write_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT resolved_at FROM rejected_score WHERE id = %s AND school = %s FOR UPDATE",
+                [rejection_id, school],
+            )
+            row = cursor.fetchone()
+            if row is None:
+                connection.commit()
+                return None
+            if row["resolved_at"] is not None:
+                connection.commit()
+                return False
+            cursor.execute(
+                "UPDATE rejected_score SET resolved_at = %s, resolved_by = %s WHERE id = %s",
+                [resolved_at, teacher_id, rejection_id],
+            )
+        connection.commit()
+    return True

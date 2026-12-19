@@ -253,3 +253,29 @@ CREATE TABLE IF NOT EXISTS `game_lock` (
   CONSTRAINT `fk_game_lock_student` FOREIGN KEY (`grade`, `case_id`, `school`)
     REFERENCES `student` (`grade`, `case_id`, `school`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 被後端退回的成績的回報（#139，routers/rejected_scores.py）。成績內容不在這裡，只有誰、哪一款、
+-- 為什麼；學生那台電腦在他登入時回報。同一位學生、同一款遊戲、同一個 submissionId 只留一列
+-- （沒有 submissionId 的各算一列）。老師處理完填 resolved_at／resolved_by（teacher_id）。
+CREATE TABLE IF NOT EXISTS `rejected_score` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `grade` varchar(20) NOT NULL,
+  `case_id` varchar(50) NOT NULL,
+  `school` varchar(100) NOT NULL,
+  `game_type` varchar(20) NOT NULL,
+  `mode` enum('single','double') NOT NULL DEFAULT 'single',
+  `submission_id` varchar(36) DEFAULT NULL,
+  `current_day` int DEFAULT NULL,
+  `stage` int DEFAULT NULL,
+  `played_at` datetime DEFAULT NULL,      -- 成績上的結束時間（裝置時鐘，未校正）
+  `status` int DEFAULT NULL,              -- 後端退回時的 HTTP 狀態碼
+  `reason` varchar(255) DEFAULT NULL,     -- 後端退回時的原因
+  `reported_at` datetime NOT NULL,        -- 伺服器第一次收到回報的時間，UTC
+  `resolved_at` datetime DEFAULT NULL,
+  `resolved_by` int DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_rejected_play` (`grade`, `case_id`, `school`, `game_type`, `submission_id`),
+  KEY `idx_rejected_open` (`school`, `resolved_at`),
+  CONSTRAINT `fk_rejected_student` FOREIGN KEY (`grade`, `case_id`, `school`)
+    REFERENCES `student` (`grade`, `case_id`, `school`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

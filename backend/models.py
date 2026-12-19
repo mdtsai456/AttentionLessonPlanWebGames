@@ -128,6 +128,39 @@ class UnlockLoginResponse(BaseModel):
     wasLocked: bool
 
 
+class RejectedScoreReportResponse(BaseModel):
+    """POST /api/sessions/rejections：recorded 為 False 表示這位學生沒處理的回報已達上限，這次沒存。"""
+
+    recorded: bool
+
+
+class RejectedScoreItem(BaseModel):
+    """老師平台列出的一筆被退回的成績（#139）。只有「誰、哪一款、為什麼」，沒有成績內容。"""
+
+    id: int
+    studentKey: str  # grade_caseId，和學生下拉選單的 value 相同
+    account: str | None = None  # 學生登入帳號；學生已被刪除或沒有帳號時為 None
+    gameType: str
+    mode: str  # "single" | "double"
+    currentDay: int | None = None  # 成績上寫的第幾天；格式不對時為 None
+    stage: int | None = None  # 打到第幾關；格式不對時為 None
+    playedAt: str | None = None  # 成績上寫的結束時間（裝置時鐘，未校正，只供參考）
+    status: int | None = None  # 後端退回時的 HTTP 狀態碼
+    reason: str | None = None  # 後端退回時的原因（錯誤訊息）
+    reportedAt: str  # 伺服器第一次收到回報的時間（UTC）
+
+
+class RejectedScoreListResponse(BaseModel):
+    school: str
+    rejected: list[RejectedScoreItem] = Field(default_factory=list)  # 新到舊，最多 MAX_LISTED 筆
+    total: int  # 沒處理的總筆數（可能比 rejected 多）
+
+
+class ResolveRejectedScoreResponse(BaseModel):
+    # 這次才標記為已處理（False 表示之前已經有人處理過）。
+    resolved: bool
+
+
 class GameItem(BaseModel):
     gameType: str
     doubleCapable: bool

@@ -1,0 +1,306 @@
+"""被退回的成績回報（#139）：學生那台電腦回報，老師平台列出、標記已處理。"""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from fastapi.testclient import TestClient
+
+import main
+import queries
+import writes
+from routers import rejected_scores
+
+SUBMISSION_ID = "5D0C1E9A-3B7F-4C2D-8E6A-9F1B2C3D4E5F"
+END_MS = 1782877560456
+
+
+def report_body(**overrides):
+    body = {
+        "lessonId": "1140908_EFT",
+        "submissionId": SUBMISSION_ID,
+        "mode": "single",
+        "currentDay": 3,
+        "stage": 6,
+        "endTime": END_MS,
+        "status": 400,
+        "reason": "缺少成績票",
+    }
+    body.update(overrides)
+    return body
+
+
+# ---------------------------------------------------------------------------
+# 路由層：查詢與寫入以替身記錄，不需要資料庫。
+# ---------------------------------------------------------------------------
+
+SESSIONS = {
+    "student": {"subject_type": "student", "grade": "G1", "case_id": "S03", "school": "測試場域"},
+    "teacher": {"subject_type": "teacher", "teacher_id": 7, "teacher_name": "吳老師", "school": "測試場域"},
+}
+
+
+@pytest.fixture
+def api(monkeypatch):
+    def fetch_login_session(token):
+        row = SESSIONS.get(token)
+        return {**row, "expires_at": datetime.now(timezone.utc) + timedelta(hours=1)} if row else None
+
+    monkeypatch.setattr(queries, "fetch_login_session", fetch_login_session)
+    monkeypatch.setattr(queries, "fetch_teacher", lambda teacher_id: {
+        "teacher_id": 7, "name": "吳老師", "school": "測試場域",
+    } if teacher_id == 7 else None)
+    monkeypatch.setattr(queries, "count_open_rejected_scores", lambda *args: 0)
+    with TestClient(main.app) as client:
+        yield client
+
+
+def auth(token):
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture
+def recorded(monkeypatch):
+    calls = []
+    monkeypatch.setattr(writes, "record_rejected_score", lambda **kwargs: calls.append(kwargs))
+    return calls
+
+
+def test_student_report_is_recorded_under_the_token_identity(api, recorded):
+    body = report_body(grade="G9", caseId="S99", school="別的場域")
+    body["data"] = {"grade": "G9", "caseId": "S99", "school": "別的場域"}
+
+    response = api.post("/api/sessions/rejections", json=body, headers=auth("student"))
+
+    assert response.status_code == 201
+    assert response.json() == {"recorded": True}
+    call = recorded[0]
+    assert (call["grade"], call["case_id"], call["school"]) == ("G1", "S03", "測試場域")
+    assert call["game_type"] == "EFT"
+    assert call["mode"] == "single"
+    assert call["submission_id"] == SUBMISSION_ID.lower()
+    assert (call["current_day"], call["stage"], call["status"]) == (3, 6, 400)
+    assert call["reason"] == "缺少成績票"
+    assert call["played_at"] == datetime(2026, 7, 1, 3, 46, 0, 456000)
+    assert abs(call["reported_at"] - datetime.now(timezone.utc).replace(tzinfo=None)) < timedelta(seconds=5)
+
+
+@pytest.mark.parametrize(
+    ("lesson_id", "game_type"),
+    [("1140908_TGame", "TGAME"), ("DCCS", "DCCS"), ("1140908_IM", "IM"), ("x_Unknown", "Unknown"),
+     ("", "未知"), (None, "未知"), (123, "未知")],
+)
+def test_game_type_is_stored_like_assessment_result(api, recorded, lesson_id, game_type):
+    response = api.post("/api/sessions/rejections", json=report_body(lessonId=lesson_id), headers=auth("student"))
+
+    assert response.status_code == 201
+    assert recorded[0]["game_type"] == game_type
+
+
+def test_malformed_fields_are_stored_as_null_instead_of_422(api, recorded):
+    # 被退回的那筆格式可能正是被拒的原因，回報照收。
+    body = report_body(
+        submissionId="not-a-uuid", mode="triple", currentDay="第三天", stage=True,
+        endTime=10**30, status=500, reason=["不是字串"],
+    )
+
+    response = api.post("/api/sessions/rejections", json=body, headers=auth("student"))
+
+    assert response.status_code == 201
+    call = recorded[0]
+    assert call["submission_id"] is None
+    assert call["mode"] == "single"
+    assert (call["current_day"], call["stage"], call["played_at"], call["status"], call["reason"]) == (
+        None, None, None, None, None,
+    )
+
+
+def test_empty_report_is_still_recorded(api, recorded):
+    response = api.post("/api/sessions/rejections", json={}, headers=auth("student"))
+
+    assert response.status_code == 201
+    assert recorded[0]["game_type"] == "未知"
+
+
+def test_reason_is_cleaned_and_truncated(api, recorded):
+    reason = "第一行\n第二行\t" + "長" * 400
+
+    api.post("/api/sessions/rejections", json=report_body(reason=reason), headers=auth("student"))
+
+    stored = recorded[0]["reason"]
+    assert stored.startswith("第一行 第二行")
+    assert "\n" not in stored and "\t" not in stored
+    assert len(stored) == rejected_scores.REASON_MAX_LENGTH
+
+
+def test_numeric_strings_are_accepted(api, recorded):
+    api.post(
+        "/api/sessions/rejections",
+        json=report_body(currentDay="3", stage="6", status="422", endTime=str(END_MS)),
+        headers=auth("student"),
+    )
+
+    call = recorded[0]
+    assert (call["current_day"], call["stage"], call["status"]) == (3, 6, 422)
+    assert call["played_at"] is not None
+
+
+def test_report_over_the_open_limit_is_not_stored(api, recorded, monkeypatch):
+    monkeypatch.setattr(queries, "count_open_rejected_scores", lambda *args: rejected_scores.MAX_OPEN_PER_STUDENT)
+
+    response = api.post("/api/sessions/rejections", json=report_body(), headers=auth("student"))
+
+    assert response.status_code == 201
+    assert response.json() == {"recorded": False}
+    assert recorded == []
+
+
+def test_only_students_can_report(api, recorded):
+    assert api.post("/api/sessions/rejections", json=report_body()).status_code == 401
+    assert api.post("/api/sessions/rejections", json=report_body(), headers=auth("teacher")).status_code == 403
+    assert recorded == []
+
+
+def test_report_database_failure_is_a_generic_500(api, monkeypatch):
+    def boom(**kwargs):
+        raise RuntimeError("Access denied for user 'game_writer'@'10.0.0.1'")
+
+    monkeypatch.setattr(writes, "record_rejected_score", boom)
+
+    response = api.post("/api/sessions/rejections", json=report_body(), headers=auth("student"))
+
+    assert response.status_code == 500
+    assert "game_writer" not in response.text
+
+
+def test_teacher_lists_open_rejections_of_own_school(api, monkeypatch):
+    seen = {}
+
+    def fetch(school, limit):
+        seen["args"] = (school, limit)
+        return [{
+            "id": 5, "grade": "G1", "case_id": "S03", "account": "S003", "game_type": "TGAME",
+            "mode": "double", "current_day": 3, "stage": 3, "played_at": datetime(2026, 12, 18, 4, 0, 0),
+            "status": 400, "reason": "缺少成績票", "reported_at": datetime(2026, 12, 19, 1, 2, 3),
+        }], 7
+
+    monkeypatch.setattr(queries, "fetch_open_rejected_scores", fetch)
+
+    response = api.get("/api/me/rejected-scores", headers=auth("teacher"))
+
+    assert response.status_code == 200
+    assert seen["args"] == ("測試場域", rejected_scores.MAX_LISTED)
+    assert response.json() == {
+        "school": "測試場域",
+        "total": 7,
+        "rejected": [{
+            "id": 5, "studentKey": "G1_S03", "account": "S003", "gameType": "TGame", "mode": "double",
+            "currentDay": 3, "stage": 3, "playedAt": "2026-12-18 04:00:00", "status": 400,
+            "reason": "缺少成績票", "reportedAt": "2026-12-19 01:02:03",
+        }],
+    }
+
+
+def test_students_cannot_list_or_resolve(api):
+    assert api.get("/api/me/rejected-scores", headers=auth("student")).status_code == 403
+    assert api.post("/api/me/rejected-scores/1/resolve", headers=auth("student")).status_code == 403
+
+
+@pytest.mark.parametrize(("result", "status", "body"), [
+    (True, 200, {"resolved": True}),
+    (False, 200, {"resolved": False}),
+    (None, 404, {"detail": "查無這筆紀錄"}),
+])
+def test_resolve_results(api, monkeypatch, result, status, body):
+    calls = []
+
+    def resolve(rejection_id, school, teacher_id, resolved_at):
+        calls.append((rejection_id, school, teacher_id))
+        return result
+
+    monkeypatch.setattr(writes, "resolve_rejected_score", resolve)
+
+    response = api.post("/api/me/rejected-scores/12/resolve", headers=auth("teacher"))
+
+    assert response.status_code == status
+    assert response.json() == body
+    assert calls == [(12, "測試場域", 7)]
+
+
+# ---------------------------------------------------------------------------
+# 實際寫入測試資料庫（需設定 TEST_DB_NAME）。
+# ---------------------------------------------------------------------------
+
+
+def test_report_list_and_resolve_round_trip(client, db, login_as_student, login_as_teacher):
+    _, student = login_as_student(grade="G1", case_id="S03", school="A")
+    teacher_id, teacher = login_as_teacher(school="A")
+    _, other_teacher = login_as_teacher(name="林老師", school="B")
+
+    first = client.post("/api/sessions/rejections", json=report_body(stage=3), headers=student)
+    again = client.post(
+        "/api/sessions/rejections", json=report_body(stage=6, status=409, reason="場次已達上限"), headers=student,
+    )
+    other_play = client.post(
+        "/api/sessions/rejections",
+        json=report_body(submissionId="7a6b5c4d-3e2f-4a1b-9c8d-7e6f5a4b3c2d", lessonId="1_TGame"),
+        headers=student,
+    )
+    assert first.status_code == again.status_code == other_play.status_code == 201
+
+    listed = client.get("/api/me/rejected-scores", headers=teacher).json()
+    assert listed["total"] == 2
+    by_game = {item["gameType"]: item for item in listed["rejected"]}
+    assert set(by_game) == {"EFT", "TGame"}
+    eft = by_game["EFT"]
+    assert eft["studentKey"] == "G1_S03"
+    assert eft["account"]
+    assert (eft["stage"], eft["status"], eft["reason"]) == (6, 409, "場次已達上限")
+
+    # 別的場域的老師看不到、也動不了。
+    assert client.get("/api/me/rejected-scores", headers=other_teacher).json()["total"] == 0
+    assert client.post(f"/api/me/rejected-scores/{eft['id']}/resolve", headers=other_teacher).status_code == 404
+
+    assert client.post(f"/api/me/rejected-scores/{eft['id']}/resolve", headers=teacher).json() == {"resolved": True}
+    assert client.post(f"/api/me/rejected-scores/{eft['id']}/resolve", headers=teacher).json() == {"resolved": False}
+    assert client.get("/api/me/rejected-scores", headers=teacher).json()["total"] == 1
+    row = db.query("SELECT resolved_at, resolved_by FROM rejected_score WHERE id = %s", [eft["id"]])[0]
+    assert row["resolved_by"] == teacher_id
+    assert row["resolved_at"] is not None
+
+    # 已處理的那一筆再被回報也不會重新出現。
+    client.post("/api/sessions/rejections", json=report_body(), headers=student)
+    assert client.get("/api/me/rejected-scores", headers=teacher).json()["total"] == 1
+
+
+def test_reports_without_submission_id_are_separate_rows(client, db, login_as_student):
+    _, student = login_as_student(school="A")
+
+    for _ in range(2):
+        response = client.post("/api/sessions/rejections", json=report_body(submissionId=None), headers=student)
+        assert response.status_code == 201
+
+    assert db.query("SELECT COUNT(*) AS n FROM rejected_score") == [{"n": 2}]
+
+
+def test_open_limit_counts_only_unresolved_rows(client, db, login_as_student, monkeypatch):
+    monkeypatch.setattr(rejected_scores, "MAX_OPEN_PER_STUDENT", 1)
+    _, student = login_as_student(school="A")
+
+    assert client.post("/api/sessions/rejections", json=report_body(), headers=student).json() == {"recorded": True}
+    second = report_body(submissionId="7a6b5c4d-3e2f-4a1b-9c8d-7e6f5a4b3c2d")
+    assert client.post("/api/sessions/rejections", json=second, headers=student).json() == {"recorded": False}
+
+    db.execute("UPDATE rejected_score SET resolved_at = %s", [datetime(2026, 12, 19)])
+    assert client.post("/api/sessions/rejections", json=second, headers=student).json() == {"recorded": True}
+
+
+def test_deleting_a_student_removes_their_reports(client, db, login_as_student):
+    _, student = login_as_student(grade="G1", case_id="S03", school="A")
+    client.post("/api/sessions/rejections", json=report_body(), headers=student)
+
+    db.execute("DELETE FROM login_session")
+    db.execute("DELETE FROM student WHERE grade = 'G1' AND case_id = 'S03' AND school = 'A'")
+
+    assert db.query("SELECT COUNT(*) AS n FROM rejected_score") == [{"n": 0}]
