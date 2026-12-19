@@ -828,10 +828,17 @@ export async function flushPendingResults({ url = resolveSubmitUrl() } = {}) -> 
   會讓暫存無限增生。`listPendingResults` 順便清掉 JSON 已損毀的殘留。
 - 暫存 key 為 `dccs_pending_<毫秒>_<亂數>`；亂數是必要的，雙人模式兩位玩家
   會在同一毫秒送出，只用時間戳會互相覆蓋。
-- `submitResult` 第一次送出前替 payload 的 `data` 補上 `submissionId`（UUID v4，由
-  `window.WebGameApi.uuid()` 產生，
+- 這一局的 `submissionId` 在 `mountDCCS` 開局時就用 `window.WebGameApi.newSubmissionId(student)`
+  產生（UUID v4），同時在背景用這位學生的 token 拿這一局的成績開局票（#147，見
+  `backend/docs/adr/0008-score-ticket.md`）；中場第 3 關與打完的成績共用它。
+  `submitResult` 遇到沒有 `submissionId` 的 payload 才自己補一個（`WebGameApi.uuid()`，
   不改呼叫端傳入的物件），暫存與重送都沿用同一個值。回應逾時但伺服器其實已寫入
   時，重送同一個 `submissionId` 由後端認出是同一筆，不會多一列。
+- `submitResult` 用 `WebGameApi.attachTicket` 把票放進 payload 最外層的 `ticket` 再暫存；開局還沒拿到票時
+  先暫存、標記送出中，用 `WebGameApi.ensureTicket` 最多等 3 秒，拿到就更新暫存再送，拿不到照送
+  （後端回 400，移到 `dccs_rejected_`）。交給 `trackSave` 的 promise 涵蓋等票。`flushPendingResults`
+  不拿票，只送暫存裡原本的票。上面「回傳值只能包含 `{ lessonId, data }`」指本機 TXT 的內容；
+  送出與暫存的本文另帶 `ticket`。
 
 ### 4.13b `js/net/apiBase.js`
 

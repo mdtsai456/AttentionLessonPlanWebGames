@@ -169,6 +169,25 @@ string pairId = System.Guid.NewGuid().ToString();   // 例："6f1c8e2a-3b7d-4e11
 - 不是 UUID 格式回 `400` `{"detail": "submissionId 格式錯誤"}`。
 - `submissionId` 必填，不帶回 `422`。網頁版五個遊戲都會帶，同一局共用一個。
 
+### 3.6 成績開局票：開局先拿票，成績帶著它（單人、雙人都適用，必填）
+
+後端只收學生本人開局的成績（[ADR-0008](adr/0008-score-ticket.md)）。產生這一局的 `submissionId` 時，
+用**這位學生的** token 拿一張票：
+
+```
+POST /api/sessions/ticket
+Authorization: Bearer <這位學生 token>
+{ "gameId": "DAT", "submissionId": "0b9a4c1e-5d2f-4a63-8e17-3c6f9d2a7b10" }
+→ 200 { "ticket": "v1.…" }
+```
+
+- `gameId` 是 `lessonId` 底線後的遊戲代號（`DAT`／`DCCS`／`EFT`／`IM`／`TGame`）。
+- 把票放在成績 payload 的**最外層** `ticket`（和 `lessonId`、`data` 同層），存進待送佇列；重送、補送都原樣帶著。
+  同一局的中場檢查點與完整成績共用同一張票；從第 4 關另開的那一局用新的 `submissionId`，要另拿一張。
+- 雙人兩位各用自己的 token 各拿一張，各放進自己那筆成績。
+- 票 30 天內有效，當成不透明字串，不要解析。開局拿不到（斷線）時，送成績前再拿一次。
+- 沒帶票、票不是這位學生這一局的、超過 30 天：`400`，不寫入，不要重送（見 §4）。
+
 ---
 
 ## 4. 驗證規則與錯誤回應
@@ -191,6 +210,10 @@ string pairId = System.Guid.NewGuid().ToString();   // 例："6f1c8e2a-3b7d-4e11
 | 不同學生送了同一個 `submissionId` | `201` | 各自寫入，`sessionId` 不同 |
 | `submissionId` 不是 UUID | `400` | `{"detail": "submissionId 格式錯誤"}` |
 | 沒帶 `submissionId` | `422` | Pydantic 驗證錯誤結構 |
+| 沒帶成績開局票 `ticket`（見 §3.6） | `400` | `{"detail": "缺少成績票"}`，不寫入、不要重送 |
+| 票被改過或格式錯 | `400` | `{"detail": "成績票無效"}` |
+| 票不是這位學生、這款遊戲、這個 `submissionId` 的 | `400` | `{"detail": "成績票與這筆成績不符"}` |
+| 票超過 30 天 | `400` | `{"detail": "成績票已過期"}` |
 | 正確率不在 0～1、答對或答錯數為負、`stage` 不在 0～6、`duration`／`avgReactionMs`／`focusMs` 超過 2 小時 | `422` | `{"detail": "DAT_accuracy 必須是 0 到 1"}` 等，不寫入 |
 | `endTime` 減 `startTime` 超過 2 小時 | `422` | `{"detail": "單場時長超過上限"}` |
 | `endTime` 晚於伺服器時間（裝置時鐘快） | `201` | 照常寫入。`end_time` 改存伺服器收件時間，`start_time` 一起往回平移，時長不變；快超過 5 分鐘時後端記一筆警告 |
@@ -253,6 +276,7 @@ string pairId = System.Guid.NewGuid().ToString();   // 例："6f1c8e2a-3b7d-4e11
 - [ ] 任一學生登入失效時停止輸入、計時與送出，重新登入後才可重試
 
 - [ ] 開局時 `Guid.NewGuid()` 產一個 `pairId`，這局兩位學生共用
+- [ ] 開局時兩位各用自己的 token 拿成績開局票（§3.6），各放進自己那筆成績的 `ticket`
 - [ ] 每位學生結束時各送一個 `POST /api/sessions`，`data` 裡帶：
   - [ ] `mode: "double"`
   - [ ] `pairId`: 這局的那個 GUID
@@ -263,6 +287,7 @@ string pairId = System.Guid.NewGuid().ToString();   // 例："6f1c8e2a-3b7d-4e11
 給單人版負責人：
 
 - [ ] 保留現有 payload，新增 `Authorization: Bearer <本人學生 token>`
+- [ ] 開局時拿成績開局票（§3.6），放進 payload 最外層的 `ticket`
 - [ ] `data.school` 用 §6 表格的代碼
 - [ ] （選）如果研究需要保留遊戲專屬細項欄位，跟後端負責人提出
 
@@ -273,11 +298,18 @@ string pairId = System.Guid.NewGuid().ToString();   // 例："6f1c8e2a-3b7d-4e11
 ```bash
 BASE=http://127.0.0.1:5001 # 使用獨立測試庫；先取得兩個學生登入 token
 
+# 先用本人 token 拿這一局的成績開局票（§3.6），把回應的 ticket 填進下面的 "ticket"
+curl -X POST "$BASE/api/sessions/ticket" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $STUDENT_TOKEN" \
+  -d '{"gameId": "DAT", "submissionId": "0b9a4c1e-5d2f-4a63-8e17-3c6f9d2a7b10"}'
+# → {"ticket":"v1...."}
+
 # 雙人版 DAT
 curl -X POST "$BASE/api/sessions" -H "Content-Type: application/json" \
   -H "Authorization: Bearer $STUDENT_TOKEN" \
   -H "X-Partner-Authorization: Bearer $PARTNER_TOKEN" -d '{
   "lessonId": "test_DAT",
+  "ticket": "<上一步拿到的 ticket>",
   "data": {
     "grade": "G1", "caseId": "S99", "school": "KMU",
     "currentDay": 1, "startTime": 1725000000000, "endTime": 1725000360000,

@@ -10,7 +10,8 @@
 | 方法 | 路徑 | 驗證 | 說明 |
 |---|---|---|---|
 | GET | `/health` | 公開 | 存活檢查 |
-| POST | `/api/sessions` | 學生（本人；雙人另帶 `X-Partner-Authorization`） | 接收遊戲成績，成功後回傳 `sessionId` |
+| POST | `/api/sessions` | 學生（本人；雙人另帶 `X-Partner-Authorization`） | 接收遊戲成績，成功後回傳 `sessionId`。要帶開局拿的成績票 `ticket`，沒有或不符回 `400`（見 [ADR-0008](docs/adr/0008-score-ticket.md)） |
+| POST | `/api/sessions/ticket` | 學生 | 開一局時拿這一局的成績開局票 `{ticket}`（綁學生、遊戲、`submissionId`） |
 | POST | `/api/auth/teacher/login` / `/api/auth/student/login` | 公開 | 帳密登入，回 `token`（見 `docs/adr/0004`） |
 | POST | `/api/auth/student/pair-login` | 公開 | 雙人登入：兩位都通過才一起接手登入，任一位失敗都不動（見 [ADR-0005](docs/adr/0005-block-duplicate-login.md)） |
 | GET | `/api/me/students` | 老師 | 登入中老師名下的學生概況 |
@@ -88,7 +89,7 @@ uv run python seed_directory.py --prod   # → DB_NAME 的正式庫
 
 ```bash
 # 安裝 uv（見官方文件；或 pipx install uv）
-cp .env.example .env        # 填入 DB_PASSWORD / DB_WRITE_PASSWORD / TEST_DB_NAME
+cp .env.example .env        # 填入 DB_PASSWORD / DB_WRITE_PASSWORD / TEST_DB_NAME / SCORE_TICKET_KEY
 uv sync --group dev         # 依 uv.lock 建 .venv 並裝好相依套件
 uv run uvicorn main:app --reload --host 127.0.0.1 --port 5001
 ```
@@ -346,6 +347,10 @@ python3 manage_passwords.py teacher KMU 林老師 --prod
   `seeder`。
 - App 啟動時會檢查 `DB_USER`、`DB_PASSWORD`、`DB_WRITE_USER`、
   `DB_WRITE_PASSWORD`，缺少或空白就拒絕啟動。
+- 成績開局票的簽章金鑰 `SCORE_TICKET_KEY` 也是必填：沒設或少於 32 個字元就拒絕啟動
+  （[ADR-0008](docs/adr/0008-score-ticket.md)）。每個部署各自產生一把，設在部署平台的環境變數，不要提交；
+  換金鑰會讓還沒送出的成績被退回。Railway 的 `webgames` 與 `webgames-test` 部署到含這個功能的版本前都要先設好。
+  pytest 用 `tests/conftest.py` 的假金鑰，本機與 CI 不用另外設。
 - Railway：`webgames` 服務用 `app_ro`／`game_writer` 連 `AttentionLessonPlan`；
   `webgames-test` 服務用 `wg_stage_reader`（只有 `SELECT`）／`wg_stage_writer`
   （`SELECT, INSERT, UPDATE, DELETE`）連 `AttentionLessonPlan_test`。
@@ -492,7 +497,8 @@ gpg -d AttentionLessonPlan-YYYYMMDD-HHMM.sql.gz.gpg | gunzip \
 | `models.py` | Pydantic 回應模型 |
 | `queries.py` | 讀取資料的 SQL |
 | `writes.py` | 以單一 transaction 建立學生、場次、遊戲結果、登入 token |
-| `routers/sessions.py` | 接收遊戲成績的 `POST /api/sessions`、`GET /api/games` |
+| `routers/sessions.py` | 接收遊戲成績的 `POST /api/sessions`、拿成績開局票的 `POST /api/sessions/ticket`、`GET /api/games` |
+| `score_ticket.py` | 成績開局票的簽發與驗證（HMAC，金鑰 `SCORE_TICKET_KEY`） |
 | `routers/students.py` | `/api/students`、`/sessions`、`/report` 路由與組裝邏輯 |
 | `routers/directory.py` | `/api/schools`、`/api/me/students`、`/api/teachers/...` |
 | `routers/auth.py` | 登入／登出端點 |
