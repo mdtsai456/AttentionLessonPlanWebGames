@@ -91,7 +91,7 @@ python tools/build_manifest.py
 
 預設 `lessonId` 是 `lesson_DCCS`，統計欄位前綴是 `DCCS_`。送出用 `POST /api/sessions`。
 
-送出逾時 15 秒，用 `WebGameRuntime.nativeSetTimeout`，遊戲暫停時照樣計時。網址由 `js/net/apiBase.js` 決定：有 `window.DCCS_SUBMIT_URL` 就用它，否則用 `shared/api-base.js` 的 API 位址。送失敗的整包暫存在 `localStorage`，鍵名以 `dccs_pending_` 開頭，下次開啟賽道攔截時重送；選遊戲頁與另外四款遊戲載入時，`shared/score-outbox.js` 也會替它補送。每筆成績帶一個 `submissionId`（由 `shared/api.js` 的 `WebGameApi.uuid()` 產生），重送時沿用，回應逾時但伺服器其實已存好時也不會重複寫入。伺服器永久拒絕的改存到 `dccs_rejected_`，不再重試。選遊戲頁會列出這些成績並可下載（見 `Select/README.md`）。送出失敗時畫面顯示 `failureMessage()` 的白話訊息（被拒絕：請告訴老師；其餘：可能是網路不穩、下次登入補送），原始錯誤只寫到 console。
+送出逾時 15 秒，用 `WebGameRuntime.nativeSetTimeout`，遊戲暫停時照樣計時。網址由 `js/net/apiBase.js` 決定：有 `window.DCCS_SUBMIT_URL` 就用它，否則用 `shared/api-base.js` 的 API 位址。成績送出前就先整包暫存在 `localStorage`，鍵名以 `dccs_pending_` 開頭，送成功才刪掉；送失敗或請求還在路上時關掉分頁的，下次開啟賽道攔截時重送。送出期間另有 `webgame_sending_<暫存的 key>` 標記（值是開始送的毫秒），這一頁或別的分頁補送時看到一分鐘內的標記就跳過，不會同一筆送兩次；頁面關掉時拿掉。送出期間直接關分頁或重新整理會跳瀏覽器的離開詢問（`shared/leave-confirm.js` 的 `trackSave`），中場休息時送第 3 關也一樣；選遊戲頁與另外四款遊戲載入時，`shared/score-outbox.js` 也會替它補送。每筆成績帶一個 `submissionId`（由 `shared/api.js` 的 `WebGameApi.uuid()` 產生），重送時沿用，回應逾時但伺服器其實已存好時也不會重複寫入。伺服器永久拒絕的改存到 `dccs_rejected_`，不再重試。選遊戲頁會列出這些成績並可下載（見 `Select/README.md`）。送出失敗時畫面顯示 `failureMessage()` 的白話訊息（被拒絕：請告訴老師；其餘：可能是網路不穩、下次登入補送），原始錯誤只寫到 console。
 
 `DCCS_levelAccuracy` 是各關的正確率（以題為單位），從這一局第一個有玩的關卡依序取到最後一關，逗號分隔。從第 1 關開始的一局是第 1 關起；從第 4 關開始的一局是第 4、5、6 關的 3 個值。
 

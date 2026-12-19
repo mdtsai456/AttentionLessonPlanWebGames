@@ -2,7 +2,7 @@
 // 動物追擊令、漂浮泡泡、指令出擊、勇闖迷宮共用；規則照賽道攔截原有的做法（DCCS_*/js/net/client.js），
 // 賽道攔截仍用自己的 dccs_pending_*。要在 api.js 之後載入。
 //   const res = await WebGameOutbox.submit(payload, opts);  // 取代 WebGameApi.submitSession，參數與回傳相同
-// 每次送失敗（連不上、逾時、非 2xx）就留底，所以直接關掉分頁也不會丟；送成功就刪掉。
+// 送出前就先留底，送成功才刪掉：請求還在路上時直接關掉分頁，成績也已經在這台電腦。
 // 載入這支程式時自動補送一次。暫存的是成績本文，不含 token。
 (function (global) {
   const PENDING_PREFIX = 'webgame_pending_';
@@ -13,6 +13,12 @@
   // 賽道攔截的待送暫存。它自己只在開啟賽道攔截時補送；這裡（選遊戲頁與另外四款遊戲載入時）也替它補送，
   // 學生之後沒再開賽道攔截，成績也送得出去。賽道攔截的頁面沒有載入這支程式，不會兩邊同時送。
   const DCCS_PENDING_PREFIX = 'dccs_pending_';
+  // 「這筆暫存正在送」的標記：key 是 SENDING_PREFIX + 暫存的 key，值是開始送的毫秒。
+  // 先留底之後，正在送的成績也在 localStorage；補送（這一頁或別的分頁）看到新的標記就跳過，
+  // 不會同一筆送兩次。賽道攔截（DCCS_*/js/net/client.js）用同一種標記。
+  // 頁面關掉時拿掉這一頁的標記（請求會被中斷）；當掉沒拿掉的，超過 SENDING_TTL_MS 就不算數。
+  const SENDING_PREFIX = 'webgame_sending_';
+  const SENDING_TTL_MS = 60 * 1000;
   // 這些 4xx 之後可能會成功（重新登入、稍後再試），其餘 4xx 視為永久拒絕。
   const RETRYABLE_CLIENT_STATUSES = new Set([401, 403, 408, 429]);
 
@@ -77,20 +83,64 @@
     return Number.isFinite(stage) ? stage : 0;
   }
 
-  /** 留底。同一局只留一筆：關卡較高（或相同）的取代原本那筆，較低的不蓋掉較高的。 */
+  /**
+   * 留底，回傳存放的 key（沒存成為 null）。同一局只留一筆：關卡較高（或相同）的取代原本那筆，
+   * 較低的不蓋掉較高的（這時回傳 null）。
+   */
   function keep(payload) {
     const store = storage();
-    if (!store || !payload || !payload.data || typeof payload.data !== 'object') return;
+    if (!store || !payload || !payload.data || typeof payload.data !== 'object') return null;
     try {
       const existing = collect(PENDING_PREFIX).find((entry) => samePlay(entry.payload, payload));
-      if (existing && stageOf(existing.payload) > stageOf(payload)) return;
+      if (existing && stageOf(existing.payload) > stageOf(payload)) return null;
       // 雙人兩位可能在同一毫秒留底，加亂數避免 key 重複。
       const key = existing
         ? existing.key
         : `${PENDING_PREFIX}${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
       store.setItem(key, JSON.stringify(payload));
+      return key;
     } catch (_err) {
       // localStorage 不能用（滿了、被停用）時，送成績的結果照樣回給呼叫端。
+      return null;
+    }
+  }
+
+  // 這一頁正在送的暫存 key 與筆數：同一局的第 3 關還在送時第 6 關也可能開始送，兩筆共用一個 key。
+  const sendingHere = new Map();
+
+  function markSending(key) {
+    sendingHere.set(key, (sendingHere.get(key) || 0) + 1);
+    try { storage().setItem(SENDING_PREFIX + key, String(Date.now())); } catch (_err) { /* 只是少了跨分頁的提示。 */ }
+  }
+
+  function unmarkSending(key) {
+    const count = (sendingHere.get(key) || 0) - 1;
+    if (count > 0) {
+      sendingHere.set(key, count);
+      return;
+    }
+    sendingHere.delete(key);
+    try { storage().removeItem(SENDING_PREFIX + key); } catch (_err) { /* 過了 SENDING_TTL_MS 就不算數。 */ }
+  }
+
+  /** 這筆暫存是不是正在送（這一頁，或別的分頁一分鐘內開始送的）。過期的標記順手刪掉。 */
+  function isSending(store, key) {
+    if (sendingHere.has(key)) return true;
+    let startedAt = null;
+    try { startedAt = store.getItem(SENDING_PREFIX + key); } catch (_err) { return false; }
+    if (startedAt === null) return false;
+    const age = Date.now() - Number(startedAt);
+    if (age >= 0 && age < SENDING_TTL_MS) return true;
+    try { store.removeItem(SENDING_PREFIX + key); } catch (_err) { /* 下次再刪。 */ }
+    return false;
+  }
+
+  /** 暫存還是當初讀到的那筆（送出途中沒被換成同一局較高的關卡）。 */
+  function unchanged(store, key, payload) {
+    try {
+      return store.getItem(key) === JSON.stringify(payload);
+    } catch (_err) {
+      return false;
     }
   }
 
@@ -106,14 +156,30 @@
 
   /**
    * 送成績。參數與回傳同 WebGameApi.submitSession：回應原樣回傳、錯誤原樣丟出，
-   * 呼叫端原本怎麼判斷成功失敗都不用改。差別只在失敗時留底、成功時刪掉。
+   * 呼叫端原本怎麼判斷成功失敗都不用改。差別只在送出前先留底、成功時刪掉。
+   * 送出期間交給 trackSave（shared/leave-confirm.js），直接關分頁或重新整理時繼續跳離開詢問。
    */
   async function submit(payload, opts) {
+    const key = keep(payload);
+    if (key) markSending(key);
+    const sending = send(payload, opts);
+    if (typeof global.trackSave === 'function') {
+      try { global.trackSave(sending); } catch (_err) { /* 少了離開詢問，成績照樣送。 */ }
+    }
+    try {
+      return await sending;
+    } finally {
+      if (key) unmarkSending(key);
+    }
+  }
+
+  async function send(payload, opts) {
     let res;
     try {
       res = await global.WebGameApi.submitSession(payload, opts);
     } catch (error) {
       failures.push(error && typeof error.status === 'number' ? error.status : null);
+      // 已經先留底；送出途中被清掉（例如別處刪了）就再留一次，失敗的成績一定在這台電腦。
       keep(payload);
       throw error;
     }
@@ -144,13 +210,18 @@
     for (const { key, payload } of collect(PENDING_PREFIX).concat(collect(DCCS_PENDING_PREFIX, false))) {
       // 不是目前登入學生的成績不送；雙人成績要等雙人登入（需要搭檔的 token）。
       if (api.sessionPlayer(payload) < 0) continue;
+      // 正在送（剛留底的 submit，這一頁或別的分頁）：交給它，不另送一次。
+      if (isSending(store, key)) continue;
       result.attempted += 1;
       let status = null;
       try {
         const res = await api.submitSession(payload, { timeoutMs: api.SAVE_TIMEOUT_MS });
         if (succeeded(res)) {
+          // 送出途中同一局換成較高關卡（遊戲又送了一筆）的話留著，那筆還沒存好。
           // 刪除失敗時下次會再送一次，同一個 submissionId 後端只存一列。
-          try { store.removeItem(key); } catch (_err) { /* 同上 */ }
+          if (unchanged(store, key, payload)) {
+            try { store.removeItem(key); } catch (_err) { /* 同上 */ }
+          }
           result.sent += 1;
           continue;
         }
@@ -159,6 +230,8 @@
         status = error && typeof error.status === 'number' ? error.status : null;
       }
       if (isPermanentRejection(status)) {
+        // 送出途中同一局換成較高關卡：被拒的是舊的那筆，新的留著下次送。
+        if (!unchanged(store, key, payload)) continue;
         console.error('成績被伺服器拒絕，已移出待送佇列（需要人工處理）：', status, payload);
         try {
           const rejectedKey = key.startsWith(DCCS_PENDING_PREFIX)
@@ -205,6 +278,17 @@
     resetFailures,
     rejectedByServer,
   };
+
+  // 頁面關掉時請求會被中斷：拿掉這一頁的送出標記，下一頁載入時馬上補送，不用等標記過期。
+  if (typeof global.addEventListener === 'function') {
+    global.addEventListener('pagehide', () => {
+      const store = storage();
+      if (!store) return;
+      for (const key of sendingHere.keys()) {
+        try { store.removeItem(SENDING_PREFIX + key); } catch (_err) { /* 過了 SENDING_TTL_MS 就不算數。 */ }
+      }
+    });
+  }
 
   // 頁面載入（登入驗證通過後才會載入這支程式）時在背景補送，不擋住遊戲開始。
   flush().catch(() => {});

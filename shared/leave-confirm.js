@@ -239,4 +239,27 @@
       event.returnValue = '';
     });
   };
+
+  // 還在送的成績筆數。遊戲常在打完、切到結果畫面時才送最後一筆，那時 isPlaying() 已經是 false。
+  let savesInFlight = 0;
+
+  /**
+   * 成績送出期間（promise 還沒結束）直接關分頁、重新整理或按上一頁，也先跳瀏覽器的離開詢問，
+   * 所有遊戲都適用（含動物追擊令、賽道攔截自己的離開保護沒涵蓋的時候）。
+   * 成績在送出前已經留底（shared/score-outbox.js、賽道攔截的 client.js），關掉也不會丟；
+   * 問這一下是讓它這次就送到，不必等下次在這台電腦登入才補送。
+   * 透過 leaveTo 導頁與登入逾時登出（sessionStorage 已清空）不問。回傳原本的 promise。
+   */
+  window.trackSave = function (promise) {
+    savesInFlight += 1;
+    const done = () => { savesInFlight -= 1; };
+    Promise.resolve(promise).then(done, done);
+    return promise;
+  };
+
+  window.addEventListener('beforeunload', (event) => {
+    if (leaving || savesInFlight === 0 || !sessionStorage.getItem('user_role')) return;
+    event.preventDefault();
+    event.returnValue = '';
+  });
 })();
