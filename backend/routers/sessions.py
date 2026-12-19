@@ -207,7 +207,8 @@ def device_clock_offset(
     offset = now - sent_at
     if abs(offset) < CLOCK_OFFSET_TOLERANCE:
         return timedelta(0)
-    if end_time + offset < EARLIEST_CORRECTED_TIME:
+    # 不寫成 end_time + offset：sentAt 是西元 9999 年時會算出西元 1 年以前，datetime 直接 OverflowError。
+    if offset < EARLIEST_CORRECTED_TIME - end_time:
         return timedelta(0)
     return offset
 
