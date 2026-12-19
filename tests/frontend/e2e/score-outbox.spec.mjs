@@ -100,7 +100,7 @@ test('漂浮泡泡：存檔失敗後離開，成績留著；之後載入頁面�
 
   await page.click('#btn-lobby');
   await expect(failedDialog(page)).toBeVisible();
-  await expect(failedDialog(page)).toContainText('下次登入');
+  await expect(failedDialog(page)).toContainText('成績已經先留在這台電腦，下次在這台電腦登入時補送。');
   await failedDialog(page).getByRole('button', { name: '先離開，之後補送', exact: true }).click();
   await page.waitForURL('**/Select/index.html');
   expect(sessionsOf(writes)).toHaveLength(0);

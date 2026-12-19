@@ -115,7 +115,8 @@
    * 離開（或再玩一次）前把成績存好：save() 回傳 Promise<boolean>，false 或 reject 算失敗。
    * 存好就回傳 true。失敗時顯示提示，可以「再試一次」，或先不等了（回傳 false）；
    * 不會無聲無息地丟掉成績，也不會卡在沒有按鈕的畫面。呼叫端拿到結果後照常導頁。
-   * 送失敗的成績已由 WebGameOutbox 留在這台電腦（shared/score-outbox.js），下次登入載入頁面時補送：
+   * 送失敗的成績已由 WebGameOutbox 留在這台電腦（shared/score-outbox.js），同一位學生下次在這台電腦登入、載入頁面時補送
+   * （換一台電腦不會；選遊戲頁會列出這台電腦上所有待補送的成績）：
    * 這時第二個按鈕是 queuedText（預設「先離開，之後補送」），提示也說明會補送。
    * 沒有留底（頁面沒載入 score-outbox.js，或 localStorage 不能用）才用 giveUpText，表示這次成績會放棄。
    * 再玩一次時兩個文字分別傳「不存了，再玩一次」「之後補送，再玩一次」。
@@ -154,7 +155,7 @@
     const giveUp = overlay.querySelector('.webgame-leave-confirm__leave');
     const buttons = [retry, giveUp];
     const FAILED = '可能是網路不穩。請按「再試一次」，還是不行的話請找老師。';
-    const QUEUED = '可能是網路不穩。請按「再試一次」；還是不行的話，成績已經先留在這台電腦，下次登入會自動補送。';
+    const QUEUED = '可能是網路不穩。請按「再試一次」；還是不行的話，成績已經先留在這台電腦，下次在這台電腦登入時補送。';
     const REJECTED = '系統沒有收下這筆成績，再試一次也不會成功。請告訴老師。';
     const REJECTED_QUEUED = '系統沒有收下這筆成績，再試一次也不會成功。成績已經先留在這台電腦，請告訴老師。';
     // 每次嘗試後重新判斷：留底可能在重試時才成功，也可能一直不能用；失敗原因也可能不同。
