@@ -90,6 +90,11 @@ def test_duplicate_submission_upgrades_with_new_stats(api, monkeypatch):
     assert call["stats"]["stage"] == 6
     assert call["stats"]["correct_count"] == 30
     assert call["end_time"] == sessions.ms_to_datetime(FINAL_END_MS)
+    # 收件時間跟著第 6 關一起更新（#140）。
+    receipt = call["receipt"]
+    assert abs(receipt["received_at"] - datetime.now(timezone.utc).replace(tzinfo=None)) < timedelta(seconds=5)
+    assert receipt["clock_correction_seconds"] == 0
+    assert receipt["ticket_issued_at"] is not None
 
 
 def test_other_integrity_errors_with_submission_id_are_not_upgrades(api, monkeypatch):
@@ -237,3 +242,54 @@ def test_assets_with_chinese_names_round_trip(owner_client, db):
 
     assert response.status_code == 201
     assert json.loads(stored(db, response.json()["sessionId"])["assets_used"]) == assets
+
+
+# 收件時間（#140）：後端寫入時填，第 6 關覆寫第 3 關時跟著更新，重送同一筆不動。
+
+
+def receipt(db, session_id):
+    rows = db.query(
+        "SELECT received_at, clock_correction_seconds, ticket_issued_at FROM assessment_result WHERE uuid = %s",
+        [session_id],
+    )
+    assert len(rows) == 1
+    return rows[0]
+
+
+def _recent(value) -> bool:
+    return value is not None and abs(value - datetime.now(timezone.utc).replace(tzinfo=None)) < timedelta(minutes=1)
+
+
+def test_receipt_is_stored_on_insert(owner_client, db):
+    response = owner_client.post("/api/sessions", json=with_ticket(payload(3, MIDWAY_END_MS, correct=12)))
+
+    assert response.status_code == 201
+    row = receipt(db, response.json()["sessionId"])
+    assert _recent(row["received_at"])
+    assert row["clock_correction_seconds"] == 0
+    assert _recent(row["ticket_issued_at"])
+
+
+def test_receipt_is_updated_with_final_and_kept_on_resend(owner_client, db):
+    midway = owner_client.post("/api/sessions", json=with_ticket(payload(3, MIDWAY_END_MS, correct=12)))
+    session_id = midway.json()["sessionId"]
+    # 假裝第 3 關是一天前收到的、那時還沒有開局票欄位。
+    old = datetime(2026, 12, 18, 1, 2, 3)
+    db.execute(
+        "UPDATE assessment_result SET received_at = %s, clock_correction_seconds = 77, ticket_issued_at = NULL "
+        "WHERE uuid = %s",
+        [old, session_id],
+    )
+
+    resent = owner_client.post("/api/sessions", json=with_ticket(payload(3, MIDWAY_END_MS, correct=12)))
+    assert resent.status_code == 201
+    assert receipt(db, session_id) == {
+        "received_at": old, "clock_correction_seconds": 77, "ticket_issued_at": None,
+    }
+
+    final = owner_client.post("/api/sessions", json=with_ticket(payload(6, FINAL_END_MS, correct=30)))
+    assert final.status_code == 201
+    row = receipt(db, session_id)
+    assert _recent(row["received_at"])
+    assert row["clock_correction_seconds"] == 0
+    assert _recent(row["ticket_issued_at"])  # 原本是 NULL 才補上

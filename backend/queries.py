@@ -101,10 +101,12 @@ def fetch_school_session_rows(school: str) -> list[dict[str, Any]]:
     """某個場域全部學生的場次索引，供分析匯出一次取完（不逐位學生查詢）。
 
     先依學生、再依開始時間由新到舊；同一位學生內的順序和 fetch_assessment_rows 相同。
+    另外取後端收件時填的三個時間欄位（#140），只有分析匯出提供。
     """
     sql = """
         SELECT grade, case_id, uuid, game_type, mode, pair_id,
-               current_day, start_time, end_time
+               current_day, start_time, end_time,
+               received_at, clock_correction_seconds, ticket_issued_at
         FROM assessment_result
         WHERE school = %s
         ORDER BY grade, case_id, start_time DESC

@@ -167,6 +167,13 @@ _RETROFIT_COLUMNS = (
     # 每局看到的素材圖（#154）。
     ("dat_result", "assets_used", "ALTER TABLE dat_result ADD COLUMN assets_used text DEFAULT NULL"),
     ("eft_result", "assets_used", "ALTER TABLE eft_result ADD COLUMN assets_used text DEFAULT NULL"),
+    # 後端收件時填的時間（#140）。
+    ("assessment_result", "received_at",
+     "ALTER TABLE assessment_result ADD COLUMN received_at datetime DEFAULT NULL"),
+    ("assessment_result", "clock_correction_seconds",
+     "ALTER TABLE assessment_result ADD COLUMN clock_correction_seconds int DEFAULT NULL"),
+    ("assessment_result", "ticket_issued_at",
+     "ALTER TABLE assessment_result ADD COLUMN ticket_issued_at datetime DEFAULT NULL"),
 )
 
 

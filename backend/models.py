@@ -212,6 +212,10 @@ class StudentAssetsResponse(BaseModel):
 
 class AnalysisRecord(PlayRecord):
     pairId: str | None = None  # 雙人局的識別碼，同一局的兩位學生相同；單人為 None。
+    # 以下由後端收件時記下，不受裝置時鐘影響（#140）。這些欄位上線前寫入的場次是 None。
+    receivedAt: str | None = None  # 伺服器收到這筆成績（或第 6 關覆寫第 3 關）的時間
+    clockCorrectionSeconds: int | None = None  # 起訖時間校正了幾秒；正值往後移（裝置時鐘慢），0 是沒校正
+    ticketIssuedAt: str | None = None  # 開局票的簽發時間，也就是開局時的伺服器時間
 
 
 class AnalysisStudent(BaseModel):

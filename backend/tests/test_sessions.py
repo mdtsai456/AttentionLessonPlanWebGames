@@ -202,6 +202,7 @@ def test_post_session_applies_reference_conversion_rules(write_calls):
 
     assert response.status_code == 201
     assert write_calls[0].pop("session_id") == response.json()["sessionId"]
+    assert set(write_calls[0].pop("receipt")) == {"received_at", "clock_correction_seconds", "ticket_issued_at"}
     assert write_calls == [
         {
             "grade": "G1",
@@ -939,6 +940,65 @@ def test_post_session_ignores_sent_at_earlier_than_end_time(write_calls):
 
     assert response.status_code == 201
     assert write_calls[0]["end_time"] == sessions.ms_to_datetime(payload["data"]["endTime"])
+
+
+@pytest.mark.parametrize("year", [3000, 9999])
+def test_post_session_ignores_sent_at_far_in_the_future(write_calls, year):
+    # #55：sentAt 遠在未來會把起訖移到西元 1053 年、甚至 1000 年以前（寫入失敗、回 500）。
+    # 校正後早於 2020 年就不採用 sentAt，照原值存。
+    payload = dccs_payload()
+    payload["sentAt"] = int(datetime(year, 1, 1, tzinfo=timezone.utc).timestamp() * 1000)
+
+    with TestClient(main.app) as client:
+        response = client.post("/api/sessions", json=with_ticket(payload))
+
+    assert response.status_code == 201
+    assert write_calls[0]["start_time"] == sessions.ms_to_datetime(payload["data"]["startTime"])
+    assert write_calls[0]["end_time"] == sessions.ms_to_datetime(payload["data"]["endTime"])
+    assert write_calls[0]["receipt"]["clock_correction_seconds"] == 0
+
+
+def test_post_session_rejects_times_before_year_1000_as_400(write_calls):
+    # MariaDB DATETIME 存不下 1000 年以前；以前會寫入失敗、回 500，前端當成可重送而一直卡著。
+    payload = dccs_payload()
+    start = int(datetime(500, 1, 1, tzinfo=timezone.utc).timestamp() * 1000)
+    payload["data"]["startTime"] = start
+    payload["data"]["endTime"] = start + 60_000
+
+    with TestClient(main.app) as client:
+        response = client.post("/api/sessions", json=with_ticket(payload))
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "時間戳記無效"
+    assert write_calls == []
+
+
+def test_post_session_records_receipt_from_the_server(write_calls):
+    # #140：收件時間、校正秒數、開局票簽發時間都由後端填。時鐘慢 30 分鐘的裝置往後移約 1800 秒。
+    response, _, before, after, payload = _post_from_device(-30 * 60_000)
+
+    assert response.status_code == 201
+    receipt = write_calls[0]["receipt"]
+    assert before <= receipt["received_at"] <= after
+    assert abs(receipt["clock_correction_seconds"] - 1800) <= 5
+    issued = receipt["ticket_issued_at"]
+    assert issued.tzinfo is None
+    assert before - timedelta(seconds=1) <= issued <= after
+
+
+def test_post_session_ignores_receipt_fields_sent_by_the_client(write_calls):
+    payload = dccs_payload()
+    payload["receivedAt"] = 0
+    payload["data"]["receivedAt"] = 0
+    payload["data"]["clockCorrectionSeconds"] = 999
+
+    with TestClient(main.app) as client:
+        response = client.post("/api/sessions", json=with_ticket(payload))
+
+    assert response.status_code == 201
+    receipt = write_calls[0]["receipt"]
+    assert receipt["received_at"].year >= 2026
+    assert receipt["clock_correction_seconds"] == 0
 
 
 def test_post_session_warns_when_clock_is_more_than_five_minutes_slow(write_calls, caplog):

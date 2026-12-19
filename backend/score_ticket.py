@@ -19,7 +19,7 @@ import hashlib
 import hmac
 import json
 import os
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from service_key import KEY_MIN_LENGTH
 
@@ -101,8 +101,12 @@ def _signed_payload(ticket: str) -> dict:
 
 def verify(
     ticket: str | None, *, grade: str, case_id: str, school: str, game: str, submission_id: str, now: datetime
-) -> None:
-    """票能用就回傳，不能用丟 TicketError。submission_id 要先正規化；now 是有時區的 UTC。"""
+) -> datetime:
+    """票能用就回傳簽發時間（UTC naive，到秒），不能用丟 TicketError。
+
+    簽發時間是伺服器在開局時的時間，不受裝置時鐘影響（#140 存成 assessment_result.ticket_issued_at）。
+    submission_id 要先正規化；now 是有時區的 UTC。
+    """
     if not ticket:
         raise TicketError(MISSING)
     body = _signed_payload(ticket)
@@ -115,3 +119,5 @@ def verify(
         raise TicketError(INVALID)
     if current > issued_at + TTL.total_seconds():
         raise TicketError(EXPIRED)
+    # 上面兩項已把 iat 限在 now 前後的合理範圍，轉換不會溢位。
+    return datetime.fromtimestamp(issued_at, tz=timezone.utc).replace(tzinfo=None)

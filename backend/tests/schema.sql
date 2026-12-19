@@ -42,6 +42,10 @@ CREATE TABLE IF NOT EXISTS `assessment_result` (
   `pair_id` varchar(36) DEFAULT NULL,
   `current_day` int(11) NOT NULL,
   `end_time` datetime DEFAULT NULL,
+  -- 以下三欄由後端收件時填（#140），這之前寫入的列是 NULL。
+  `received_at` datetime DEFAULT NULL,           -- 伺服器收到（或升級為第 6 關）的時間，UTC
+  `clock_correction_seconds` int DEFAULT NULL,   -- 起訖時間校正了幾秒：正值往後移（裝置時鐘慢），負值往前移
+  `ticket_issued_at` datetime DEFAULT NULL,      -- 開局票的簽發時間（開局時的伺服器時間），UTC
   PRIMARY KEY (`grade`,`case_id`,`school`,`uuid`),
   CONSTRAINT `fk_assessment_student` FOREIGN KEY (`grade`, `case_id`, `school`)
     REFERENCES `student` (`grade`, `case_id`, `school`) ON UPDATE CASCADE
