@@ -40,6 +40,7 @@ mockup 隱含的需求，所以改成另外發一組**全域唯一**的帳號。
 4. **登入發不透明 token**，存進新表 `login_session`（刻意不叫 `session`——這個
    系統的 `session` 已經是「遊戲場次」的代稱），1 小時過期。前端後續呼叫帶
    `Authorization: Bearer <token>`。
+   **修訂：改成閒置 30 分鐘失效，heartbeat 可延長，最長登入後 8 小時（`auth.py`）。**
 5. **每一支會回傳學生資料的端點都要驗 token**，且**後端強制場域隔離**，不是只在
    前端 UI 上藏起別的場域——老師 token 查別場域一律 403，學生 token 只能查自己。
    這是決策裡最貴的部分，但使用者明確要求要做到這個強度：「不是只在登入門口
@@ -55,6 +56,8 @@ mockup 隱含的需求，所以改成另外發一組**全域唯一**的帳號。
    「token 的 teacherId 必須等於路徑參數」的檢查）。
 8. **`POST /api/sessions`（Unity 用）不動**：這是遊戲用機對機介面，不是人的登入，
    也不是廠商這次改口的對象。
+   **修訂：後來改成要帶學生 token，成績身分必須等於 token 的學生；雙人模式另帶搭檔的
+   `X-Partner-Authorization`（`routers/sessions.py`）。**
 
 ## 考慮過的替代方案
 
@@ -96,7 +99,7 @@ mockup 隱含的需求，所以改成另外發一組**全域唯一**的帳號。
      ADD CONSTRAINT uq_student_account UNIQUE (account);
    -- login_session 的 CREATE TABLE 見 tests/schema.sql
    ```
-2. `DB_USER=root … uv run python seed_directory.py --prod`（幫還沒有帳號的老師
+2. `DB_WRITE_USER=root DB_WRITE_PASSWORD=… uv run python seed_directory.py --prod`（幫還沒有帳號的老師
    指派 `account` + 密碼，印出明碼一次，自行轉交給對應老師）。
 3. 學生帳密視廠商決定的發放流程，逐位用 `manage_passwords.py --prod` 設定
    （沒有 account 的學生會順便補一個）。

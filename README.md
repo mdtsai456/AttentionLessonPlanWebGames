@@ -94,7 +94,7 @@ uv run uvicorn main:app --reload --host 127.0.0.1 --port 5001
 ```
 
 - 登入頁：<http://127.0.0.1:5001/app/>
-- API 文件：<http://127.0.0.1:5001/docs>
+- API 文件：<http://127.0.0.1:5001/docs>（`backend/.env` 設 `API_DOCS=1` 才有）
 - 存活檢查：<http://127.0.0.1:5001/health>
 
 Windows PowerShell 同樣使用上面的指令；複製環境檔可改成 `Copy-Item .env.example .env`。
@@ -124,7 +124,7 @@ python tools/build_manifest.py
 | 範圍 | 位置 | 怎麼跑 |
 | --- | --- | --- |
 | 後端 API 與資料庫 | `backend/` | `uv run pytest -q`（須設定名稱以 `_test` 結尾的 `TEST_DB_NAME`） |
-| 動物追擊令規則與流程 | `tests/` | `cd tests && npm install && npm test` |
+| 動物追擊令規則與流程 | `tests/` | `cd tests && npm install && npx playwright-core install chromium && npm test` |
 | 登入、選遊戲、存檔、舊網址、老師平台 | `tests/frontend/` | `cd tests/frontend && npm install && npx playwright install chromium && npm test` |
 | 賽道攔截 | `DCCS_single/tests/` | `cd DCCS_single/tests && npm ci && npx playwright install chromium && npm test` |
 | 勇闖迷宮 | `tools/tgame-tests/` | `npm ci --prefix tools/tgame-tests && npm --prefix tools/tgame-tests test` |

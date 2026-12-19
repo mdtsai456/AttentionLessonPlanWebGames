@@ -8,10 +8,14 @@ seed_directory.py 以冪等操作補齊名錄，不清空既有資料。
 重複執行不會增加重複資料，也不刪除手動加入的老師。
 
 預設使用 TEST_DB_NAME，且名稱須以 _test 結尾。
-只有使用 --prod 時，才讀取 DB_NAME，並依 ADR-0001 使用 root 寫入正式資料庫。
+只有使用 --prod 時，才讀取 DB_NAME，寫入正式資料庫。
 
-    uv run python seed_directory.py                       # 預設：_test 資料庫
-    DB_USER=root DB_PASSWORD=... uv run python seed_directory.py --prod   # 正式資料庫
+連線用寫入帳號 DB_WRITE_USER／DB_WRITE_PASSWORD：依 ADR-0001，正式站的 DB_USER 只能讀。
+school、teacher 兩張表已存在時只寫資料，寫入帳號就夠。表不存在時要建表，
+寫入帳號沒有 CREATE 權限，要把 DB_WRITE_USER／DB_WRITE_PASSWORD 換成 root 再執行。
+
+    uv run python seed_directory.py            # 預設：_test 資料庫
+    uv run python seed_directory.py --prod     # 正式資料庫
 
 場域字串：
 SCHOOLS 的第一欄是既有六張表的 join key、Unity POST 的 payload 欄位與查詢參數。
@@ -99,6 +103,15 @@ def _resolve_target() -> str:
     return name
 
 
+def _table_exists(cursor, table: str) -> bool:
+    cursor.execute(
+        "SELECT COUNT(*) AS n FROM information_schema.TABLES "
+        "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s",
+        [table],
+    )
+    return cursor.fetchone()["n"] > 0
+
+
 def _generate_readable_password() -> str:
     """產生長度適合人工抄寫的隨機密碼，供管理者交給老師。"""
     return secrets.token_urlsafe(9)
@@ -117,8 +130,10 @@ def seed(connection) -> tuple[int, int, list[tuple[str, str, str, str]]]:
     from auth import hash_password, teacher_account
 
     with connection.cursor() as cursor:
-        cursor.execute(CREATE_SCHOOL)
-        cursor.execute(CREATE_TEACHER)
+        # 正式站的寫入帳號沒有 CREATE 權限，表已存在時連 IF NOT EXISTS 也會被拒，所以先查。
+        for table, create_sql in (("school", CREATE_SCHOOL), ("teacher", CREATE_TEACHER)):
+            if not _table_exists(cursor, table):
+                cursor.execute(create_sql)
 
         cursor.executemany(
             """
@@ -164,9 +179,9 @@ def seed(connection) -> tuple[int, int, list[tuple[str, str, str, str]]]:
 def main() -> None:
     target_db = _resolve_target()
     os.environ["DB_NAME"] = target_db
-    from db import get_connection
+    from db import get_write_connection
 
-    with get_connection() as connection:
+    with get_write_connection() as connection:
         school_count, teacher_count, new_credentials = seed(connection)
 
     print(f"已補齊 {target_db}：school {school_count} 筆、teacher {teacher_count} 筆。")

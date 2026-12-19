@@ -27,12 +27,12 @@
 
 ## 環境術語
 
-- **正式庫(production)** — `AttentionLessonPlan`,遠端 MariaDB。**現況:沒有真實研究資料**(2026-07-10 查證時只有 5 筆佔位測試資料;之後陸續灌入 `seed.py` 的假資料),團隊視其為可拋棄。因此 mock data 可經 `seed.py --prod` 灌入(先清空再灌)。日後若真的裝進真實研究資料,此決定需重新檢視——屆時假資料應改帶可撿回的標記,勿與真資料混灌。
+- **正式庫(production)** — `AttentionLessonPlan`,Railway `WebGames` 專案的 `mariadb` 服務。**現況:全部是 DEMO 假資料**(48 位學生、16 位老師的帳號,成績由 `seed.py --prod --scores-only` 產生),之後會放真實收案資料,收案前要清掉 DEMO 資料(見 issue #121)。不要跑不帶 `--scores-only` 的 `seed.py --prod`:它會清空全部學生帳號。真資料進來後 `--prod` 一律不能再用,#121 會把它拿掉。細節見 `README.md`「Railway 站登入帳號」。
 - **測試庫(test DB)** — `AttentionLessonPlan_test`,名稱以 `_test` 結尾。測試套件每次跑會清空它;`tests/conftest.py` 拒絕在非 `_test` 庫上執行。
 
 ## 存取帳號(最小權限,見 [ADR-0001](docs/adr/0001-least-privilege-db-accounts.md))
 
 - **`app_ro`** — 只 `SELECT`,綁正式庫。部署的 GET API 用它,也用它查 `login_session` 驗證 token。
 - **`seeder`** — `SELECT/INSERT/UPDATE/DELETE/CREATE/ALTER`,**只**綁測試庫 `_test`。`seed.py`(預設)與測試套件用它。刻意不給正式庫,擋掉「測試帳號毀掉真資料」。
-- **`root`** — 全權,只留人工維運;正式庫的灌注(`seed.py --prod`)走它。
-- **`game_writer`** — 後端所有寫入用的帳號:成績(`INSERT`/`UPDATE`,第 6 關會覆寫第 3 關的中途存檔)、登入與 heartbeat(`login_session`)、遊戲鎖(`game_lock`)。完整權限表見 `README.md`「資料庫帳號與權限」。DB 帳密只放伺服器端,不上受試者機器。
+- **`root`** — 全權,只留人工維運:改表結構、建帳號。
+- **`game_writer`** — 後端所有寫入用的帳號,正式庫整庫 `SELECT/INSERT/UPDATE/DELETE`,不能改表結構:成績(第 6 關會覆寫第 3 關的中途存檔)、登入與 heartbeat(`login_session`)、遊戲鎖(`game_lock`)。`manage_passwords.py`、`seed_directory.py` 也用它。完整權限表見 `README.md`「資料庫帳號與權限」。DB 帳密只放伺服器端,不上受試者機器。

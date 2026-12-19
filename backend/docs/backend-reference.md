@@ -254,8 +254,8 @@ student ──┘
 ### 3.3 資料庫帳號
 
 依最小權限拆分（見 [ADR-0001](adr/0001-least-privilege-db-accounts.md)）：`app_ro`（讀，正式庫）、
-`game_writer`（成績、登入、遊戲鎖的寫入，正式庫；權限表見 `README.md`「資料庫帳號與權限」）、`seeder`（全權，只能 `_test`）、`root`（全權，人工維運用）。
-Railway 的部署沒有拆分，讀寫都用同一個 `webgames` 帳號（見 `README.md`「資料庫帳號與權限」）。
+`game_writer`（整庫讀寫、不能改表結構，正式庫；成績、登入、遊戲鎖都走它）、`seeder`（讀寫加 `CREATE`、`ALTER`，只能 `_test`）、
+`root`（全權，人工維運用）。權限表與 Railway 的設定見 `README.md`「資料庫帳號與權限」。
 
 ### 3.4 怎麼幫一個人設密碼／查帳號
 

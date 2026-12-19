@@ -3,7 +3,8 @@
 seed_directory.py 用於批次指派帳號。本腳本用於忘記密碼、人員變更或新增學生等單筆操作。
 
 預設使用 TEST_DB_NAME 指定的資料庫，名稱須以 _test 結尾。
-操作正式資料庫時，須加入 --prod，改讀 DB_NAME，並依 ADR-0001 使用 root 寫入。
+操作正式資料庫時，須加入 --prod，改讀 DB_NAME。
+連線用寫入帳號 DB_WRITE_USER／DB_WRITE_PASSWORD：依 ADR-0001，正式站的 DB_USER 只能讀。
 
     uv run python manage_passwords.py teacher <school> <name> <new_password>
     uv run python manage_passwords.py student <school> <studentKey> <new_password>
@@ -118,9 +119,9 @@ def main() -> None:
 
     target_db = _resolve_target(sys.argv[1:])
     os.environ["DB_NAME"] = target_db
-    from db import get_connection
+    from db import get_write_connection
 
-    with get_connection() as connection:
+    with get_write_connection() as connection:
         if role == "teacher":
             account = set_teacher_password(connection, school, identifier, new_password)
         else:
