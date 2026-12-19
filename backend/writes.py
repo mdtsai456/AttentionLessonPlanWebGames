@@ -10,7 +10,7 @@ import pymysql
 
 from auth import token_digest
 from db import get_write_connection
-from queries import CORE_STAT_COLUMNS, GAME_RESULT_TABLES
+from queries import CORE_STAT_COLUMNS, GAME_RESULT_TABLES, RESULT_EXTRA_COLUMNS
 
 
 def insert_session_with_stats(
@@ -49,10 +49,12 @@ def insert_session_with_stats(
              mode, pair_id, current_day, end_time)
         VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
     """
-    stat_placeholders = ", ".join(["%s"] * len(CORE_STAT_COLUMNS))
+    # 共同統計欄位之外，DAT／EFT 另寫 assets_used（RESULT_EXTRA_COLUMNS）。
+    result_columns = CORE_STAT_COLUMNS + RESULT_EXTRA_COLUMNS.get(table_name, ())
+    stat_placeholders = ", ".join(["%s"] * len(result_columns))
     result_sql = f"""
         INSERT INTO {table_name}
-            (grade, case_id, school, uuid, {", ".join(CORE_STAT_COLUMNS)})
+            (grade, case_id, school, uuid, {", ".join(result_columns)})
         VALUES (%s, %s, %s, %s, {stat_placeholders})
     """
 
@@ -73,7 +75,7 @@ def insert_session_with_stats(
         case_id,
         school,
         session_id,
-        *[stats.get(column) for column in CORE_STAT_COLUMNS],
+        *[stats.get(column) for column in result_columns],
     ]
 
     with get_write_connection() as connection:
@@ -115,7 +117,12 @@ def upgrade_session_stats(
     if new_stage is None:
         return False
 
-    stat_assignments = ", ".join(f"r.{column} = %s" for column in CORE_STAT_COLUMNS)
+    extra_columns = RESULT_EXTRA_COLUMNS.get(table_name, ())
+    # 額外欄位沒帶值（例如第 6 關是舊版前端送的）就保留第 3 關已存的值，不蓋成 NULL。
+    stat_assignments = ", ".join(
+        [f"r.{column} = %s" for column in CORE_STAT_COLUMNS]
+        + [f"r.{column} = COALESCE(%s, r.{column})" for column in extra_columns]
+    )
     sql = f"""
         UPDATE {table_name} AS r
         JOIN assessment_result AS a
@@ -126,7 +133,7 @@ def upgrade_session_stats(
           AND (r.stage IS NULL OR r.stage < %s)
     """
     params = [
-        *[stats.get(column) for column in CORE_STAT_COLUMNS],
+        *[stats.get(column) for column in CORE_STAT_COLUMNS + extra_columns],
         end_time,
         grade,
         case_id,

@@ -91,7 +91,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 
 | 方法 | 路徑 | 驗證 | 說明 |
 |---|---|---|---|
-| POST | `/api/sessions` | 學生（本人） | 接收 Unity GameData，寫入一場遊戲結果，成功回 `201 {sessionId}`。`data.grade`／`caseId`／`school` 必須是 Authorization 本人；雙人另帶 `X-Partner-Authorization`（見 `unity-integration-guide.md`）。核心 stat 不是有限數字（`NaN`／`Infinity`／陣列／物件）回 `400` |
+| POST | `/api/sessions` | 學生（本人） | 接收 Unity GameData，寫入一場遊戲結果，成功回 `201 {sessionId}`。`data.grade`／`caseId`／`school` 必須是 Authorization 本人；雙人另帶 `X-Partner-Authorization`（見 `unity-integration-guide.md`）。核心 stat 不是有限數字（`NaN`／`Infinity`／陣列／物件）回 `400`。動物追擊令與漂浮泡泡另帶 `data.assets`（這一局看到的素材圖，見 2.3 的 `assets_used`）；沒帶或格式不對都照收成績，該欄存 NULL |
 
 ### 1.7 遊戲鎖、手錶專心判定與學生素材
 
@@ -208,6 +208,12 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 專屬欄位數：`dat_result` +13、`dccs_result` +7、`eft_result` +10、`im_result` +11、
 `tgame_result` +1（`TGame_obstacleHitCount`）。目前 API 不回傳這些專屬欄位，只回
 上表的核心 5 欄與 5 個共同欄位（見 `models.GameStats`）。
+
+`dat_result`、`eft_result` 另有 `assets_used`（text NULL，2026-12-19 加入，#154）：這一局看到的素材圖，
+JSON 字串，例如 `{"shown":["貓-20261218.png","builtin:dog.png"],"fallback":null}`。`shown` 依出現順序、
+不重複，上傳的圖記檔名，內建圖片記 `builtin:` 加檔名；`fallback` 是改用內建圖片的原因
+（`asset-timeout`、`asset-unavailable`、`image-failed` 或 `null`）；`failed` 是載不到的上傳圖，空的不存。
+由 `POST /api/sessions` 的 `data.assets` 驗證後寫入（`assets_used.py`），格式不對存 NULL。API 與匯出目前都不回傳。
 
 ### 2.4 關係一句話版
 

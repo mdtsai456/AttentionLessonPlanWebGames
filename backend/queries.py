@@ -30,6 +30,13 @@ CORE_STAT_COLUMNS = (
     "focus_ms",
 )
 
+# 只有部分遊戲的細部表才有的欄位，POST /api/sessions 寫入，/report 不讀。
+# assets_used：這一局看到的素材圖（JSON 字串，見 assets_used.py，#154）。
+RESULT_EXTRA_COLUMNS: dict[str, tuple[str, ...]] = {
+    "dat_result": ("assets_used",),
+    "eft_result": ("assets_used",),
+}
+
 
 def fetch_assessment_rows(
     grade: str,

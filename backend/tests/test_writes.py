@@ -322,3 +322,76 @@ def test_insert_session_with_stats_preserves_write_error_when_rollback_fails(
 
     assert connection.rolled_back is True
     assert connection.committed is False
+
+
+# 素材紀錄（#154）：只有 dat_result／eft_result 有 assets_used。以記錄 SQL 的假連線檢查，不需要資料庫。
+class RecordingConnection:
+    def __init__(self) -> None:
+        self.statements: list[tuple[str, list[Any]]] = []
+
+    @contextmanager
+    def cursor(self):
+        yield self
+
+    def execute(self, sql: str, params: list[Any]) -> int:
+        self.statements.append((" ".join(sql.split()), list(params)))
+        return 1
+
+    def commit(self) -> None:
+        pass
+
+    def rollback(self) -> None:
+        pass
+
+
+@pytest.fixture
+def recording_connection(monkeypatch):
+    connection = RecordingConnection()
+
+    @contextmanager
+    def connect():
+        yield connection
+
+    monkeypatch.setattr(writes, "get_write_connection", connect)
+    return connection
+
+
+ASSETS_JSON = '{"shown":["a.png"],"fallback":null}'
+
+
+@pytest.mark.parametrize(("game_type", "table"), [("DAT", "dat_result"), ("EFT", "eft_result")])
+def test_insert_writes_assets_used_for_dat_and_eft(recording_connection, game_type, table):
+    writes.insert_session_with_stats(
+        "G1", "S03", SCHOOL, START, game_type, 1, END, {**STATS, "assets_used": ASSETS_JSON}
+    )
+
+    sql, params = recording_connection.statements[1]
+    assert sql.startswith(f"INSERT INTO {table} ")
+    assert "assets_used" in sql
+    assert params[-1] == ASSETS_JSON
+
+
+def test_insert_leaves_assets_used_out_for_other_games(recording_connection):
+    writes.insert_session_with_stats("G1", "S03", SCHOOL, START, "DCCS", 1, END, STATS)
+
+    sql, _ = recording_connection.statements[1]
+    assert "assets_used" not in sql
+
+
+def test_upgrade_keeps_stored_assets_when_new_value_is_missing(recording_connection):
+    writes.upgrade_session_stats(
+        "11111111-1111-4111-8111-111111111111", "G1", "S03", SCHOOL, "EFT", END, {**STATS, "stage": 6}
+    )
+
+    sql, params = recording_connection.statements[0]
+    assert "r.assets_used = COALESCE(%s, r.assets_used)" in sql
+    assert None in params
+
+
+def test_upgrade_leaves_assets_used_out_for_other_games(recording_connection):
+    writes.upgrade_session_stats(
+        "11111111-1111-4111-8111-111111111111", "G1", "S03", SCHOOL, "DCCS", END, {**STATS, "stage": 6}
+    )
+
+    sql, _ = recording_connection.statements[0]
+    assert "assets_used" not in sql

@@ -103,6 +103,7 @@ CREATE TABLE IF NOT EXISTS `dat_result` (
   `DAT_correctMathAnswer` int(11) DEFAULT NULL,
   `DAT_correctColorMatch` int(11) DEFAULT NULL,
   `DAT_correctColorText` int(11) DEFAULT NULL,
+  `assets_used` text DEFAULT NULL,
   PRIMARY KEY (`grade`,`case_id`,`school`,`uuid`),
   CONSTRAINT `fk_dat_assessment` FOREIGN KEY (`grade`, `case_id`, `school`, `uuid`)
     REFERENCES `assessment_result` (`grade`, `case_id`, `school`, `uuid`)
@@ -134,6 +135,7 @@ CREATE TABLE IF NOT EXISTS `eft_result` (
   `EFT_correctColorDistractionCount` int(11) DEFAULT NULL,
   `EFT_correctDottedLineCount` int(11) DEFAULT NULL,
   `EFT_correctMovingBubbleCount` int(11) DEFAULT NULL,
+  `assets_used` text DEFAULT NULL,
   PRIMARY KEY (`grade`,`case_id`,`school`,`uuid`),
   CONSTRAINT `fk_eft_assessment` FOREIGN KEY (`grade`, `case_id`, `school`, `uuid`)
     REFERENCES `assessment_result` (`grade`, `case_id`, `school`, `uuid`)

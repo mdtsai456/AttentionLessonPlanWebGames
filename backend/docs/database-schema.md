@@ -7,6 +7,8 @@ MariaDB。11 張表：3 張「參照 / 名冊」+ 1 張「登入憑證」+ 1 張
 - 2026-11-13：新增 `game_lock`（同帳號兩個分頁不能同時玩同一款遊戲），**已在測試庫與正式庫建立**。
   SQL 見下方「2026-11-13：新增 `game_lock`」；決策脈絡見 [`adr/0006`](adr/0006-game-lock.md)。
 - API 層的濃縮總覽（含端點）：[`backend-reference.md`](backend-reference.md)
+- 2026-12-19：`dat_result`、`eft_result` 各加 `assets_used`（每局看到的素材圖，#154）。
+  SQL 與上線順序見下方「2026-12-19：`assets_used`」。
 - 2026-09-29：五張 `*_result` 各加 5 個共同欄位（`level_accuracy`、`avg_reaction_ms`、
   `question_count`、`aim_ratio`、`focus_ms`）。Railway 的庫到 2026-12-16 才補上。
   SQL 見下方「2026-09-29：五張 `*_result` 各加 5 欄」。
@@ -134,6 +136,28 @@ erDiagram
 > 若日後要「每位老師各帶一部分學生」，才需要 `student.teacher_id` 或 `teacher_student` 表。
 
 ---
+
+## 2026-12-19：`assets_used`（#154）
+
+動物追擊令與漂浮泡泡每一局把學生實際看到的圖記下來，之後分析時才知道成績是在哪些圖片下打出來的
+（老師上傳的素材或內建圖片，以及有沒有因為素材服務出錯而改用內建）。只加在 `dat_result`、`eft_result`：
+
+| 欄位 | 型別 | 說明 |
+|---|---|---|
+| `assets_used` | text | JSON 字串，例如 `{"shown":["貓-20261218.png","builtin:dog.png"],"fallback":null}`。格式見 [`backend-reference.md`](backend-reference.md) 2.3；舊資料、舊前端、格式不對都是 NULL |
+
+上線順序（Railway 會在 `main` 一更新就部署，新版後端寫入時就要有這個欄位，所以先加欄位再合併）：
+
+1. 在 Railway 的 mariadb 服務手動建一份磁碟區備份（見 `README.md`「備份與還原」）。
+2. 用 `root` 對 `AttentionLessonPlan` 與 `AttentionLessonPlan_test` 各執行一次：
+
+   ```sql
+   ALTER TABLE dat_result ADD COLUMN IF NOT EXISTS assets_used text DEFAULT NULL;
+   ALTER TABLE eft_result ADD COLUMN IF NOT EXISTS assets_used text DEFAULT NULL;
+   ```
+
+   兩句都只在表尾加一個可為 NULL 的欄位，既有資料不變，舊版後端照常運作（它不寫這一欄）。
+3. 確認兩個庫都有這一欄後再合併。
 
 ## 2026-09-29：五張 `*_result` 各加 5 欄
 

@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import datetime, timedelta, timezone
 
 import pymysql
@@ -23,7 +24,9 @@ MIDWAY_END_MS = START_MS + 180_000
 FINAL_END_MS = START_MS + 420_000
 
 
-def payload(stage: int, end_ms: int, correct: int, submission_id: str | None = SUBMISSION_ID) -> dict:
+def payload(
+    stage: int, end_ms: int, correct: int, submission_id: str | None = SUBMISSION_ID, assets: dict | None = None
+) -> dict:
     data = {
         "grade": "G1",
         "caseId": "S03",
@@ -43,6 +46,8 @@ def payload(stage: int, end_ms: int, correct: int, submission_id: str | None = S
     }
     if submission_id is not None:
         data["submissionId"] = submission_id
+    if assets is not None:
+        data["assets"] = assets
     return {"lessonId": "1140908_EFT", "data": data}
 
 
@@ -134,7 +139,7 @@ def owner_client(client, db, login_as_student):
 
 def stored(db, session_id):
     rows = db.query(
-        "SELECT a.start_time, a.end_time, r.stage, r.correct_count, r.level_accuracy "
+        "SELECT a.start_time, a.end_time, r.stage, r.correct_count, r.level_accuracy, r.assets_used "
         "FROM assessment_result a JOIN eft_result r "
         "ON a.grade = r.grade AND a.case_id = r.case_id AND a.school = r.school AND a.uuid = r.uuid "
         "WHERE a.uuid = %s",
@@ -190,3 +195,44 @@ def test_different_plays_stay_separate_rows(owner_client, db):
     assert first.status_code == second.status_code == 201
     assert first.json()["sessionId"] != second.json()["sessionId"]
     assert db.query("SELECT COUNT(*) AS n FROM assessment_result") == [{"n": 2}]
+
+
+# 素材紀錄（#154）：中場先記到第 3 關看過的圖，打完用第 6 關的紀錄更新同一列。
+MIDWAY_ASSETS = {"shown": ["a.png"], "fallback": None}
+FINAL_ASSETS = {"shown": ["a.png", "b.png"], "fallback": None}
+
+
+def test_assets_used_is_stored_and_upgraded_with_final(owner_client, db):
+    midway = owner_client.post("/api/sessions", json=payload(3, MIDWAY_END_MS, correct=12, assets=MIDWAY_ASSETS))
+    final = owner_client.post("/api/sessions", json=payload(6, FINAL_END_MS, correct=30, assets=FINAL_ASSETS))
+
+    assert midway.status_code == final.status_code == 201
+    row = stored(db, midway.json()["sessionId"])
+    assert row["stage"] == 6
+    assert row["assets_used"] == '{"shown":["a.png","b.png"],"fallback":null}'
+
+
+def test_final_without_assets_keeps_midway_assets(owner_client, db):
+    """中場是新版前端送的、打完時換成舊版（或第 6 關的 assets 格式壞掉）：保留中場的紀錄。"""
+    midway = owner_client.post("/api/sessions", json=payload(3, MIDWAY_END_MS, correct=12, assets=MIDWAY_ASSETS))
+    final = owner_client.post("/api/sessions", json=payload(6, FINAL_END_MS, correct=30))
+
+    assert midway.status_code == final.status_code == 201
+    row = stored(db, midway.json()["sessionId"])
+    assert row["stage"] == 6
+    assert row["assets_used"] == '{"shown":["a.png"],"fallback":null}'
+
+
+def test_old_client_without_assets_stores_null(owner_client, db):
+    response = owner_client.post("/api/sessions", json=payload(6, FINAL_END_MS, correct=30))
+
+    assert response.status_code == 201
+    assert stored(db, response.json()["sessionId"])["assets_used"] is None
+
+
+def test_assets_with_chinese_names_round_trip(owner_client, db):
+    assets = {"shown": ["貓-20261218.png", "builtin:箭頭00.png"], "fallback": "image-failed", "failed": ["狗.png"]}
+    response = owner_client.post("/api/sessions", json=payload(6, FINAL_END_MS, correct=30, assets=assets))
+
+    assert response.status_code == 201
+    assert json.loads(stored(db, response.json()["sessionId"])["assets_used"]) == assets
