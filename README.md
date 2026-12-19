@@ -115,7 +115,7 @@ python tools/build_manifest.py
 - 頁面在 `/app/` 底下，API 走同一個網域的 `/api`，不需要設定 `CORS_ALLOW_ORIGINS`。
 - 後端只提供白名單內的前端目錄（見 `backend/main.py`），不會提供 `backend/`、`tests/`、`tools/`；每個回應都帶安全標頭。
 - 登入帳號與維運方式見 [`backend/README.md`](backend/README.md) 的「Railway 站登入帳號」。
-- 動物追擊令、漂浮泡泡的學生素材放在另一個服務：素材平台（Railway 專案 `AttentionLessonPlan`，原始碼 `mdtsai456/AttentionLessonPlan`）。後端 `/api/assets/me` 用學生的登入帳號向它查，位址設在 `webgames` 服務的環境變數 `ASSET_API_BASE`，沒設就一律用內建圖片。上傳素材時要選學生的**登入帳號**（例如 `S017`），不是場域內的個案編號。
+- 動物追擊令、漂浮泡泡的學生素材放在另一個服務：素材平台（Railway 專案 `AttentionLessonPlan`，原始碼 `mdtsai456/AttentionLessonPlan`）。後端 `/api/assets/me` 用學生的登入帳號向它查，位址設在 `webgames` 服務的環境變數 `ASSET_API_BASE`，沒設就一律用內建圖片。上傳素材時要填學生的**登入帳號**（例如 `S017`），不是場域內的個案編號；素材平台收所有登入帳號，沒有 `S100` 的上限。
 
 前端若另外放在別的網域，要用 `window.API_BASE_URL` 指定後端位址，並在後端的 `CORS_ALLOW_ORIGINS` 放行該網域（只填 origin，不含路徑或結尾斜線，多個用逗號分隔）。
 

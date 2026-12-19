@@ -103,7 +103,7 @@ def my_assets(identity: Identity = Depends(require_student)) -> StudentAssetsRes
         logger.warning("ASSET_API_BASE 未設定，學生素材一律回空清單")
         return _response()
     except urllib.error.HTTPError as exc:
-        # 400 多半是帳號不在素材服務收的範圍（S001～S100）。
+        # 400：素材服務不接受這個帳號的格式。WebGames 產生的帳號（S001、S1000…）它都收（#119）。
         logger.warning("素材服務回 HTTP %s，改用內建圖片", exc.code)
         return _response()
     # HTTPException：回應到一半斷線或狀態列壞掉，urlopen 不會包成 URLError。

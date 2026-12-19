@@ -213,8 +213,8 @@ def test_unconfigured_service_returns_empty_lists_without_any_request(student_cl
     assert "ASSET_API_BASE" in caplog.text
 
 
-def test_account_outside_service_range_gives_empty_lists_and_logs_no_account(student_client, monkeypatch, caplog):
-    """素材服務只收 S001～S100，其他帳號回 400。log 只記狀態碼，不記帳號。"""
+def test_account_rejected_by_service_gives_empty_lists_and_logs_no_account(student_client, monkeypatch, caplog):
+    """素材服務不接受帳號格式時回 400。後端改用內建圖片；log 只記狀態碼，不記帳號。"""
 
     def rejected(request, timeout):
         raise urllib.error.HTTPError(request.full_url, 400, "Bad Request", {}, io.BytesIO(b""))
