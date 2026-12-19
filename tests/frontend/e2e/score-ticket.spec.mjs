@@ -1,0 +1,151 @@
+// 成績開局票（#147）：別人在這台電腦埋的待送成績送不進去；同一位學生改天在這台電腦登入，補送照常。
+// 假後端（server.mjs、recordWrites）只收本人這一局的票（fake-ticket.mjs）。
+import { test, expect } from '@playwright/test';
+import { STUDENT, loginAs, recordWrites, waitForPageScripts } from './helpers.mjs';
+import { fakeTicket } from '../fake-ticket.mjs';
+
+const MINE = { grade: 'G9', caseId: 'S99', school: 'TEST' };
+// 另一位學生（server.mjs 的 alternate-token：G8／S77／T2）。
+const ALTERNATE = {
+  user_role: 'student', login_role: 'student', game_mode: 'single',
+  token: 'alternate-token', student1_token: 'alternate-token', student1_key: 'G8_S77',
+  student1_case: 'S77', student1_grade: 'G8', student1_school: 'T2', student1_day: '2',
+  grade: 'G8', caseId: 'S77', school: 'T2', current_day: '2', currentDay: '2',
+};
+
+const sessionsOf = (writes) => writes.filter((request) => /\/api\/sessions$/.test(request.url));
+const stored = (page, prefix) => page.evaluate((keyPrefix) => Object.keys(localStorage)
+  .filter((key) => key.startsWith(keyPrefix)).sort().map((key) => JSON.parse(localStorage.getItem(key))), prefix);
+const failedDialog = (page) => page.getByRole('alertdialog', { name: '成績還沒存好' });
+
+function score(lessonId, submissionId, extra = {}) {
+  return {
+    lessonId,
+    data: {
+      ...MINE, currentDay: 3, startTime: 1765000000000, endTime: 1765000060000, mode: 'single', submissionId,
+      stats: [{ apiname: 'EFT_stage', value: 3 }],
+    },
+    ...extra,
+  };
+}
+
+/** 以 session 登入，把 entries（key → 成績）放進 localStorage，開選遊戲頁並等載入時的補送結束。 */
+async function openSelectWith(page, session, entries) {
+  await loginAs(page, session);
+  await page.evaluate((items) => {
+    localStorage.clear();
+    Object.entries(items).forEach(([key, payload]) => localStorage.setItem(key, JSON.stringify(payload)));
+  }, entries);
+  await page.goto('Select/index.html');
+  await waitForPageScripts(page);
+  await page.evaluate(() => window.WebGameOutbox.flush());
+}
+
+test('替別的學生埋沒有票的待送成績：那位學生登入後補送被退回，列在被退回', async ({ page }) => {
+  const writes = await recordWrites(page);
+  await openSelectWith(page, STUDENT, {
+    webgame_pending_1: score('1140908_EFT', crypto.randomUUID()),
+    dccs_pending_1: score('lesson_DCCS', crypto.randomUUID()),
+  });
+  await expect.poll(() => sessionsOf(writes).length).toBe(2);
+  await expect.poll(() => stored(page, 'webgame_rejected_')).toHaveLength(1);
+  await expect.poll(() => stored(page, 'dccs_rejected_')).toHaveLength(1);
+  expect(await stored(page, 'webgame_pending_')).toEqual([]);
+  expect(await stored(page, 'dccs_pending_')).toEqual([]);
+  await expect(page.locator('#unsent-notice')).toContainText('這台電腦有 2 筆成績沒有存進系統，請告訴老師。');
+  expect(sessionsOf(writes)).toHaveLength(2);
+});
+
+test('抄來的票換一局不能用', async ({ page }) => {
+  const writes = await recordWrites(page);
+  const copiedFrom = crypto.randomUUID();
+  const forged = score('1140908_EFT', crypto.randomUUID(), { ticket: fakeTicket(MINE, 'EFT', copiedFrom) });
+  await openSelectWith(page, STUDENT, { webgame_pending_1: forged });
+  await expect.poll(() => sessionsOf(writes).length).toBe(1);
+  await expect.poll(() => stored(page, 'webgame_rejected_')).toEqual([forged]);
+  expect(await stored(page, 'webgame_pending_')).toEqual([]);
+});
+
+/** 漂浮泡泡單人打到中場（第 3 關存檔）。要先 loginAs。 */
+async function playEftToMidBreak(page) {
+  await page.clock.install();
+  await page.goto('EFT_single/EFT_single.html');
+  await waitForPageScripts(page);
+  await expect(page.locator('#bubble-field .bubble')).toHaveCount(3);
+  for (let stage = 1; stage <= 2; stage++) {
+    await page.clock.runFor(65_000);
+    await page.click('.shared-stage-clear-btn');
+  }
+  // 第 3 關（60 秒）一結束就存檔，存檔等票（3 秒）用的也是這個假時鐘：一次快轉過頭，
+  // 票還沒從網路回來就被判成逾時。快轉到快結束，再每次 1 秒，看到中場畫面就停，之後時間照真實速度走。
+  const midBreak = page.locator('#mid-break-modal');
+  await page.clock.runFor(55_000);
+  for (let step = 0; step < 15 && !(await midBreak.isVisible()); step++) await page.clock.runFor(1_000);
+  await expect(midBreak).toBeVisible();
+}
+
+test('漂浮泡泡：存檔時網路斷掉，別人登入不送，本人再登入補送成功', async ({ page }) => {
+  const writes = await recordWrites(page);
+  let offline = true;
+  const attempts = [];
+  await page.route('**/api/sessions', (route) => {
+    if (!offline) return route.fallback();
+    attempts.push(route.request().postDataJSON());
+    return route.abort();
+  });
+  await loginAs(page, STUDENT);
+  await page.evaluate(() => localStorage.clear());
+  await playEftToMidBreak(page);
+  await expect.poll(() => attempts.length).toBe(1);
+  await expect.poll(async () => (await stored(page, 'webgame_pending_')).length).toBe(1);
+  const [kept] = await stored(page, 'webgame_pending_');
+  const { submissionId } = kept.data;
+  expect(kept.ticket).toBe(fakeTicket(MINE, 'EFT', submissionId));
+  expect(attempts[0].ticket).toBe(kept.ticket);
+
+  await page.click('#btn-lobby');
+  await failedDialog(page).getByRole('button', { name: '先離開，之後補送', exact: true }).click();
+  await page.waitForURL('**/Select/index.html');
+  expect(sessionsOf(writes)).toHaveLength(0);
+
+  // 網路恢復。別的學生在這台電腦登入：不會用他的登入送這筆。
+  offline = false;
+  await loginAs(page, ALTERNATE);
+  await page.goto('Select/index.html');
+  await waitForPageScripts(page);
+  await page.evaluate(() => window.WebGameOutbox.flush());
+  expect(sessionsOf(writes)).toHaveLength(0);
+  expect((await stored(page, 'webgame_pending_')).map((entry) => entry.data.submissionId)).toEqual([submissionId]);
+
+  // 本人改天再登入：補送他自己的暫存，帶的是開局拿的那張票。
+  await loginAs(page, STUDENT);
+  await page.goto('Select/index.html');
+  await waitForPageScripts(page);
+  await expect.poll(() => sessionsOf(writes).length).toBe(1);
+  const sent = sessionsOf(writes)[0];
+  expect(sent.body.data.submissionId).toBe(submissionId);
+  expect(sent.body.ticket).toBe(fakeTicket(MINE, 'EFT', submissionId));
+  expect(sent.headers.authorization).toMatch(/^Bearer student-token\./);
+  await expect.poll(() => stored(page, 'webgame_pending_')).toEqual([]);
+  expect(await stored(page, 'webgame_rejected_')).toEqual([]);
+});
+
+test('開局拿票失敗、存檔時網路恢復：存檔時補拿到票並送成功', async ({ page }) => {
+  const writes = await recordWrites(page);
+  const ticketRequests = [];
+  await page.route('**/api/sessions/ticket', (route) => {
+    ticketRequests.push(route.request().postDataJSON());
+    if (ticketRequests.length === 1) return route.abort();
+    // 存檔時的票晚一點才回來（仍在 3 秒內）：等票不能被快轉的遊戲時鐘提早判成逾時。
+    return new Promise((resolve) => setTimeout(resolve, 500)).then(() => route.fallback());
+  });
+  await loginAs(page, STUDENT);
+  await page.evaluate(() => localStorage.clear());
+  await playEftToMidBreak(page);
+  await expect.poll(() => sessionsOf(writes).length).toBe(1);
+  const sent = sessionsOf(writes)[0].body;
+  expect(sent.ticket).toBe(fakeTicket(MINE, 'EFT', sent.data.submissionId));
+  expect(ticketRequests.map((request) => request.submissionId)).toEqual([sent.data.submissionId, sent.data.submissionId]);
+  await expect.poll(() => stored(page, 'webgame_pending_')).toEqual([]);
+  expect(await stored(page, 'webgame_rejected_')).toEqual([]);
+});

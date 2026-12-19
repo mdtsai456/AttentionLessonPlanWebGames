@@ -91,7 +91,8 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 
 | 方法 | 路徑 | 驗證 | 說明 |
 |---|---|---|---|
-| POST | `/api/sessions` | 學生（本人） | 接收 Unity GameData，寫入一場遊戲結果，成功回 `201 {sessionId}`。`data.grade`／`caseId`／`school` 必須是 Authorization 本人；雙人另帶 `X-Partner-Authorization`（見 `unity-integration-guide.md`）。核心 stat 不是有限數字（`NaN`／`Infinity`／陣列／物件）回 `400`。動物追擊令與漂浮泡泡另帶 `data.assets`（這一局看到的素材圖，見 2.3 的 `assets_used`）；沒帶或格式不對都照收成績，該欄存 NULL |
+| POST | `/api/sessions` | 學生（本人） | 接收 Unity GameData，寫入一場遊戲結果，成功回 `201 {sessionId}`。`data.grade`／`caseId`／`school` 必須是 Authorization 本人；雙人另帶 `X-Partner-Authorization`（見 `unity-integration-guide.md`）。核心 stat 不是有限數字（`NaN`／`Infinity`／陣列／物件）回 `400`。動物追擊令與漂浮泡泡另帶 `data.assets`（這一局看到的素材圖，見 2.3 的 `assets_used`）；沒帶或格式不對都照收成績，該欄存 NULL。payload 頂層要帶開局拿的 `ticket`（成績開局票，見 [ADR-0008](adr/0008-score-ticket.md)）：沒有、簽章錯、身分／遊戲／`submissionId` 不符、超過 30 天都回 `400`（`detail` 是 `缺少成績票`／`成績票無效`／`成績票與這筆成績不符`／`成績票已過期`），不寫入 |
+| POST | `/api/sessions/ticket` | 學生 | 開一局時拿這一局的成績開局票：本文 `{gameId, submissionId}`，回 `200 {ticket}`，不寫資料庫。票綁這位學生、遊戲與 `submissionId`，30 天內有效。`gameId` 不是五款遊戲之一、`submissionId` 不是 UUID 回 `400`。環境變數 `SCORE_TICKET_KEY`（簽章金鑰，至少 32 個字元）沒設時後端不啟動 |
 
 ### 1.7 遊戲鎖、手錶專心判定與學生素材
 
@@ -244,7 +245,8 @@ student ──┘
 | `models.py` | 所有 Pydantic 回應/請求模型 |
 | `queries.py` | 讀取用 SQL |
 | `writes.py` | 寫入用 SQL（Unity 場次、登入 token） |
-| `routers/sessions.py` | `POST /api/sessions`（Unity）、`GET /api/games` |
+| `routers/sessions.py` | `POST /api/sessions`（Unity）、`POST /api/sessions/ticket`、`GET /api/games` |
+| `score_ticket.py` | 成績開局票的簽發與驗證（HMAC，金鑰 `SCORE_TICKET_KEY`） |
 | `routers/students.py` | `/api/students`、`/sessions`、`/report` |
 | `routers/directory.py` | `/api/schools`、`/api/me/students`、`/api/teachers/{id}/students` |
 | `routers/auth.py` | 登入／登出端點 |

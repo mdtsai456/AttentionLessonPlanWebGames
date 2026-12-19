@@ -28,6 +28,8 @@ const STUDENTS = {
  */
 export async function setup(page, mode, submitOptions = {}) {
   const posts = [];
+  // 開局拿成績票（#147）的每一次請求：{ token, gameId, submissionId }。
+  const tickets = [];
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
 
@@ -76,6 +78,22 @@ export async function setup(page, mode, submitOptions = {}) {
     });
   });
 
+  // 拿成績票：票寫明是哪個 token、哪一局拿的，測試才能確認送出的成績帶的是本人這一局的票。
+  await page.route('**/api/sessions/ticket', async (route) => {
+    const token = (route.request().headers().authorization || '').replace(/^Bearer /, '');
+    const { gameId, submissionId } = route.request().postDataJSON();
+    tickets.push({ token, gameId, submissionId });
+    if (!STUDENTS[token]) {
+      await route.fulfill({ status: 401, contentType: 'application/json', body: '{}' });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ ticket: `test-ticket|${token}|${submissionId}` }),
+    });
+  });
+
   let releaseSubmit = () => {};
   const held = submitOptions.hold ? new Promise((resolve) => { releaseSubmit = resolve; }) : null;
 
@@ -93,7 +111,7 @@ export async function setup(page, mode, submitOptions = {}) {
     await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
   });
 
-  return { posts, pageErrors, releaseSubmit };
+  return { posts, pageErrors, releaseSubmit, tickets };
 }
 
 // 六關都可出題，整場打完最高到第 6 關（SPEC 4.11）。

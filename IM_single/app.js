@@ -383,7 +383,7 @@ function startGame(fromStage = 1) {
   firstStage = fromStage;
   savedStage = 0; // 新的一局，上一局存過哪關不算數
   savePromise = Promise.resolve();
-  playId = window.WebGameApi.uuid();
+  playId = window.WebGameApi.newSubmissionId();
   resultEl.classList.add("is-hidden");
   midwayPanel.classList.add("is-hidden");
   continueBtn.disabled = false;

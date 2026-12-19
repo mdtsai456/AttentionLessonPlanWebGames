@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { STUDENT, loginAs, recordWrites, HOME_URL } from './helpers.mjs';
+import { fakeTicket } from '../fake-ticket.mjs';
 async function ready(page) {
   await loginAs(page, STUDENT);
   await page.goto('Select/index.html');
@@ -9,15 +10,17 @@ async function ready(page) {
 test('DCCS 僅重送目前學生資料，其他人紀錄保留，暫存沒有 token', async ({ page }) => {
   const writes = await recordWrites(page);
   await ready(page);
-  const result = await page.evaluate(async () => {
+  // 自己的那筆代表真玩過的暫存：帶本人這一局的成績開局票（#147）。
+  const ticket = fakeTicket({ grade: 'G9', caseId: 'S99', school: 'TEST' }, 'DCCS', 'mine-play');
+  const result = await page.evaluate(async (ticket) => {
     localStorage.clear();
-    const mine = { lessonId: 'DCCS', data: { grade: 'G9', caseId: 'S99', school: 'TEST', mode: 'single' } };
+    const mine = { lessonId: 'DCCS', data: { grade: 'G9', caseId: 'S99', school: 'TEST', mode: 'single', submissionId: 'mine-play' }, ticket };
     const other = { ...mine, data: { ...mine.data, caseId: 'OTHER' } };
     localStorage.setItem('dccs_pending_1', JSON.stringify(other));
     localStorage.setItem('dccs_pending_2', JSON.stringify(mine));
     const results = await Promise.all([outbox.flushPendingResults(), outbox.flushPendingResults()]);
     return results[0];
-  });
+  }, ticket);
   expect(result).toEqual({ attempted: 1, sent: 1, failed: 0, rejected: 0 });
   expect(writes).toHaveLength(1);
   expect(writes[0].headers.authorization).toMatch(/^Bearer student-token\./);

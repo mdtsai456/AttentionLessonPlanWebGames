@@ -172,7 +172,7 @@ document.getElementById('mid-continue').addEventListener('click', () => {
 function startSession(startStage = 1) {
     secondHalf = startStage >= MID_STAGE + 1;
     pairId = window.WebGameApi.uuid();
-    playId = window.WebGameApi.uuid();
+    playId = window.WebGameApi.newSubmissionId();
     finished.fill(false);
     midWait.fill(false);
     midResume.fill(null);

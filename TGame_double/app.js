@@ -393,7 +393,7 @@ function startGame(rules = buildStageRules(), firstLevel = 1) {
   savePromise = Promise.resolve();
   stageSnapshots = {};
   session.pairId = window.WebGameApi.uuid();
-  session.playId = window.WebGameApi.uuid();
+  session.playId = window.WebGameApi.newSubmissionId();
   session.startedAt = window.WebGameRuntime.now();
   session.endReason = "";
   stageRules = rules;

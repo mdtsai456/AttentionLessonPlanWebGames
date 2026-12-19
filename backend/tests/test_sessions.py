@@ -15,6 +15,7 @@ import queries
 
 import main
 from routers import sessions
+from ticket_helpers import with_ticket
 
 
 
@@ -110,7 +111,7 @@ def test_post_session_returns_created_response(monkeypatch):
     )
 
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=dccs_payload())
+        response = client.post("/api/sessions", json=with_ticket(dccs_payload()))
 
     assert response.status_code == 201
     assert response.json() == {
@@ -128,7 +129,7 @@ def test_post_session_missing_core_stat_returns_400_without_writing(monkeypatch)
     payload["data"]["stats"] = [{"apiname": "DCCS_correct", "value": 10}]
 
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=payload)
+        response = client.post("/api/sessions", json=with_ticket(payload))
 
     assert response.status_code == 400
     assert response.json() == {"detail": "缺少必要統計：DCCS_wrong"}
@@ -153,7 +154,7 @@ def test_post_session_maps_each_unity_game_to_db_type(
         stat["apiname"] = stat["apiname"].replace("DCCS_", f"{game_name}_")
 
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=payload)
+        response = client.post("/api/sessions", json=with_ticket(payload))
 
     assert response.status_code == 201
     assert write_calls[0]["game_type"] == db_game_type
@@ -166,7 +167,7 @@ def test_post_session_stores_per_level_accuracy(write_calls):
     )
 
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=payload)
+        response = client.post("/api/sessions", json=with_ticket(payload))
 
     assert response.status_code == 201
     assert write_calls[0]["stats"]["level_accuracy"] == "1.0000,0.5000,0.0000"
@@ -197,7 +198,7 @@ def test_post_session_applies_reference_conversion_rules(write_calls):
     ]
 
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=payload)
+        response = client.post("/api/sessions", json=with_ticket(payload))
 
     assert response.status_code == 201
     assert write_calls[0].pop("session_id") == response.json()["sessionId"]
@@ -238,7 +239,7 @@ def _dat_double_payload(pair_id: str | None = "6f1c8e2a-3b7d-4e11-9a52-0c9d7f2b1
 
 def test_post_session_double_mode_passes_mode_and_pair_id_to_writer(write_calls):
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=_dat_double_payload())
+        response = client.post("/api/sessions", json=with_ticket(_dat_double_payload()))
 
     assert response.status_code == 201
     assert write_calls[0]["mode"] == "double"
@@ -247,7 +248,7 @@ def test_post_session_double_mode_passes_mode_and_pair_id_to_writer(write_calls)
 
 def test_post_session_without_mode_defaults_to_single(write_calls):
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=dccs_payload())
+        response = client.post("/api/sessions", json=with_ticket(dccs_payload()))
 
     assert response.status_code == 201
     assert write_calls[0]["mode"] == "single"
@@ -263,7 +264,7 @@ def test_post_session_double_mode_accepts_tgame(write_calls):
     payload["data"]["pairId"] = "p1"
 
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=payload)
+        response = client.post("/api/sessions", json=with_ticket(payload))
 
     assert response.status_code == 201
     assert write_calls[0]["mode"] == "double"
@@ -279,7 +280,7 @@ def test_post_session_double_mode_rejects_non_capable_game(write_calls):
     payload["data"]["pairId"] = "p1"
 
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=payload)
+        response = client.post("/api/sessions", json=with_ticket(payload))
 
     assert response.status_code == 400
     assert "雙人版僅支援" in response.json()["detail"]
@@ -288,7 +289,7 @@ def test_post_session_double_mode_rejects_non_capable_game(write_calls):
 
 def test_post_session_double_mode_without_pair_id_is_accepted(write_calls):
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=_dat_double_payload(pair_id=None))
+        response = client.post("/api/sessions", json=with_ticket(_dat_double_payload(pair_id=None)))
 
     assert response.status_code == 201
     assert write_calls[0]["mode"] == "double"
@@ -300,7 +301,7 @@ def test_post_session_single_mode_ignores_stray_pair_id(write_calls):
     payload["data"]["pairId"] = "should-be-ignored"
 
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=payload)
+        response = client.post("/api/sessions", json=with_ticket(payload))
 
     assert response.status_code == 201
     assert write_calls[0]["pair_id"] is None
@@ -309,8 +310,7 @@ def test_post_session_single_mode_ignores_stray_pair_id(write_calls):
 def test_post_session_rejects_overlong_pair_id(write_calls):
     with TestClient(main.app) as client:
         response = client.post(
-            "/api/sessions", json=_dat_double_payload(pair_id="x" * 37)
-        )
+            "/api/sessions", json=with_ticket(_dat_double_payload(pair_id="x" * 37)))
 
     assert response.status_code == 400
     assert response.json() == {"detail": "pairId 格式錯誤"}
@@ -323,14 +323,14 @@ def test_post_session_rejects_invalid_mode(write_calls, bad_mode):
     payload["data"]["mode"] = bad_mode
 
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=payload)
+        response = client.post("/api/sessions", json=with_ticket(payload))
 
     assert response.status_code == 422
     assert write_calls == []
 
 
 def test_post_session_double_mode_persisted_and_retrievable(client, db):
-    response = client.post("/api/sessions", json=_dat_double_payload())
+    response = client.post("/api/sessions", json=with_ticket(_dat_double_payload()))
 
     assert response.status_code == 201
     session_id = response.json()["sessionId"]
@@ -345,7 +345,7 @@ def test_post_session_missing_required_field_returns_422(write_calls, missing_fi
     del payload["data"][missing_field]
 
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=payload)
+        response = client.post("/api/sessions", json=with_ticket(payload))
 
     assert response.status_code == 422
     assert write_calls == []
@@ -357,7 +357,7 @@ def test_post_session_blank_identity_field_returns_422(write_calls, field):
     payload["data"][field] = "   "
 
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=payload)
+        response = client.post("/api/sessions", json=with_ticket(payload))
 
     assert response.status_code == 422
     assert write_calls == []
@@ -369,7 +369,7 @@ def test_post_session_rejects_unknown_or_invalid_game(write_calls, lesson_id):
     payload["lessonId"] = lesson_id
 
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=payload)
+        response = client.post("/api/sessions", json=with_ticket(payload))
 
     assert response.status_code == 400
     assert write_calls == []
@@ -382,7 +382,7 @@ def test_post_session_rejects_bool_core_value(write_calls, value):
     payload["data"]["stats"][0]["value"] = value
 
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=payload)
+        response = client.post("/api/sessions", json=with_ticket(payload))
 
     assert response.status_code == 400, response.text
     assert write_calls == []
@@ -393,7 +393,7 @@ def test_post_session_rejects_unconvertible_core_value(write_calls):
     payload["data"]["stats"][0]["value"] = "not-a-number"
 
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=payload)
+        response = client.post("/api/sessions", json=with_ticket(payload))
 
     assert response.status_code == 400
     assert write_calls == []
@@ -441,7 +441,7 @@ def test_post_session_rejects_infinite_optional_stat(write_calls, suffix):
     payload["data"]["stats"].append({"apiname": f"DCCS_{suffix}", "value": "Infinity"})
 
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=payload)
+        response = client.post("/api/sessions", json=with_ticket(payload))
 
     assert response.status_code == 400, response.text
     assert write_calls == []
@@ -452,7 +452,7 @@ def test_post_session_rejects_reversed_time_range(write_calls):
     payload["data"]["endTime"] = payload["data"]["startTime"] - 1
 
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=payload)
+        response = client.post("/api/sessions", json=with_ticket(payload))
 
     assert response.status_code == 400
     assert response.json() == {"detail": "endTime 不可早於 startTime"}
@@ -464,7 +464,7 @@ def test_post_session_accepts_equal_start_and_end_time(write_calls):
     payload["data"]["endTime"] = payload["data"]["startTime"]
 
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=payload)
+        response = client.post("/api/sessions", json=with_ticket(payload))
 
     assert response.status_code == 201
     assert write_calls[0]["end_time"] == write_calls[0]["start_time"]
@@ -475,7 +475,7 @@ def test_post_session_rejects_out_of_range_timestamp(write_calls):
     payload["data"]["startTime"] = 10**30
 
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=payload)
+        response = client.post("/api/sessions", json=with_ticket(payload))
 
     assert response.status_code == 400
     assert response.json() == {"detail": "時間戳記無效"}
@@ -503,7 +503,7 @@ def test_post_session_maps_write_errors_without_leaking_details(
     monkeypatch.setattr(sessions.writes, "insert_session_with_stats", fail_write)
 
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=dccs_payload())
+        response = client.post("/api/sessions", json=with_ticket(dccs_payload()))
 
     assert response.status_code == expected_status
     assert response.json() == {"detail": expected_detail}
@@ -518,7 +518,7 @@ def test_post_session_writes_session_retrievable_by_existing_api(
     payload["data"]["startTime"] += 123
     payload["data"]["endTime"] += 456
 
-    post_response = client.post("/api/sessions", json=payload)
+    post_response = client.post("/api/sessions", json=with_ticket(payload))
 
     assert post_response.status_code == 201
     session_id = post_response.json()["sessionId"]
@@ -575,7 +575,7 @@ def test_post_session_derives_session_uuid_from_submission_id(write_calls):
     payload["data"]["submissionId"] = SUBMISSION_ID
 
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=payload)
+        response = client.post("/api/sessions", json=with_ticket(payload))
 
     assert response.status_code == 201
     session_id = write_calls[0]["session_id"]
@@ -593,8 +593,8 @@ def test_post_session_same_student_resend_maps_to_same_session_uuid(write_calls)
     second["data"]["submissionId"] = SUBMISSION_ID.upper()
 
     with TestClient(main.app) as client:
-        assert client.post("/api/sessions", json=first).status_code == 201
-        assert client.post("/api/sessions", json=second).status_code == 201
+        assert client.post("/api/sessions", json=with_ticket(first)).status_code == 201
+        assert client.post("/api/sessions", json=with_ticket(second)).status_code == 201
 
     assert write_calls[0]["session_id"] == write_calls[1]["session_id"]
 
@@ -610,9 +610,9 @@ def test_post_session_different_students_same_submission_id_get_different_uuids(
     other_payload["data"]["submissionId"] = SUBMISSION_ID
 
     with TestClient(main.app) as client:
-        owner = client.post("/api/sessions", json=owner_payload)
+        owner = client.post("/api/sessions", json=with_ticket(owner_payload))
         other = client.post(
-            "/api/sessions", json=other_payload, headers={"Authorization": "Bearer other"}
+            "/api/sessions", json=with_ticket(other_payload), headers={"Authorization": "Bearer other"}
         )
 
     assert owner.status_code == other.status_code == 201
@@ -625,7 +625,7 @@ def test_post_session_without_submission_id_is_rejected(write_calls):
     del payload["data"]["submissionId"]
 
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=payload)
+        response = client.post("/api/sessions", json=with_ticket(payload))
 
     assert response.status_code == 422
     assert write_calls == []
@@ -637,7 +637,7 @@ def test_post_session_rejects_malformed_submission_id(write_calls, bad_id):
     payload["data"]["submissionId"] = bad_id
 
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=payload)
+        response = client.post("/api/sessions", json=with_ticket(payload))
 
     assert response.status_code == 400
     assert write_calls == []
@@ -657,7 +657,7 @@ def test_post_session_replayed_submission_id_is_accepted_without_new_row(monkeyp
     payload["data"]["submissionId"] = SUBMISSION_ID
 
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=payload)
+        response = client.post("/api/sessions", json=with_ticket(payload))
 
     assert response.status_code == 201
     # 回的是先前那一筆（同一個推導 UUID），不是原始 submissionId。
@@ -669,8 +669,8 @@ def test_post_session_retry_with_same_submission_id_stores_one_row(client, db):
     payload = dccs_payload()
     payload["data"]["submissionId"] = SUBMISSION_ID
 
-    first = client.post("/api/sessions", json=payload)
-    second = client.post("/api/sessions", json=payload)
+    first = client.post("/api/sessions", json=with_ticket(payload))
+    second = client.post("/api/sessions", json=with_ticket(payload))
 
     assert first.status_code == 201
     assert second.status_code == 201
@@ -695,8 +695,8 @@ def test_post_session_two_students_same_submission_id_store_distinct_uuids(
     other_payload["data"]["caseId"] = "S05"
     other_payload["data"]["submissionId"] = SUBMISSION_ID
 
-    owner = client.post("/api/sessions", json=owner_payload)
-    other = client.post("/api/sessions", json=other_payload, headers=other_headers)
+    owner = client.post("/api/sessions", json=with_ticket(owner_payload))
+    other = client.post("/api/sessions", json=with_ticket(other_payload), headers=other_headers)
 
     assert owner.status_code == other.status_code == 201
     owner_id, other_id = owner.json()["sessionId"], other.json()["sessionId"]
@@ -740,7 +740,7 @@ def _with_stat(suffix: str, value) -> dict:
 )
 def test_post_session_rejects_out_of_range_stat(write_calls, suffix, value):
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=_with_stat(suffix, value))
+        response = client.post("/api/sessions", json=with_ticket(_with_stat(suffix, value)))
 
     assert response.status_code == 422
     assert write_calls == []
@@ -752,7 +752,7 @@ def test_post_session_rejects_out_of_range_stat(write_calls, suffix, value):
 )
 def test_post_session_accepts_stat_on_range_boundary(write_calls, suffix, value):
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=_with_stat(suffix, value))
+        response = client.post("/api/sessions", json=with_ticket(_with_stat(suffix, value)))
 
     assert response.status_code == 201
 
@@ -762,7 +762,7 @@ def test_post_session_rejects_session_longer_than_two_hours(write_calls):
     payload["data"]["endTime"] = payload["data"]["startTime"] + 2 * 60 * 60 * 1000 + 1
 
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=payload)
+        response = client.post("/api/sessions", json=with_ticket(payload))
 
     assert response.status_code == 422
     assert write_calls == []
@@ -783,7 +783,7 @@ def _post_with_fast_clock(ahead_ms: int, duration_ms: int = 60_000):
     payload["data"]["startTime"] = payload["data"]["endTime"] - duration_ms
     before = _utc_now()
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=payload)
+        response = client.post("/api/sessions", json=with_ticket(payload))
     return response, before, _utc_now()
 
 
@@ -802,7 +802,7 @@ def test_post_session_keeps_times_that_are_not_in_the_future(write_calls):
     payload = dccs_payload()
 
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=payload)
+        response = client.post("/api/sessions", json=with_ticket(payload))
 
     assert response.status_code == 201
     assert write_calls[0]["start_time"] == sessions.ms_to_datetime(payload["data"]["startTime"])
@@ -869,7 +869,7 @@ def _post_from_device(clock_offset_ms: int, ended_ago_ms: int = 0, duration_ms: 
         payload["sentAt"] = sent_at
     before = _utc_now()
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=payload)
+        response = client.post("/api/sessions", json=with_ticket(payload))
     return response, sessions.ms_to_datetime(real_end_ms), before, _utc_now(), payload
 
 
@@ -935,7 +935,7 @@ def test_post_session_ignores_sent_at_earlier_than_end_time(write_calls):
     payload["sentAt"] = payload["data"]["endTime"] - 60 * 60_000
 
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=payload)
+        response = client.post("/api/sessions", json=with_ticket(payload))
 
     assert response.status_code == 201
     assert write_calls[0]["end_time"] == sessions.ms_to_datetime(payload["data"]["endTime"])
@@ -969,7 +969,7 @@ def test_post_session_double_mode_rejects_self_as_partner(write_calls):
     with TestClient(main.app) as client:
         response = client.post(
             "/api/sessions",
-            json=_dat_double_payload(),
+            json=with_ticket(_dat_double_payload()),
             headers={"X-Partner-Authorization": "Bearer owner"},
         )
 
@@ -988,7 +988,7 @@ def test_post_session_rejects_new_play_once_day_game_limit_is_reached(write_call
     monkeypatch.setattr(queries, "count_day_game_sessions", full)
 
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=dccs_payload())
+        response = client.post("/api/sessions", json=with_ticket(dccs_payload()))
 
     # 409 而不是 429：DCCS 的補送佇列會一直重送 429，卡住後面的成績。
     assert response.status_code == 409
@@ -1002,7 +1002,7 @@ def test_post_session_at_limit_still_accepts_resend_of_stored_play(write_calls, 
     )
 
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=dccs_payload())
+        response = client.post("/api/sessions", json=with_ticket(dccs_payload()))
 
     assert response.status_code == 201
 
@@ -1013,7 +1013,7 @@ def test_post_session_below_limit_is_accepted(write_calls, monkeypatch):
     )
 
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=dccs_payload())
+        response = client.post("/api/sessions", json=with_ticket(dccs_payload()))
 
     assert response.status_code == 201
 
@@ -1028,7 +1028,7 @@ def test_day_game_limit_counts_only_that_day_and_game(client, db):
             {**item, "apiname": item["apiname"].replace("DCCS_", f"{game}_")}
             for item in payload["data"]["stats"]
         ]
-        return client.post("/api/sessions", json=payload).status_code
+        return client.post("/api/sessions", json=with_ticket(payload)).status_code
 
     for _ in range(sessions.MAX_SESSIONS_PER_DAY_GAME):
         assert post(1) == 201
@@ -1053,7 +1053,7 @@ def test_post_session_passes_valid_assets_to_writer(write_calls, game_name):
     payload["data"]["assets"] = {"shown": ["貓.png", "builtin:dog.png"], "fallback": None}
 
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=payload)
+        response = client.post("/api/sessions", json=with_ticket(payload))
 
     assert response.status_code == 201
     assert write_calls[0]["stats"]["assets_used"] == '{"shown":["貓.png","builtin:dog.png"],"fallback":null}'
@@ -1065,7 +1065,7 @@ def test_post_session_with_bad_assets_still_accepts_score(write_calls, bad_asset
     payload["data"]["assets"] = bad_assets
 
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=payload)
+        response = client.post("/api/sessions", json=with_ticket(payload))
 
     assert response.status_code == 201
     assert write_calls[0]["stats"]["assets_used"] is None
@@ -1074,7 +1074,7 @@ def test_post_session_with_bad_assets_still_accepts_score(write_calls, bad_asset
 def test_post_session_without_assets_stores_null(write_calls):
     """舊前端與暫存中的舊成績沒有 assets。"""
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=_game_payload("EFT"))
+        response = client.post("/api/sessions", json=with_ticket(_game_payload("EFT")))
 
     assert response.status_code == 201
     assert write_calls[0]["stats"]["assets_used"] is None
@@ -1086,7 +1086,7 @@ def test_post_session_ignores_assets_for_other_games(write_calls, game_name):
     payload["data"]["assets"] = {"shown": ["a.png"], "fallback": None}
 
     with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=payload)
+        response = client.post("/api/sessions", json=with_ticket(payload))
 
     assert response.status_code == 201
     assert "assets_used" not in write_calls[0]["stats"]

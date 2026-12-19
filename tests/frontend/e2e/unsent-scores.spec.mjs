@@ -3,16 +3,16 @@
 import fs from 'node:fs';
 import { test, expect } from '@playwright/test';
 import { DOUBLE, STUDENT, loginAs, recordWrites } from './helpers.mjs';
+import { fakeTicket } from '../fake-ticket.mjs';
 
 const MINE = { grade: 'G9', caseId: 'S99', school: 'TEST' };
+// 代表真玩過的暫存：帶本人這一局的成績開局票（#147），補送時後端才收。
 function score(student, lessonId, extra = {}) {
-  return {
-    lessonId,
-    data: {
-      ...student, currentDay: 3, startTime: 1765000000000, endTime: 1765000060000, mode: 'single', submissionId: `${lessonId}-play`,
-      stats: [{ apiname: 'EFT_stage', value: 3 }], ...extra,
-    },
+  const data = {
+    ...student, currentDay: 3, startTime: 1765000000000, endTime: 1765000060000, mode: 'single', submissionId: `${lessonId}-play`,
+    stats: [{ apiname: 'EFT_stage', value: 3 }], ...extra,
   };
+  return { lessonId, data, ticket: fakeTicket(data, lessonId.split('_').pop(), data.submissionId) };
 }
 
 const notice = (page) => page.locator('#unsent-notice');

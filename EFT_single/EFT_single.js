@@ -24,7 +24,7 @@ const player = createEftPlayer({
     focusRestart: true,
     onGameStart: (startedAt) => {
         gameStartTime = startedAt;
-        playId = window.WebGameApi.uuid();
+        playId = window.WebGameApi.newSubmissionId();
     },
     onReset: () => {
         savedStage = 0;

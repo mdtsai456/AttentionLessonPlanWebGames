@@ -30,7 +30,7 @@ function score(student, stage, extra = {}) {
 }
 
 /** respond(payload, opts) 回傳 HTTP 狀態碼，或丟出錯誤（連不上）。 */
-function outbox({ stored = {}, bodies = [ME], mode = 'single', respond = () => 201, extra = {} } = {}) {
+function outbox({ stored = {}, bodies = [ME], mode = 'single', respond = () => 201, extra = {}, api = {} } = {}) {
   const storage = fakeStorage(stored);
   const calls = [];
   const same = (a, b) => a.grade === b.grade && a.caseId === b.caseId && a.school === b.school;
@@ -50,6 +50,7 @@ function outbox({ stored = {}, bodies = [ME], mode = 'single', respond = () => 2
         const status = await respond(payload, opts);
         return { status, ok: status >= 200 && status < 300 };
       },
+      ...api,
     },
     ...extra,
   };
@@ -411,4 +412,98 @@ test('補送期間也留送出標記：別的分頁不會同時送、選遊戲�
   await instance.flush();
   assert.equal(storage.getItem('webgame_sending_webgame_pending_1'), null);
   assert.equal(instance.listAllPending().length, 1);
+});
+
+// #147：成績開局票。存檔路徑附票（留底與送出都帶），補送只送暫存裡原本的票。
+// ensured 沒給：拿不到票（ensureTicket 回傳 null）。options 記下每次 ensureTicket 的第二個參數。
+function ticketApi({ attached = null, ensured = null } = {}) {
+  const counts = { attach: 0, ensure: 0 };
+  const options = [];
+  return {
+    counts,
+    options,
+    api: {
+      TICKET_LATE_MS: 60000,
+      attachTicket(payload) { counts.attach += 1; return attached ? { ...payload, ticket: attached } : payload; },
+      ensureTicket(payload, opts) {
+        counts.ensure += 1;
+        options.push(opts);
+        return ensured ? ensured(payload) : Promise.resolve(null);
+      },
+    },
+  };
+}
+
+test('有票時：留底的那筆和送出的本文都帶票', async () => {
+  const tickets = ticketApi({ attached: 'T' });
+  const { instance, pending, calls } = outbox({ respond: () => 500, api: tickets.api });
+  await instance.submit(score(ME, 3));
+  assert.equal(pending()[0].ticket, 'T');
+  assert.equal(calls[0].payload.ticket, 'T');
+  assert.equal(tickets.counts.ensure, 0);
+});
+
+test('沒預取到票：留底當下已標記送出中，拿到票後更新留底再送', async () => {
+  const waiting = deferred();
+  const tracked = [];
+  const tickets = ticketApi({ ensured: () => waiting.promise });
+  const { instance, pending, calls, storage } = outbox({
+    respond: () => 500, api: tickets.api, extra: { trackSave: (promise) => { tracked.push(promise); return promise; } },
+  });
+  const saving = instance.submit(score(ME, 3));
+  await Promise.resolve();
+  const keys = Object.keys(storage.dump());
+  assert.equal(keys.some((key) => key.startsWith('webgame_sending_webgame_pending_')), true);
+  assert.equal('ticket' in pending()[0], false);
+  assert.equal(calls.length, 0);
+  assert.equal(tracked.length, 1);
+  let settled = false;
+  tracked[0].then(() => { settled = true; }, () => { settled = true; });
+  await Promise.resolve();
+  assert.equal(settled, false);
+  waiting.resolve({ ...score(ME, 3), ticket: 'LATE' });
+  await saving;
+  assert.equal(calls[0].payload.ticket, 'LATE');
+  assert.equal(pending().length, 1);
+  assert.equal(pending()[0].ticket, 'LATE');
+});
+
+test('拿不到票時不送（送了也只會被拒收）：留在這台電腦、算連不上，再試一次會再拿票', async () => {
+  const tickets = ticketApi();
+  const { instance, calls, pending } = outbox({ api: tickets.api });
+  instance.resetFailures();
+  await assert.rejects(instance.submit(score(ME, 3)), /成績票/);
+  assert.equal(calls.length, 0);
+  assert.equal(pending().length, 1);
+  assert.equal(instance.pendingCount(), 1);
+  assert.equal(instance.rejectedByServer(), false);
+});
+
+test('票晚到：補進留底，離開這一頁後的補送帶得到票', async () => {
+  const late = deferred();
+  const tickets = ticketApi({
+    ensured: (payload) => (tickets.counts.ensure === 1 ? Promise.resolve(null) : late.promise.then(() => ({ ...payload, ticket: 'LATE' }))),
+  });
+  const { instance, calls, pending } = outbox({ api: tickets.api });
+  await assert.rejects(instance.submit(score(ME, 3)), /成績票/);
+  assert.equal('ticket' in pending()[0], false);
+  assert.deepEqual({ ...tickets.options[1] }, { timeoutMs: 60000 });
+  late.resolve();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(pending().length, 1);
+  assert.equal(pending()[0].ticket, 'LATE');
+  assert.equal(calls.length, 0);
+});
+
+test('補送不拿票：送出的是暫存原本的內容', async () => {
+  const ticketed = { ...score(ME, 3, { submissionId: 'play-a' }), ticket: 'OLD' };
+  const bare = score(ME, 6, { submissionId: 'play-b' });
+  const tickets = ticketApi({ attached: 'NEW', ensured: (payload) => Promise.resolve({ ...payload, ticket: 'NEW' }) });
+  const { instance, calls } = outbox({
+    stored: { webgame_pending_1_a: JSON.stringify(ticketed), webgame_pending_2_b: JSON.stringify(bare) },
+    api: tickets.api,
+  });
+  await instance.flush();
+  assert.equal(tickets.counts.attach + tickets.counts.ensure, 0);
+  assert.deepEqual(JSON.parse(JSON.stringify(calls.map((call) => call.payload))), [ticketed, bare]);
 });

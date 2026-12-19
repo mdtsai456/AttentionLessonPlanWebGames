@@ -349,8 +349,125 @@
     return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
   }
 
+  // 成績開局票（#147，見 backend/score_ticket.py）：遊戲開一局、產生 submissionId 時，用這位學生的 token
+  // 向後端拿票；存檔時附在 payload.ticket，留底與補送都帶著它。後端只收帶「本人這一局」的票的成績，
+  // 別人在這台電腦埋的待送成績拿不到票。只有產生成績的遊戲頁可以替它拿票：
+  // 補送（讀 localStorage 的暫存）不呼叫 attachTicket／ensureTicket，只送暫存裡原本的票。
+  /** 存檔時還沒有票，最多等這麼久（等開局那次，或重拿一次）。 */
+  const TICKET_WAIT_MS = 3000;
+  /** 存檔時拿不到票（成績不送、先留底）後，在背景再等票這麼久；晚到的票補進留底。 */
+  const TICKET_LATE_MS = 60000;
+  // key 見 ticketKey；值 { ticket: 字串或 null, pending: 進行中的請求或 null, startedAt: pending 開始的時間 }。
+  // 只放記憶體，不寫 storage。
+  const tickets = new Map();
+
+  function ticketKey(submissionId, student) {
+    return JSON.stringify([String(submissionId), student.grade, student.caseId, student.school]);
+  }
+
+  /** lessonId 底線後的遊戲名稱（同後端 parse_game_name）。 */
+  function gameOfLesson(lessonId) {
+    return typeof lessonId === "string" ? lessonId.split("_").pop() : "";
+  }
+
+  /**
+   * 用登入的第 index 位學生的 token 拿票。回傳票或 null，不會 reject。
+   * 進行中的請求開始不到 maxAge 就等它；更久的（連線卡住）不再等，重拿一次，「再試一次」才拿得到票。
+   */
+  function requestTicket(index, gameId, submissionId, maxAge = Infinity) {
+    const auth = global.WebGameAuth;
+    const session = auth.session;
+    const key = ticketKey(submissionId, session.bodies[index]);
+    const entry = tickets.get(key) || { ticket: null, pending: null, startedAt: 0 };
+    tickets.set(key, entry);
+    if (entry.ticket) return Promise.resolve(entry.ticket);
+    if (entry.pending && Date.now() - entry.startedAt < maxAge) return entry.pending;
+    const pending = (async () => {
+      try {
+        const res = await fetch(`${global.resolveApiBase()}/sessions/ticket`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.tokens[index] },
+          body: JSON.stringify({ gameId, submissionId }),
+        });
+        if (res.status === 401) auth.invalidate();
+        if (!res.ok) return null;
+        const body = await res.json();
+        const ticket = body && typeof body.ticket === "string" && body.ticket ? body.ticket : null;
+        if (ticket) entry.ticket = ticket;
+        return ticket;
+      } catch (_err) {
+        // 連不上、逾時：存檔時 ensureTicket 會再拿一次。
+        return null;
+      }
+    })();
+    entry.pending = pending;
+    entry.startedAt = Date.now();
+    pending.then(() => {
+      if (entry.pending === pending) entry.pending = null;
+    });
+    return pending;
+  }
+
+  /**
+   * 產生這一局的 submissionId（取代直接呼叫 uuid()），並在背景替它拿票，不擋遊戲。
+   * student（{ grade, caseId, school }）有給就只替那位拿，沒給就是目前登入的每一位學生（雙人兩位各用自己的 token）。
+   * 遊戲用頁面的 window.WEBGAME_GAME_ID。登入還沒驗證完時不拿，存檔時 ensureTicket 會補拿。
+   */
+  function newSubmissionId(student) {
+    const submissionId = uuid();
+    const auth = global.WebGameAuth;
+    const session = auth && auth.session;
+    const gameId = global.WEBGAME_GAME_ID;
+    if (!auth || !auth.active || !session || !gameId) return submissionId;
+    session.bodies.forEach((body, index) => {
+      if (body.role !== "student" || (student && !sameStudent(body, student))) return;
+      requestTicket(index, gameId, submissionId);
+    });
+    return submissionId;
+  }
+
+  /** 已經拿到這一局、這位學生的票就附在 ticket（回傳新物件），否則回傳原物件。 */
+  function attachTicket(payload) {
+    const data = payload && payload.data;
+    if (!data || payload.ticket || !data.submissionId) return payload;
+    const entry = tickets.get(ticketKey(data.submissionId, data));
+    return entry && entry.ticket ? { ...payload, ticket: entry.ticket } : payload;
+  }
+
+  /**
+   * 存檔時用：還沒有票就等開局那次，或用這位學生的 token 重拿一次，最多 timeoutMs。不會 reject。
+   * 回傳帶票的新物件；拿了但拿不到（斷線、逾時、拿票被拒）回傳 null，這時不要送（後端只會拒收）；
+   * 不能替它拿（不是目前登入學生的成績、沒有 submissionId）回傳原物件，照原本的方式送。
+   * 開始超過 timeoutMs 的請求不再等，重拿一次。逾時用不受遊戲暫停影響的計時器（確定離開後遊戲時鐘是暫停的）。
+   */
+  async function ensureTicket(payload, { timeoutMs = TICKET_WAIT_MS } = {}) {
+    const attached = attachTicket(payload);
+    if (!attached || attached.ticket) return attached;
+    const index = sessionPlayer(payload);
+    if (index < 0 || !payload.data.submissionId) return payload;
+    const runtime = global.WebGameRuntime;
+    const native = runtime && runtime.nativeSetTimeout;
+    let timer = null;
+    const deadline = new Promise((resolve) => {
+      timer = native ? runtime.nativeSetTimeout(() => resolve(null), timeoutMs) : global.setTimeout(() => resolve(null), timeoutMs);
+    });
+    try {
+      const request = requestTicket(index, gameOfLesson(payload.lessonId), payload.data.submissionId, timeoutMs);
+      const ticket = await Promise.race([request, deadline]);
+      return ticket ? { ...payload, ticket } : null;
+    } finally {
+      if (native) runtime.nativeClearTimeout(timer);
+      else global.clearTimeout(timer);
+    }
+  }
+
   global.WebGameApi = {
     uuid,
+    newSubmissionId,
+    attachTicket,
+    ensureTicket,
+    TICKET_WAIT_MS,
+    TICKET_LATE_MS,
     SAVE_TIMEOUT_MS,
     submitSession,
     sessionPlayer,

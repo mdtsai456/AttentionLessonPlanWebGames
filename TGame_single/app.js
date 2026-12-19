@@ -209,7 +209,7 @@ function startGame(rules = buildStageRules(), firstLevel = 1) {
   savedStage = 0;
   savePromise = Promise.resolve();
   stageSnapshots = {};
-  playId = window.WebGameApi.uuid();
+  playId = window.WebGameApi.newSubmissionId();
   stageRules = rules;
   state.firstLevel = firstLevel;
   nextStageBtn.disabled = false;

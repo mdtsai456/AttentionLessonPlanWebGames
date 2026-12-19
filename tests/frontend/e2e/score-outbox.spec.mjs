@@ -2,6 +2,7 @@
 // 下次載入頁面時替同一位登入學生補送（shared/score-outbox.js）。
 import { test, expect } from '@playwright/test';
 import { DOUBLE, STUDENT, loginAs, recordWrites } from './helpers.mjs';
+import { fakeTicket } from '../fake-ticket.mjs';
 
 const sessionsOf = (writes) => writes.filter((request) => /\/api\/sessions$/.test(request.url));
 const stat = (body, name) => body.data.stats.find((item) => item.apiname.endsWith(`_${name}`))?.value;
@@ -9,14 +10,13 @@ const failedDialog = (page) => page.getByRole('alertdialog', { name: '成績還�
 const leaveDialog = (page) => page.getByRole('dialog', { name: '確定要離開嗎？' });
 
 const MINE = { grade: 'G9', caseId: 'S99', school: 'TEST' };
+// 代表真玩過的暫存：帶本人這一局的成績開局票（#147），補送時後端才收。
 function score(student, submissionId, extra = {}) {
-  return {
-    lessonId: '1140908_EFT',
-    data: {
-      ...student, currentDay: 3, startTime: 1765000000000, endTime: 1765000060000, mode: 'single', submissionId,
-      stats: [{ apiname: 'EFT_stage', value: 3 }], ...extra,
-    },
+  const data = {
+    ...student, currentDay: 3, startTime: 1765000000000, endTime: 1765000060000, mode: 'single', submissionId,
+    stats: [{ apiname: 'EFT_stage', value: 3 }], ...extra,
   };
+  return { lessonId: '1140908_EFT', data, ticket: fakeTicket(data, 'EFT', data.submissionId) };
 }
 
 const stored = (page, prefix) => page.evaluate((keyPrefix) => Object.keys(localStorage)
