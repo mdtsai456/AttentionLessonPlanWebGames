@@ -87,19 +87,19 @@ def test_duplicate_submission_upgrades_with_new_stats(api, monkeypatch):
 
 
 def test_other_integrity_errors_with_submission_id_are_not_upgrades(api, monkeypatch):
-    def unknown_school(**kwargs):
+    def missing_student(**kwargs):
         raise pymysql.IntegrityError(1452, "foreign key")
 
     def unexpected_upgrade(**kwargs):
         raise AssertionError("不是重複主鍵時不能更新")
 
-    monkeypatch.setattr(sessions.writes, "insert_session_with_stats", unknown_school)
+    monkeypatch.setattr(sessions.writes, "insert_session_with_stats", missing_student)
     monkeypatch.setattr(sessions.writes, "upgrade_session_stats", unexpected_upgrade)
 
     response = api.post("/api/sessions", json=payload(3, MIDWAY_END_MS, correct=12))
 
     assert response.status_code == 400
-    assert response.json() == {"detail": "未知的場域（school 尚未登記）"}
+    assert response.json() == {"detail": "找不到這位學生，成績沒有存進系統"}
 
 
 def test_upgrade_failure_is_reported_as_write_error(api, monkeypatch):

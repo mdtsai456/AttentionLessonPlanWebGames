@@ -18,13 +18,14 @@ SCHOOL = "測試場域"
 
 
 @pytest.fixture(autouse=True)
-def _register_school(request):
-    """測試直接呼叫 writes.insert_session_with_stats。
-student.school 的外鍵要求先登記場域。存取資料庫的測試皆使用 db fixture。
+def _register_student(request):
+    """測試直接呼叫 writes.insert_session_with_stats。存取資料庫的測試皆使用 db fixture。
+
+寫成績不會建學生（#157），所以先建好測試用的學生 G1/S03；insert_student 會一併登記場域。
 """
     if "db" not in request.fixturenames:
         return
-    request.getfixturevalue("db").insert_school(SCHOOL)
+    request.getfixturevalue("db").insert_student("G1", "S03", SCHOOL)
 
 
 START = datetime(2026, 7, 1, 9, 0, 0)
@@ -68,6 +69,33 @@ def test_insert_session_with_stats_returns_retrievable_session(db):
         }
     ]
     assert queries.fetch_stats_for_rows(rows)[session_id]["correct_count"] == 10
+
+
+def test_insert_session_does_not_create_missing_student(db):
+    """學生不在 student 表時由外鍵擋下（1452），不會建出沒有帳號、沒有密碼的學生（#157）。"""
+    with pytest.raises(pymysql.IntegrityError) as excinfo:
+        writes.insert_session_with_stats("G9", "S99", SCHOOL, START, "DCCS", 1, END, STATS)
+
+    assert excinfo.value.args[0] == 1452
+    assert not db.query("SELECT 1 FROM student WHERE grade = 'G9' AND case_id = 'S99'")
+    assert db.query("SELECT COUNT(*) AS n FROM assessment_result") == [{"n": 0}]
+
+
+def test_saving_scores_does_not_use_up_student_ids(db):
+    """送成績不能消耗 student_id：新學生的帳號（S 加 student_id）要接著現有的編號（#157）。
+
+    以前每次寫成績都先 INSERT IGNORE INTO student，撞到重複被忽略，
+    AUTO_INCREMENT 還是會用掉一個號碼。
+    """
+    def max_student_id():
+        return db.query("SELECT MAX(student_id) AS n FROM student")[0]["n"]
+
+    before = max_student_id()
+    for day in (1, 2, 3):
+        writes.insert_session_with_stats("G1", "S03", SCHOOL, START, "DCCS", day, END, STATS)
+    db.insert_student("G1", "S04", SCHOOL)
+
+    assert max_student_id() == before + 1
 
 
 @pytest.mark.parametrize("game_type", ["DCCS", "DAT", "EFT", "IM", "TGAME"])
@@ -211,7 +239,7 @@ class FailingConnection:
 
     def execute(self, sql: str, params: list[Any]) -> None:
         self.execute_count += 1
-        if self.execute_count == 3:
+        if self.execute_count == 2:  # 第 1 句寫 assessment_result，第 2 句寫遊戲成績表
             raise RuntimeError("result insert failed")
 
     def commit(self) -> None:
@@ -263,7 +291,8 @@ def test_insert_session_with_stats_leaves_no_partial_rows_after_result_failure(d
             invalid_stats,
         )
 
-    assert queries.fetch_students("測試場域") == []
+    # 學生是 fixture 先建好的；失敗的寫入不能替他留下任何場次。
+    assert [row["session_count"] for row in queries.fetch_students("測試場域")] == [0]
     assert queries.fetch_assessment_rows("G1", "S03", "測試場域") == []
     assert not db.query("SELECT uuid FROM dccs_result")
 
