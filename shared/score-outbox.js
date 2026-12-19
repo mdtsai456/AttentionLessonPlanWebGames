@@ -159,10 +159,24 @@
    * 呼叫端原本怎麼判斷成功失敗都不用改。差別只在送出前先留底、成功時刪掉。
    * 送出期間交給 trackSave（shared/leave-confirm.js），直接關分頁或重新整理時繼續跳離開詢問。
    */
+  // 遊戲頁存檔：附上開局拿的成績票（#147，見 shared/api.js），留底後送出。開局沒拿到票時先標記送出中
+  // （補送不會搶著送這筆沒票的），限時補拿一次，拿到就更新留底再送；拿不到照送，後端會拒收並移到被退回。
+  // 補送（flushOnce）不拿票，只送暫存裡原本的票。
   async function submit(payload, opts) {
-    const key = keep(payload);
+    const api = global.WebGameApi;
+    let body = typeof api.attachTicket === 'function' ? api.attachTicket(payload) : payload;
+    const key = keep(body);
     if (key) markSending(key);
-    const sending = send(payload, opts);
+    const sending = (async () => {
+      if (!body.ticket && typeof api.ensureTicket === 'function') {
+        const ticketed = await api.ensureTicket(body);
+        if (ticketed && ticketed.ticket) {
+          body = ticketed;
+          keep(body);
+        }
+      }
+      return send(body, opts);
+    })();
     if (typeof global.trackSave === 'function') {
       try { global.trackSave(sending); } catch (_err) { /* 少了離開詢問，成績照樣送。 */ }
     }
