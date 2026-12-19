@@ -1,7 +1,7 @@
 // shared/leave-confirm.js：按「離開」先在頁面內確認，確定後才存檔並離開（第 41 項）。
 // 取消時什麼都不送、遊戲照常繼續；確定後導頁不再跳出瀏覽器的離開詢問。
 import { test, expect } from "@playwright/test";
-import { DOUBLE, STUDENT, loginAs } from "./helpers.mjs";
+import { DOUBLE, STUDENT, loginAs, waitForPageScripts } from "./helpers.mjs";
 
 const PAGES = [
   ["TGame_single/index.html", STUDENT],
@@ -27,7 +27,8 @@ async function openGame(page, pagePath, session) {
   });
   await loginAs(page, session);
   await page.goto(pagePath);
-  await page.waitForFunction(() => typeof window.confirmLeave === "function" && !!window.WebGameRuntime);
+  // 不能只等 confirmLeave：遊戲腳本還沒載完時，開局的 resume() 會解除測試自己掛的 pause()。
+  await waitForPageScripts(page);
   await page.mouse.click(2, 2);
   return nativeDialogs;
 }

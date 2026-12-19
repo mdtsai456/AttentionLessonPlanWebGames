@@ -1,7 +1,7 @@
 // 登出後按上一頁時，Chrome 會從 bfcache 還原頁面，不重新執行 script。
 import { test, expect } from "@playwright/test";
 import { DCCS_PAGE } from "../site.mjs";
-import { HOME_URL, STUDENT, loginAs } from "./helpers.mjs";
+import { HOME_URL, STUDENT, loginAs, waitForPageScripts } from "./helpers.mjs";
 
 // Playwright 預設使用 --disable-back-forward-cache。舊版 headless 也不支援 bfcache。
 test.use({
@@ -29,7 +29,8 @@ test("學生在 Select 登出後按上一頁，不會停在還原的 Select", as
   const shows = await trackPageshow(page);
   await loginAs(page, STUDENT);
   await page.goto("Select/index.html");
-  await page.waitForTimeout(800);
+  // 登出按鈕的事件由 Select/app.js 掛上，要等它載完再按。
+  await waitForPageScripts(page);
 
   await page.click("#logout-btn");
   await page.click(".webgame-leave-confirm__leave");
