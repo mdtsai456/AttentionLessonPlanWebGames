@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 import main
 import queries
 import writes
-from auth import SESSION_IDLE_TIMEOUT, SESSION_MAX_LIFETIME
+from auth import SESSION_IDLE_TIMEOUT, SESSION_MAX_LIFETIME, token_digest
 
 HEADERS = {"Authorization": "Bearer tok"}
 
@@ -329,7 +329,7 @@ def test_extend_sql_uses_idle_deadline_cap_and_only_live_tokens(monkeypatch):
     assert "GREATEST(expires_at, CAST(%s AS DATETIME))" in sql  # 不縮短
     assert "created_at + INTERVAL %s SECOND" in sql  # 8 小時上限
     assert "expires_at > %s" in sql  # 已過期不復活
-    assert params == [now + timedelta(minutes=30), 8 * 3600, "tok", now]
+    assert params == [now + timedelta(minutes=30), 8 * 3600, token_digest("tok"), now]
 
 
 def test_extend_returns_false_when_token_is_not_alive(monkeypatch):
@@ -352,7 +352,7 @@ def test_extend_returns_true_when_update_changes_nothing_but_token_is_alive(monk
     sql, params = cursor.calls[1]
     assert sql.startswith("SELECT 1 FROM login_session")
     assert "expires_at > %s" in sql
-    assert params == ["tok", now]
+    assert params == [token_digest("tok"), now]
 
 
 def test_insert_login_session_writes_utc_created_at(monkeypatch):

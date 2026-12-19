@@ -8,6 +8,7 @@ from uuid import uuid4
 
 import pymysql
 
+from auth import token_digest
 from db import get_write_connection
 from queries import CORE_STAT_COLUMNS, GAME_RESULT_TABLES
 
@@ -165,6 +166,7 @@ def insert_login_session(
 
     created_at 跟 expires_at 一樣存 Python 算的 UTC 時間，不用 SQL 的 NOW()：
     NOW() 依資料庫時區而定，extend_login_session 拿兩欄一起算 8 小時上限時才不會差好幾小時。
+    token 欄位存 token_digest(token)，不存原本的 token；這一節的函式都一樣。
     """
     created_at = datetime.now(timezone.utc)
     with get_write_connection() as connection:
@@ -174,7 +176,7 @@ def insert_login_session(
                 "(token, subject_type, teacher_id, grade, case_id, school, "
                 " created_at, expires_at) "
                 "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
-                [token, subject_type, teacher_id, grade, case_id, school,
+                [token_digest(token), subject_type, teacher_id, grade, case_id, school,
                  created_at, expires_at],
             )
         connection.commit()
@@ -224,7 +226,7 @@ def replace_login_session(
                 "(token, subject_type, teacher_id, grade, case_id, school, "
                 " created_at, expires_at) "
                 "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
-                [token, subject_type, teacher_id, grade, case_id, school,
+                [token_digest(token), subject_type, teacher_id, grade, case_id, school,
                  created_at, expires_at],
             )
         connection.commit()
@@ -243,6 +245,7 @@ def extend_login_session(
     「值有改變」的列數，算出的到期時間和原本相同時（同一秒送兩次、已到 8 小時上限、
     原本的到期時間比 now + idle_timeout 晚）會回 0，有效的登入會被誤判成失效。
     """
+    digest = token_digest(token)
     with get_write_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
@@ -250,11 +253,11 @@ def extend_login_session(
                 "SET expires_at = LEAST(GREATEST(expires_at, CAST(%s AS DATETIME)), "
                 "                       created_at + INTERVAL %s SECOND) "
                 "WHERE token = %s AND expires_at > %s",
-                [now + idle_timeout, int(max_lifetime.total_seconds()), token, now],
+                [now + idle_timeout, int(max_lifetime.total_seconds()), digest, now],
             )
             cursor.execute(
                 "SELECT 1 FROM login_session WHERE token = %s AND expires_at > %s",
-                [token, now],
+                [digest, now],
             )
             alive = cursor.fetchone() is not None
         connection.commit()
@@ -265,7 +268,7 @@ def delete_login_session(token: str) -> None:
     """登出時，刪除登入憑證。token 不存在時，也視為成功，符合冪等行為。"""
     with get_write_connection() as connection:
         with connection.cursor() as cursor:
-            cursor.execute("DELETE FROM login_session WHERE token = %s", [token])
+            cursor.execute("DELETE FROM login_session WHERE token = %s", [token_digest(token)])
         connection.commit()
 
 

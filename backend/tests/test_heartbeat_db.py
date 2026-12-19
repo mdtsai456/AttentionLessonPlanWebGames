@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from auth import SESSION_IDLE_TIMEOUT, SESSION_MAX_LIFETIME, TOKEN_TTL
+from auth import SESSION_IDLE_TIMEOUT, SESSION_MAX_LIFETIME, TOKEN_TTL, token_digest
 
 # 測試執行與資料庫 datetime 秒數截斷的誤差。
 TOLERANCE = timedelta(seconds=5)
@@ -19,7 +19,8 @@ def as_utc(value: datetime) -> datetime:
 
 
 def token_of(headers: dict) -> str:
-    return headers["Authorization"].removeprefix("Bearer ")
+    """login_session.token 存的是雜湊，用它查資料表。"""
+    return token_digest(headers["Authorization"].removeprefix("Bearer "))
 
 
 def stored_session(db, headers: dict) -> dict:

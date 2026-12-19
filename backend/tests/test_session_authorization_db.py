@@ -1,5 +1,6 @@
 """真實 MariaDB 授權測試：拒絕請求不得新增 assessment_result。"""
 import pytest
+from auth import token_digest
 from test_sessions import dccs_payload
 
 
@@ -32,7 +33,7 @@ def test_invalid_session_never_writes(client, db, login_as_student, login_as_tea
     if reason == 'partner_teacher': headers['X-Partner-Authorization'] = teacher['Authorization']
     target = partner if reason.startswith('partner_') else owner
     if reason.endswith('expired'):
-        db.execute("UPDATE login_session SET expires_at = '2000-01-01' WHERE token = %s", [target['Authorization'][7:]])
+        db.execute("UPDATE login_session SET expires_at = '2000-01-01' WHERE token = %s", [token_digest(target['Authorization'][7:])])
     if reason.endswith('revoked'):
         assert client.post('/api/auth/logout', headers=target).status_code == 204
     response = client.post('/api/sessions', json=body, headers=headers)

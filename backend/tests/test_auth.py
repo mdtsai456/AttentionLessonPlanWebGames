@@ -22,6 +22,7 @@ from auth import (
     generate_token,
     hash_password,
     is_usable_password_hash,
+    token_digest,
     verify_password,
 )
 from models import StudentLoginRequest, TeacherLoginRequest
@@ -365,7 +366,7 @@ def test_teacher_and_student_login_expire_after_idle_timeout(client, db):
         assert expires_at <= after + timedelta(minutes=30) + timedelta(seconds=5)
         rows = db.query(
             "SELECT expires_at FROM login_session WHERE token = %s",
-            [body["token"]],
+            [token_digest(body["token"])],
         )
         stored = _as_utc(rows[0]["expires_at"])
         assert abs((stored - expires_at).total_seconds()) < 2
@@ -422,7 +423,7 @@ def test_teacher_login_succeeds_when_previous_session_already_expired(client, db
     )
     db.execute(
         "UPDATE login_session SET expires_at = '2000-01-01 00:00:00' WHERE token = %s",
-        [first.json()["token"]],
+        [token_digest(first.json()["token"])],
     )
 
     second = client.post(
@@ -453,7 +454,29 @@ def test_student_login_takes_over_previous_login(client, db):
     rows = db.query(
         "SELECT token FROM login_session WHERE grade = 'G1' AND case_id = 'S01' AND school = 'A'"
     )
-    assert [row["token"] for row in rows] == [second.json()["token"]]
+    assert [row["token"] for row in rows] == [token_digest(second.json()["token"])]
+
+
+def test_login_session_stores_only_token_digest(client, db):
+    """資料表裡只有 token 的雜湊：拿到資料表（唯讀帳號、備份檔）的人不能拿它冒用登入（#149）。"""
+    db.insert_school("A")
+    db.insert_teacher("吳老師", "A", password="right-password", account="T001")
+    db.insert_student("G1", "S01", "A", password="right-password", account="S001")
+    tokens = [
+        client.post("/api/auth/teacher/login",
+                    json={"account": "T001", "password": "right-password"}).json()["token"],
+        client.post("/api/auth/student/login",
+                    json={"account": "S001", "password": "right-password"}).json()["token"],
+    ]
+
+    stored = sorted(row["token"] for row in db.query("SELECT token FROM login_session"))
+
+    assert stored == sorted(token_digest(token) for token in tokens)
+    for digest in stored:
+        leaked = client.get("/api/auth/me", headers={"Authorization": f"Bearer {digest}"})
+        assert leaked.status_code == 401
+    for token in tokens:
+        assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code == 200
 
 
 def test_student_takeover_clears_game_locks(client, db):
@@ -554,7 +577,7 @@ def test_protected_endpoint_rejects_expired_token(client, db, login_as_teacher):
     # 將此登入憑證的 expires_at 設為過去時間，模擬 token 過期。
     db.execute(
         "UPDATE login_session SET expires_at = %s WHERE token = %s",
-        [datetime.now(timezone.utc) - timedelta(hours=1), token],
+        [datetime.now(timezone.utc) - timedelta(hours=1), token_digest(token)],
     )
 
     response = client.get("/api/me/students", headers=headers)

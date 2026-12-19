@@ -153,7 +153,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 
 | 欄位 | 型別 | 說明 |
 |---|---|---|
-| `token` PK | varchar(64) | 不透明字串，`Authorization: Bearer` 帶這個 |
+| `token` PK | varchar(64) | `Authorization: Bearer` 帶的 token 的 SHA-256（hex 64 字元，`auth.token_digest`）。不存原本的 token |
 | `subject_type` | enum('teacher','student') | |
 | `teacher_id` FK→`teacher` | int NULL | 老師登入才填 |
 | `grade`,`case_id`,`school` FK→`student` | varchar NULL | 學生登入才填 |
