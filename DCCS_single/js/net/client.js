@@ -190,6 +190,16 @@ function markSending(key) {
   }
 }
 
+/** 這一頁還在送（或等票）的標記重新計時：跨分頁看到的「開始送的時間」換成現在。 */
+function touchSending(key) {
+  if (!sendingHere.has(key)) return;
+  try {
+    localStore()?.setItem(SENDING_PREFIX + key, String(Date.now()));
+  } catch (_err) {
+    // 只是少了跨分頁的提示。
+  }
+}
+
 function unmarkSending(key) {
   sendingHere.delete(key);
   forget(SENDING_PREFIX + key);
@@ -280,13 +290,14 @@ export async function submitResult(payload, { url = resolveSubmitUrl(), player }
  * 背景繼續補拿票（WebGameApi.lateTicket：斷線時隔一陣子再試、網路恢復時馬上試，#175），拿到就補進暫存，
  * 下次補送帶得到（只有產生成績的這一頁拿得到這一局的票）。暫存已經不是當初那筆（例如被刪掉）就不動它。
  * 補拿期間留著送出中標記（重新計時）：別的分頁的補送不會先把沒票的這筆送出去，送了一定被退回。
+ * 補拿最久和標記的期限（SENDING_TTL_MS）一樣長：每次重拿前再重新計時，最後幾秒也不會過期。
  * 回傳 true 表示接手了標記，補拿結束時拿掉。
  */
 function keepLateTicket(key, raw, payload) {
   const api = window.WebGameApi;
   if (typeof api?.lateTicket !== 'function') return false;
   markSending(key);
-  Promise.resolve(api.lateTicket(payload)).then((ticketed) => {
+  Promise.resolve(api.lateTicket(payload, { beforeTry: () => touchSending(key) })).then((ticketed) => {
     if (!ticketed || !ticketed.ticket) return;
     const storage = localStore();
     try {

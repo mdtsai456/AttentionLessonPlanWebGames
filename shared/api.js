@@ -361,8 +361,10 @@
   const TICKET_RETRY_MS = 1000;
   const TICKET_RETRY_MAX_MS = 10000;
   /**
-   * 頁面載入時（登入剛驗證通過，網路一定通）先拿這麼多局的 submissionId 與票（#175）。newSubmissionId 先從這裡取，
-   * 斷線後才開的局（例如再玩一次）也有票。取走一局就補拿一局，網路恢復時也補。
+   * 頁面載入時（登入剛驗證通過，網路一定通）先拿這麼多局的 submissionId 與票（#175）。只有裝置說斷線
+   * （navigator.onLine 是 false）時開的局才從這裡取，斷線後才開的局（例如再玩一次）也有票。取走一局就補拿一局，網路恢復時也補。
+   * 網路通時照舊當場拿：票的簽發時間存成 ticket_issued_at（#140），要是開局時的伺服器時間；
+   * 用預拿的票，簽發時間會早於真正開局（只能當下限）。
    */
   const TICKET_POOL_SIZE = 2;
   // key 見 ticketKey；值 { ticket: 字串或 null, pending: 進行中的請求或 null, startedAt: pending 開始的時間 }。
@@ -462,9 +464,14 @@
     return at < 0 ? null : pool.splice(at, 1)[0];
   }
 
+  /** 裝置說斷線了（navigator.onLine 是 false）。說連著不一定真的通：當場拿不到的票由存檔時的 ensureTicket、lateTicket 補拿。 */
+  function deviceOffline() {
+    return Boolean(global.navigator) && global.navigator.onLine === false;
+  }
+
   /**
    * 產生這一局的 submissionId（取代直接呼叫 uuid()），並確保在背景替它拿票，不擋遊戲。
-   * 先從頁面載入時預拿的局取（見 TICKET_POOL_SIZE），沒有可用的才產生新的、當場拿。
+   * 產生新的、當場拿；裝置說斷線時才從頁面載入時預拿的局取（見 TICKET_POOL_SIZE），沒有可用的一樣產生新的。
    * student（{ grade, caseId, school }）有給就只替那位拿，沒給就是目前登入的每一位學生（雙人兩位各用自己的 token）。
    * 遊戲用頁面的 window.WEBGAME_GAME_ID。登入還沒驗證完時不拿，存檔時 ensureTicket 會補拿。
    */
@@ -475,7 +482,7 @@
     if (!auth || !auth.active || !session || !gameId) return uuid();
     const indexes = studentIndexes(session, student);
     if (indexes.length === 0) return uuid();
-    let submissionId = takeFromPool(session, indexes);
+    let submissionId = deviceOffline() ? takeFromPool(session, indexes) : null;
     if (!submissionId) {
       submissionId = uuid();
       indexes.forEach((index) => requestTicket(index, gameId, submissionId));
@@ -569,9 +576,11 @@
    * 存檔時拿不到票、成績先留底之後，在背景替它拿票（#175）：拿不到就隔一陣子再試（TICKET_RETRY_MS 起加倍），
    * 網路恢復（online 事件）時馬上再試，直到拿到或超過 timeoutMs。斷線時拿票的請求會立刻失敗，只試一次等於沒有補拿。
    * 每次最多等 TICKET_WAIT_MS：卡住的請求不一直等，下一次重拿。
+   * beforeTry：每次拿票之前呼叫（留底那邊用來把送出中標記重新計時：等票最久和標記的期限一樣長，不重新計時的話
+   * 等票的最後幾秒別的分頁會當成過期）。
    * 回傳同 ensureTicket：帶票的新物件；超過時限、登入失效（拿票回 401）回傳 null；不能替它拿回傳原物件。不會 reject。
    */
-  async function lateTicket(payload, { timeoutMs = TICKET_LATE_MS } = {}) {
+  async function lateTicket(payload, { timeoutMs = TICKET_LATE_MS, beforeTry } = {}) {
     const deadline = Date.now() + timeoutMs;
     const waiter = retryWaiter();
     let pause = TICKET_RETRY_MS;
@@ -579,6 +588,7 @@
       for (;;) {
         const left = deadline - Date.now();
         if (left <= 0) return null;
+        if (typeof beforeTry === "function") beforeTry();
         const result = await ensureTicket(payload, { timeoutMs: Math.min(left, TICKET_WAIT_MS) });
         if (result) return result;
         if (sessionPlayer(payload) < 0) return null;

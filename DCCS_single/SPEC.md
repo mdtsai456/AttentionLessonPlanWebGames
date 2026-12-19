@@ -839,7 +839,7 @@ export async function flushPendingResults({ url = resolveSubmitUrl() } = {}) -> 
   回傳連不上（`status: null`）與 `noTicket: true`，背景用 `WebGameApi.lateTicket` 繼續補拿（失敗隔 1 秒起加倍、
   最多 10 秒再試，`online` 事件時馬上試，最多 60 秒，#175），期間留著送出中標記，晚到就補進暫存（始終沒票的，
   之後補送時後端回 400，移到 `dccs_rejected_`；所以 `failureMessage` 不說會補送）。交給 `trackSave` 的 promise
-  涵蓋存檔時的等票。`newSubmissionId` 先取頁面載入時預拿的局（#175）。`flushPendingResults`
+  涵蓋存檔時的等票。`newSubmissionId` 在裝置說斷線時才取頁面載入時預拿的局（#175）。`flushPendingResults`
   不拿票，只送暫存裡原本的票。上面「回傳值只能包含 `{ lessonId, data }`」指本機 TXT 的內容；
   送出與暫存的本文另帶 `ticket`。
 

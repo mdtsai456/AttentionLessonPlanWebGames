@@ -422,13 +422,15 @@ test('補送期間也留送出標記：別的分頁不會同時送、選遊戲�
 
 // #147：成績開局票。存檔路徑附票（留底與送出都帶），補送只送暫存裡原本的票。
 // ensured 沒給：拿不到票（ensureTicket 回傳 null）。options 記下每次 ensureTicket 的第二個參數。
-// late 沒給：背景補拿票（lateTicket）也拿不到。
+// late 沒給：背景補拿票（lateTicket）也拿不到。lateOptions 記下每次 lateTicket 的第二個參數。
 function ticketApi({ attached = null, ensured = null, late = null } = {}) {
   const counts = { attach: 0, ensure: 0, late: 0 };
   const options = [];
+  const lateOptions = [];
   return {
     counts,
     options,
+    lateOptions,
     api: {
       attachTicket(payload) { counts.attach += 1; return attached ? { ...payload, ticket: attached } : payload; },
       ensureTicket(payload, opts) {
@@ -436,8 +438,9 @@ function ticketApi({ attached = null, ensured = null, late = null } = {}) {
         options.push(opts);
         return ensured ? ensured(payload) : Promise.resolve(null);
       },
-      lateTicket(payload) {
+      lateTicket(payload, opts) {
         counts.late += 1;
+        lateOptions.push(opts);
         return late ? late(payload) : Promise.resolve(null);
       },
     },
@@ -501,6 +504,26 @@ test('票晚到：補進留底，離開這一頁後的補送帶得到票', async
   assert.equal(pending().length, 1);
   assert.equal(pending()[0].ticket, 'LATE');
   assert.equal(calls.length, 0);
+});
+
+test('背景等票期間，每次重試前把送出中標記重新計時（等票的最後幾秒別的分頁也不會當成過期），不多算一筆', async () => {
+  const late = deferred();
+  const tickets = ticketApi({ late: () => late.promise.then(() => null) });
+  const { instance, storage } = outbox({ api: tickets.api });
+  await assert.rejects(instance.submit(score(ME, 3)), /成績票/);
+  const marks = () => Object.keys(storage.dump()).filter((key) => key.startsWith('webgame_sending_'));
+  const [mark] = marks();
+  assert.ok(mark);
+  // 已經等了快一分鐘（SENDING_TTL_MS）：別的分頁再過一下就會當成過期。
+  storage.setItem(mark, String(Date.now() - 59_000));
+  const { beforeTry } = tickets.lateOptions[0] || {};
+  assert.equal(typeof beforeTry, 'function', 'lateTicket 要拿到 beforeTry');
+  beforeTry();
+  assert.ok(Date.now() - Number(storage.getItem(mark)) < 1000, '重試前要重新計時');
+  // 重新計時不算多送一筆：補拿結束就拿掉標記。
+  late.resolve();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(marks(), []);
 });
 
 test('拿不到票時記下來（missingTicket）：離開詢問不能說之後補送得進去', async () => {

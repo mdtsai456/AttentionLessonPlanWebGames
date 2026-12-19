@@ -163,7 +163,7 @@ erDiagram
 |---|---|---|
 | `received_at` | datetime | 伺服器收到這筆成績的時間（UTC）。第 6 關覆寫第 3 關時換成第 6 關收到的時間；重送同一筆不動 |
 | `clock_correction_seconds` | int | 起訖時間校正了幾秒：正值是往後移（裝置時鐘慢），負值是往前移（裝置時鐘快），0 是沒校正。和 `received_at` 一起更新；第 6 關覆寫時是第 6 關那次的校正（套在 `end_time`），`start_time` 沿用第 3 關的 |
-| `ticket_issued_at` | datetime | 開局票的簽發時間（UTC），也就是開局時的伺服器時間（#147）。同一局都一樣；原本是 NULL 時第 6 關補上 |
+| `ticket_issued_at` | datetime | 開局票的簽發時間（UTC），也就是開局時的伺服器時間（#147）。同一局都一樣；原本是 NULL 時第 6 關補上。裝置說斷線時開的局用頁面載入時預拿的票（#175），這個時間會早於真正開局，只能當下限。 |
 
 `received_at` 和 `ticket_issued_at` 都是伺服器時間，不受裝置影響：這一局真正的起訖大致落在兩者之間，
 要查「這筆的起訖可不可信」時拿來對照。分析匯出（[`analysis-export.md`](analysis-export.md)）帶這三欄；

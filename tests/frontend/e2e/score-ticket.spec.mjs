@@ -164,16 +164,26 @@ test('開局拿票失敗、存檔時網路恢復：存檔時補拿到票並送�
   expect(await stored(page, 'webgame_rejected_')).toEqual([]);
 });
 
-/** 拿票與送成績的網路開關：network.offline 時兩者都立刻失敗（斷線）。要在 recordWrites 之後呼叫。 */
+/**
+ * 拿票與送成績的網路開關：network.offline 時兩者都立刻失敗（斷線）。要在 recordWrites 之後呼叫。
+ * network.tickets：依序記下每次拿票的 submissionId。
+ */
 async function controlNetwork(page, offline) {
-  const network = { offline };
-  await page.route('**/api/sessions/ticket', (route) => (network.offline ? route.abort() : route.fallback()));
+  const network = { offline, tickets: [] };
+  await page.route('**/api/sessions/ticket', (route) => {
+    network.tickets.push(route.request().postDataJSON().submissionId);
+    return network.offline ? route.abort() : route.fallback();
+  });
   await page.route('**/api/sessions', (route) => (network.offline ? route.abort() : route.fallback()));
   return network;
 }
 
+/** 目前這一頁的 navigator.onLine 改說斷線（Wi-Fi 斷掉時瀏覽器知道）。換頁就失效。 */
+const reportOffline = (page) => page.evaluate(() => Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false }));
+
 // #175：教室 Wi-Fi 斷了，學生按「再玩一次」開新的一局。頁面載入時預拿的票讓這一局也有票，
 // 照畫面「先離開，之後補送」，網路回來後補送得進去，不會被退回。
+// 網路通時開的局不用預拿的票，當場拿：票的簽發時間是開局時間（ticket_issued_at，#140）。
 test('斷線後才開的局（再玩一次）：用頁面載入時預拿的票，照畫面先離開，網路回來後補送成功', async ({ page }) => {
   const writes = await recordWrites(page);
   const network = await controlNetwork(page, false);
@@ -188,8 +198,12 @@ test('斷線後才開的局（再玩一次）：用頁面載入時預拿的票�
   await expect(page.locator('#results')).toBeVisible();
   await expect.poll(() => sessionsOf(writes).length).toBe(2);
   const firstPlay = sessionsOf(writes)[0].body.data.submissionId;
+  // 頁面載入時先預拿兩局（最先的兩次拿票）；網路通時開的第一局不用它們。
+  const prefetched = network.tickets.slice(0, 2);
+  expect(prefetched).not.toContain(firstPlay);
 
   network.offline = true;
+  await reportOffline(page);
   await page.click('#restart');
   await expect(page.locator('#results')).toBeHidden();
   await expect(page.locator('#bubble-field .bubble')).toHaveCount(3);
@@ -198,6 +212,7 @@ test('斷線後才開的局（再玩一次）：用頁面載入時預拿的票�
   const [kept] = await stored(page, 'webgame_pending_');
   const { submissionId } = kept.data;
   expect(submissionId).not.toBe(firstPlay);
+  expect(prefetched).toContain(submissionId);
   expect(kept.ticket).toBe(fakeTicket(MINE, 'EFT', submissionId));
 
   await page.click('#btn-lobby');

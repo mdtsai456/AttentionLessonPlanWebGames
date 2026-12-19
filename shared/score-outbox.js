@@ -121,6 +121,12 @@
     try { storage().setItem(SENDING_PREFIX + key, String(Date.now())); } catch (_err) { /* 只是少了跨分頁的提示。 */ }
   }
 
+  // 這一頁還在送（或等票）的標記重新計時，筆數不變：跨分頁看到的「開始送的時間」換成現在。
+  function touchSending(key) {
+    if (!sendingHere.has(key)) return;
+    try { storage().setItem(SENDING_PREFIX + key, String(Date.now())); } catch (_err) { /* 只是少了跨分頁的提示。 */ }
+  }
+
   function unmarkSending(key) {
     const count = (sendingHere.get(key) || 0) - 1;
     if (count > 0) {
@@ -216,13 +222,14 @@
   // 拿到就補進留底，離開這一頁後的補送也帶得到（只有產生成績的這一頁拿得到這一局的票）。
   // 補拿期間留著送出中標記（重新計時）：別的分頁的補送不會先把沒票的這筆送出去，送了一定被退回。
   // 開頭（第一個 await 之前）就標記，submit 的 finally 拿掉自己那一筆時標記還在。
+  // 補拿最久（TICKET_LATE_MS）和標記的期限（SENDING_TTL_MS）一樣長：每次重拿前再重新計時，最後幾秒也不會過期。
   async function waitForTicket(key, payload) {
     const api = global.WebGameApi;
     if (waitingTicket.has(key) || typeof api.lateTicket !== 'function') return;
     waitingTicket.add(key);
     markSending(key);
     try {
-      const ticketed = await api.lateTicket(payload);
+      const ticketed = await api.lateTicket(payload, { beforeTry: () => touchSending(key) });
       if (ticketed && ticketed.ticket) attachStored(key, payload, ticketed.ticket);
     } catch (_err) {
       // lateTicket 不會 reject。

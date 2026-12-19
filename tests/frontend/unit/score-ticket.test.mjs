@@ -36,6 +36,7 @@ function issued(opts) {
 /**
  * gameId：頁面的 window.WEBGAME_GAME_ID，null（選遊戲頁等沒有）就不預拿。
  * fast：頁面的計時器快 100 倍（背景補拿票的重試間隔）；Date.now 照真實時間。
+ * 裝置說不說斷線：改 window.navigator.onLine（預設 true）。
  */
 function api({
   active = true, mode = 'double', bodies = [FIRST, SECOND], respond = (_url, opts) => issued(opts), gameId = 'EFT', fast = false,
@@ -53,6 +54,7 @@ function api({
     location: { hostname: 'localhost', protocol: 'http:', pathname: '/app/EFT_single/EFT_single.html', origin: 'http://localhost:5001' },
     WebGameAuth: auth,
     WEBGAME_GAME_ID: gameId,
+    navigator: { onLine: true },
     setTimeout: fast ? (fn, ms) => setTimeout(fn, ms / 100) : setTimeout,
     clearTimeout,
     addEventListener: events.addEventListener.bind(events),
@@ -191,8 +193,20 @@ test('同帳號雙人：兩筆都拿得到票', async () => {
 });
 
 // ---------------------------------------------------------------------------
-// #175：頁面載入（登入剛驗證通過，網路一定通）時先預拿幾局的票，斷線時開的局也有票。
+// #175：頁面載入（登入剛驗證通過，網路一定通）時先預拿幾局的票，裝置說斷線時開的局用得到。
+// 網路通時照舊當場拿：票的簽發時間是 ticket_issued_at（#140），要是開局的伺服器時間。
 // ---------------------------------------------------------------------------
+
+test('網路通時開的局不取預拿的：當場產生 submissionId、當場拿票（票的簽發時間才是開局時間，#140）', async () => {
+  const { instance, calls } = api();
+  await tick();
+  const pooled = new Set(calls.map(idOf));
+  const before = calls.length;
+  const id = instance.newSubmissionId();
+  assert.equal(pooled.has(id), false, '網路通時不該用頁面載入時預拿的局');
+  const after = calls.slice(before).filter((call) => idOf(call) === id);
+  assert.deepEqual(after.map((call) => call.headers.Authorization), ['Bearer one', 'Bearer two']);
+});
 
 test('頁面載入時預拿兩局的票，每位登入學生各用自己的 token', () => {
   const { calls } = api();
@@ -212,9 +226,10 @@ test('沒有 WEBGAME_GAME_ID 的頁面（選遊戲頁、老師平台）不預拿
 
 test('斷線後才開的局（例如再玩一次）用預拿的 submissionId，存檔時直接附得到票', async () => {
   let offline = false;
-  const { instance } = api({ respond: (_url, opts) => (offline ? offlineError() : issued(opts)) });
+  const { instance, window } = api({ respond: (_url, opts) => (offline ? offlineError() : issued(opts)) });
   await tick();
   offline = true;
+  window.navigator.onLine = false;
   const id = instance.newSubmissionId();
   await tick();
   assert.equal(instance.attachTicket(score(FIRST, id)).ticket, `T|one|${id}`);
@@ -229,6 +244,7 @@ test('預拿的用完、斷線時開的局沒有票；網路回來（online）�
   });
   await tick();
   offline = true;
+  window.navigator.onLine = false;
   const used = [instance.newSubmissionId(), instance.newSubmissionId()];
   await tick();
   for (const id of used) assert.equal(instance.attachTicket(score(FIRST, id, 'single')).ticket, `T|one|${id}`);
@@ -236,8 +252,12 @@ test('預拿的用完、斷線時開的局沒有票；網路回來（online）�
   await tick();
   assert.equal(instance.attachTicket(score(FIRST, bare, 'single')).ticket, undefined);
   offline = false;
+  window.navigator.onLine = true;
   window.dispatchEvent(new Event('online'));
   await tick();
+  // 之後又斷線時開的局，用得到網路回來時補滿的票。
+  offline = true;
+  window.navigator.onLine = false;
   const refilled = instance.newSubmissionId();
   assert.equal(instance.attachTicket(score(FIRST, refilled, 'single')).ticket, `T|one|${refilled}`);
 });
@@ -299,4 +319,21 @@ test('lateTicket：拿票回 401（登入失效）就停，不等到時限', asy
   assert.equal(result, null);
   assert.equal(invalidated(), true);
   assert.equal(calls.length, 1);
+});
+
+test('lateTicket：每次試之前呼叫 beforeTry（留底的送出中標記重新計時，等票的最後幾秒也不會過期）', async () => {
+  let offline = true;
+  const { instance, calls } = api({
+    mode: 'single', bodies: [FIRST], gameId: null, fast: true,
+    respond: (_url, opts) => (offline ? offlineError() : issued(opts)),
+  });
+  const id = instance.uuid();
+  let tries = 0;
+  const waiting = instance.lateTicket(score(FIRST, id, 'single'), { beforeTry: () => { tries += 1; } });
+  await sleep(40);
+  offline = false;
+  const result = await waiting;
+  assert.equal(result.ticket, `T|one|${id}`);
+  assert.equal(tries >= 2, true);
+  assert.equal(tries, calls.filter((call) => idOf(call) === id).length);
 });

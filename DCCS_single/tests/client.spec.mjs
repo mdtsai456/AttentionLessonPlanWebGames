@@ -316,6 +316,36 @@ test('拿不到成績票時不送：暫存、回傳連不上；票晚到就補�
   expect(posts).toEqual([]);
 });
 
+// #175：背景等票最久和送出中標記的期限一樣長（一分鐘）：每次重試前把標記重新計時，
+// 等票的最後幾秒別的分頁也不會當成過期、先把沒票的那筆送出去。
+test('背景等票期間，每次重試前把送出中標記重新計時；補拿結束就拿掉', async ({ page }) => {
+  const { hasHook, age, key } = await page.evaluate(async ({ payload, url }) => {
+    let release;
+    const late = new Promise((resolve) => { release = resolve; });
+    window.releaseTicket = release;
+    Object.assign(window.WebGameApi, {
+      attachTicket: (body) => body,
+      ensureTicket: () => Promise.resolve(null),
+      lateTicket: (_body, opts) => {
+        window.lateOptions = opts;
+        return late.then(() => null);
+      },
+    });
+    await window.client.submitResult(payload, { url });
+    const [{ key: pendingKey }] = window.client.listPendingResults();
+    const markKey = `webgame_sending_${pendingKey}`;
+    // 已經等了快一分鐘：別的分頁再過一下就會當成過期。
+    localStorage.setItem(markKey, String(Date.now() - 59_000));
+    const hook = window.lateOptions && window.lateOptions.beforeTry;
+    if (typeof hook === 'function') hook();
+    return { hasHook: typeof hook === 'function', age: Date.now() - Number(localStorage.getItem(markKey)), key: pendingKey };
+  }, { payload, url: SUBMIT_PATH });
+  expect(hasHook).toBe(true);
+  expect(age).toBeLessThan(1000);
+  await page.evaluate(() => window.releaseTicket());
+  await expect.poll(() => page.evaluate((pendingKey) => localStorage.getItem(`webgame_sending_${pendingKey}`), key)).toBeNull();
+});
+
 // #175：拿不到票的那筆之後補送一定被退回（補送不拿票），失敗訊息不能說下次登入時補送。
 test('拿不到成績票的失敗訊息不說下次登入時補送', async ({ page }) => {
   const { result, message, network } = await page.evaluate(async ({ payload, url }) => {
