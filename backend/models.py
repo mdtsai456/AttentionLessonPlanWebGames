@@ -218,3 +218,18 @@ class AnalysisExport(BaseModel):
     studentCount: int
     totalSessions: int
     students: list[AnalysisStudent] = Field(default_factory=list)
+
+
+class AssetServiceStudent(BaseModel):
+    account: str  # 登入帳號，例 S017；素材平台以它當資料夾名稱
+    grade: str
+    caseId: str
+
+
+class AssetServiceLoginResponse(BaseModel):
+    """POST /api/service/asset-login 的回應，只給帶金鑰的素材平台伺服器。"""
+
+    teacherAccount: str  # 資料庫裡的寫法，例 T001；素材平台記進異動紀錄
+    teacherName: str
+    school: str
+    students: list[AssetServiceStudent] = Field(default_factory=list)  # 依 grade、caseId 排序
