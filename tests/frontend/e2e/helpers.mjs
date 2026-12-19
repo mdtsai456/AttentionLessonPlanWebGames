@@ -38,11 +38,40 @@ export async function loginAs(page, session) {
     if (session[key]) session[key] += '.' + unique;
   }
   await page.addInitScript(() => { window.API_BASE_URL = location.origin + '/api'; });
+  await page.addInitScript(trackPageScripts);
   await page.goto("Home/index.html");
   await page.evaluate((values) => {
     sessionStorage.clear();
     Object.entries(values).forEach(([key, value]) => sessionStorage.setItem(key, value));
   }, session);
+}
+
+// 在頁面裡執行（init script）：記下載完的 <script>，給 waitForPageScripts 判斷。
+function trackPageScripts() {
+  const loaded = new WeakSet();
+  // load 不冒泡，要在 capture 階段才收得到。
+  document.addEventListener('load', (event) => {
+    if (event.target instanceof HTMLScriptElement) loaded.add(event.target);
+  }, true);
+  window.__e2ePageScriptsLoaded = () => document.documentElement.style.visibility !== 'hidden'
+    && !document.querySelector('script[type="application/x-webgame-script"]')
+    && [...document.scripts].every((script) => !script.src || loaded.has(script));
+}
+
+/**
+ * 等 require-student.js 把功能腳本都載完。它驗證通過就先顯示頁面，之後才依序載入遊戲、
+ * leave-confirm.js、session-timeout.js 等腳本，最後一支跑完才呼叫 WebGameRuntime.resume()。
+ * 所以頁面看得到、或前面某支腳本的函式已經有了，都不代表載完：這時按鍵、滑鼠可能還沒人接，
+ * 用預設原因的 WebGameRuntime.pause() 也會被那次 resume() 解除。
+ * 本機 /auth/me 通常比 load 事件早回，腳本會延後 load，page.goto 返回時已經載完；
+ * CI 忙的時候 /auth/me 可能比 load 晚，page.goto 就在腳本載完前返回。
+ * 要先用 loginAs：記錄腳本載入的 init script 由它掛上。
+ */
+export async function waitForPageScripts(page) {
+  await page.waitForFunction(() => {
+    if (typeof window.__e2ePageScriptsLoaded !== 'function') throw new Error('要先用 loginAs 才能 waitForPageScripts');
+    return window.__e2ePageScriptsLoaded();
+  });
 }
 
 /**

@@ -1,7 +1,7 @@
 // 登出後按上一頁時，Chrome 會從 bfcache 還原頁面，不重新執行 script。
 import { test, expect } from "@playwright/test";
 import { DCCS_PAGE } from "../site.mjs";
-import { HOME_URL, STUDENT, loginAs } from "./helpers.mjs";
+import { HOME_URL, STUDENT, loginAs, waitForPageScripts } from "./helpers.mjs";
 
 // Playwright 預設使用 --disable-back-forward-cache。舊版 headless 也不支援 bfcache。
 test.use({
@@ -29,7 +29,8 @@ test("學生在 Select 登出後按上一頁，不會停在還原的 Select", as
   const shows = await trackPageshow(page);
   await loginAs(page, STUDENT);
   await page.goto("Select/index.html");
-  await page.waitForTimeout(800);
+  // 登出按鈕的事件由 Select/app.js 掛上，要等它載完再按。
+  await waitForPageScripts(page);
 
   await page.click("#logout-btn");
   await page.click(".webgame-leave-confirm__leave");
@@ -136,4 +137,35 @@ test('bfcache 等待後端驗證時凍結輸入、計時與成績，成功後保
   expect(resumed.time - snapshot.time).toBeLessThan(600);
   expect(resumed.input).toBe(0);
   expect(resumed.clicks).toBe(0);
+});
+
+// 上一則在 CI 上偶爾會在功能腳本還沒載完時就離開：腳本在返回後才載完，前一次載入接著恢復遊戲，
+// 重新驗證還沒完成計時就在跑。真的 bfcache 抓不準請求何時回來，這裡攔住最後一支腳本與重新驗證，
+// 用 pagehide／pageshow 事件模擬離開與返回（攔截請求會停用 bfcache）。
+test('功能腳本還沒載完就離開、從 bfcache 回來：重新驗證完成前，前一次載入不會讓遊戲繼續跑', async ({ page }) => {
+  let releaseScript;
+  const scriptGate = new Promise((resolve) => { releaseScript = resolve; });
+  await page.route('**/TGame_single/app.js', async (route) => { await scriptGate; await route.continue(); });
+  const auth = { hold: false, held: [] };
+  await page.route('**/api/auth/me', (route) => (auth.hold ? auth.held.push(route) : route.fallback()));
+  await loginAs(page, STUDENT);
+  // 攔著的腳本會延後 load 事件，只等 DOM。
+  await page.goto('TGame_single/index.html', { waitUntil: 'domcontentloaded' });
+  // 最後一支 app.js 已經插入，被攔著還沒載完。
+  await expect.poll(() => page.evaluate(() => !!window.WebGameRuntime
+    && !document.querySelector('script[type="application/x-webgame-script"]'))).toBe(true);
+
+  auth.hold = true;
+  await page.evaluate(() => {
+    dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+    dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+  });
+  await expect.poll(() => auth.held.length).toBe(1);
+  releaseScript();
+  await expect.poll(() => page.evaluate(() => typeof state !== 'undefined')).toBe(true);
+  expect(await page.evaluate(() => window.WebGameRuntime.paused)).toBe(true);
+
+  auth.hold = false;
+  for (const route of auth.held) await route.fallback();
+  await expect.poll(() => page.evaluate(() => window.WebGameRuntime.paused)).toBe(false);
 });

@@ -1,7 +1,7 @@
 // 閒置自動登出（shared/session-timeout.js、shared/require-student.js）。
 // 用 page.route 回應 /api/auth/me 與 /api/auth/heartbeat，並把效期縮短成幾秒，測試不用等 30 分鐘。
 import { test, expect } from '@playwright/test';
-import { STUDENT, TEACHER, loginAs } from './helpers.mjs';
+import { STUDENT, TEACHER, loginAs, waitForPageScripts } from './helpers.mjs';
 
 const SELECT_URL = /\/Select\/index\.html$/;
 
@@ -37,10 +37,12 @@ async function mockAuth(page, session, { me = [3600], heartbeat = 1800 } = {}) {
   return calls;
 }
 
+// session-timeout.js 在頁面顯示之後才載入：只等頁面可見，接著的按鍵、滑鼠可能在它掛上事件前就送出，
+// 不會有 heartbeat。
 async function openSelect(page, session = STUDENT) {
   await loginAs(page, session);
   await page.goto(session.user_role === 'teacher' ? 'Teacher_platform/index.html' : 'Select/index.html');
-  await expect(page.locator('html')).not.toHaveAttribute('style', /visibility: hidden/);
+  await waitForPageScripts(page);
 }
 
 test('有操作時送 heartbeat（帶本人 token），延長本機到期時間', async ({ page }) => {
@@ -48,13 +50,8 @@ test('有操作時送 heartbeat（帶本人 token），延長本機到期時間'
   await openSelect(page);
   const before = await page.evaluate(() => Number(sessionStorage.getItem('login_expires_at')));
 
-  // session-timeout.js 在頁面顯示之後才載入；機器慢時第一次按鍵可能早於它掛上事件，所以按到送出為止。
-  // 一分鐘內只會送一次 heartbeat，多按幾次不會多送。
-  await expect(async () => {
-    await page.mouse.move(200, 200);
-    await page.keyboard.press('Shift');
-    expect(calls.heartbeat.length).toBe(1);
-  }).toPass();
+  await page.keyboard.press('Shift');
+  await expect.poll(() => calls.heartbeat.length).toBe(1);
   expect(calls.heartbeat[0]).toMatch(/^Bearer student-token\./);
   await expect.poll(() => page.evaluate(() => Number(sessionStorage.getItem('login_expires_at'))))
     .toBeGreaterThan(before + 1000 * 1000);

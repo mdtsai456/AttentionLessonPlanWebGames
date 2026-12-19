@@ -31,6 +31,7 @@ CI 沒跑的：
 瀏覽器 job 都不重試（#141）。以前靠重試遮住的時機問題已修掉：
 
 - 全站流程：`cross-tab-login` 換帳號時另一個分頁偶爾停在登入頁，是 `shared/login-share.js` 的問題（登入頁換頁時先把自己從「還開著的分頁」移除），已修；`score-outbox` 的 TGame／IM 案例改成等開局有 submissionId 才存。
+- 全站流程（#167）：測試在功能腳本還沒載完時就操作。`require-student.js` 驗證通過就先顯示頁面，之後才依序載入功能腳本；CI 上 `/auth/me` 比 `load` 事件晚回時，`page.goto` 返回時腳本還沒載完，按鍵沒人接，用預設原因的 `pause()` 也會被開局的 `resume()` 解除。開守門頁之後要先 `waitForPageScripts`（`e2e/helpers.mjs`），不要只等頁面可見、前面某支腳本的函式或固定秒數。同時修了 `require-student.js`：腳本還沒載完就離開、從 bfcache 回來時，前一次載入不會在重新驗證完成前讓遊戲繼續跑。
 - 賽道攔截：`asset-loading` 雙人版兩位玩家載同一張圖，瀏覽器有時合成一個請求、有時分開送，改成依「第幾次嘗試」判斷，不數請求總數；`single-leave`、`double-leave` 的 `watchedTracks is not iterable` 是延遲送出的成績送完、頁面已回大廳才檢查，改成先擋住送出。
 - 動物追擊令：`Execution context was destroyed` 是登入驗證的 5 秒逾時被假時鐘推到，頁面被導回登入頁；`helpers.js` 改成先等驗證通過才推進假時鐘。
 

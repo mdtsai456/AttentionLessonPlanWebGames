@@ -3,7 +3,7 @@
 // 已在頁面內確認離開、打完六關、登入逾時登出時不問。
 // 動物追擊令、賽道攔截有自己的 beforeunload，最後一段確認它們在登入被清掉時也放行。
 import { test, expect } from '@playwright/test';
-import { STUDENT, DOUBLE, loginAs, recordWrites } from './helpers.mjs';
+import { STUDENT, DOUBLE, loginAs, recordWrites, waitForPageScripts } from './helpers.mjs';
 
 const leaveDialog = (page) => page.getByRole('dialog', { name: '確定要離開嗎？' });
 
@@ -198,7 +198,7 @@ test('選遊戲頁：成績還在送時關分頁會問；送完、或登入被�
   const saves = await holdSaves(page);
   await loginAs(page, STUDENT);
   await page.goto('Select/index.html');
-  await expect.poll(() => page.evaluate(() => !!window.WebGameOutbox)).toBe(true);
+  await waitForPageScripts(page);
   expect(await unloadBlocked(page)).toBe(false);
 
   saves.hold = true;
