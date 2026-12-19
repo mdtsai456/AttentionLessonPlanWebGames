@@ -129,8 +129,9 @@ uv run pytest -q
 
 ### 資料庫版本
 
-正式庫（Railway 的 `mariadb` 服務）是 **MariaDB `13.0.2`**。測試庫請用同一版，
-例如起一個用完即丟的容器：
+正式庫（Railway 的 `mariadb` 服務）是 **MariaDB `13.0.2`**。服務的映像釘在 `mariadb:13.0.2`
+（2026-12-19 起；之前是 `mariadb:latest`，重新部署就可能被升版，見「備份與還原」）。
+測試庫請用同一版，例如起一個用完即丟的容器：
 
 ```bash
 docker run -d --name alp-test-db -p 3306:3306 \
@@ -358,6 +359,116 @@ python3 manage_passwords.py teacher KMU 林老師 --prod
   ```
 
 - host 皆 `'%'`。Railway 的 `mariadb` 只開內網，沒有對外的連線方式。
+
+## 備份與還原（Railway 正式庫）
+
+成績沒辦法重做，誤刪或程式寫壞資料時要救得回來（#120）。資料在 `mariadb` 服務掛在
+`/var/lib/mysql` 的磁碟區，有兩層備份：
+
+| | 存在哪裡 | 保留多久 | 用在 |
+|---|---|---|---|
+| 磁碟區備份 | Railway，跟著磁碟區 | 排程：每日 6 天、每週 27 天、每月 89 天。手動備份不會過期（一個磁碟區最多 10 份） | 誤刪、寫壞資料：整顆磁碟區回到某一份備份的時間點 |
+| 匯出檔（`mariadb-dump`） | Railway 以外，加密 | 自己保管 | Railway 專案或磁碟區不見了，或要保存超過 89 天 |
+
+同一台 `mariadb` 也放 `webgames-test` 用的 `AttentionLessonPlan_test`。還原磁碟區時，兩個庫會一起回到備份當時的狀態。
+
+下面的 `railway ssh` 要用 Git Bash 執行。終端機有啟用 conda 時，先 `unset SSL_CERT_FILE SSL_CERT_DIR`，
+理由見 [`railway_db_accounts.sh`](railway_db_accounts.sh) 開頭的說明。
+
+### 磁碟區備份
+
+- 排程：每日、每週、每月三種都開著（2026-12-18 起），在 Railway 後台 `mariadb` → Backups 看得到。
+- 手動備份：做有風險的維運（改表結構、清資料、灌資料、還原）之前先做一份，名稱寫上原因和日期，
+  例如 `before-117-account-split-2026-12-19`。
+- Railway 的時間點還原（PITR）只支援它自己的 MySQL／Postgres 映像，這個服務用不了，只能回到某一份備份。
+
+### 還原磁碟區
+
+2026-12-19 用 DEMO 資料演練過一次（紀錄在下面）。還原後，這份備份之後寫進去的資料都不會再讀到。
+
+1. 先做一份手動備份，萬一還原錯了還回得來。
+2. 記下各表筆數：
+
+   ```bash
+   railway ssh --project 4dd5ada5-d73e-4e52-ad1c-02b04945a52a --environment production --service mariadb -- \
+     sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" --table' <<'SQL'
+   SET SESSION group_concat_max_len = 1000000;
+   SELECT GROUP_CONCAT(CONCAT('SELECT ''', TABLE_SCHEMA, ''' AS db, ''', TABLE_NAME, ''' AS tbl, COUNT(*) AS n FROM `',
+                              TABLE_SCHEMA, '`.`', TABLE_NAME, '`')
+                       ORDER BY TABLE_SCHEMA, TABLE_NAME SEPARATOR ' UNION ALL ') INTO @q
+     FROM information_schema.TABLES
+    WHERE TABLE_SCHEMA IN ('AttentionLessonPlan', 'AttentionLessonPlan_test') AND TABLE_TYPE = 'BASE TABLE';
+   PREPARE s FROM @q; EXECUTE s; DEALLOCATE PREPARE s;
+   SQL
+   ```
+
+3. 後台 `mariadb` → Backups → 要還原的那一份 → Restore。Railway 會先把變更暫存起來：
+   用備份建一顆新磁碟區掛到 `/var/lib/mysql`，舊磁碟區卸下但留在專案裡。
+4. 看一下暫存的變更：只應該有換磁碟區，映像版本不能跟著變。確認後按 Deploy。
+   `mariadb` 重新部署，停機十秒左右。`webgames` 每次請求都重新連線，不用重新部署。
+5. 驗證：
+   - `mariadb` 的 log 出現 `ready for connections`。log 裡有 InnoDB 的 `crash recovery` 是正常的，
+     因為備份是運轉中資料庫的快照。
+   - 再跑一次第 2 步，筆數和備份當時一樣。
+   - 學生、老師都能登入，送得出一筆成績。
+   - Backups 頁：新磁碟區帶著那份備份以前（含那份）的所有備份，ID 會換新；每日、每週、每月排程還在。
+6. 有問題就退回：把舊磁碟區掛回 `/var/lib/mysql`、卸下新的，再 Deploy。
+
+注意：
+
+- **映像一定要釘版本。** 還原會重新部署 `mariadb`。映像寫 `mariadb:latest` 的話，會順便升到當下最新版。
+  2026-12-19 演練時 `latest` 已經是 13.1.2，所以同一次部署把映像從 `latest` 改成 `mariadb:13.0.2`。
+  要升級 MariaDB 時另外排一次，並一起改 CI 和上面的「資料庫版本」。
+- **舊磁碟區先別急著刪。** 比還原的那份更新的備份不會複製到新磁碟區，只留在舊的上面。
+  新磁碟區有了自己的排程備份、也匯出過一次之後再刪；刪之前先看舊磁碟區的 Backups 有沒有新磁碟區沒有的。
+
+2026-12-19 演練紀錄：還原手動備份 `before-120-restore-drill-2026-12-19`（09:06 UTC），
+同時把映像釘成 `mariadb:13.0.2`。按 Deploy 後 9 秒 `ready for connections`；兩個庫共 22 張表的筆數和還原前一致，
+`AttentionLessonPlan` 11 張表 `CHECK TABLE` 都是 OK，`app_ro`、`game_writer`、`wg_stage_*` 的權限都在；
+新磁碟區帶著原本全部 5 份備份，三種排程都在。舊磁碟區 `mariadb-volume` 沒有刪。
+
+### 匯出到 Railway 以外
+
+每批收案結束後匯出一次，存兩份：維護者的電腦一份，實驗室或學校的儲存空間一份。
+匯出檔裡有老師姓名、密碼雜湊和全部成績，**不要放進 repo，也不要存沒加密的版本**。
+下面的指令從 Railway 直接串流、壓縮、加密，硬碟上只會有加密後的檔案（Git Bash 內建 `gpg`）：
+
+```bash
+railway ssh --project 4dd5ada5-d73e-4e52-ad1c-02b04945a52a --environment production --service mariadb -- \
+  sh -c 'mariadb-dump -uroot -p"$MARIADB_ROOT_PASSWORD" --single-transaction --routines --triggers --events --hex-blob AttentionLessonPlan' \
+  | gzip | gpg --symmetric --cipher-algo AES256 -o "AttentionLessonPlan-$(date +%Y%m%d-%H%M).sql.gz.gpg"
+```
+
+- `gpg` 會問兩次密語。密語不要和檔案放在一起，也不要寫進 repo 或 issue。
+- `--single-transaction` 在一致的快照上匯出，不鎖表，網站不必停。
+- 只匯出 `AttentionLessonPlan`。資料庫帳號（`app_ro`、`game_writer`）不在檔案裡，要重建時跑
+  [`railway_db_accounts.sh`](railway_db_accounts.sh)。
+- 確認檔案打得開、內容完整，最後一行應該是 `-- Dump completed on …`：
+
+  ```bash
+  gpg -d AttentionLessonPlan-YYYYMMDD-HHMM.sql.gz.gpg | gunzip | tail -n 1
+  ```
+
+- 2026-12-19 用 DEMO 資料試過：匯出約 2 MB、25 秒，壓縮加密後約 550 KB，解開後最後一行是
+  `-- Dump completed`；11 張表都在，每張表的列數和資料庫一致。`railway ssh` 印的
+  `Using SSH key …` 走 stderr，不會混進檔案。
+
+### 從匯出檔還原（還沒演練）
+
+匯出檔沒有 `CREATE DATABASE`／`USE`，每張表前面有 `DROP TABLE IF EXISTS`。匯進哪個庫由指令決定，
+**直接匯進 `AttentionLessonPlan` 會蓋掉現有的表**。先匯進一個新庫，比對筆數，再決定怎麼用：
+
+```bash
+echo 'CREATE DATABASE AttentionLessonPlan_restore CHARACTER SET utf8mb4 COLLATE utf8mb4_uca1400_ai_ci;' \
+  | railway ssh --project 4dd5ada5-d73e-4e52-ad1c-02b04945a52a --environment production --service mariadb -- \
+      sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD"'
+gpg -d AttentionLessonPlan-YYYYMMDD-HHMM.sql.gz.gpg | gunzip \
+  | railway ssh --project 4dd5ada5-d73e-4e52-ad1c-02b04945a52a --environment production --service mariadb -- \
+      sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" AttentionLessonPlan_restore'
+```
+
+匯出檔第一行是 MariaDB 11 以後才認得的 `/*M!999999\- enable the sandbox mode */`，要用 `mariadb` 容器裡的
+`mariadb` 匯入，不要用 MySQL 的 `mysql`。
 
 ## 模組
 
