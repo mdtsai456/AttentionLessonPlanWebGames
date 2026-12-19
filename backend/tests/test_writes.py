@@ -291,7 +291,8 @@ def test_insert_session_with_stats_leaves_no_partial_rows_after_result_failure(d
             invalid_stats,
         )
 
-    assert queries.fetch_students("測試場域") == []
+    # 學生是 fixture 先建好的；失敗的寫入不能替他留下任何場次。
+    assert [row["session_count"] for row in queries.fetch_students("測試場域")] == [0]
     assert queries.fetch_assessment_rows("G1", "S03", "測試場域") == []
     assert not db.query("SELECT uuid FROM dccs_result")
 

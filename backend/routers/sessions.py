@@ -433,11 +433,14 @@ def create_session(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except pymysql.IntegrityError as exc:
         if exc.args and exc.args[0] == 1452:
-            # 外鍵拒絕寫入。正常走不到：上面已確認 school 與登入學生一致，登入學生的場域一定已登記，
-            # 打錯的場域會先以 403 被拒。留著處理學生在請求途中被刪除之類的情況。
-            logger.warning("未知場域，拒絕寫入：school=%s", payload.data.school)
+            # 外鍵拒絕寫入：這位學生不在 student 表。正常走不到，上面已確認成績身分就是登入的學生；
+            # 留著處理學生在請求途中被刪除的情況。寫成績不會替他建回來（#157）。
+            logger.warning(
+                "學生不在 student 表，拒絕寫入：%s_%s school=%s",
+                payload.data.grade, payload.data.caseId, payload.data.school,
+            )
             raise HTTPException(
-                status_code=400, detail="未知的場域（school 尚未登記）"
+                status_code=400, detail="找不到這位學生，成績沒有存進系統"
             ) from exc
         logger.exception("資料庫完整性檢查失敗")
         raise HTTPException(status_code=500, detail="資料庫寫入失敗") from exc

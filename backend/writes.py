@@ -26,7 +26,12 @@ def insert_session_with_stats(
     pair_id: str | None = None,
     session_id: str | None = None,
 ) -> str:
-    """建立 Student、Session 與五個共用遊戲統計欄位，並回傳 UUID。
+    """建立 Session 與五個共用遊戲統計欄位，並回傳 UUID。
+
+    學生必須已在 student 表：呼叫端（routers/sessions.py）已確認成績身分就是登入的學生。
+    不在表裡時（例如請求途中被刪除）由外鍵擋下，拋出 errno 1452 的 IntegrityError。
+    以前這裡先 INSERT IGNORE INTO student，撞到重複被忽略時 AUTO_INCREMENT 仍會用掉一號，
+    之後新增的學生帳號（S 加 student_id）就會跳號（#157）。
 
     mode 預設為 "single"，pair_id 預設為 None。既有單人呼叫端可沿用此預設值。
     後端依傳入值儲存這兩個欄位。
@@ -38,9 +43,6 @@ def insert_session_with_stats(
     # 前端帶了 submissionId 時，呼叫端會傳入由它推導的 UUID（routers/sessions.py
     # submission_session_id），重送同一筆會撞主鍵而不是多一列。
     session_id = session_id or str(uuid4())
-    student_sql = (
-        "INSERT IGNORE INTO student (grade, case_id, school) VALUES (%s, %s, %s)"
-    )
     assessment_sql = """
         INSERT INTO assessment_result
             (grade, case_id, school, uuid, start_time, game_type,
@@ -77,7 +79,6 @@ def insert_session_with_stats(
     with get_write_connection() as connection:
         try:
             with connection.cursor() as cursor:
-                cursor.execute(student_sql, [grade, case_id, school])
                 cursor.execute(assessment_sql, assessment_params)
                 cursor.execute(result_sql, result_params)
             connection.commit()

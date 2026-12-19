@@ -320,7 +320,6 @@ python3 manage_passwords.py teacher KMU 林老師 --prod
 
   | 表 | 用到 | 用在 |
   |---|---|---|
-  | `student` | `INSERT` | 送成績時補建學生（`INSERT IGNORE`） |
   | `assessment_result`、五張 `*_result` | `SELECT, INSERT, UPDATE` | 送成績；第 6 關覆寫第 3 關的中途存檔 |
   | `login_session` | `SELECT, INSERT, UPDATE, DELETE` | 登入接手、heartbeat 延長、登出 |
   | `game_lock` | `SELECT, INSERT, UPDATE, DELETE` | 遊戲鎖取得、心跳、釋放；登入時清掉舊鎖 |

@@ -181,7 +181,7 @@ string pairId = System.Guid.NewGuid().ToString();   // 例："6f1c8e2a-3b7d-4e11
 | `mode` 不是 single / double | `422` | Pydantic 驗證錯誤結構 |
 | `mode: "double"` 但遊戲不是 DAT/DCCS/EFT/TGame | `400` | `{"detail": "雙人版僅支援 DAT／DCCS／EFT／TGame"}` |
 | `pairId` 長度 > 36 | `400` | `{"detail": "pairId 格式錯誤"}` |
-| `data.school` 不在已登記的 8 個場域內（打錯字、送了表外的值） | `403` | `{"detail": "成績身分與登入學生不符"}` —— 跟 token 的場域不同，先被身分檢查擋下，這筆成績**不會被儲存**。後端另有一個 `400`「未知的場域」，但 token 的場域一定已登記，實際上碰不到 |
+| `data.school` 不在已登記的 8 個場域內（打錯字、送了表外的值） | `403` | `{"detail": "成績身分與登入學生不符"}` —— 跟 token 的場域不同，先被身分檢查擋下，這筆成績**不會被儲存**。後端另有一個 `400`「找不到這位學生，成績沒有存進系統」，只在學生於送出途中被刪除時出現 |
 | 缺 5 個核心 stat 之一 | `400` | `{"detail": "缺少必要統計：DAT_wrong"}` |
 | 核心 stat 不是有限數字（`NaN`、`Infinity`、陣列、物件、文字） | `400` | `{"detail": "DAT_correct 必須是數字"}` |
 | `endTime` 早於 `startTime` | `400` | `{"detail": "endTime 不可早於 startTime"}` |

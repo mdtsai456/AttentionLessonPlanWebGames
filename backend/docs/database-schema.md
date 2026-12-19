@@ -258,7 +258,8 @@ ALTER TABLE student
 
 - Unity POST `/api/sessions` 帶未登記的 `school` → 寫入被擋，回 **400「未知的場域（school 尚未登記）」**（原本會 500）。
   後來送成績改成要帶學生 token，`school` 跟 token 的場域不同會先回 403「成績身分與登入學生不符」，
-  token 的場域一定已登記，所以這個 400 實際上碰不到。
+  token 的場域一定已登記，所以這個 400 實際上碰不到。2026-12-19（#157）起寫成績也不再補建學生，
+  外鍵擋下時改回 400「找不到這位學生，成績沒有存進系統」（見 ADR 0003 的補記）。
 - 灌學生資料前，場域必須先存在（`seed.py` 已改成先冪等補上它用到的場域；
   測試輔助 `DbHelper.insert_student` 會自動 `ensure_school`）。
 - 順帶替 `student.school` 建了索引，`fetch_students(school)` 不再全表掃描。
