@@ -55,6 +55,11 @@ const players = {
   2: { selectedGameId: null, confirmed: false, progressByGame: {} },
 };
 
+// 沒有存進系統的成績（見下方 watchUnsentScores）：載入時的補送結束前不列待送，
+// 那時列出來的可能下一秒就送出去了。init() 會用到，要宣告在它之前。
+let pendingChecked = false;
+const UNSENT_STATUS = { rejected: "被退回", pending: "待補送" };
+
 init();
 
 /**
@@ -351,21 +356,28 @@ async function celebrateAttention() {
 }
 
 // ---------------------------------------------------------------------------
-// 被後端退回的成績（#125 第 2 項）。這些成績只留在這台電腦的 localStorage，不會再送；
-// 這裡提醒在場的老師，並可下載成檔案交給管理人員。不分學生都列：要處理的是這台電腦。
+// 留在這台電腦、沒有存進系統的成績：被後端退回的（#125 第 2 項，不會再送），以及還沒送出的（#146，
+// 要等那位學生下次在這台電腦登入才會補送）。這些只在這台電腦的 localStorage；這裡提醒在場的老師，
+// 並可下載成檔案交給管理人員。不分學生、模式都列：要處理的是這台電腦。
 // ---------------------------------------------------------------------------
 
+/** [{ key, status: "rejected" | "pending", payload }]，被退回的在前。正在送的不列（WebGameOutbox.listAllPending）。 */
 function unsentScores() {
-  return window.WebGameOutbox ? WebGameOutbox.listAllRejected() : [];
+  if (!window.WebGameOutbox) return [];
+  const rejected = WebGameOutbox.listAllRejected().map(({ key, payload }) => ({ key, status: "rejected", payload }));
+  const pending = pendingChecked
+    ? WebGameOutbox.listAllPending().map(({ key, payload }) => ({ key, status: "pending", payload }))
+    : [];
+  return rejected.concat(pending);
 }
 
-function unsentLabel({ payload }) {
+function unsentLabel({ status, payload }) {
   const data = payload.data;
   const code = String(payload.lessonId || "").split("_").pop();
   const game = GAMES.find((item) => item.id === WebGameApi.mapGameId(code));
   const played = Number.isFinite(Number(data.endTime)) ? new Date(Number(data.endTime)).toLocaleString("zh-TW", { hour12: false }) : "時間不明";
   const mode = data.mode === "double" ? "雙人" : "單人";
-  return `${game ? game.name : payload.lessonId || "未知遊戲"}（${mode}）・${data.school || "--"} ${data.grade || "--"} ${data.caseId || "--"}・第 ${data.currentDay ?? "--"} 天・${played}`;
+  return `${UNSENT_STATUS[status]}：${game ? game.name : payload.lessonId || "未知遊戲"}（${mode}）・${data.school || "--"} ${data.grade || "--"} ${data.caseId || "--"}・第 ${data.currentDay ?? "--"} 天・${played}`;
 }
 
 function renderUnsentScores() {
@@ -413,6 +425,15 @@ function watchUnsentScores() {
     if (event.key === "Escape") close();
   });
   renderUnsentScores();
-  // 載入時的補送可能剛把成績移到被退回區，補送完再看一次。
-  if (window.WebGameOutbox) WebGameOutbox.flush().then(renderUnsentScores, renderUnsentScores);
+  if (!window.WebGameOutbox) return;
+  // 載入時的補送可能剛把成績送出去或移到被退回區；補送完才列待送。
+  const afterFlush = () => {
+    pendingChecked = true;
+    renderUnsentScores();
+  };
+  WebGameOutbox.flush().then(afterFlush, afterFlush);
+  // 別的分頁（例如遊戲頁）留下、送出或退回成績時跟著更新。
+  window.addEventListener("storage", (event) => {
+    if (event.key === null || /^(webgame|dccs)_(pending|rejected|sending)_/.test(event.key)) renderUnsentScores();
+  });
 }

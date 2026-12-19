@@ -368,3 +368,47 @@ test('submit：送出期間交給 trackSave，離開提醒才知道成績還在�
   await Promise.resolve();
   assert.equal(settled, true);
 });
+
+// #146：選遊戲頁要列出這台電腦上所有學生、所有模式的待送成績（含賽道攔截的），正在送的不列。
+test('listAllPending：四款遊戲與賽道攔截的待送成績都列出，不分學生與模式；正在送的不列、過期標記照列', async () => {
+  const dccs = { lessonId: 'lesson_DCCS', data: { ...OTHER, mode: 'double', submissionId: 'dccs-1', stats: [] } };
+  const mine = score(ME, 3, { submissionId: 'mine' });
+  const theirs = score(OTHER, 6, { submissionId: 'theirs', mode: 'double' });
+  const sending = score(PARTNER, 6, { submissionId: 'sending' });
+  const { instance, storage } = outbox({
+    stored: {
+      webgame_pending_1: JSON.stringify(mine),
+      webgame_pending_2: JSON.stringify(theirs),
+      webgame_pending_3: JSON.stringify(sending),
+      webgame_sending_webgame_pending_3: String(Date.now()),
+      dccs_pending_4: JSON.stringify(dccs),
+      webgame_sending_dccs_pending_4: String(Date.now() - 120_000),
+      dccs_pending_5: '{壞掉',
+      webgame_rejected_6: JSON.stringify(score(ME, 3, { submissionId: 'rejected' })),
+    },
+    // 載入時的補送失敗：自己的那筆還在待送。
+    respond: () => 500,
+  });
+  await instance.flush();
+  assert.deepEqual(JSON.parse(JSON.stringify(instance.listAllPending())), [
+    { key: 'webgame_pending_1', payload: mine },
+    { key: 'webgame_pending_2', payload: theirs },
+    { key: 'dccs_pending_4', payload: dccs },
+  ]);
+  assert.equal(storage.getItem('dccs_pending_5'), '{壞掉');
+});
+
+test('補送期間也留送出標記：別的分頁不會同時送、選遊戲頁不會列出；送完拿掉', async () => {
+  const reply = deferred();
+  const { instance, storage } = outbox({
+    stored: { webgame_pending_1: JSON.stringify(score(ME, 3)) },
+    respond: () => reply.promise,
+  });
+  // 模組載入時的自動補送正在送這一筆。
+  assert.ok(storage.getItem('webgame_sending_webgame_pending_1'));
+  assert.equal(instance.listAllPending().length, 0);
+  reply.resolve(500);
+  await instance.flush();
+  assert.equal(storage.getItem('webgame_sending_webgame_pending_1'), null);
+  assert.equal(instance.listAllPending().length, 1);
+});

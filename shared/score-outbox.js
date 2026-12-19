@@ -214,6 +214,8 @@
       if (isSending(store, key)) continue;
       result.attempted += 1;
       let status = null;
+      // 補送期間也留標記：別的分頁不會同時送，選遊戲頁也不會把它列成待送。
+      markSending(key);
       try {
         const res = await api.submitSession(payload, { timeoutMs: api.SAVE_TIMEOUT_MS });
         if (succeeded(res)) {
@@ -228,6 +230,8 @@
         status = res ? res.status : null;
       } catch (error) {
         status = error && typeof error.status === 'number' ? error.status : null;
+      } finally {
+        unmarkSending(key);
       }
       if (isPermanentRejection(status)) {
         // 送出途中同一局換成較高關卡：被拒的是舊的那筆，新的留著下次送。
@@ -274,6 +278,15 @@
     listRejected: () => collect(REJECTED_PREFIX),
     /** 這台裝置上所有被後端拒絕、不會再送的成績（含賽道攔截的），不分學生。選遊戲頁用來提醒老師。 */
     listAllRejected: () => collect(REJECTED_PREFIX).concat(collect(DCCS_REJECTED_PREFIX, false)),
+    /**
+     * 這台裝置上所有還沒送出的成績（含賽道攔截的），不分學生與模式：要等那位學生下次在這台電腦登入
+     * （雙人成績要雙人登入）才會補送。正在送的（這一頁或別的分頁，見 isSending）不列。選遊戲頁用來提醒老師。
+     */
+    listAllPending: () => {
+      const store = storage();
+      return collect(PENDING_PREFIX).concat(collect(DCCS_PENDING_PREFIX, false))
+        .filter(({ key }) => !isSending(store, key));
+    },
     isPermanentRejection,
     resetFailures,
     rejectedByServer,

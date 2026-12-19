@@ -21,7 +21,7 @@ async function openClientPage(page, { runtime = false } = {}) {
   await page.evaluate(async () => {
     // 沒有登入資料：只留 uuid，送出走一般 fetch，不走 WebGameApi.submitSession。
     window.WebGameApi = { uuid: window.WebGameApi.uuid };
-    window.client = await import('/DCCS_single/js/net/client.js?v=6');
+    window.client = await import('/DCCS_single/js/net/client.js?v=7');
   });
 }
 
@@ -109,7 +109,7 @@ test('送出失敗的訊息：被後端拒絕請告訴老師，連不上說網�
     return { status: result.status, message: window.client.failureMessage(result) };
   }, { payload, url: SUBMIT_PATH });
   expect(offline.status).toBe(null);
-  expect(offline.message).toBe('成績送出失敗，可能是網路不穩。已先留在這台電腦，下次登入會自動補送。');
+  expect(offline.message).toBe('成績送出失敗，可能是網路不穩。已先留在這台電腦，下次在這台電腦登入時補送。');
 });
 
 test('瀏覽器不允許本機儲存時，送出失敗仍能回傳結果', async ({ page }) => {
@@ -242,6 +242,25 @@ test('別的分頁的送出標記過期（超過一分鐘）就照常補送', as
   expect(await page.evaluate((url) => window.client.flushPendingResults({ url }), SUBMIT_PATH))
     .toMatchObject({ attempted: 1, sent: 1 });
   expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
+});
+
+test('補送期間也留 webgame_sending_ 標記：選遊戲頁不會列成待補送，別的分頁也不會同時送；送完拿掉', async ({ page }) => {
+  const held = [];
+  await page.route(`**${SUBMIT_PATH}`, (route) => { held.push(route); });
+  await page.evaluate((stored) => {
+    localStorage.setItem('dccs_pending_1', JSON.stringify(stored));
+  }, { ...payload, data: { ...payload.data, submissionId: '11111111-2222-4333-8444-555555555555' } });
+  const request = page.waitForRequest(`**${SUBMIT_PATH}`);
+  await page.evaluate((url) => {
+    window.flushed = null;
+    void window.client.flushPendingResults({ url }).then((result) => { window.flushed = result; });
+  }, SUBMIT_PATH);
+  await request;
+  expect(await page.evaluate(() => localStorage.getItem('webgame_sending_dccs_pending_1'))).not.toBeNull();
+  await held[0].fulfill({ status: 500, body: 'unavailable' });
+  await expect.poll(() => page.evaluate(() => window.flushed?.failed)).toBe(1);
+  expect(await page.evaluate(() => localStorage.getItem('webgame_sending_dccs_pending_1'))).toBeNull();
+  expect(await page.evaluate(() => localStorage.getItem('dccs_pending_1'))).not.toBeNull();
 });
 
 test('送出期間交給 trackSave（shared/leave-confirm.js），關分頁時繼續跳離開詢問', async ({ page }) => {

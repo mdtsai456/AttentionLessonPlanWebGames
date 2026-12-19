@@ -254,7 +254,8 @@ export async function submitResult(payload, { url = resolveSubmitUrl(), player }
 }
 
 /**
- * 給學生看的送出失敗訊息：被後端拒絕時請他告訴老師，其餘（連不上、逾時、5xx、登入失效）說明會補送。
+ * 給學生看的送出失敗訊息：被後端拒絕時請他告訴老師，其餘（連不上、逾時、5xx、登入失效）說明下次在這台電腦登入時補送
+ * （只有這台電腦有這筆暫存；選遊戲頁會列出來給老師看）。
  * 原始錯誤（狀態碼與回應本文）只寫到 console，不顯示在畫面上。
  * @param {{status?: number|null, detail?: string}} result submitResult 的失敗結果
  */
@@ -262,7 +263,7 @@ export function failureMessage(result) {
   console.error('成績送出失敗：', result && result.detail);
   return isPermanentRejection(result && result.status)
     ? '系統沒有收下這筆成績，已先留在這台電腦。請告訴老師。'
-    : '成績送出失敗，可能是網路不穩。已先留在這台電腦，下次登入會自動補送。';
+    : '成績送出失敗，可能是網路不穩。已先留在這台電腦，下次在這台電腦登入時補送。';
 }
 
 /**
@@ -338,6 +339,8 @@ async function flushPending({ url = resolveSubmitUrl() } = {}) {
     // 正在送（剛暫存的 submitResult，這一頁或別的分頁）：交給它，不另送一次。
     if (isSending(key)) continue;
     attempted += 1;
+    // 補送期間也留標記：別的分頁不會同時送，選遊戲頁也不會把它列成待補送。
+    markSending(key);
     try {
       await postPayload(payload, url);
       try {
@@ -373,6 +376,8 @@ async function flushPending({ url = resolveSubmitUrl() } = {}) {
       // 暫時失敗時，例如斷線或 5xx，保留原資料，並停止本次後續重試。
       failed += 1;
       break;
+    } finally {
+      unmarkSending(key);
     }
   }
 

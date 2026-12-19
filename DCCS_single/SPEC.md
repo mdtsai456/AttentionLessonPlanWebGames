@@ -821,7 +821,8 @@ export async function flushPendingResults({ url = resolveSubmitUrl() } = {}) -> 
   `flushPendingResults` 與 `shared/score-outbox.js` 看到一分鐘內的標記就跳過那一筆；
   也把這次送出交給 `window.trackSave`（`shared/leave-confirm.js`），送出期間關分頁會跳離開詢問。
 - `flushPendingResults` 重送所有暫存成績，**成功的才刪掉**，失敗就整批留到
-  下次；遇到第一個失敗即停止（多半是伺服器仍未就緒，continue 也只是白試）。
+  下次；重送那一筆期間也留同樣的 `webgame_sending_` 標記，送完就刪。
+  遇到第一個失敗即停止（多半是伺服器仍未就緒，continue 也只是白試）。
   它**不得**走 `submitResult`——那支每次送出都會寫一筆新的暫存，重送一旦失敗
   會讓暫存無限增生。`listPendingResults` 順便清掉 JSON 已損毀的殘留。
 - 暫存 key 為 `dccs_pending_<毫秒>_<亂數>`；亂數是必要的，雙人模式兩位玩家
@@ -1135,7 +1136,9 @@ settle 時解除，不得殘留到遊戲中。
 由後端寫進 MariaDB。端點解析見 4.13b。
 
 送出前整包 JSON 先存進瀏覽器 `localStorage`（key 前綴 `dccs_pending_`），送成功才刪；
-送不出去的下次開場由 `flushPendingResults()` 重送（見 4.13）。**不再有本機 txt 落地**
+送不出去的下次開場由 `flushPendingResults()` 重送（見 4.13）；只有這台電腦有這筆暫存，
+選遊戲頁會列出這台電腦上還沒送出與被拒絕的成績（不分學生），可下載交給管理人員。
+**不再有本機 txt 落地**
 ——先前那支 `serve.py` 已整併進中介平台後端，落地檔在雲端部署上也是暫存性質，
 留著只會讓人誤以為資料安全。
 
