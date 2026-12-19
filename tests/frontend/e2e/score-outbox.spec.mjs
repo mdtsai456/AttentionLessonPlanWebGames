@@ -121,11 +121,13 @@ test('漂浮泡泡：存檔失敗後離開，成績留著；之後載入頁面�
 
 // 各遊戲的存檔函式都要經過 WebGameOutbox：直接呼叫存檔函式，後端回 500 就要留底。
 // started：這一局開始後才有 submissionId，等開局再存。
+// TGame／IM 的 submissionId 是 app.js 頂層的 playId，開局才產生；沒等的話偶爾會在開局前就存，送出空的 submissionId。
+const PLAY_ID_SET = "typeof playId !== 'undefined' && playId !== ''";
 const GAMES = [
   { name: 'DAT_single', page: 'DAT_single/DAT_single.html', save: 'window.saveGameDataToBackend', started: "typeof saver !== 'undefined' && !!saver", session: STUDENT, count: 1 },
   { name: 'EFT_single', page: 'EFT_single/EFT_single.html', save: 'window.EFTSingle?.saveGameDataToBackend', started: "document.querySelectorAll('#bubble-field .bubble').length === 3", session: STUDENT, count: 1 },
-  { name: 'TGame_single', page: 'TGame_single/index.html', save: 'window.submitResult', session: STUDENT, count: 1 },
-  { name: 'IM_single', page: 'IM_single/index.html', save: 'window.submitResult', session: STUDENT, count: 1 },
+  { name: 'TGame_single', page: 'TGame_single/index.html', save: 'window.submitResult', started: PLAY_ID_SET, session: STUDENT, count: 1 },
+  { name: 'IM_single', page: 'IM_single/index.html', save: 'window.submitResult', started: PLAY_ID_SET, session: STUDENT, count: 1 },
 ];
 const RESULT = { score: 3, wrong: 1, accuracy: 75, duration: 1000, stage: 3, levelAccuracy: '', avgReactionMs: 500, questionCount: 4, aimRatio: 0.5, focusMs: 500 };
 

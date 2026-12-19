@@ -15,22 +15,24 @@
 | Job | 跑什麼 | 指令 |
 | --- | --- | --- |
 | 單元測試 | `tests/frontend/unit`、`tests/unit`（`*.test.js`）、`DCCS_single/tests` 的引擎單元測試 | 各資料夾的 `npm run test:unit` |
-| Playwright：全站流程 | `tests/frontend/e2e` | `npm run test:e2e -- --retries=1` |
-| Playwright：賽道攔截 | `DCCS_single/tests` 的 `*.spec.mjs`（單人與雙人） | `npx playwright test --retries=2` |
-| 瀏覽器測試：動物追擊令 | `tests/e2e` | `npm run test:e2e`，失敗時整套重跑一次 |
+| Playwright：全站流程 | `tests/frontend/e2e` | `npm run test:e2e` |
+| Playwright：賽道攔截 | `DCCS_single/tests` 的 `*.spec.mjs`（單人與雙人） | `npx playwright test` |
+| 瀏覽器測試：動物追擊令 | `tests/e2e` | `npm run test:e2e` |
+| 瀏覽器測試：勇闖迷宮 | `tools/tgame-tests` | `npm test`（用 Google Chrome） |
 
 CI 沒跑的：
 
-- `tools/tgame-tests`（勇闖迷宮的瀏覽器回歸）：要自己在本機跑。
 - `tests/unit/test_dat_local_sqlite_server.py`（本機 SQLite 成績後端）。
 - `DCCS_single/tests` 的正式長度（`npm run test:full`）。
 - `tests/frontend/live-check.mjs`（要真的後端與 MariaDB）。
 
-全站流程那個 job 加了 `--retries=1`：CI 的機器慢，每次有 1 則左右因為頁面還沒載完就操作而失敗，每次不同則。重跑才過的標成 flaky；常出現在 flaky 清單的測試應該改成先等頁面就緒。
+瀏覽器 job 都不重試（#141）。以前靠重試遮住的時機問題已修掉：
 
-動物追擊令那個 job 在 CI 上偶爾有一則因頁面剛好在導頁而失敗，所以失敗時會整套重跑一次並留下警告，兩次都失敗才算失敗。
+- 全站流程：`cross-tab-login` 換帳號時另一個分頁偶爾停在登入頁，是 `shared/login-share.js` 的問題（登入頁換頁時先把自己從「還開著的分頁」移除），已修；`score-outbox` 的 TGame／IM 案例改成等開局有 submissionId 才存。
+- 賽道攔截：`asset-loading` 雙人版兩位玩家載同一張圖，瀏覽器有時合成一個請求、有時分開送，改成依「第幾次嘗試」判斷，不數請求總數；`single-leave`、`double-leave` 的 `watchedTracks is not iterable` 是延遲送出的成績送完、頁面已回大廳才檢查，改成先擋住送出。
+- 動物追擊令：`Execution context was destroyed` 是登入驗證的 5 秒逾時被假時鐘推到，頁面被導回登入頁；`helpers.js` 改成先等驗證通過才推進假時鐘。
 
-賽道攔截那個 job 加了 `--retries=2`：`asset-loading.spec.mjs` 的雙人版案例時好時壞，原因還沒查。重跑才過的測試在報告裡標成 flaky；失敗時 trace 會上傳成 `dccs-test-results`。
+再看到時好時壞的測試，要查原因修測試或遊戲，不要加回重試。賽道攔截失敗時 trace 會上傳成 `dccs-test-results`。
 
 ## 全站流程
 
