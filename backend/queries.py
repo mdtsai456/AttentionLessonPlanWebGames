@@ -101,10 +101,12 @@ def fetch_school_session_rows(school: str) -> list[dict[str, Any]]:
     """某個場域全部學生的場次索引，供分析匯出一次取完（不逐位學生查詢）。
 
     先依學生、再依開始時間由新到舊；同一位學生內的順序和 fetch_assessment_rows 相同。
+    另外取後端收件時填的三個時間欄位（#140），只有分析匯出提供。
     """
     sql = """
         SELECT grade, case_id, uuid, game_type, mode, pair_id,
-               current_day, start_time, end_time
+               current_day, start_time, end_time,
+               received_at, clock_correction_seconds, ticket_issued_at
         FROM assessment_result
         WHERE school = %s
         ORDER BY grade, case_id, start_time DESC
@@ -325,3 +327,42 @@ def fetch_login_session(token: str) -> dict[str, Any] | None:
             return cursor.fetchone()
 
 
+
+
+# 被退回的成績（#139，routers/rejected_scores.py）。
+
+
+def count_open_rejected_scores(grade: str, case_id: str, school: str) -> int:
+    """這位學生還沒處理的被退回回報筆數。"""
+    with get_read_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT COUNT(*) AS n FROM rejected_score "
+                "WHERE grade = %s AND case_id = %s AND school = %s AND resolved_at IS NULL",
+                [grade, case_id, school],
+            )
+            return int(cursor.fetchone()["n"])
+
+
+def fetch_open_rejected_scores(school: str, limit: int) -> tuple[list[dict[str, Any]], int]:
+    """某場域還沒處理的被退回回報（新到舊，最多 limit 筆）與總筆數。帶學生的登入帳號。"""
+    with get_read_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT r.id, r.grade, r.case_id, s.account, r.game_type, r.mode, r.current_day, "
+                "       r.stage, r.played_at, r.status, r.reason, r.reported_at "
+                "FROM rejected_score AS r "
+                "LEFT JOIN student AS s "
+                "  ON s.grade = r.grade AND s.case_id = r.case_id AND s.school = r.school "
+                "WHERE r.school = %s AND r.resolved_at IS NULL "
+                "ORDER BY r.reported_at DESC, r.id DESC "
+                "LIMIT %s",
+                [school, limit],
+            )
+            rows = list(cursor.fetchall())
+            cursor.execute(
+                "SELECT COUNT(*) AS n FROM rejected_score WHERE school = %s AND resolved_at IS NULL",
+                [school],
+            )
+            total = int(cursor.fetchone()["n"])
+    return rows, total

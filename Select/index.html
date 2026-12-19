@@ -16,7 +16,7 @@
       href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="style.css?v=2" />
   </head>
   <body>
     <button type="button" class="btn btn-logout" id="logout-btn">登出</button>
@@ -62,18 +62,20 @@
     <div class="unsent-dialog" id="unsent-dialog" role="dialog" aria-modal="true" aria-labelledby="unsent-title" hidden>
       <div class="unsent-card">
         <h2 id="unsent-title">沒有存進系統的成績</h2>
-        <p>下面的成績只留在這台電腦的這個瀏覽器裡。「被退回」的被系統拒絕，不會再自動送出；「待補送」的還沒送進系統，要等那位學生下次在這台電腦登入時才會補送（雙人成績要雙人登入）。請按「下載檔案」，把檔案交給系統管理人員。清除瀏覽器資料會讓這些成績消失。</p>
+        <p>下面的成績只留在這台電腦的這個瀏覽器裡。「被退回」的被系統拒絕，不會再自動送出，老師平台也看得到；「待補送」的還沒送進系統，要等那位學生下次在這台電腦登入時才會補送（雙人成績要雙人登入）。請按「下載檔案」，把檔案交給系統管理人員。清除瀏覽器資料會讓這些成績消失。</p>
+        <p id="unsent-clear-hint" hidden>「被退回」的只列出現在登入的學生自己的。下載並處理好之後，可以按「清除被退回的成績」把它們從這台電腦刪掉。</p>
         <ul class="unsent-list" id="unsent-list"></ul>
         <div class="unsent-actions">
           <button type="button" class="unsent-btn" id="unsent-download">下載檔案</button>
+          <button type="button" class="unsent-btn unsent-btn-plain" id="unsent-clear" hidden>清除被退回的成績</button>
           <button type="button" class="unsent-btn unsent-btn-plain" id="unsent-close">關閉</button>
         </div>
       </div>
     </div>
     <script type="application/x-webgame-script" data-src="../shared/session-timeout.js"></script>
     <script type="application/x-webgame-script" data-src="../shared/api.js?v=3"></script>
-    <script type="application/x-webgame-script" data-src="../shared/score-outbox.js?v=2"></script>
+    <script type="application/x-webgame-script" data-src="../shared/score-outbox.js?v=3"></script>
     <script type="application/x-webgame-script" data-src="../shared/fireworks.js"></script>
-    <script type="application/x-webgame-script" data-src="app.js"></script>
+    <script type="application/x-webgame-script" data-src="app.js?v=2"></script>
   </body>
 </html>

@@ -12,6 +12,10 @@ from auth import token_digest
 from db import get_write_connection
 from queries import CORE_STAT_COLUMNS, GAME_RESULT_TABLES, RESULT_EXTRA_COLUMNS
 
+# assessment_result 裡由後端在收件時填的欄位（#140）。receipt 參數是這幾個 key 的 dict；
+# 沒給（或少了某個 key）就存 NULL。
+RECEIPT_COLUMNS = ("received_at", "clock_correction_seconds", "ticket_issued_at")
+
 
 def insert_session_with_stats(
     grade: str,
@@ -25,8 +29,11 @@ def insert_session_with_stats(
     mode: str = "single",
     pair_id: str | None = None,
     session_id: str | None = None,
+    receipt: dict[str, Any] | None = None,
 ) -> str:
     """建立 Session 與五個共用遊戲統計欄位，並回傳 UUID。
+
+    receipt 是後端收件時填的 received_at／clock_correction_seconds／ticket_issued_at（#140）。
 
     學生必須已在 student 表：呼叫端（routers/sessions.py）已確認成績身分就是登入的學生。
     不在表裡時（例如請求途中被刪除）由外鍵擋下，拋出 errno 1452 的 IntegrityError。
@@ -43,11 +50,12 @@ def insert_session_with_stats(
     # 前端帶了 submissionId 時，呼叫端會傳入由它推導的 UUID（routers/sessions.py
     # submission_session_id），重送同一筆會撞主鍵而不是多一列。
     session_id = session_id or str(uuid4())
-    assessment_sql = """
+    receipt = receipt or {}
+    assessment_sql = f"""
         INSERT INTO assessment_result
             (grade, case_id, school, uuid, start_time, game_type,
-             mode, pair_id, current_day, end_time)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+             mode, pair_id, current_day, end_time, {", ".join(RECEIPT_COLUMNS)})
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
     """
     # 共同統計欄位之外，DAT／EFT 另寫 assets_used（RESULT_EXTRA_COLUMNS）。
     result_columns = CORE_STAT_COLUMNS + RESULT_EXTRA_COLUMNS.get(table_name, ())
@@ -69,6 +77,7 @@ def insert_session_with_stats(
         pair_id,
         current_day,
         end_time,
+        *[receipt.get(column) for column in RECEIPT_COLUMNS],
     ]
     result_params = [
         grade,
@@ -103,12 +112,17 @@ def upgrade_session_stats(
     game_type: str,
     end_time: datetime | None,
     stats: dict[str, Any],
+    receipt: dict[str, Any] | None = None,
 ) -> bool:
     """同一場（同一個 submissionId）已寫入時，用關卡較高的成績更新那一列。
 
     遊戲到中場先送第 3 關成績，打完再用同一個 submissionId 送第 6 關，
     同一場在報表裡只會有一列。新成績的 stage 沒有比已存的高時不動
     （逾時重送同一筆、晚到的第 3 關），回傳是否有更新。
+
+    有更新時，received_at 與 clock_correction_seconds 換成這一次的（和結束時間、成績一起，#140；
+    receipt 沒給就保留原值）；沒更新時保留第一次收到的。ticket_issued_at 同一局本來就相同，
+    只在原本是 NULL（這個欄位上線前寫入的第 3 關）時補上。
     """
     table_name = GAME_RESULT_TABLES.get(game_type)
     if table_name is None:
@@ -117,6 +131,7 @@ def upgrade_session_stats(
     if new_stage is None:
         return False
 
+    receipt = receipt or {}
     extra_columns = RESULT_EXTRA_COLUMNS.get(table_name, ())
     # 額外欄位沒帶值（例如第 6 關是舊版前端送的）就保留第 3 關已存的值，不蓋成 NULL。
     stat_assignments = ", ".join(
@@ -128,13 +143,17 @@ def upgrade_session_stats(
         JOIN assessment_result AS a
           ON a.grade = r.grade AND a.case_id = r.case_id
          AND a.school = r.school AND a.uuid = r.uuid
-        SET {stat_assignments}, a.end_time = %s
+        SET {stat_assignments}, a.end_time = %s,
+            a.received_at = COALESCE(%s, a.received_at),
+            a.clock_correction_seconds = COALESCE(%s, a.clock_correction_seconds),
+            a.ticket_issued_at = COALESCE(a.ticket_issued_at, %s)
         WHERE r.grade = %s AND r.case_id = %s AND r.school = %s AND r.uuid = %s
           AND (r.stage IS NULL OR r.stage < %s)
     """
     params = [
         *[stats.get(column) for column in CORE_STAT_COLUMNS + extra_columns],
         end_time,
+        *[receipt.get(column) for column in RECEIPT_COLUMNS],
         grade,
         case_id,
         school,
@@ -399,3 +418,73 @@ def release_game_lock(
                 [grade, case_id, school, game_id, lock_id],
             )
         connection.commit()
+
+
+# 被退回的成績（#139，routers/rejected_scores.py）。
+
+
+def record_rejected_score(
+    *,
+    grade: str,
+    case_id: str,
+    school: str,
+    game_type: str,
+    mode: str,
+    submission_id: str | None,
+    current_day: int | None,
+    stage: int | None,
+    played_at: datetime | None,
+    status: int | None,
+    reason: str | None,
+    reported_at: datetime,
+) -> None:
+    """記下一筆被退回的成績。
+
+    同一位學生、同一款遊戲、同一個 submissionId 只留一列（uq_rejected_play）：再回報時更新狀態碼、
+    原因與較高的關卡，不動第一次回報的時間。已處理的那一列只有在回報的關卡比原本高時（例如第 3 關
+    處理完，第 6 關又被退回）才重新列出，這是老師還沒看過的成績；同一關重複回報不改「已處理」。
+    沒有 submissionId 的各算一列。
+    學生不在 student 表時由外鍵擋下（errno 1452）。
+    """
+    with get_write_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO rejected_score "
+                "(grade, case_id, school, game_type, mode, submission_id, current_day, stage, "
+                " played_at, status, reason, reported_at) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+                "ON DUPLICATE KEY UPDATE "
+                # 先算已處理與否：MariaDB 依序套用，stage 要等這兩欄比完才更新。
+                "  resolved_at = IF(VALUES(stage) > COALESCE(stage, 0), NULL, resolved_at), "
+                "  resolved_by = IF(VALUES(stage) > COALESCE(stage, 0), NULL, resolved_by), "
+                "  status = VALUES(status), reason = VALUES(reason), "
+                "  stage = GREATEST(COALESCE(stage, VALUES(stage)), COALESCE(VALUES(stage), stage))",
+                [grade, case_id, school, game_type, mode, submission_id, current_day, stage,
+                 played_at, status, reason, reported_at],
+            )
+        connection.commit()
+
+
+def resolve_rejected_score(
+    rejection_id: int, school: str, teacher_id: int | None, resolved_at: datetime
+) -> bool | None:
+    """老師標記已處理。回傳 True（這次才標記）、False（之前已處理），查無（或別的場域）回傳 None。"""
+    with get_write_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT resolved_at FROM rejected_score WHERE id = %s AND school = %s FOR UPDATE",
+                [rejection_id, school],
+            )
+            row = cursor.fetchone()
+            if row is None:
+                connection.commit()
+                return None
+            if row["resolved_at"] is not None:
+                connection.commit()
+                return False
+            cursor.execute(
+                "UPDATE rejected_score SET resolved_at = %s, resolved_by = %s WHERE id = %s",
+                [resolved_at, teacher_id, rejection_id],
+            )
+        connection.commit()
+    return True

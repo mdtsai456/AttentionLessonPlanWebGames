@@ -1,6 +1,6 @@
 // 漂浮泡泡單人：彈窗內的 Tab 焦點循環、第 3 關檢查點的成績範圍。
 import { test, expect } from '@playwright/test';
-import { STUDENT, loginAs, recordWrites } from './helpers.mjs';
+import { STUDENT, loginAs, recordWrites, waitForPageScripts } from './helpers.mjs';
 
 const STAGE_RUN_MS = 65_000;
 
@@ -101,7 +101,33 @@ test('#41 離開→繼續遊戲不多送、遊戲照常；再離開並確定也�
   expect(nativeDialogs).toEqual([]);
 });
 
-// 單人版中場彈窗蓋住「離開」，這裡直接呼叫 leaveGame，確認遊戲自己的彈窗 Tab 循環不會跟確認框搶焦點。
+// 關卡之間的過關畫面（shared/stage-clear.css，z-index 200）不能蓋住「離開」（#55）：
+// 按得到、照常先確認；取消回到過關畫面，確定後還沒打完第 3 關，什麼都不送直接回大廳。
+test('#55 過關畫面開著時點得到「離開」：先確認，取消回到過關畫面，確定後不送成績回大廳', async ({ page }) => {
+  const writes = await openSingle(page, { clock: true });
+  await waitForPageScripts(page);
+  const nativeDialogs = watchNativeDialogs(page);
+  await page.clock.runFor(STAGE_RUN_MS);
+  await expect(page.locator('.shared-stage-clear')).toBeVisible();
+  const onTop = await page.evaluate(() => {
+    const rect = document.getElementById('leave-btn').getBoundingClientRect();
+    return document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)?.id;
+  });
+  expect(onTop).toBe('leave-btn');
+
+  await page.click('#leave-btn', { timeout: 3000 });
+  await expect(leaveDialog(page)).toBeVisible();
+  await leaveDialog(page).getByRole('button', { name: '繼續遊戲', exact: true }).click();
+  await expect(leaveDialog(page)).toHaveCount(0);
+  await expect(page.locator('.shared-stage-clear')).toBeVisible();
+  await expect(page.locator('#leave-btn')).toBeEnabled();
+
+  await leaveAndConfirm(page);
+  expect(sessionsOf(writes)).toHaveLength(0);
+  expect(nativeDialogs).toEqual([]);
+});
+
+// 這裡直接呼叫 leaveGame，只確認中場彈窗自己的 Tab 循環不會跟確認框搶焦點（「離開」按得到另有 #55 那則）。
 test('#41 中場彈窗開著時叫出離開確認：Tab 在確認框內循環，Esc 取消後回到中場彈窗', async ({ page }) => {
   const writes = await openSingle(page, { clock: true });
   await playToMidBreak(page);

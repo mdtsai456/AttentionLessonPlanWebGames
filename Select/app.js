@@ -358,13 +358,23 @@ async function celebrateAttention() {
 // ---------------------------------------------------------------------------
 // 留在這台電腦、沒有存進系統的成績：被後端退回的（#125 第 2 項，不會再送），以及還沒送出的（#146，
 // 要等那位學生下次在這台電腦登入才會補送）。這些只在這台電腦的 localStorage；這裡提醒在場的老師，
-// 並可下載成檔案交給管理人員。不分學生、模式都列：要處理的是這台電腦。
+// 並可下載成檔案交給管理人員。
+// 待補送的不分學生、模式都列：要處理的是這台電腦。被退回的只列目前登入的學生自己的（#139），
+// 下一位學生登入同一台電腦看不到上一位的；被退回的也會回報後端，老師平台看得到。處理完可以清除。
 // ---------------------------------------------------------------------------
+
+/** 目前登入的學生自己被退回的成績。舊的快取 score-outbox.js 沒有 listOwnRejected，就照舊全部列出。 */
+function ownRejectedScores() {
+  if (!window.WebGameOutbox) return [];
+  return typeof WebGameOutbox.listOwnRejected === "function"
+    ? WebGameOutbox.listOwnRejected()
+    : WebGameOutbox.listAllRejected();
+}
 
 /** [{ key, status: "rejected" | "pending", payload }]，被退回的在前。正在送的不列（WebGameOutbox.listAllPending）。 */
 function unsentScores() {
   if (!window.WebGameOutbox) return [];
-  const rejected = WebGameOutbox.listAllRejected().map(({ key, payload }) => ({ key, status: "rejected", payload }));
+  const rejected = ownRejectedScores().map(({ key, payload }) => ({ key, status: "rejected", payload }));
   const pending = pendingChecked
     ? WebGameOutbox.listAllPending().map(({ key, payload }) => ({ key, status: "pending", payload }))
     : [];
@@ -390,7 +400,23 @@ function renderUnsentScores() {
     item.textContent = unsentLabel(entry);
     return item;
   }));
+  const canClear = entries.some((entry) => entry.status === "rejected") && typeof window.WebGameOutbox?.clearOwnRejected === "function";
+  document.getElementById("unsent-clear").hidden = !canClear;
+  document.getElementById("unsent-clear-hint").hidden = !canClear;
   if (entries.length === 0) document.getElementById("unsent-dialog").hidden = true;
+}
+
+/** 老師下載、處理完之後清掉這位（雙人是兩位）學生被退回的成績。待補送的不動：還要等補送。 */
+function clearRejectedScores() {
+  const count = ownRejectedScores().length;
+  if (count === 0) return;
+  const ok = window.confirm(`要從這台電腦刪掉 ${count} 筆被退回的成績嗎？刪掉之後就找不回來，請確定已經下載檔案或處理好了。`);
+  if (!ok) return;
+  WebGameOutbox.clearOwnRejected();
+  renderUnsentScores();
+  const close = document.getElementById("unsent-close");
+  if (!document.getElementById("unsent-dialog").hidden) close.focus();
+  else document.getElementById("unsent-open").focus();
 }
 
 function downloadUnsentScores() {
@@ -421,6 +447,7 @@ function watchUnsentScores() {
   });
   document.getElementById("unsent-close").addEventListener("click", close);
   document.getElementById("unsent-download").addEventListener("click", downloadUnsentScores);
+  document.getElementById("unsent-clear").addEventListener("click", clearRejectedScores);
   dialog.addEventListener("keydown", (event) => {
     if (event.key === "Escape") close();
   });

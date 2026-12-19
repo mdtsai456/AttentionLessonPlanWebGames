@@ -43,7 +43,12 @@ def session_row(grade, case_id, uuid, *, game="DAT", mode="single", pair_id=None
 
 
 SESSIONS = [
-    session_row("G1", "S01", "a-new", game="EFT", mode="double", pair_id="pair-1", hour=5),
+    {
+        **session_row("G1", "S01", "a-new", game="EFT", mode="double", pair_id="pair-1", hour=5),
+        "received_at": datetime(2026, 12, 1, 5, 6, 3),
+        "clock_correction_seconds": -1800,
+        "ticket_issued_at": datetime(2026, 12, 1, 4, 59, 58),
+    },
     session_row("G1", "S01", "a-old", hour=2),
     session_row("G2", "S04", "b-1", game="EFT", mode="double", pair_id="pair-1", day=3, hour=5),
 ]
@@ -188,6 +193,19 @@ def test_double_sessions_carry_pair_id_so_partners_can_be_matched(api):
 
     assert by_session["a-new"]["pairId"] == by_session["b-1"]["pairId"] == "pair-1"
     assert by_session["a-old"]["pairId"] is None
+
+
+def test_server_receipt_times_are_exported_and_null_for_older_sessions(api):
+    """#140：收件時間、校正秒數、開局票簽發時間照存的值匯出；欄位上線前的場次是 null。"""
+    students = call(api).json()["students"]
+    by_session = {r["sessionId"]: r for s in students for r in s["records"]}
+
+    new = by_session["a-new"]
+    assert new["receivedAt"] == "2026-12-01 05:06:03"
+    assert new["clockCorrectionSeconds"] == -1800
+    assert new["ticketIssuedAt"] == "2026-12-01 04:59:58"
+    old = by_session["a-old"]
+    assert (old["receivedAt"], old["clockCorrectionSeconds"], old["ticketIssuedAt"]) == (None, None, None)
 
 
 def test_sessions_of_students_missing_from_roster_are_still_exported(api, monkeypatch):

@@ -1,7 +1,7 @@
 // 漂浮泡泡雙人：存檔時機、重複送出、中場離開、startTime。
 // 用 page.clock 快轉關卡時間；兩位玩家都不作答，每關固定 5 題逾時算錯。
 import { test, expect } from '@playwright/test';
-import { DOUBLE, loginAs, recordWrites } from './helpers.mjs';
+import { DOUBLE, loginAs, recordWrites, waitForPageScripts } from './helpers.mjs';
 
 // 一關 60 秒，最後一題回饋最晚 60.5 秒結束；多留幾秒確保兩人都停在過關畫面。
 const STAGE_RUN_MS = 65_000;
@@ -167,6 +167,31 @@ test('#20 中場畫面上仍點得到離開，並送出兩人第 3 關成績', a
   expect(onTop).toBe('leave-btn');
   await leaveAndConfirm(page, { timeout: 3000 });
   expect(sessionsOf(writes).map((request) => stat(request.body, 'EFT_stage'))).toEqual([3, 3]);
+});
+
+// 關卡之間的過關畫面（shared/stage-clear.css，z-index 200）也不能蓋住「離開」（#55）：
+// 按得到、照常先確認；取消回到過關畫面，確定後還沒打完第 3 關，什麼都不送直接回大廳。
+test('#55 過關畫面開著時點得到「離開」：先確認，取消回到過關畫面，確定後不送成績回大廳', async ({ page }) => {
+  const writes = await openDouble(page);
+  await waitForPageScripts(page);
+  const nativeDialogs = watchNativeDialogs(page);
+  await runStage(page, 1);
+  const onTop = await page.evaluate(() => {
+    const rect = document.getElementById('leave-btn').getBoundingClientRect();
+    return document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)?.id;
+  });
+  expect(onTop).toBe('leave-btn');
+
+  await page.click('#leave-btn', { timeout: 3000 });
+  await expect(leaveDialog(page)).toBeVisible();
+  await leaveDialog(page).getByRole('button', { name: '繼續遊戲', exact: true }).click();
+  await expect(leaveDialog(page)).toHaveCount(0);
+  await expect(page.locator('.shared-stage-clear')).toBeVisible();
+  await expect(page.locator('#leave-btn')).toBeEnabled();
+
+  await leaveAndConfirm(page);
+  expect(sessionsOf(writes)).toHaveLength(0);
+  expect(nativeDialogs).toEqual([]);
 });
 
 test('#10 第 4 關中途離開，第 3 關檢查點只含前 3 關的資料', async ({ page }) => {

@@ -39,6 +39,11 @@ MAX_SESSION_MS = 2 * 60 * 60 * 1000
 CLOCK_SKEW_WARNING = timedelta(minutes=5)
 # 用 sentAt 算出的裝置時鐘偏差小於這個值就不校正：差的多半是網路延遲，不是時鐘不準。
 CLOCK_OFFSET_TOLERANCE = timedelta(minutes=1)
+# 用 sentAt 校正後的結束時間早於這一天就不採用 sentAt（#55）：本系統這之前還沒有成績，
+# 只有手寫、帶極端 sentAt 的請求會算出這種時間（例如西元 3000 年的 sentAt 會把起訖移到 1053 年）。
+EARLIEST_CORRECTED_TIME = datetime(2020, 1, 1)
+# MariaDB DATETIME 能存的最早年份。更早的時間寫入會失敗（回 500、前端當成可重送），先當成時間戳記無效。
+MIN_DATETIME_YEAR = 1000
 # 同一位學生、同一個「第幾天」、同一款遊戲的場次上限。可以重玩，所以放寬到 20，只擋灌資料。
 MAX_SESSIONS_PER_DAY_GAME = 20
 UNITY_CORE_STATS = (
@@ -151,11 +156,14 @@ def parse_game_name(lesson_id: str) -> str:
 
 
 def ms_to_datetime(ms: int) -> datetime:
-    """將 Unix 毫秒轉成 MariaDB 使用的 UTC naive datetime。"""
+    """將 Unix 毫秒轉成 MariaDB 使用的 UTC naive datetime。DATETIME 存不下的年份也算無效。"""
     try:
-        return datetime.fromtimestamp(ms / 1000, tz=timezone.utc).replace(tzinfo=None)
+        value = datetime.fromtimestamp(ms / 1000, tz=timezone.utc).replace(tzinfo=None)
     except (ValueError, OverflowError, OSError) as exc:
         raise InvalidTimestampError("時間戳記無效") from exc
+    if value.year < MIN_DATETIME_YEAR:
+        raise InvalidTimestampError("時間戳記無效")
+    return value
 
 
 def shift_future_times(
@@ -185,7 +193,7 @@ def device_clock_offset(
     這樣分得出「時鐘慢 30 分鐘、剛玩完就送」（偏差 30 分鐘，要校正）和
     「時鐘正常、30 分鐘前玩完現在才補送」（偏差約 0，不動）。
     以下情況回 0，不校正：沒帶 sentAt、sentAt 無效、sentAt 早於結束時間（不可能，資料不可信）、
-    偏差小於 CLOCK_OFFSET_TOLERANCE。
+    偏差小於 CLOCK_OFFSET_TOLERANCE、校正後的結束時間早於 EARLIEST_CORRECTED_TIME（sentAt 遠在未來，不可信）。
     已知限制：玩的時候和補送的時候裝置時鐘不一樣（例如中間被對時），校正量會是錯的。
     """
     if sent_at_ms is None:
@@ -198,6 +206,9 @@ def device_clock_offset(
         return timedelta(0)
     offset = now - sent_at
     if abs(offset) < CLOCK_OFFSET_TOLERANCE:
+        return timedelta(0)
+    # 不寫成 end_time + offset：sentAt 是西元 9999 年時會算出西元 1 年以前，datetime 直接 OverflowError。
+    if offset < EARLIEST_CORRECTED_TIME - end_time:
         return timedelta(0)
     return offset
 
@@ -344,6 +355,7 @@ def persist_unity_session(payload: UnityGameDataRequest) -> SessionAcceptRespons
         raise ValueError("endTime 不可早於 startTime")
     if end_time - start_time > timedelta(milliseconds=MAX_SESSION_MS):
         raise OutOfRangeError("單場時長超過上限")
+    # 伺服器收到這筆成績的時間，存進 assessment_result.received_at（#140）。
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     clock_offset = device_clock_offset(payload.sentAt, end_time, now)
     start_time += clock_offset
@@ -372,8 +384,8 @@ def persist_unity_session(payload: UnityGameDataRequest) -> SessionAcceptRespons
         stats["assets_used"] = normalize_assets_used(game_name, data.assets)
     derived_session_id = submission_session_id(data)
     # 格式都檢查過之後、查場次數與寫入之前驗票：沒有這位學生開局拿的票就不收（#147）。
-    # 身分已在 create_session 確認等於登入的學生。
-    score_ticket.verify(
+    # 身分已在 create_session 確認等於登入的學生。回傳的簽發時間是開局時的伺服器時間（#140）。
+    ticket_issued_at = score_ticket.verify(
         payload.ticket,
         grade=data.grade,
         case_id=data.caseId,
@@ -384,6 +396,12 @@ def persist_unity_session(payload: UnityGameDataRequest) -> SessionAcceptRespons
     )
     # 總校正量：正值是往後移（裝置時鐘慢），負值是往前移（裝置時鐘快）。
     correction = clock_offset - clock_skew
+    # 收件時間、校正秒數、開局票簽發時間都由後端填，不收前端傳來的值（#140）。
+    receipt = {
+        "received_at": now,
+        "clock_correction_seconds": round(correction.total_seconds()),
+        "ticket_issued_at": ticket_issued_at,
+    }
     if abs(correction) > CLOCK_SKEW_WARNING:
         logger.warning(
             "裝置時鐘%s %d 秒，起訖時間已校正：sessionId=%s school=%s grade=%s caseId=%s",
@@ -409,6 +427,7 @@ def persist_unity_session(payload: UnityGameDataRequest) -> SessionAcceptRespons
             stats=stats,
             mode=mode,
             pair_id=pair_id,
+            receipt=receipt,
         )
     except pymysql.IntegrityError as exc:
         if not (exc.args and exc.args[0] == 1062):
@@ -423,6 +442,7 @@ def persist_unity_session(payload: UnityGameDataRequest) -> SessionAcceptRespons
             game_type=db_game_type,
             end_time=end_time,
             stats=stats,
+            receipt=receipt,
         )
         logger.info(
             "同一場已存在，%s：sessionId=%s",

@@ -39,7 +39,7 @@
 | `js/dccs.js` | `mountDCCS()`，真正可被掛到頁面上的引擎。 |
 | `js/config.js` | 時間、速度、閥門動畫等常數。 |
 | `js/lobby.js` | 讀 session、結束後回選遊戲頁。 |
-| `js/debugParams.js` | 開發用的場次秒數覆寫。 |
+| `js/debugParams.js` | 開發用的場次秒數與亂數種子覆寫，只在本機開發時生效。 |
 | `js/game/` | 出題、賽道、閥門、計分。 |
 | `js/render/` | 道路、投影、分數。 |
 | `js/net/` | 決定送成績的網址，以及失敗暫存。 |
@@ -65,10 +65,10 @@ python tools/build_manifest.py
 
 正常流程是登入後從 `Tutorial/DCCS_tutorial.html` 進來。學生資料來自 `sessionStorage`，不放在網址上。缺年級、個案、場域或第幾天會回登入頁。
 
-開發時可以加：
+開發時可以加（只在本機開發時生效，也就是網址主機是 `localhost`、`127.0.0.1` 或 `[::1]`；正式站一律忽略，因為改了場次長度或題目順序成績照樣會送出）：
 
-- `?seed=42`：固定亂數。
-- `?sessionSeconds=5`：縮短整場秒數（5～3600）。縮短後仍會送成績，畫面上會有警告。
+- `?seed=42`：固定亂數（只有單人頁讀；雙人頁兩位玩家共用以開局時間產生的種子）。
+- `?sessionSeconds=5`：縮短整場秒數（5～3600）。縮短後仍會送成績，畫面上會有警告。雙人頁也適用。
 
 ## 離開
 
@@ -91,7 +91,7 @@ python tools/build_manifest.py
 
 預設 `lessonId` 是 `lesson_DCCS`，統計欄位前綴是 `DCCS_`。送出用 `POST /api/sessions`。
 
-送出逾時 15 秒，用 `WebGameRuntime.nativeSetTimeout`，遊戲暫停時照樣計時。網址由 `js/net/apiBase.js` 決定：有 `window.DCCS_SUBMIT_URL` 就用它，否則用 `shared/api-base.js` 的 API 位址。成績送出前就先整包暫存在 `localStorage`，鍵名以 `dccs_pending_` 開頭，送成功才刪掉；送失敗或請求還在路上時關掉分頁的，下次開啟賽道攔截時重送。送出與補送期間另有 `webgame_sending_<暫存的 key>` 標記（值是開始送的毫秒），這一頁或別的分頁補送時看到一分鐘內的標記就跳過，不會同一筆送兩次；頁面關掉時拿掉。送出期間直接關分頁或重新整理會跳瀏覽器的離開詢問（`shared/leave-confirm.js` 的 `trackSave`），中場休息時送第 3 關也一樣；選遊戲頁與另外四款遊戲載入時，`shared/score-outbox.js` 也會替它補送。每筆成績帶一個 `submissionId`（由 `shared/api.js` 的 `WebGameApi.uuid()` 產生），重送時沿用，回應逾時但伺服器其實已存好時也不會重複寫入。伺服器永久拒絕的改存到 `dccs_rejected_`，不再重試。選遊戲頁會列出這台電腦上被拒絕與還沒補送的成績（不分學生）並可下載（見 `Select/README.md`）。送出失敗時畫面顯示 `failureMessage()` 的白話訊息（被拒絕：請告訴老師；其餘：可能是網路不穩、下次在這台電腦登入時補送），原始錯誤只寫到 console。
+送出逾時 15 秒，用 `WebGameRuntime.nativeSetTimeout`，遊戲暫停時照樣計時。網址由 `js/net/apiBase.js` 決定：有 `window.DCCS_SUBMIT_URL` 就用它，否則用 `shared/api-base.js` 的 API 位址。成績送出前就先整包暫存在 `localStorage`，鍵名以 `dccs_pending_` 開頭，送成功才刪掉；送失敗或請求還在路上時關掉分頁的，下次開啟賽道攔截時重送。送出與補送期間另有 `webgame_sending_<暫存的 key>` 標記（值是開始送的毫秒），這一頁或別的分頁補送時看到一分鐘內的標記就跳過，不會同一筆送兩次；頁面關掉時拿掉。送出期間直接關分頁或重新整理會跳瀏覽器的離開詢問（`shared/leave-confirm.js` 的 `trackSave`），中場休息時送第 3 關也一樣；選遊戲頁與另外四款遊戲載入時，`shared/score-outbox.js` 也會替它補送。每筆成績帶一個 `submissionId`（開局時由 `shared/api.js` 的 `WebGameApi.newSubmissionId()` 產生，同時在背景拿這一局的成績開局票，#147），重送時沿用，回應逾時但伺服器其實已存好時也不會重複寫入。伺服器永久拒絕的改存到 `dccs_rejected_`，不再重試。選遊戲頁會列出這台電腦上還沒補送的成績（不分學生），與目前登入學生自己被拒絕的成績，並可下載；被拒絕的也會在學生登入時回報給老師平台（#139，見 `Select/README.md`）。送出失敗時畫面顯示 `failureMessage()` 的白話訊息（被拒絕：請告訴老師；其餘：可能是網路不穩、下次在這台電腦登入時補送），原始錯誤只寫到 console。
 
 `DCCS_levelAccuracy` 是各關的正確率（以題為單位），從這一局第一個有玩的關卡依序取到最後一關，逗號分隔。從第 1 關開始的一局是第 1 關起；從第 4 關開始的一局是第 4、5、6 關的 3 個值。
 

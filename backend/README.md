@@ -318,6 +318,14 @@ python3 manage_passwords.py teacher KMU 林老師 --prod
 `AttentionLessonPlan_test` 加欄位，再合併（SQL 與步驟見
 [`docs/database-schema.md`](docs/database-schema.md)「2026-12-19：`assets_used`」）。
 
+同一天另外加了 `assessment_result` 的 `received_at`、`clock_correction_seconds`、`ticket_issued_at`
+（後端收件時記下的時間，#140）與新表 `rejected_score`（被退回成績的回報，#139）。`POST /api/sessions`
+每一筆都寫這三欄：沒先加就部署，**所有遊戲**的成績都會寫入失敗（500，前端留著稍後重送）。一樣先手動備份，
+再用 `root` 對兩個庫執行 [`migrations/20261219_received_at_rejected_score.sql`](migrations/20261219_received_at_rejected_score.sql)，
+確認後才合併（指令見 [`docs/database-schema.md`](docs/database-schema.md)「2026-12-19：收件時間與被退回成績」）。
+之後改正式庫的結構，都在 `migrations/` 放一個可重複執行的 SQL 檔，`tests/test_migrations.py` 會比對它和
+`tests/schema.sql`。
+
 ## 資料庫帳號與權限
 
 依最小權限拆分帳號，不再到處用 root（決策與取捨見
@@ -340,6 +348,7 @@ python3 manage_passwords.py teacher KMU 林老師 --prod
   | `assessment_result`、五張 `*_result` | `SELECT, INSERT, UPDATE` | 送成績；第 6 關覆寫第 3 關的中途存檔 |
   | `login_session` | `SELECT, INSERT, UPDATE, DELETE` | 登入接手、heartbeat 延長、登出 |
   | `game_lock` | `SELECT, INSERT, UPDATE, DELETE` | 遊戲鎖取得、心跳、釋放；登入時清掉舊鎖 |
+  | `rejected_score` | `SELECT, INSERT, UPDATE` | 學生電腦回報被退回的成績；老師標記已處理 |
 
 - 線上 GET 使用 `DB_USER=app_ro`；寫入使用
   `DB_WRITE_USER=game_writer`。兩組密碼分開設定。
@@ -507,6 +516,7 @@ gpg -d AttentionLessonPlan-YYYYMMDD-HHMM.sql.gz.gpg | gunzip \
 | `routers/analysis.py` | `/api/analysis/*`：給外部分析平台的整批匯出，用通關碼驗證並留存取紀錄 |
 | `routers/attention.py` | `/api/attention/me`：轉發手錶專心判定 |
 | `routers/assets.py` | `/api/assets/me`：轉發學生素材清單（動物追擊令、漂浮泡泡） |
+| `routers/rejected_scores.py` | `/api/sessions/rejections`（學生回報被退回的成績）、`/api/me/rejected-scores`（老師列出、標記已處理） |
 | `seed.py` | 灌假資料到 `_test`（`--prod` 才碰正式庫）。獨立 dev 工具 |
 | `seed_directory.py` | 冪等灌注 `school`／`teacher` 參照資料 + 指派帳密。獨立工具 |
 | `manage_passwords.py` | 手動重設單一老師/學生密碼的 CLI |

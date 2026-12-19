@@ -62,7 +62,11 @@ test('抄來的票換一局不能用', async ({ page }) => {
   const forged = score('1140908_EFT', crypto.randomUUID(), { ticket: fakeTicket(MINE, 'EFT', copiedFrom) });
   await openSelectWith(page, STUDENT, { webgame_pending_1: forged });
   await expect.poll(() => sessionsOf(writes).length).toBe(1);
-  await expect.poll(() => stored(page, 'webgame_rejected_')).toEqual([forged]);
+  // 被退回時多記一個 rejection（狀態碼與原因，#139），其餘是原本那筆。
+  await expect.poll(async () => (await stored(page, 'webgame_rejected_')).map(({ rejection, ...payload }) => payload))
+    .toEqual([forged]);
+  const [{ rejection }] = await stored(page, 'webgame_rejected_');
+  expect(rejection.status).toBe(400);
   expect(await stored(page, 'webgame_pending_')).toEqual([]);
 });
 

@@ -3,7 +3,7 @@ import { AssetLoadError, loadManifest } from './core/assets.js?v=2';
 import { ensureOverlayStyles, renderTutorialInto } from './ui/overlays.js';
 import { submitResult, failureMessage, flushPendingResults } from './net/client.js?v=8';
 import { readLobbySession, resolveCurrentDay, returnToLobby } from './lobby.js?v=2';
-import { readSessionSecondsOverride, markDebugSession } from './debugParams.js';
+import { readSessionSecondsOverride, markDebugSession } from './debugParams.js?v=2';
 
 const form =
   document.getElementById('setup-form');

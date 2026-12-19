@@ -8,7 +8,7 @@
 
 | 檔案 | 誰在用 | 做什麼 |
 | --- | --- | --- |
-| `require-student.js` | 功能頁 | 用 `GET /api/auth/me` 檢查角色、模式與學生欄位。不符回 `Select/` 或 `Home/`。雙人要兩個學生 token。返回 bfcache 時重新驗證，等待期間凍結輸入與計時。 |
+| `require-student.js` | 功能頁 | 用 `GET /api/auth/me` 檢查角色、模式與學生欄位。不符回 `Select/` 或 `Home/`。雙人要兩個學生 token。返回 bfcache 或登入到期時重新驗證，等待期間凍結輸入與計時；功能腳本還沒載完就開始重新驗證時，`game-runtime.js` 載完那一刻補上暫停，驗證完成才恢復。 |
 | `login-share.js` | 所有頁面（在 `require-student.js` 之前） | 同一個瀏覽器的分頁共用一組登入：登入資料另存一份副本在 localStorage，新分頁複製到自己的 sessionStorage；登出、失效或換帳號時，其他分頁回登入頁。只在還有這組登入的分頁開著時共用：每個分頁每 10 秒回報一次，關閉時移除（登入頁存好副本後換到下一頁那次不移除，免得其他分頁在換頁空檔讀到「沒有分頁開著」）；30 秒內沒有分頁回報就不再沿用，整個瀏覽器關掉後下一位要重新登入。超過 3 分鐘沒有分頁回報的副本，在下次有頁面載入時刪除，並向後端登出裡面的 token。登入頁加 `data-restore="manual"`，由 `Home/app.js` 決定要不要直接進入。 |
 | `api-base.js` | 所有頁面 | 決定後端 API 位址（`window.resolveApiBase()`），規則見下方。在 `<head>` 最先同步載入，其他腳本都用它。 |
 | `api.js` | 登入、選關、成績 | 登入、登出、查報告、送成績。五款遊戲清單 `GAMES`，`dayProgress` 把某一天的場次換成各遊戲 0／50／100 進度（`Select/`、`Teacher_platform/` 共用）。`uuid()` 產生雙人局的 `pairId`；成績的 `submissionId` 用 `newSubmissionId(student?)`，同時在背景拿這一局的成績開局票（見下方「成績怎麼送」的「開局票」）。`fetchAssetFiles(game, { player })` 帶該玩家的 token 向後端 `/api/assets/me` 要學生素材（完整網址），沒登入、失敗或 5 秒逾時回空陣列。 |
@@ -56,7 +56,9 @@
 - **永久拒絕**：後端回 400～499（401、403、408、429 除外，例如 422 數值超出範圍、409 當天場次已滿）時，把那一筆移到 `webgame_rejected_*`，不再重送，也不擋住後面的成績。選遊戲頁會列出來（見「留在這台電腦的成績」）。
 - **失敗訊息**：`saveBeforeLeave` 每次存檔前呼叫 `WebGameOutbox.resetFailures()`，存完用 `rejectedByServer()` 判斷。被後端永久拒絕時顯示「系統沒有收下這筆成績，再試一次也不會成功…請告訴老師」，其餘顯示「可能是網路不穩」。動物追擊令（`dat-save.js`）被拒時顯示「系統沒有收下這筆成績，請告訴老師」。
 - **暫時失敗**：連不上、5xx、401、403、408、429 時留在待送，這次不再往下送，等下次載入頁面。
-- **留在這台電腦的成績**：選遊戲頁會提醒「這台電腦有 N 筆成績沒有存進系統，請告訴老師」，被拒絕的與還沒補送的都算，不分學生與模式（`WebGameOutbox.listAllRejected()`、`WebGameOutbox.listAllPending()`，連同賽道攔截的 `dccs_*`）。待補送的要等那位學生下次在這台電腦登入（雙人成績要雙人登入）才會送，所以列出來讓老師知道，可下載成 JSON 檔交給管理人員；正在送的（見「送出中」）不列，選遊戲頁自己載入時的補送結束前也不列待補送。下載不會刪除資料。
+- **退回原因**：移到 `webgame_rejected_*`／`dccs_rejected_*` 時，在那一筆加 `rejection: {status, reason, at}`（HTTP 狀態碼、後端回的 `detail`，422 的欄位錯誤合成一行，與當下時間）。賽道攔截自己（`client.js`）移過去的沒有這個欄位。
+- **回報被退回的成績**（#139）：每次補送（`flush()`）結束後，在背景把目前登入學生自己的被退回成績（成績本文的 `grade`／`caseId`／`school` 與登入學生相同）逐筆 `POST /api/sessions/rejections`，用那位學生自己的 token。只送摘要（`lessonId`、`submissionId`、`mode`、`currentDay`、`stage`、`endTime`、`status`、`reason`），不送成績數字。後端回 `recorded: true` 才在那一筆標 `rejection.reported = true`，之後不再回報；`recorded: false`（這位學生沒處理的已達上限）跳過這一筆、繼續下一筆，連不上或非 2xx 就這次停下，下次載入再報（401 時清掉登入）。同一時間只跑一輪（`reportRejected()`）。`listOwnRejected()` 列出目前登入學生自己的被退回成績，`clearOwnRejected()` 從這台電腦刪掉它們（選遊戲頁的「清除被退回的成績」）。
+- **留在這台電腦的成績**：選遊戲頁會提醒「這台電腦有 N 筆成績沒有存進系統，請告訴老師」，被拒絕的與還沒補送的都算（`WebGameOutbox.listOwnRejected()`、`WebGameOutbox.listAllPending()`，連同賽道攔截的 `dccs_*`）：被拒絕的只算目前登入學生自己的（其他學生的會在他們登入時回報給老師平台），待補送的不分學生與模式。待補送的要等那位學生下次在這台電腦登入（雙人成績要雙人登入）才會送，所以列出來讓老師知道，可下載成 JSON 檔交給管理人員；正在送的（見「送出中」）不列，選遊戲頁自己載入時的補送結束前也不列待補送。下載不會刪除資料。
 - **限制**：暫存在這台電腦這個瀏覽器的 localStorage。換一台電腦不會補送；清除瀏覽器資料就沒了。
 
 `progressFromRecord`：五個遊戲都是打完前 3 關（`stage <= 3`）為 50%，其後為 100%。沒有 `stage` 的紀錄當成 100%。`IM` 會對成選單上的 `InstructionGame`。

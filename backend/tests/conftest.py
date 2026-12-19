@@ -36,6 +36,7 @@ TABLES_CHILD_FIRST = (
     "assessment_result",
     "login_session",  # 此外鍵同時指向 teacher 與 student，須先刪除此表，再刪除兩個父表。
     "game_lock",  # 外鍵指向 student，須先刪除此表，再刪除 student。
+    "rejected_score",  # 同上（#139）。
     "student",
     "teacher",  # teacher 的外鍵指向 school，須先刪除 teacher。
     "school",
@@ -167,6 +168,13 @@ _RETROFIT_COLUMNS = (
     # 每局看到的素材圖（#154）。
     ("dat_result", "assets_used", "ALTER TABLE dat_result ADD COLUMN assets_used text DEFAULT NULL"),
     ("eft_result", "assets_used", "ALTER TABLE eft_result ADD COLUMN assets_used text DEFAULT NULL"),
+    # 後端收件時填的時間（#140）。
+    ("assessment_result", "received_at",
+     "ALTER TABLE assessment_result ADD COLUMN received_at datetime DEFAULT NULL"),
+    ("assessment_result", "clock_correction_seconds",
+     "ALTER TABLE assessment_result ADD COLUMN clock_correction_seconds int DEFAULT NULL"),
+    ("assessment_result", "ticket_issued_at",
+     "ALTER TABLE assessment_result ADD COLUMN ticket_issued_at datetime DEFAULT NULL"),
 )
 
 

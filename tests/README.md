@@ -53,12 +53,16 @@ npm test
 - `e2e/unload-guard.spec.mjs`：遊戲進行中關分頁先跳瀏覽器的離開詢問；頁面內確認離開、打完六關、登入被清掉（逾時、別的分頁登出）時不問。動物追擊令、賽道攔截自己的離開詢問也一樣。成績還在送時（選遊戲頁、漂浮泡泡單人與指令出擊打完第 6 關、動物追擊令單人結束後）關分頁照樣會問，送完才不問（#145）。
 - `e2e/leave-save-retry.spec.mjs`：漂浮泡泡、指令出擊離開時存檔失敗或後端 10 秒沒回應，會提示並可再試一次，或先離開、之後補送。
 - `unit/score-outbox.test.mjs`、`e2e/score-outbox.spec.mjs`：送不出去的成績留在 localStorage 之後補送（`shared/score-outbox.js`）：失敗後重新載入補送同一個 `submissionId`、別的學生的不送、雙人成績等雙人登入、永久拒絕移到 rejected 不擋後面、四款單人遊戲與漂浮泡泡雙人送失敗時有留底。#145：送出前就先留底、請求還在路上時已在 localStorage；送出期間有 `webgame_sending_` 標記，補送（這一頁、別的分頁）不會同時送同一筆，標記過期或頁面關掉（`pagehide`）就不算數；補送途中同一局換成較高關卡時不會把它刪掉；送出期間交給 `trackSave`。
-- `e2e/unsent-scores.spec.mjs`：選遊戲頁列出被後端退回與待補送的成績（含賽道攔截、別的學生、雙人的），可查看並下載；補送被 422 退回後提醒會出現；別的分頁正在送的、載入時補送還沒結束的不列；別的分頁改動時提醒跟著更新。`e2e/leave-save-retry.spec.mjs` 另有一則確認 422 與 500 顯示不同的訊息。
+- `e2e/unsent-scores.spec.mjs`：選遊戲頁列出被後端退回（只列登入學生自己的）與待補送的成績（含賽道攔截、別的學生、雙人的），可查看並下載；#139：被退回的成績回報給後端（只報自己的、報過不再報），「清除被退回的成績」先確認、只刪自己的；補送被 422 退回後提醒會出現；別的分頁正在送的、載入時補送還沒結束的不列；別的分頁改動時提醒跟著更新。`e2e/leave-save-retry.spec.mjs` 另有一則確認 422 與 500 顯示不同的訊息。
+- `e2e/teacher-rejected-scores.spec.mjs`：老師平台的「被退回的成績」（#139）：列出學生、遊戲、天數與原因，沒有時整區不顯示、後端沒有這支 API（404）時也不顯示，其他失敗顯示錯誤可重新整理；「已處理」後那一列消失；這一筆已不存在（404）也當成完成；重新整理還在讀時按「已處理」，等那次讀完再重讀，不會又畫出剛處理的那一列。
 - `unit/second-half.test.mjs`、`e2e/*-second-half.spec.mjs`：同一個課次已完成前半時從第 4 關開始（`shared/second-half.js`）。#150：先等載入時的補送結束（最多 3 秒）才查報表，第 3 關成績還在這台電腦時不會又從第 1 關開始；補送失敗或太久照常查，查報表的 5 秒從這時才算。
 - `unit/runtime.test.mjs`、`e2e/clock-jump.spec.mjs`：遊戲排程的暫停與恢復（`shared/game-runtime.js`）。#150：裝置時鐘中途被調快或調慢，關卡截止、時長和暫停的剩餘時間照實際經過的時間算，`startTime`／`endTime` 不會倒過來。
 - `E2E_PORT` 可指定連接埠，已被佔用就失敗。`SITE_ROOT` 可改測另一份程式。
 - bfcache 的測試要用完整版 Chromium（`channel: chromium`）。電腦不准執行 Playwright 下載的 `chrome.exe`（啟動時出現 `spawn UNKNOWN`）時，設 `E2E_BFCACHE_CHANNEL=chrome` 改用已安裝的 Google Chrome。
-- 真實後端與 MariaDB 的瀏覽器檢查是 `LIVE_BASE_URL=http://127.0.0.1:19368 node live-check.mjs`。腳本只接受本機網址。先備好測試帳號再啟動後端，做法見專案根目錄 README 的測試表，以及 [`../backend/README.md`](../backend/README.md)。
+- 真實後端與 MariaDB 的瀏覽器檢查是 `LIVE_BASE_URL=http://127.0.0.1:19368 node live-check.mjs`。腳本只接受本機網址，會在資料庫寫入成績，只能接名稱結尾 `_test` 的測試庫。先備好測試帳號再啟動後端，做法見專案根目錄 README 的測試表，以及 [`../backend/README.md`](../backend/README.md) 的「測試庫登入帳號」：
+  - 帳號是後端指派的 `S###`／`T###`，只收英數字（2026-12-18 起含其他字元的帳號一律當成不存在、回 401）。預設學生 `S001`、`S002`（雙人時兩位一起登入），老師 `T001`；老師要和兩位學生同一個場域，老師平台才看得到他們。
+  - 在 `backend/` 對測試庫跑 `uv run python seed_directory.py`（場域與老師）與 `uv run python seed.py`（清空後灌 18 位假學生，密碼都是 seed 的測試密碼 `test1234`，在剛建好的測試庫上 `S001`～`S006` 和 `T001` 都是 KMU；`seed.py` 清空用 `DELETE`，不會把編號歸零，重灌後學生帳號會接著上次的號碼，這時用下面的環境變數指定）。老師的密碼是 `seed_directory.py` 隨機產生的，用 `uv run python manage_passwords.py teacher KMU 吳老師 --ask` 重設（至少 8 個字）。
+  - 帳號編號或密碼不同時用環境變數指定：`LIVE_STUDENT1`、`LIVE_STUDENT2`、`LIVE_TEACHER`、`LIVE_STUDENT_PASSWORD`、`LIVE_TEACHER_PASSWORD`（密碼預設都是 `test1234`）。自己設的密碼不要寫進檔案，也不要直接打在指令上留在 shell 歷史，例如先 `read -rs LIVE_TEACHER_PASSWORD && export LIVE_TEACHER_PASSWORD`。
 
 ## 動物追擊令
 

@@ -63,6 +63,8 @@ async function init() {
   document.getElementById("view-teacher-school").textContent =
     sessionStorage.getItem("teacher_school") || "--";
 
+  // 被退回的成績（#139，rejected.js）和學生名單各自讀，誰慢都不拖住誰。
+  window.WebGameRejected?.init(token);
   const students = await fetchTeacherStudents();
   state.students = students || [];
   renderStudents();

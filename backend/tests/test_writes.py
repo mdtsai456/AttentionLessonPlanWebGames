@@ -395,3 +395,42 @@ def test_upgrade_leaves_assets_used_out_for_other_games(recording_connection):
 
     sql, _ = recording_connection.statements[0]
     assert "assets_used" not in sql
+
+
+# 收件時間（#140）：assessment_result 的三個欄位由 receipt 帶入。
+RECEIPT = {
+    "received_at": datetime(2026, 12, 20, 1, 2, 3),
+    "clock_correction_seconds": -1800,
+    "ticket_issued_at": datetime(2026, 12, 20, 0, 55, 0),
+}
+
+
+def test_insert_writes_receipt_into_assessment_result(recording_connection):
+    writes.insert_session_with_stats("G1", "S03", SCHOOL, START, "DCCS", 1, END, STATS, receipt=RECEIPT)
+
+    sql, params = recording_connection.statements[0]
+    assert sql.startswith("INSERT INTO assessment_result ")
+    assert "received_at, clock_correction_seconds, ticket_issued_at" in sql
+    assert sql.count("%s") == len(params)
+    assert params[-3:] == [RECEIPT["received_at"], -1800, RECEIPT["ticket_issued_at"]]
+
+
+def test_insert_without_receipt_stores_null(recording_connection):
+    writes.insert_session_with_stats("G1", "S03", SCHOOL, START, "DCCS", 1, END, STATS)
+
+    _, params = recording_connection.statements[0]
+    assert params[-3:] == [None, None, None]
+
+
+def test_upgrade_updates_receipt_and_fills_missing_ticket_time(recording_connection):
+    writes.upgrade_session_stats(
+        "11111111-1111-4111-8111-111111111111", "G1", "S03", SCHOOL, "DCCS", END,
+        {**STATS, "stage": 6}, receipt=RECEIPT,
+    )
+
+    sql, params = recording_connection.statements[0]
+    assert "a.received_at = COALESCE(%s, a.received_at)" in sql
+    assert "a.clock_correction_seconds = COALESCE(%s, a.clock_correction_seconds)" in sql
+    assert "a.ticket_issued_at = COALESCE(a.ticket_issued_at, %s)" in sql
+    assert sql.count("%s") == len(params)
+    assert params[-8:-5] == [RECEIPT["received_at"], -1800, RECEIPT["ticket_issued_at"]]

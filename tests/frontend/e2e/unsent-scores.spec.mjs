@@ -36,11 +36,17 @@ test('沒有被退回的成績時不顯示提醒', async ({ page }) => {
   await expect(notice(page)).toBeHidden();
 });
 
-test('有被退回的成績：顯示筆數，別的學生與賽道攔截的也算；可查看清單並下載檔案', async ({ page }) => {
+// 背景回報後端後（#139）暫存會多一個 rejection 欄位；比對下載檔時不看它。
+function withoutRejection(scores) {
+  return scores.map(({ payload: { rejection, ...payload }, ...entry }) => ({ ...entry, payload }));
+}
+
+test('有被退回的成績：只列登入學生自己的（含賽道攔截、雙人的），別的學生的不列；可查看清單並下載檔案', async ({ page }) => {
   await recordWrites(page);
   const eft = score(MINE, '1140908_EFT');
-  const dccs = score({ grade: 'G8', caseId: 'OTHER', school: 'TEST' }, 'lesson_DCCS', { mode: 'double' });
-  await openSelectWith(page, STUDENT, { webgame_rejected_1: eft, dccs_rejected_2: dccs });
+  const dccs = score(MINE, 'lesson_DCCS', { mode: 'double' });
+  const theirs = score({ grade: 'G8', caseId: 'OTHER', school: 'TEST' }, '1140908_TGame');
+  await openSelectWith(page, STUDENT, { webgame_rejected_1: eft, dccs_rejected_2: dccs, webgame_rejected_3: theirs });
 
   await expect(notice(page)).toBeVisible();
   await expect(notice(page)).toContainText('這台電腦有 2 筆成績沒有存進系統，請告訴老師。');
@@ -53,7 +59,7 @@ test('有被退回的成績：顯示筆數，別的學生與賽道攔截的也�
   await expect(items.nth(0)).toContainText('TEST G9 S99');
   await expect(items.nth(0)).toContainText('第 3 天');
   await expect(items.nth(1)).toContainText('賽道攔截（雙人）');
-  await expect(items.nth(1)).toContainText('OTHER');
+  await expect(dialog(page)).not.toContainText('OTHER');
 
   const [download] = await Promise.all([
     page.waitForEvent('download'),
@@ -61,13 +67,13 @@ test('有被退回的成績：顯示筆數，別的學生與賽道攔截的也�
   ]);
   expect(download.suggestedFilename()).toMatch(/^unsent-scores-\d{8}-\d{4}\.json$/);
   const file = JSON.parse(fs.readFileSync(await download.path(), 'utf8'));
-  expect(file.scores).toEqual([
+  expect(withoutRejection(file.scores)).toEqual([
     { key: 'webgame_rejected_1', status: 'rejected', payload: eft },
     { key: 'dccs_rejected_2', status: 'rejected', payload: dccs },
   ]);
   expect(JSON.stringify(file)).not.toContain('token');
-  // 下載不刪資料：檔案沒交出去之前，這台電腦上還要留著。
-  expect(await page.evaluate(() => window.WebGameOutbox.listAllRejected().length)).toBe(2);
+  // 下載不刪資料：檔案沒交出去之前，這台電腦上還要留著。別人的也還在，只是這位學生看不到。
+  expect(await page.evaluate(() => window.WebGameOutbox.listAllRejected().length)).toBe(3);
 
   await dialog(page).getByRole('button', { name: '關閉' }).click();
   await expect(dialog(page)).toBeHidden();
@@ -130,7 +136,7 @@ test('待送成績也列出：別的學生、雙人、賽道攔截的都算，�
     dialog(page).getByRole('button', { name: '下載檔案' }).click(),
   ]);
   const file = JSON.parse(fs.readFileSync(await download.path(), 'utf8'));
-  expect(file.scores).toEqual([
+  expect(withoutRejection(file.scores)).toEqual([
     { key: 'webgame_rejected_1', status: 'rejected', payload: rejected },
     { key: 'webgame_pending_2', status: 'pending', payload: theirs },
     { key: 'dccs_pending_4', status: 'pending', payload: dccs },
@@ -186,4 +192,98 @@ test('別的分頁留下或送出成績時，提醒跟著更新', async ({ page,
   await expect(notice(page)).toContainText('這台電腦有 1 筆成績沒有存進系統');
   await other.evaluate(() => localStorage.removeItem('webgame_pending_9'));
   await expect(notice(page)).toBeHidden();
+});
+
+
+// ---------------------------------------------------------------------------
+// #139：被退回的成績回報後端（老師平台看得到），老師處理完可以在這台電腦清掉。
+// ---------------------------------------------------------------------------
+
+const reports = (writes) => writes.filter((write) => /\/api\/sessions\/rejections$/.test(write.url));
+
+test('被退回的成績回報後端：只回報本人的、帶退回原因，不帶成績票；回報過的不再送', async ({ page }) => {
+  const writes = await recordWrites(page);
+  const mine = { ...score(MINE, '1140908_EFT'), rejection: { status: 400, reason: '缺少成績票', at: 1 } };
+  const theirs = score(OTHER, '1140908_TGame');
+  await openSelectWith(page, STUDENT, { webgame_rejected_1: mine, webgame_rejected_2: theirs });
+
+  await expect.poll(() => reports(writes).length).toBe(1);
+  const [report] = reports(writes);
+  expect(report.headers.authorization).toMatch(/^Bearer student-token(\.|$)/);
+  expect(report.body).toEqual({
+    lessonId: '1140908_EFT', submissionId: '1140908_EFT-play', mode: 'single', currentDay: 3, stage: 3,
+    endTime: 1765000060000, status: 400, reason: '缺少成績票',
+  });
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('webgame_rejected_1')).rejection.reported)).toBe(true);
+
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => !!window.WebGameOutbox)).toBe(true);
+  await page.evaluate(() => window.WebGameOutbox.flush());
+  await page.evaluate(() => window.WebGameOutbox.reportRejected());
+  expect(reports(writes)).toHaveLength(1);
+});
+
+test('載入時補送被退回：記下後端的原因並回報', async ({ page }) => {
+  const writes = await recordWrites(page);
+  await page.route('**/api/sessions', (route) => route.fulfill({
+    status: 409, contentType: 'application/json', body: '{"detail":"這一天這款遊戲的場次已達上限"}',
+  }));
+  await openSelectWith(page, STUDENT, { webgame_pending_1: score(MINE, '1140908_IM') });
+  await expect.poll(() => reports(writes).length).toBe(1);
+  expect(reports(writes)[0].body).toMatchObject({ lessonId: '1140908_IM', status: 409, reason: '這一天這款遊戲的場次已達上限' });
+});
+
+test('清除被退回的成績：確認後只刪本人被退回的，待補送與別人的留著；取消就不刪', async ({ page }) => {
+  await recordWrites(page);
+  const mine = score(MINE, '1140908_EFT');
+  const theirs = score(OTHER, '1140908_TGame');
+  const waiting = score(OTHER, '1140908_IM');
+  await openSelectWith(page, STUDENT, { webgame_rejected_1: mine, webgame_rejected_2: theirs, webgame_pending_3: waiting });
+
+  await expect(notice(page)).toContainText('這台電腦有 2 筆成績');
+  await notice(page).getByRole('button', { name: '查看' }).click();
+  const clear = dialog(page).getByRole('button', { name: '清除被退回的成績' });
+  await expect(clear).toBeVisible();
+
+  let question = '';
+  page.once('dialog', (confirm) => { question = confirm.message(); confirm.dismiss(); });
+  await clear.click();
+  expect(question).toContain('1 筆被退回的成績');
+  expect(await page.evaluate(() => window.WebGameOutbox.listAllRejected().length)).toBe(2);
+
+  page.once('dialog', (confirm) => confirm.accept());
+  await clear.click();
+  await expect(dialog(page).locator('li')).toHaveCount(1);
+  await expect(dialog(page).locator('li')).toContainText('待補送');
+  await expect(clear).toBeHidden();
+  await expect(notice(page)).toContainText('這台電腦有 1 筆成績');
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => /^webgame_(rejected|pending)_/.test(key)).sort()))
+    .toEqual(['webgame_pending_3', 'webgame_rejected_2']);
+});
+
+test('沒有自己的被退回成績時不顯示清除鈕', async ({ page }) => {
+  await recordWrites(page);
+  await openSelectWith(page, STUDENT, { webgame_rejected_2: score(OTHER, '1140908_TGame'), webgame_pending_3: score(OTHER, '1140908_IM') });
+  await notice(page).getByRole('button', { name: '查看' }).click();
+  await expect(dialog(page).locator('li')).toHaveCount(1);
+  await expect(dialog(page).getByRole('button', { name: '清除被退回的成績' })).toBeHidden();
+});
+
+test('雙人：兩位各自的被退回成績都列出，回報各用自己的 token；清除兩位的都刪', async ({ page }) => {
+  const writes = await recordWrites(page);
+  const partner = { grade: 'G8', caseId: 'S88', school: 'TEST' };
+  await openSelectWith(page, DOUBLE, {
+    webgame_rejected_1: score(MINE, '1140908_EFT'),
+    webgame_rejected_2: score(partner, '1140908_TGame', { mode: 'double' }),
+    webgame_rejected_3: score(OTHER, '1140908_DAT'),
+  });
+  await expect(notice(page)).toContainText('這台電腦有 2 筆成績');
+  await expect.poll(() => reports(writes).map((write) => write.headers.authorization.split('.')[0]).sort())
+    .toEqual(['Bearer student-token', 'Bearer student2-token']);
+
+  await notice(page).getByRole('button', { name: '查看' }).click();
+  page.once('dialog', (confirm) => confirm.accept());
+  await dialog(page).getByRole('button', { name: '清除被退回的成績' }).click();
+  await expect(notice(page)).toBeHidden();
+  expect(await page.evaluate(() => window.WebGameOutbox.listAllRejected().length)).toBe(1);
 });

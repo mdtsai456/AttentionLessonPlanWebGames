@@ -4,6 +4,8 @@
 //   const res = await WebGameOutbox.submit(payload, opts);  // 取代 WebGameApi.submitSession，參數與回傳相同
 // 送出前就先留底，送成功才刪掉：請求還在路上時直接關掉分頁，成績也已經在這台電腦。
 // 載入這支程式時自動補送一次。暫存的是成績本文，不含 token。
+// 被後端退回的成績（#139）記下狀態碼與原因（rejection 欄位），補送後回報後端，老師平台就看得到；
+// 選遊戲頁只給目前登入的學生看自己的（listOwnRejected），老師處理完可以清掉（clearOwnRejected）。
 (function (global) {
   const PENDING_PREFIX = 'webgame_pending_';
   // 被後端永久拒絕的成績移到這裡：不再重送，資料留著供人工處理，也不會擋住後面的成績。
@@ -76,11 +78,16 @@
       && a.lessonId === b.lessonId && sameStudent(a.data, b.data);
   }
 
-  function stageOf(payload) {
+  /** 成績的關卡；沒有或不是數字時為 null。 */
+  function stageValue(payload) {
     const stats = Array.isArray(payload.data.stats) ? payload.data.stats : [];
     const item = stats.find((stat) => stat && typeof stat.apiname === 'string' && stat.apiname.endsWith('_stage'));
     const stage = item ? Number(item.value) : NaN;
-    return Number.isFinite(stage) ? stage : 0;
+    return Number.isFinite(stage) ? stage : null;
+  }
+
+  function stageOf(payload) {
+    return stageValue(payload) ?? 0;
   }
 
   /**
@@ -233,6 +240,26 @@
     return failures.some(isPermanentRejection);
   }
 
+  /** 後端退回時給的原因：detail 字串，或 422 的欄位錯誤清單。讀不到回 null。 */
+  async function rejectionReason(res) {
+    try {
+      const body = await res.clone().json();
+      const detail = body && body.detail;
+      if (typeof detail === 'string') return detail;
+      if (Array.isArray(detail)) {
+        const parts = detail.map((item) => {
+          if (!item || typeof item.msg !== 'string') return '';
+          const where = Array.isArray(item.loc) ? item.loc.filter((part) => part !== 'body').join('.') : '';
+          return where ? `${where}：${item.msg}` : item.msg;
+        }).filter(Boolean);
+        return parts.length ? parts.join('；') : null;
+      }
+    } catch (_err) {
+      // 不是 JSON（例如代理伺服器的錯誤頁）。
+    }
+    return null;
+  }
+
   async function flushOnce() {
     const api = global.WebGameApi;
     const result = { attempted: 0, sent: 0, failed: 0, rejected: 0 };
@@ -245,6 +272,7 @@
       if (isSending(store, key)) continue;
       result.attempted += 1;
       let status = null;
+      let reason = null;
       // 補送期間也留標記：別的分頁不會同時送，選遊戲頁也不會把它列成待送。
       markSending(key);
       try {
@@ -259,6 +287,7 @@
           continue;
         }
         status = res ? res.status : null;
+        if (res && isPermanentRejection(status)) reason = await rejectionReason(res);
       } catch (error) {
         status = error && typeof error.status === 'number' ? error.status : null;
       } finally {
@@ -272,7 +301,7 @@
           const rejectedKey = key.startsWith(DCCS_PENDING_PREFIX)
             ? key.replace(DCCS_PENDING_PREFIX, DCCS_REJECTED_PREFIX)
             : key.replace(PENDING_PREFIX, REJECTED_PREFIX);
-          store.setItem(rejectedKey, JSON.stringify(payload));
+          store.setItem(rejectedKey, JSON.stringify({ ...payload, rejection: { status, reason, at: Date.now() } }));
           store.removeItem(key);
         } catch (_err) {
           // 移不過去就留在原處。
@@ -287,11 +316,116 @@
     return result;
   }
 
-  // 同時呼叫共用一次，避免同一筆送兩次。
+  // 同時呼叫共用一次，避免同一筆送兩次。補送完在背景回報被退回的成績（不讓呼叫端多等）。
   let flushing = null;
   function flush() {
-    if (!flushing) flushing = flushOnce().finally(() => { flushing = null; });
+    if (!flushing) {
+      flushing = flushOnce().finally(() => {
+        flushing = null;
+        reportRejected().catch(() => {});
+      });
+    }
     return flushing;
+  }
+
+  /** 目前登入的學生（雙人登入是兩位）的身分與 token。不是學生登入時是空陣列。 */
+  function loggedInStudents() {
+    const auth = global.WebGameAuth;
+    const session = auth && auth.active ? auth.session : null;
+    if (!session || !Array.isArray(session.bodies) || !Array.isArray(session.tokens)) return [];
+    return session.bodies
+      .map((body, index) => ({ body, token: session.tokens[index] }))
+      .filter(({ body, token }) => body && body.role === 'student' && token);
+  }
+
+  function allRejected() {
+    return collect(REJECTED_PREFIX).concat(collect(DCCS_REJECTED_PREFIX, false));
+  }
+
+  /** 目前登入的學生自己被退回的成績（含賽道攔截的）。別人的不列：共用電腦上看不到上一位的（#139）。 */
+  function listOwnRejected() {
+    const students = loggedInStudents();
+    return allRejected().filter(({ payload }) => students.some(({ body }) => sameStudent(body, payload.data)));
+  }
+
+  /** 刪掉目前登入的學生自己被退回的成績，回傳刪了幾筆。老師下載、處理完之後用（選遊戲頁的「清除」）。 */
+  function clearOwnRejected() {
+    const store = storage();
+    if (!store) return 0;
+    let cleared = 0;
+    for (const { key } of listOwnRejected()) {
+      try {
+        store.removeItem(key);
+        cleared += 1;
+      } catch (_err) {
+        // 刪不掉就留著，畫面上還看得到。
+      }
+    }
+    return cleared;
+  }
+
+  /**
+   * 把目前登入學生被退回、還沒回報的成績回報後端（POST /api/sessions/rejections，#139），老師平台就看得到。
+   * 只送「誰、哪一款、第幾天、關卡、退回原因」，不送成績內容與票。用成績本人的 token：雙人登入時各用各的，
+   * 不是目前登入學生的留到他下次登入。回報成功（後端記下）就在暫存標 rejection.reported，不再回報；
+   * 連不上、登入失效就停，下次補送完再試。
+   */
+  async function reportOnce() {
+    const store = storage();
+    const students = loggedInStudents();
+    if (!store || students.length === 0 || typeof global.resolveApiBase !== 'function' || typeof global.fetch !== 'function') {
+      return 0;
+    }
+    let reported = 0;
+    for (const { key, payload } of allRejected()) {
+      const rejection = payload.rejection && typeof payload.rejection === 'object' ? payload.rejection : {};
+      if (rejection.reported) continue;
+      const owner = students.find(({ body }) => sameStudent(body, payload.data));
+      if (!owner) continue;
+      const data = payload.data;
+      let res;
+      try {
+        res = await global.fetch(`${global.resolveApiBase()}/sessions/rejections`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + owner.token },
+          body: JSON.stringify({
+            lessonId: payload.lessonId,
+            submissionId: data.submissionId,
+            mode: data.mode,
+            currentDay: data.currentDay,
+            stage: stageValue(payload),
+            endTime: data.endTime,
+            status: rejection.status ?? null,
+            reason: rejection.reason ?? null,
+          }),
+        });
+      } catch (_err) {
+        break;
+      }
+      if (res.status === 401 && global.WebGameAuth && typeof global.WebGameAuth.invalidate === 'function') {
+        global.WebGameAuth.invalidate();
+      }
+      if (!res.ok) break;
+      let body = null;
+      try { body = await res.json(); } catch (_err) { body = null; }
+      // 這位學生沒處理的回報已達上限，後端沒記：不標記，等老師處理掉一些之後再回報。
+      if (!body || body.recorded !== true) continue;
+      // 回報途中被清掉（或換成別的內容）就不寫回，免得把清掉的又存回去。
+      if (!unchanged(store, key, payload)) continue;
+      try {
+        store.setItem(key, JSON.stringify({ ...payload, rejection: { ...rejection, reported: true } }));
+        reported += 1;
+      } catch (_err) {
+        // 標不上的話下次會再回報一次，後端同一局只留一列。
+      }
+    }
+    return reported;
+  }
+
+  let reporting = null;
+  function reportRejected() {
+    if (!reporting) reporting = reportOnce().finally(() => { reporting = null; });
+    return reporting;
   }
 
   /** 這台裝置上，目前登入學生還沒送出去的成績筆數（離開提示用來決定文字）。 */
@@ -307,8 +441,11 @@
     pendingCount,
     listPending: () => collect(PENDING_PREFIX),
     listRejected: () => collect(REJECTED_PREFIX),
-    /** 這台裝置上所有被後端拒絕、不會再送的成績（含賽道攔截的），不分學生。選遊戲頁用來提醒老師。 */
-    listAllRejected: () => collect(REJECTED_PREFIX).concat(collect(DCCS_REJECTED_PREFIX, false)),
+    /** 這台裝置上所有被後端拒絕、不會再送的成績（含賽道攔截的），不分學生。 */
+    listAllRejected: allRejected,
+    listOwnRejected,
+    clearOwnRejected,
+    reportRejected,
     /**
      * 這台裝置上所有還沒送出的成績（含賽道攔截的），不分學生與模式：要等那位學生下次在這台電腦登入
      * （雙人成績要雙人登入）才會補送。正在送的（這一頁或別的分頁，見 isSending）不列。選遊戲頁用來提醒老師。

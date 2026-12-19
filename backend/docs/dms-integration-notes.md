@@ -32,7 +32,7 @@
 
 ## ① DB Schema
 
-MariaDB，**11 張表**。完整 DDL：[`tests/schema.sql`](../tests/schema.sql)；ER 圖：[`docs/database-schema.md`](database-schema.md)。
+MariaDB，**12 張表**。完整 DDL：[`tests/schema.sql`](../tests/schema.sql)；ER 圖：[`docs/database-schema.md`](database-schema.md)。
 
 | 分類 | 表 | 重點欄位 |
 |---|---|---|
@@ -43,6 +43,7 @@ MariaDB，**11 張表**。完整 DDL：[`tests/schema.sql`](../tests/schema.sql)
 | 遊戲細部成績 | `dccs_result` / `dat_result` / `eft_result` / `im_result` / `tgame_result` | 主鍵 `(grade, case_id, school, uuid)` |
 | 登入憑證 | `login_session` | `token`、`subject_type`、`expires_at` |
 | 遊戲鎖 | `game_lock` | 主鍵 `(grade, case_id, school, game_id)`、`lock_id`、`heartbeat_at` |
+| 被退回成績的回報 | `rejected_score` | 學生、`game_type`、`submission_id`、`status`／`reason`、`resolved_at`（#139，只給老師平台） |
 
 ---
 
@@ -87,6 +88,7 @@ school ──(fk_student_school)──▶ student ──(fk_assessment_student)�
 | `pair_id` | **不外露** | 雙人局搭檔連結，前端／DMS 用不到 |
 | `current_day` | `currentDay` | 第幾個施測日（Unity 帶上來的，不是後端算的） |
 | `start_time` / `end_time` | `startTime` / `endTime` | `end_time` NULL = 未完成，API 回 `""` |
+| `received_at` / `clock_correction_seconds` / `ticket_issued_at` | **不外露**（只在分析匯出） | 後端收件時間、起訖校正秒數、開局票時間（#140） |
 
 分數細節在 5 張 `*_result` 表（每場對應一列，`game_type` 決定掛哪張）。
 **API 回傳 5 個共同欄位**：`correctCount`、`wrongCount`、`accuracy`、`duration`、`stage`，
