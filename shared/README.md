@@ -45,7 +45,7 @@
 
 ### 送不出去的成績（`score-outbox.js`）
 
-五款遊戲（單人與雙人）都透過 `WebGameOutbox.submit` 送成績。賽道攔截原本有自己的一套（`DCCS_*/js/net/client.js`，`dccs_pending_*`），#187 起也改走這裡；舊版留在測試機上的 `dccs_pending_*`／`dccs_rejected_*` 不搬、不補送。
+五款遊戲（單人與雙人）都透過 `WebGameOutbox.submit` 送成績。賽道攔截原本有自己的一套（`DCCS/js/net/client.js` 的送出與暫存，`dccs_pending_*`），#187 起也改走這裡；舊版留在測試機上的 `dccs_pending_*`／`dccs_rejected_*` 不搬、不補送。
 
 - **開局票**（#147，[ADR-0008](../backend/docs/adr/0008-score-ticket.md)）：後端只收帶「本人這一局」票的成績。用每位登入學生自己的 token 向 `POST /api/sessions/ticket` 拿票（雙人各拿各的；登入還沒驗證完就先不拿），票只放記憶體。
   - **預拿**（#175）：遊戲頁（有 `WEBGAME_GAME_ID`）載入 `api.js` 時登入剛驗證通過、網路一定通，先預拿兩局（`TICKET_POOL_SIZE`）的 `submissionId` 與票。遊戲產生這一局的 `submissionId` 時呼叫 `WebGameApi.newSubmissionId(student?)`：網路通時產生新的、當場在背景拿，票的簽發時間（`ticket_issued_at`，#140）才是開局時的伺服器時間；只有裝置說斷線（`navigator.onLine` 是 false）時才取預拿的（已拿到票的優先，其次是還在拿的），取走一局就補拿一局，`online` 事件時把沒拿到的換掉重拿，沒有可用的一樣產生新的。斷線後才開的局（例如「再玩一次」）因此也有票，留底帶著票，網路回來後補送得進去；這幾局的簽發時間早於真正開局，只能當下限。裝置說連著、其實不通時，由存檔時的等票與背景補拿補上。

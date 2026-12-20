@@ -17,6 +17,15 @@ function score(student, lessonId, extra = {}) {
 
 const notice = (page) => page.locator('#unsent-notice');
 const dialog = (page) => page.getByRole('dialog', { name: '沒有存進系統的成績' });
+// 清除前的確認框：和登出同一個頁內確認框（shared/leave-confirm.js），不是瀏覽器的 confirm。
+const confirmBox = (page) => page.getByRole('dialog', { name: '確定要清除嗎？' });
+
+/** 記下瀏覽器原生的 alert／confirm；這頁不該跳出任何一個。 */
+function nativeDialogs(page) {
+  const messages = [];
+  page.on('dialog', (native) => { messages.push(native.message()); native.dismiss(); });
+  return messages;
+}
 
 async function openSelectWith(page, session, items) {
   await loginAs(page, session);
@@ -248,6 +257,7 @@ test('載入時補送被退回：記下後端的原因並回報', async ({ page 
 
 test('清除被退回的成績：確認後只刪本人被退回的，待補送與別人的留著；取消就不刪', async ({ page }) => {
   await recordWrites(page);
+  const native = nativeDialogs(page);
   const mine = score(MINE, '1140908_EFT');
   const theirs = score(OTHER, '1140908_TGame');
   const waiting = score(OTHER, '1140908_IM');
@@ -258,20 +268,33 @@ test('清除被退回的成績：確認後只刪本人被退回的，待補送�
   const clear = dialog(page).getByRole('button', { name: '清除被退回的成績' });
   await expect(clear).toBeVisible();
 
-  let question = '';
-  page.once('dialog', (confirm) => { question = confirm.message(); confirm.dismiss(); });
   await clear.click();
-  expect(question).toContain('1 筆被退回的成績');
+  await expect(confirmBox(page)).toContainText('1 筆被退回的成績');
+  await confirmBox(page).getByRole('button', { name: '取消' }).click();
+  await expect(confirmBox(page)).toHaveCount(0);
+  await expect(clear).toBeFocused();
   expect(await page.evaluate(() => window.WebGameOutbox.listAllRejected().length)).toBe(2);
 
-  page.once('dialog', (confirm) => confirm.accept());
+  // Esc 也等於取消，而且不會連帶關掉後面的清單。
   await clear.click();
+  await expect(confirmBox(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(confirmBox(page)).toHaveCount(0);
+  await expect(dialog(page)).toBeVisible();
+  expect(await page.evaluate(() => window.WebGameOutbox.listAllRejected().length)).toBe(2);
+
+  await clear.click();
+  await confirmBox(page).getByRole('button', { name: '清除' }).click();
   await expect(dialog(page).locator('li')).toHaveCount(1);
   await expect(dialog(page).locator('li')).toContainText('待補送');
   await expect(clear).toBeHidden();
   await expect(notice(page)).toContainText('這台電腦有 1 筆成績');
   expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => /^webgame_(rejected|pending)_/.test(key)).sort()))
     .toEqual(['webgame_pending_3', 'webgame_rejected_2']);
+  // 清除完確認框關掉，焦點回到清單的關閉鈕（清單還有待補送的那筆）。
+  await expect(confirmBox(page)).toHaveCount(0);
+  await expect(page.locator('#unsent-close')).toBeFocused();
+  expect(native).toEqual([]);
 });
 
 test('沒有自己的被退回成績時不顯示清除鈕', async ({ page }) => {
@@ -295,8 +318,8 @@ test('雙人：兩位各自的被退回成績都列出，回報各用自己的 t
     .toEqual(['Bearer student-token', 'Bearer student2-token']);
 
   await notice(page).getByRole('button', { name: '查看' }).click();
-  page.once('dialog', (confirm) => confirm.accept());
   await dialog(page).getByRole('button', { name: '清除被退回的成績' }).click();
+  await confirmBox(page).getByRole('button', { name: '清除' }).click();
   await expect(notice(page)).toBeHidden();
   expect(await page.evaluate(() => window.WebGameOutbox.listAllRejected().length)).toBe(1);
 });

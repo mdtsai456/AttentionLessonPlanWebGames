@@ -6,6 +6,8 @@
 
 const GAMES = WebGameGames;
 const { dayProgress, normalizeProgress } = WebGameApi;
+const { finiteOrNull, isSecondHalf, compareStart, playDetail } = WebGameOverviewStats;
+const { escapeHtml, taipeiTime } = WebGameTeacherFormat;
 
 const studentSelect = document.getElementById("student-select");
 const studentSearch = document.getElementById("student-search");
@@ -27,19 +29,11 @@ const DAY_PROMPT = "請選擇第幾天，查看當天成績。";
 const DAY_PROMPT_LOADING = "成績載入中…";
 const DAY_PROMPT_ERROR = "成績讀取失敗，請檢查網路後重試。";
 
-/** 後端資料放進 innerHTML 前先跳脫，不把欄位內容當成標籤。 */
-function escapeHtml(value) {
-  return String(value).replace(/[&<>"']/g, (ch) => (
-    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]
-  ));
-}
-
 /** 每次換學生加一；回應回來時編號不同就是舊學生的，直接丟掉。 */
 let reportRequestId = 0;
 
 const state = {
-  students: [], // [{ id, name, grade, username, school, sessionCount, lastPlayedAt }]
-  days: [], // 固定第 1～24 天
+  students: [], // [{ id, name, grade, school, sessionCount, lastPlayedAt }]
   sessions: [], // 目前學生的場次資料。選擇施測日時，用於計算進度。
   reportStatus: "idle", // "idle" | "loading" | "ready" | "error"。目前學生的場次讀取狀態。
   selectedStudentId: "",
@@ -157,7 +151,6 @@ async function selectStudent(studentId) {
   state.detailByGame = {};
   state.sessions = [];
   state.reportStatus = studentId ? "loading" : "idle";
-  state.days = TRAINING_DAYS;
   renderDays();
   renderProgress();
   if (!studentId) return;
@@ -317,15 +310,14 @@ function fillStudentMeta() {
   document.getElementById("view-school-name").textContent =
     `所屬場域：${student.school || teacherSchool()}`;
   document.getElementById("view-total-sessions").textContent = String(student.sessionCount || 0);
-  document.getElementById("view-last-played").textContent = formatUtcTimestamp(student.lastPlayedAt) || "尚無評測紀錄";
+  document.getElementById("view-last-played").textContent = taipeiTime(student.lastPlayedAt) || "尚無評測紀錄";
 }
 
 function renderRecords() {
-  // 後端時間都是 UTC 且固定寬度，直接比字串就是實際先後；顯示時才轉台灣時間。
+  // 依開始時間排（同一秒開始時比 sessionId，不看後端給的順序）；顯示時才轉台灣時間。
   const rows = state.sessions
     .filter((session) => Number(session.currentDay) === Number(state.selectedDay))
-    .slice()
-    .sort((a, b) => String(a.startTime).localeCompare(String(b.startTime)));
+    .sort(compareStart);
 
   if (!rows.length) {
     recordsBody.innerHTML = '<tr><td class="empty-row" colspan="7">這天尚無施測紀錄</td></tr>';
@@ -343,7 +335,7 @@ function renderRecords() {
         <td>${escapeHtml(stats.correctCount ?? "—")} / ${escapeHtml(stats.wrongCount ?? "—")}</td>
         <td>${formatDuration(stats.duration)}</td>
         <td>${isSecondHalf(session) ? "6（第 4～6 關）" : escapeHtml(stats.stage ?? "—")}</td>
-        <td>${escapeHtml(formatUtcTimestamp(session.startTime) || "—")}</td>
+        <td>${escapeHtml(taipeiTime(session.startTime) || "—")}</td>
       </tr>
     `;
   }).join("");
@@ -363,9 +355,9 @@ function renderLevelDetail(detail, gameId) {
   const reached = detail.reached;
   const rows = Array.from({ length: 6 }, (_, index) => {
     const level = index + 1;
-    const value = levels && index < levels.length ? Number(levels[index]) : NaN;
+    const value = levels ? finiteOrNull(levels[index]) : null;
     let text = "尚未遊玩";
-    if (Number.isFinite(value)) text = formatAccuracy(value);
+    if (value != null) text = formatAccuracy(value);
     else if (reached != null && level <= reached) text = "尚無各關紀錄";
     return `<li><span>第 ${level} 關</span><strong>${text}</strong></li>`;
   }).join("");
@@ -426,37 +418,12 @@ function formatAccuracy(value) {
   return `${percent}%`;
 }
 
-/** 施測都在台灣，時間一律以台灣時間（UTC+8）顯示，不跟著裝置時區。 */
-const TAIPEI_TIME = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "Asia/Taipei",
-  year: "numeric", month: "2-digit", day: "2-digit",
-  hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
-});
-
-/**
- * 後端時間字串是 UTC（"YYYY-MM-DD HH:MM:SS"，不帶時區），
- * 換成台灣時間後用同樣格式顯示。空值回空字串；看不懂的字串原樣顯示。
- */
-function formatUtcTimestamp(value) {
-  if (typeof value !== "string" || !value) return "";
-  const date = new Date(`${value.trim().replace(" ", "T")}Z`);
-  if (Number.isNaN(date.getTime())) return value;
-  const part = Object.fromEntries(TAIPEI_TIME.formatToParts(date).map(({ type, value: text }) => [type, text]));
-  return `${part.year}-${part.month}-${part.day} ${part.hour}:${part.minute}:${part.second}`;
-}
-
 function teacherToken() {
   return WebGameAuth.teacher().token;
 }
 
 function teacherSchool() {
   return WebGameAuth.teacher().school;
-}
-
-function finiteOrNull(value) {
-  if (value == null || value === "") return null;
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
 }
 
 async function fetchStudentReport(studentKey) {
@@ -486,7 +453,6 @@ async function fetchTeacherStudents() {
       id: student.studentKey,
       name: student.studentKey,
       grade: student.grade || "未分年級",
-      username: student.caseId,
       school: student.school,
       sessionCount: student.sessionCount || 0,
       lastPlayedAt: student.lastPlayedAt || "",
@@ -506,8 +472,8 @@ function showStudentsError() {
 }
 
 /**
- * 每個遊戲一張卡片。同一個課次分兩次玩完（stage 3 加只含第 4～6 關的 stage 6）時合併兩列；
- * 否則取關卡最高的那一列。
+ * 每個遊戲一張卡片，單人雙人一起看。挑哪一列、前後半怎麼合併由 overview-stats.js 的 playDetail 決定，
+ * 和場域總覽同一套規則。
  */
 function detailFromSessions(sessions, day) {
   const rowsByGame = {};
@@ -517,132 +483,5 @@ function detailFromSessions(sessions, day) {
     if (!GAMES.some((game) => game.id === gameId)) return;
     (rowsByGame[gameId] = rowsByGame[gameId] || []).push(session);
   });
-  const detail = {};
-  Object.entries(rowsByGame).forEach(([gameId, rows]) => {
-    const pair = halvesPair(gameId, rows);
-    detail[gameId] = pair ? mergeHalves(gameId, pair.first, pair.second) : furthestRow(gameId, rows);
-  });
-  return detail;
-}
-
-/** 取關卡最高的那一列；同關卡時，完整的一列優先於後半，有各關正確率的優先於沒有的。 */
-function furthestRow(gameId, rows) {
-  let best = null;
-  let bestIsHalf = false;
-  rows.forEach((session) => {
-    const next = rowDetail(gameId, session);
-    const nextIsHalf = isSecondHalf(session);
-    const further = !best || (next.reached || 0) > (best.reached || 0);
-    const sameReach = best && (next.reached || 0) === (best.reached || 0);
-    const fuller = sameReach && bestIsHalf && !nextIsHalf;
-    const withLevels = sameReach && bestIsHalf === nextIsHalf && next.levelAccuracy && !best.levelAccuracy;
-    if (further || fuller || withLevels) {
-      best = next;
-      bestIsHalf = nextIsHalf;
-    }
-  });
-  // 配不到前半的後半列只有第 4～6 關的值：前面補 3 個 undefined 讓它對到第 4～6 關（不能用 null，Number(null) 是 0%）。
-  if (best && bestIsHalf && Array.isArray(best.levelAccuracy)) {
-    best.levelAccuracy = [undefined, undefined, undefined, ...best.levelAccuracy];
-  }
-  return best;
-}
-
-function rowDetail(gameId, session) {
-  const stats = session.stats || {};
-  const accuracy = Number(stats.accuracy);
-  return {
-    reached: levelsReached(gameId, Number(stats.stage)),
-    accuracy: Number.isFinite(accuracy) ? accuracy : null,
-    levelAccuracy: parseLevelAccuracy(stats),
-    duration: finiteOrNull(stats.duration),
-    avgReactionMs: finiteOrNull(stats.avgReactionMs),
-    questionCount: finiteOrNull(stats.questionCount),
-    aimRatio: finiteOrNull(stats.aimRatio),
-    focusMs: finiteOrNull(stats.focusMs),
-    correctCount: finiteOrNull(stats.correctCount),
-    wrongCount: finiteOrNull(stats.wrongCount),
-  };
-}
-
-/**
- * 後半那一列：從第 4 關開始的一局，打完送 stage 6，各關正確率只有第 4～6 關這 3 個值。
- * 打完整局的 stage 6 一定有 6 個值，不會認錯。
- */
-function isSecondHalf(session) {
-  const stats = session.stats || {};
-  const levels = parseLevelAccuracy(stats);
-  return Number(stats.stage) === 6 && Boolean(levels) && levels.length === 3;
-}
-
-/**
- * 找同一個課次要合併的前後半。後半配同模式、開始時間比它早的最後一筆 stage 3；
- * 有多組時取後半較晚的那組。同一個課次有完整 6 關的一列時不合併，回 null。
- */
-function halvesPair(gameId, rows) {
-  if (rows.some((row) => levelsReached(gameId, Number(row.stats && row.stats.stage)) === 6 && !isSecondHalf(row))) {
-    return null;
-  }
-  // 後端時間是固定寬度的 UTC 字串，直接比字串就是先後。
-  const byTime = rows.slice().sort((a, b) => String(a.startTime).localeCompare(String(b.startTime)));
-  let pair = null;
-  byTime.forEach((second) => {
-    if (!isSecondHalf(second)) return;
-    const firsts = byTime.filter((row) =>
-      sessionMode(row) === sessionMode(second)
-      && Number(row.stats && row.stats.stage) === 3
-      && String(row.startTime) < String(second.startTime));
-    if (firsts.length) pair = { first: firsts[firsts.length - 1], second };
-  });
-  return pair;
-}
-
-/** 合併前後半兩列：次數、時長相加，正確率與平均值按題數或時長重算，各關正確率前 3 接後 3。 */
-function mergeHalves(gameId, firstRow, secondRow) {
-  const first = rowDetail(gameId, firstRow);
-  const second = rowDetail(gameId, secondRow);
-  const sum = (key) => (first[key] == null && second[key] == null ? null : (first[key] || 0) + (second[key] || 0));
-  // 指令出擊沒有 questionCount，題數改用答對加答錯。
-  const questions = (part) => (part.questionCount != null ? part.questionCount : (part.correctCount || 0) + (part.wrongCount || 0));
-  const weighted = (key, weight) => {
-    const parts = [first, second].filter((part) => part[key] != null && weight(part) > 0);
-    const total = parts.reduce((acc, part) => acc + weight(part), 0);
-    return total > 0 ? parts.reduce((acc, part) => acc + part[key] * weight(part), 0) / total : null;
-  };
-  const totalQuestions = questions(first) + questions(second);
-  const correct = sum("correctCount");
-  // 前半沒有各關正確率時留 undefined（顯示「尚無各關紀錄」）；null 會被 Number() 當成 0%。
-  const firstLevels = Array.from({ length: 3 }, (_, index) => (first.levelAccuracy || [])[index]);
-  return {
-    reached: 6,
-    accuracy: totalQuestions > 0 && correct != null ? correct / totalQuestions : null,
-    levelAccuracy: firstLevels.concat(second.levelAccuracy),
-    duration: sum("duration"),
-    avgReactionMs: weighted("avgReactionMs", questions),
-    questionCount: sum("questionCount"),
-    aimRatio: weighted("aimRatio", (part) => part.duration || 0),
-    focusMs: sum("focusMs"),
-    correctCount: correct,
-    wrongCount: sum("wrongCount"),
-  };
-}
-
-function parseLevelAccuracy(stats) {
-  const value = stats && stats.levelAccuracy;
-  if (Array.isArray(value)) {
-    const numbers = value.map(Number).filter((number) => Number.isFinite(number));
-    return numbers.length ? numbers : null;
-  }
-  if (typeof value === "string" && value.trim()) {
-    const numbers = value.split(",").map(Number).filter((number) => Number.isFinite(number));
-    return numbers.length ? numbers : null;
-  }
-  return null;
-}
-
-function levelsReached(gameId, stage) {
-  if (!Number.isFinite(stage) || stage <= 0) return null;
-  if (stage <= 6) return stage;
-  const percent = WebGameApi.progressFromRecord(gameId, { stats: { stage } });
-  return percent >= 100 ? 6 : 3;
+  return Object.fromEntries(Object.entries(rowsByGame).map(([gameId, rows]) => [gameId, playDetail(rows)]));
 }

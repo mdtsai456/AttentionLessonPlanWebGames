@@ -15,17 +15,17 @@
 | Job | 跑什麼 | 指令 |
 | --- | --- | --- |
 | ESLint | 根目錄 `eslint.config.mjs`：前端程式與測試（不含 `backend/`），只開 `no-unused-vars`、`no-undef`、`no-unreachable`（#184） | 根目錄的 `npm ci && npm run lint` |
-| 單元測試 | `tests/frontend/unit`、`tests/unit`（`*.test.js`）、`DCCS_single/tests` 的引擎單元測試 | 各資料夾的 `npm run test:unit` |
+| 單元測試 | `tests/frontend/unit`、`tests/unit`（`*.test.js`）、`DCCS/tests` 的引擎單元測試；重產 `DCCS/manifest.json` 後必須沒有差異 | 各資料夾的 `npm run test:unit`；`python3 tools/build_manifest.py` |
 | Playwright：全站流程 | `tests/frontend/e2e` | `npm run test:e2e` |
-| Playwright：賽道攔截 | `DCCS_single/tests` 的 `*.spec.mjs`（單人與雙人） | `npx playwright test` |
+| Playwright：賽道攔截 | `DCCS/tests` 的 `*.spec.mjs`（單人與雙人） | `npx playwright test` |
 | 瀏覽器測試：動物追擊令 | `tests/e2e` | `npm run test:e2e` |
 | 瀏覽器測試：勇闖迷宮 | `tools/tgame-tests` | `npm test`（用 Google Chrome） |
 
-另外 `.github/workflows/dependency-audit.yml` 每週一對根目錄（ESLint）、`tests/`、`tests/frontend/`、`DCCS_single/tests/`、`tools/tgame-tests/` 跑 `npm audit`（只讀 `package-lock.json`），改到 `package.json` 或 `package-lock.json` 的 PR 也會跑（#142）。
+另外 `.github/workflows/dependency-audit.yml` 每週一對根目錄（ESLint）、`tests/`、`tests/frontend/`、`DCCS/tests/`、`tools/tgame-tests/` 跑 `npm audit`（只讀 `package-lock.json`），改到 `package.json` 或 `package-lock.json` 的 PR 也會跑（#142）。
 
 CI 沒跑的：
 
-- `DCCS_single/tests` 的正式長度（`npm run test:full`）。
+- `DCCS/tests` 的正式長度（`npm run test:full`）。
 - `tests/frontend/live-check.mjs`（要真的後端與 MariaDB）。
 
 瀏覽器 job 都不重試（#141）。以前靠重試遮住的時機問題已修掉：
@@ -49,7 +49,7 @@ npm test
 
 - `test:unit`：共用守門、遊戲排程、授權送出，以及老師平台場域總覽的計算。
 - `test:e2e`：用獨立的 Node 測試服務提供靜態頁與驗證資料。
-- 成績開局票（#147）：測試服務（`server.mjs`）與 `e2e/helpers.mjs` 的 `recordWrites` 都會發票、也只收票。票的寫法在 `fake-ticket.mjs`（`fakeTicket(學生, 遊戲, submissionId)`），綁學生、遊戲與這一局，和正式後端的 HMAC 票性質相同。`recordWrites` 把拿票的請求交給測試服務、不記進 `writes`；`/api/sessions` 沒有本人這一局的票回 400。測試自己埋在 localStorage、代表真玩過的待送成績要帶 `ticket: fakeTicket(...)`；沒帶票的會被退回。動物追擊令（`tests/e2e/helpers.js`）、勇闖迷宮（`tools/tgame-tests`）、賽道攔截（`DCCS_single/tests/helpers.mjs`）的假後端只發票、不驗票。
+- 成績開局票（#147）：測試服務（`server.mjs`）與 `e2e/helpers.mjs` 的 `recordWrites` 都會發票、也只收票。票的寫法在 `fake-ticket.mjs`（`fakeTicket(學生, 遊戲, submissionId)`），綁學生、遊戲與這一局，和正式後端的 HMAC 票性質相同。`recordWrites` 把拿票的請求交給測試服務、不記進 `writes`；`/api/sessions` 沒有本人這一局的票回 400。測試自己埋在 localStorage、代表真玩過的待送成績要帶 `ticket: fakeTicket(...)`；沒帶票的會被退回。動物追擊令（`tests/e2e/helpers.js`）、勇闖迷宮（`tools/tgame-tests`）、賽道攔截（`DCCS/tests/helpers.mjs`）的假後端只發票、不驗票。
 - `unit/score-ticket.test.mjs`、`e2e/score-ticket.spec.mjs`：開局預取票、存檔時附票或限時補拿（`shared/api.js`）；別人埋的沒票暫存、抄來別局的票都被退回，同一位學生改天在同一台電腦登入照樣補送成功，開局拿票失敗時存檔再拿一次。
 - `e2e/unload-guard.spec.mjs`：遊戲進行中關分頁先跳瀏覽器的離開詢問；頁面內確認離開、打完六關、登入被清掉（逾時、別的分頁登出）時不問。動物追擊令、賽道攔截自己的離開詢問也一樣。成績還在送時（選遊戲頁、漂浮泡泡單人與指令出擊打完第 6 關、動物追擊令單人結束後）關分頁照樣會問，送完才不問（#145）。
 - `e2e/leave-save-retry.spec.mjs`：漂浮泡泡、指令出擊離開時存檔失敗或後端 10 秒沒回應，會提示並可再試一次，或先離開、之後補送。
