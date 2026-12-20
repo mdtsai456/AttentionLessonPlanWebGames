@@ -1,11 +1,3 @@
-@font-face {
-  font-family: "MaokenAssortedSans";
-  src: url("../../shared/fonts/MaokenAssortedSans-TC.woff2") format("woff2");
-  font-weight: 400 800;
-  font-display: swap;
-  size-adjust: 120%;
-}
-
 /* 單人頁面容器。overlays.js 注入遊戲畫面層的樣式。 */
 
 * {
@@ -50,13 +42,13 @@ html, body {
   font-weight: 800;
   color: #fff;
   cursor: pointer;
-  background: linear-gradient(#8ed8f6, #57b8e8);
-  box-shadow: 0 6px 0 #3494c4, 0 10px 14px rgba(60, 140, 180, 0.28);
+  background: linear-gradient(var(--btn-sky-top), var(--btn-sky-bottom));
+  box-shadow: 0 6px 0 var(--btn-sky-edge), 0 10px 14px var(--btn-sky-shadow);
 }
 
 .btn-leave:active {
   transform: translateY(6px);
-  background: linear-gradient(#3aa3d0, #2b86b4);
+  background: linear-gradient(var(--btn-sky-pressed-top), var(--btn-sky-pressed-bottom));
   box-shadow: none;
 }
 

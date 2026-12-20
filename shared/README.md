@@ -23,7 +23,8 @@
 | `score-outbox.js` | 選遊戲頁與五款遊戲 | 送不出去的成績留在 localStorage，之後補送。`WebGameOutbox.submit(payload, opts)` 送成績，回 `true`（後端收下了）或 `false`（沒存好），不丟錯誤；參數同 `WebGameApi.submitSession`（雙人傳 `player`），沒給 `timeoutMs` 時用 `SAVE_TIMEOUT_MS`。同一局送過的關卡不再送，遊戲不必自己記（見下方「同一局只送一次」）。載入時自動補送一次：`api.js` 已經載入就馬上送，還沒的話等它載完發出的 `webgame:api-ready` 事件（#187），兩支的先後不影響。規則見下方「成績怎麼送」。 |
 | `stage-clear.js`、`stage-clear.css` | 過關畫面 | 共用的關卡結束面板。 |
 | `tutorial.css` | 各遊戲的說明頁 | 說明頁共用的版面。標 `data-only="single"`／`data-only="double"` 的元素只在那個模式顯示（看 `require-student.js` 設的 `data-game-mode`），一個 `tutorial.html` 給兩種模式用。 |
-| `fonts/MaokenAssortedSans-TC.woff2` | 所有頁面 | 全站唯一一份字型（SIL OFL）。由原本的 TTF 用 `pyftsubset 原檔.ttf --unicodes="*" --flavor=woff2` 轉成 woff2，字數不變。各頁的 `@font-face` 都指到這裡，不要再複製到各資料夾。 |
+| `theme.css` | 學生端所有頁面（登入、選遊戲、說明頁、各遊戲；老師平台不用） | 全站共用的字型與顏色。`@font-face` 只在這裡宣告一次；顏色變數只收三個以上資料夾共用、用途也一樣的值（文字、天空、面板陰影、綠／藍／金按鈕）。各頁在自己的樣式表前面載入，`fireworks.css`、`stage-clear.css` 由腳本插入，也靠這份的變數。新頁面的樣式用到這些變數就要載入它，`tests/unit/theme.test.mjs` 會檢查。 |
+| `fonts/MaokenAssortedSans-TC.woff2` | 所有頁面 | 全站唯一一份字型（SIL OFL）。由原本的 TTF 用 `pyftsubset 原檔.ttf --unicodes="*" --flavor=woff2` 轉成 woff2，字數不變。只由 `theme.css` 的 `@font-face` 指到這裡，不要再複製到各資料夾或另寫一份 `@font-face`。 |
 | `itri-mark.png` | 所有頁面 | 分頁圖示（工研院院徽，#105）。各頁的 `<link rel="icon">` 都指到這裡。 |
 | `fireworks.js`、`fireworks.css` | `Select/` | 手錶判定專心時的煙火。 |
 | `assets-used.js` | 動物追擊令、漂浮泡泡 | 記下這一局學生實際看到的素材圖，存檔時放進成績的 `data.assets`，後端存進 `dat_result`／`eft_result` 的 `assets_used` 欄（#154）。每位玩家一個 `WebGameAssetsUsed.createTracker()`，`snapshot()` 是 `{ shown, fallback, failed? }`：`shown` 依出現順序、不重複，上傳圖記網址最後一段（解碼），內建圖片記 `builtin:` 加檔名；`fallback` 是改用內建圖片的原因，查不到素材清單時逾時是 `asset-timeout`、其他（沒登入、連不上、素材服務出錯）是 `asset-unavailable`，清單有但上傳圖載不到是 `image-failed`，老師沒上傳是 `null`；`failed` 列出載不到而換成內建圖片的上傳圖，沒有就不帶。新的一局（`startRound()`）只清 `shown`。檔名最多 50 個、每個 255 字，超過先截掉，免得後端把整份存成 NULL。這欄只供分析：格式不對後端存 NULL，成績照收。呼叫端傳設定裡的原始字串，不要傳 `img.src`：瀏覽器會補成完整網址，內建圖片就被當成上傳圖。DAT 頁直接載入，EFT 由 `eft-player.js` import。 |
