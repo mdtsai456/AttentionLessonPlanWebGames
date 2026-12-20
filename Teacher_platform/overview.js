@@ -9,7 +9,6 @@
   /** 進步或退步不到這個幅度就當持平，避免把一兩題的差距說成趨勢。 */
   const FLAT_POINTS = 2;
   const INK = "#1e3a8a";
-  const MUTED = "#64748b";
   const GRID = "#e2e8f0";
 
   const el = (id) => document.getElementById(id);
@@ -86,7 +85,7 @@
     let records = null;
     try {
       records = await options.fetchReport(student.id);
-    } catch (_err) {
+    } catch {
       records = null;
     }
     if (loadId !== state.loadId) return;

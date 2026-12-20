@@ -1,0 +1,11 @@
+{
+  "name": "webgames",
+  "private": true,
+  "scripts": {
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "eslint": "10.17.0",
+    "globals": "17.15.0"
+  }
+}

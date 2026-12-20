@@ -2,9 +2,7 @@
 // - 偵測鍵盤、滑鼠、觸控與捲動；有操作時最多每分鐘呼叫一次 /auth/heartbeat 延長登入。
 // - 本機到期時先問後端（/auth/me）：別的分頁可能還在操作、已經延長；真的到期才登出並返回 Home。
 // 到期時間使用回應的 expiresIn（剩餘秒數）加上本機現在時間，不受裝置時鐘快慢影響。
-// 舊後端只有 expiresAt 時沿用它。舊分頁兩者都沒有時，從首次開啟頁面起算 30 分鐘。
 (function (global) {
-  const TTL_MS = 30 * 60 * 1000;
   // 有操作時，距離上次 heartbeat 至少隔這麼久才再送，避免每次按鍵都打後端。
   const HEARTBEAT_INTERVAL_MS = 60 * 1000;
   // 單次請求的上限：卡住的請求不能讓 heartbeatInFlight 一直是 true，否則之後都不會再延長登入。
@@ -40,19 +38,6 @@
     return /\/Home\/(?:index\.html)?$/i.test(path);
   }
 
-  // value 可以是登入回應物件（{ expiresAt, expiresIn }）、ISO 字串或毫秒時間戳。
-  function parseExpiry(value) {
-    if (value && typeof value === "object") {
-      if (typeof value.expiresIn === "number" && Number.isFinite(value.expiresIn)) {
-        return Date.now() + value.expiresIn * 1000;
-      }
-      return parseExpiry(value.expiresAt);
-    }
-    if (typeof value === "number" && Number.isFinite(value)) return value;
-    const parsed = Date.parse(value);
-    return Number.isFinite(parsed) ? parsed : NaN;
-  }
-
   function readExpiry() {
     const expires = Number(sessionStorage.getItem(EXPIRES_KEY));
     return Number.isFinite(expires) && expires > 0 ? expires : NaN;
@@ -68,12 +53,12 @@
     timerId = global.setTimeout(confirmThenExpire, Math.min(remaining, MAX_TIMEOUT));
   }
 
+  /** login：登入、heartbeat 或 /auth/me 的回應（雙人是兩個，取較早到期的）。 */
   function stampLoginExpiry(login) {
     const values = Array.isArray(login) ? login : [login];
-    const parsed = values.map(parseExpiry).filter(function (value) {
-      return Number.isFinite(value) && value > 0;
-    });
-    const next = parsed.length ? Math.min.apply(null, parsed) : Date.now() + TTL_MS;
+    const next = Math.min.apply(null, values.map(function (body) {
+      return Date.now() + body.expiresIn * 1000;
+    }));
     loggingOut = false;
     sessionStorage.setItem(EXPIRES_KEY, String(next));
     schedule(next);
@@ -225,14 +210,11 @@
     }
   }
 
+  // 登入時（Home 或 require-student.js）已寫好 login_expires_at。
   function arm() {
     if (!isLoggedIn()) return;
-    let expires = readExpiry();
-    if (!Number.isFinite(expires)) {
-      stampLoginExpiry(Date.now() + TTL_MS);
-      return;
-    }
-    schedule(expires);
+    const expires = readExpiry();
+    if (Number.isFinite(expires)) schedule(expires);
   }
 
   function check() {
@@ -244,7 +226,6 @@
   }
 
   global.WebGameSession = {
-    ttlMs: TTL_MS,
     stampLoginExpiry: stampLoginExpiry,
     expireSession: expireSession,
   };

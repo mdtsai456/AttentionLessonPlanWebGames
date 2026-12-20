@@ -1,4 +1,5 @@
 // HTTP 與 MariaDB 整合驗收。先依 README 準備獨立的 _test 資料庫，並啟動本機後端。
+/* global EFTSingle, saveBoth, saveGameDataToBackend, session, startGame, submitResult -- 遊戲頁的頂層名稱，在 page.evaluate 裡讀 */
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 const base = process.env.LIVE_BASE_URL || 'http://127.0.0.1:19368';
@@ -94,8 +95,8 @@ try {
           else { startGame(); await submitResult(data); }
         }, id);
       } else if (id === 'DAT') {
-        // 存檔器在兩位玩家都進正式模式後才建立；用頁面實際載入的 main.js 網址（含 ?v= 版本），
-        // 寫死舊版號會另外載入一份從未開局的 players。
+        // 存檔器在兩位玩家都進正式模式後才建立；用頁面實際載入的 main.js 網址，
+        // 網址不同會另外載入一份從未開局的 players。
         await page.waitForFunction(() => document.querySelectorAll('[data-ui="field"][data-mode="game"]').length === 2);
         await page.evaluate(async () => { const { players } = await import(document.querySelector('script[type="module"][src*="js/main.js"]').src); await Promise.all(players.map((player) => player.saveRun(3))); });
       } else if (id === 'EFT') {

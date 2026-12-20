@@ -1,4 +1,4 @@
-import { generateQuestionSet } from './questions.js?v=2';
+import { generateQuestionSet } from './questions.js';
 
 export const ROUND_MS = 10000;
 export const AIM_SPEED = 45;
@@ -43,9 +43,8 @@ export function createPlayer(element, bindings, answerCodes, answerLabel, player
   let questions = [], index = 0;
 
   let currentStage = 1;
-  let totalStageQuestionsCount = 0;
   let score = 0, wrong = 0, offTarget = 0, timedOut = 0;
-  let startTimeMs = 0, endTimeMs = 0;
+  let startTimeMs = 0;
 
   let aim = { x: 25, y: 50 }, animal = { x: 55, y: 50, vx: 1, vy: .7 };
 
@@ -170,7 +169,6 @@ export function createPlayer(element, bindings, answerCodes, answerLabel, player
     midStageStats = null;
 
     loadStageQuestions();
-    totalStageQuestionsCount = 0;
     stageDeadline = 0;
     
     resetPlayerState(false);
@@ -468,7 +466,6 @@ export function createPlayer(element, bindings, answerCodes, answerLabel, player
 
   async function finishGame() {
     phase = 'finished';
-    endTimeMs = window.WebGameRuntime.now();
     keys.clear(); pointerDirections.clear();
 
     const answered = Math.max(score + wrong + offTarget, 1);
