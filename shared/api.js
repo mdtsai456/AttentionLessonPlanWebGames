@@ -303,7 +303,7 @@
   /** 雙人模式的每筆成績使用本人與搭檔的 token。payload 不包含 token。 */
   /**
    * timeoutMs：後端這麼久沒回應就中斷請求並 reject，呼叫端當成送出失敗（可重送，submissionId 相同不會多一列）。
-   * 逾時用 WebGameRuntime.nativeSetTimeout：確定離開後遊戲時鐘是暫停的，一般的 setTimeout 不會走。
+   * 逾時用原生計時器（WebGameTimers）：確定離開後遊戲時鐘是暫停的，一般的 setTimeout 不會走。
    */
   async function submitSession(payload, { player, url, signal, timeoutMs } = {}) {
     const index = sessionPlayer(payload, player);
@@ -313,14 +313,11 @@
     if (payload.data.mode === 'double') headers['X-Partner-Authorization'] = 'Bearer ' + session.tokens[1 - index];
     let cancelTimer = null;
     if (timeoutMs && !signal) {
-      const runtime = global.WebGameRuntime;
-      const native = runtime && runtime.nativeSetTimeout;
+      const timers = global.WebGameTimers;
       const controller = new AbortController();
       signal = controller.signal;
-      const timer = native
-        ? runtime.nativeSetTimeout(() => controller.abort(), timeoutMs)
-        : global.setTimeout(() => controller.abort(), timeoutMs);
-      cancelTimer = () => (native ? runtime.nativeClearTimeout(timer) : global.clearTimeout(timer));
+      const timer = timers.setTimeout(() => controller.abort(), timeoutMs);
+      cancelTimer = () => timers.clearTimeout(timer);
     }
     try {
       // sentAt：送出當下的裝置時間，每次送出（含補送）重新填，不存進暫存的成績。
@@ -499,25 +496,17 @@
     return entry && entry.ticket ? { ...payload, ticket: entry.ticket } : payload;
   }
 
-  /** 不受遊戲暫停影響的計時器：確定離開後遊戲時鐘是暫停的，包過的 setTimeout 不會走。 */
-  function nativeTimers() {
-    const runtime = global.WebGameRuntime;
-    return runtime && runtime.nativeSetTimeout
-      ? { set: runtime.nativeSetTimeout, clear: runtime.nativeClearTimeout }
-      : { set: (fn, ms) => global.setTimeout(fn, ms), clear: (timer) => global.clearTimeout(timer) };
-  }
-
-  /** promise 最多等 ms，逾時回 null。 */
+  /** promise 最多等 ms，逾時回 null。用原生計時器：確定離開後遊戲時鐘是暫停的，包過的 setTimeout 不會走。 */
   async function within(promise, ms) {
-    const timers = nativeTimers();
+    const timers = global.WebGameTimers;
     let timer = null;
     const deadline = new Promise((resolve) => {
-      timer = timers.set(() => resolve(null), ms);
+      timer = timers.setTimeout(() => resolve(null), ms);
     });
     try {
       return await Promise.race([promise, deadline]);
     } finally {
-      timers.clear(timer);
+      timers.clearTimeout(timer);
     }
   }
 
@@ -537,17 +526,17 @@
     return {
       wait(ms) {
         return new Promise((resolve) => {
-          const timers = nativeTimers();
+          const timers = global.WebGameTimers;
           let timer = null;
           const done = () => {
-            timers.clear(timer);
+            timers.clearTimeout(timer);
             wake = null;
             woke = false;
             resolve();
           };
           if (woke) return done();
           wake = done;
-          timer = timers.set(done, ms);
+          timer = timers.setTimeout(done, ms);
         });
       },
       stop() {

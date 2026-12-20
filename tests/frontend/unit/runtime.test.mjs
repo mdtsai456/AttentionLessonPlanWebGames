@@ -40,7 +40,7 @@ test('凍結排程、保存剩餘 delay，恢復時排除離頁時間並維持 U
   assert.equal(count, 1);
 });
 
-test('nativeSetTimeout 的編號交給 clearTimeout：清掉那個原生計時器，不誤刪同號的遊戲排程', () => {
+test('原生計時器（WebGameTimers）的編號交給 clearTimeout：清掉那個原生計時器，不誤刪同號的遊戲排程', () => {
   let serial = 0;
   const native = new Map();
   const window = {
@@ -50,11 +50,12 @@ test('nativeSetTimeout 的編號交給 clearTimeout：清掉那個原生計時�
     cancelAnimationFrame: (id) => native.delete(id),
     performance: { now: () => 0 }, dispatchEvent: () => {},
   };
+  // require-student.js 在 game-runtime.js 換掉 setTimeout 之前記下的原生計時器。
+  const nativeSetTimeout = window.setTimeout;
   vm.runInNewContext(fs.readFileSync(`${SITE_ROOT}/shared/game-runtime.js`, 'utf8'), { window, Date: { now: () => 0 }, Event: class {} });
-  const runtime = window.WebGameRuntime;
   let frames = 0;
   const frameId = window.requestAnimationFrame(() => frames++);
-  const nativeId = runtime.nativeSetTimeout(() => { throw new Error('cleared timer ran'); }, 1000);
+  const nativeId = nativeSetTimeout(() => { throw new Error('cleared timer ran'); }, 1000);
   assert.notEqual(frameId, nativeId);
   window.clearTimeout(nativeId);
   // 原生計時器被清掉，遊戲的那一幀還在。

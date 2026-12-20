@@ -73,7 +73,7 @@
    * 逾時用不受遊戲暫停影響的計時器。
    */
   function startStage(gameId, { mode, slots, flush }) {
-    const setTimer = (global.WebGameRuntime && global.WebGameRuntime.nativeSetTimeout) || global.setTimeout;
+    const setTimer = global.WebGameTimers.setTimeout;
     const outbox = global.WebGameOutbox;
     const resend = flush || (outbox && typeof outbox.flush === "function" ? () => outbox.flush() : null);
     return waitForResend(resend, setTimer).then(() => {

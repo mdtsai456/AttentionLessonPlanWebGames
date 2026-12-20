@@ -4,12 +4,8 @@
 // 用法：await window.WebGameImageWait.waitFor(['a.png', 'b.png'], { zIndex: 205 })
 (function (global) {
   // game-runtime.js 會換掉 setTimeout，暫停遊戲時計時器也跟著停；這裡要用原生的。
-  const later = (fn, ms) => (global.WebGameRuntime && global.WebGameRuntime.nativeSetTimeout
-    ? global.WebGameRuntime.nativeSetTimeout(fn, ms)
-    : global.setTimeout(fn, ms));
-  const cancel = (id) => (global.WebGameRuntime && global.WebGameRuntime.nativeClearTimeout
-    ? global.WebGameRuntime.nativeClearTimeout(id)
-    : global.clearTimeout(id));
+  const later = (fn, ms) => global.WebGameTimers.setTimeout(fn, ms);
+  const cancel = (id) => global.WebGameTimers.clearTimeout(id);
 
   const STYLE_ID = 'webgame-image-wait-style';
   const CSS = `

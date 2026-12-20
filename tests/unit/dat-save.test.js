@@ -3,9 +3,12 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFile } from 'node:fs/promises';
 
+// 頁面上 require-student.js 給的原生計時器（測試裡沒有 game-runtime.js，就是 Node 的計時器）。
+const NATIVE_TIMERS = { setTimeout, clearTimeout };
+
 // uuid：模擬 shared/api.js 的 WebGameApi.uuid()；不給時代表沒有 submissionId（舊行為）。
 async function setup(fetch, { uuid } = {}) {
-  const window = uuid ? { WebGameApi: { uuid } } : {};
+  const window = uuid ? { WebGameApi: { uuid }, WebGameTimers: NATIVE_TIMERS } : { WebGameTimers: NATIVE_TIMERS };
   const context = vm.createContext({ window, fetch, AbortController, setTimeout, clearTimeout });
   vm.runInContext(await readFile(new URL('../../shared/dat-save.js', import.meta.url), 'utf8'), context);
   return context.window.DatSave;
@@ -195,14 +198,14 @@ test('較高關卡送出中排隊的較低關卡，等結果出來再判斷，�
 });
 
 // R3：確認離開後遊戲時鐘維持暫停（被包裝的 setTimeout 不會觸發），存檔逾時要用原生計時器。
-test('請求逾時使用 WebGameRuntime.nativeSetTimeout，遊戲暫停時仍會逾時（R3）', async () => {
+test('請求逾時使用原生計時器 WebGameTimers，遊戲暫停時仍會逾時（R3）', async () => {
   const native = [];
   const cleared = [];
   const context = vm.createContext({
     window: {
-      WebGameRuntime: {
-        nativeSetTimeout: (fn, ms) => { native.push({ fn, ms }); return native.length; },
-        nativeClearTimeout: (id) => { cleared.push(id); },
+      WebGameTimers: {
+        setTimeout: (fn, ms) => { native.push({ fn, ms }); return native.length; },
+        clearTimeout: (id) => { cleared.push(id); },
       },
     },
     fetch: () => new Promise(() => {}),
@@ -329,6 +332,7 @@ test('有 WebGameOutbox 時經過它送出（送失敗會留在 localStorage 之
   const window = {
     WebGameApi: { uuid: () => '11111111-1111-4111-8111-111111111111', submitSession: () => { throw new Error('不該直接呼叫 submitSession'); } },
     WebGameOutbox: { submit: async (payload, opts) => { sent.push({ payload, opts }); return { ok: true, json: async () => ({ sessionId: 's' }) }; } },
+    WebGameTimers: NATIVE_TIMERS,
   };
   const context = vm.createContext({ window, AbortController, setTimeout, clearTimeout });
   vm.runInContext(await readFile(new URL('../../shared/dat-save.js', import.meta.url), 'utf8'), context);
@@ -348,6 +352,7 @@ async function setupRejecting(status) {
   const window = {
     WebGameApi: { uuid: () => '22222222-2222-4222-8222-222222222222' },
     WebGameOutbox: { isPermanentRejection: (code) => code >= 400 && code < 500 && ![401, 403, 408, 429].includes(code) },
+    WebGameTimers: NATIVE_TIMERS,
   };
   const fetch = async () => { calls++; return { ok: false, status }; };
   const context = vm.createContext({ window, fetch, AbortController, setTimeout, clearTimeout });

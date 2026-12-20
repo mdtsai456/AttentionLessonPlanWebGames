@@ -6,6 +6,9 @@
   const pageMode = entry.dataset.mode || 'select';
   const nativeTimeout = global.setTimeout.bind(global);
   const nativeClear = global.clearTimeout.bind(global);
+  // 原生計時器。這支在 <head> 同步執行，比 game-runtime.js 換掉 setTimeout 早：
+  // 網路請求的逾時、遊戲鎖的心跳這些遊戲暫停時也要照走的計時，都用這一份。
+  global.WebGameTimers = { setTimeout: nativeTimeout, clearTimeout: nativeClear };
   const realNow = Date.now.bind(Date);
   let authenticated = null;
   let bootPromise;

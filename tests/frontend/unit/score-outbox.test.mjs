@@ -563,6 +563,7 @@ function withRealApi({ storage = fakeStorage(), network = { offline: false } } =
     location: { hostname: 'localhost', protocol: 'http:', pathname: '/app/EFT_single/EFT_single.html', origin: 'http://localhost:5001' },
     localStorage: storage,
     WebGameAuth: { active: true, session: { mode: 'single', bodies: [{ role: 'student', ...ME }], tokens: ['token-0'] }, invalidate() {} },
+    WebGameTimers: { setTimeout, clearTimeout },
     setTimeout,
     clearTimeout,
     addEventListener: events.addEventListener.bind(events),

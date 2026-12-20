@@ -7,12 +7,15 @@ const sentPayload = { ...payload, data: { ...payload.data, submissionId: expect.
 
 // 只載入成績模組與它用到的 shared/api.js（submissionId 用 WebGameApi.uuid），
 // 使用瀏覽器原生 fetch、AbortController 與 localStorage。?runtime 時另外載入遊戲時鐘。
+// WebGameTimers 同 shared/require-student.js：頁面載入時記下原生計時器。要用假時鐘的測試，
+// 先 page.clock.install() 再開頁面，記下的才是假時鐘。
 async function openClientPage(page, { runtime = false } = {}) {
   await page.route('**/__test__/client*', (route) => {
     const withRuntime = new URL(route.request().url()).searchParams.has('runtime');
     route.fulfill({
       contentType: 'text/html',
       body: '<!doctype html><title>DCCS client test</title>'
+        + '<script>window.WebGameTimers = { setTimeout: setTimeout.bind(window), clearTimeout: clearTimeout.bind(window) };</script>'
         + (withRuntime ? '<script src="/shared/game-runtime.js"></script>' : '')
         + '<script src="/shared/api.js"></script>',
     });
@@ -37,6 +40,7 @@ test('送出逾時會暫存；重送成功才刪除原始成績', async ({ page 
     if (recover) await route.fulfill({ status: 200, body: '{}' });
   });
   await page.clock.install();
+  await openClientPage(page);
   const request = page.waitForRequest(`**${SUBMIT_PATH}`);
   await page.evaluate(({ payload, url }) => {
     window.result = null;
@@ -57,6 +61,7 @@ test('送出逾時會暫存；重送成功才刪除原始成績', async ({ page 
 
 test('回應本文卡住也會逾時，不能把未完成的回應當作成功', async ({ page }) => {
   await page.clock.install();
+  await openClientPage(page);
   await page.evaluate(({ payload, url }) => {
     // 模擬回傳 200 headers 後，持續等待回應本文的伺服器。
     window.fetch = async (_url, { signal }) => new Response(new ReadableStream({
@@ -134,6 +139,7 @@ test('逾時後重送沿用同一個 submissionId，後端才能認出是同一�
     if (recover) await route.fulfill({ status: 201, body: '{}' });
   });
   await page.clock.install();
+  await openClientPage(page);
   const request = page.waitForRequest(`**${SUBMIT_PATH}`);
   await page.evaluate(({ payload, url }) => {
     window.result = null;
@@ -171,7 +177,7 @@ test('submissionId 由 WebGameApi.uuid 產生（全站共用的 UUID 產生器�
 });
 
 test('遊戲暫停中（例如確定離開後）送出仍會逾時：逾時不能用會被暫停的遊戲計時器', async ({ page }) => {
-  // 時鐘要在 game-runtime.js 載入前裝好，它保留下來的原生計時器才是可快轉的假時鐘。
+  // 時鐘要在頁面記下原生計時器（WebGameTimers）前裝好，記下的才是可快轉的假時鐘。
   await page.clock.install();
   await openClientPage(page, { runtime: true });
   await page.route(`**${SUBMIT_PATH}`, () => {});

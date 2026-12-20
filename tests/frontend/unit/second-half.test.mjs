@@ -18,16 +18,16 @@ const firstHalf = (overrides = {}) => ({
 /**
  * 載入 api-base.js、api.js 與 second-half.js（api.js 的網址判斷在 api-base.js）。reports[studentKey] 是 /report 的回應：
  * 陣列當成 records；物件可指定 { status }、{ body }（原樣字串）或 { hang: true }（永遠不回）。
- * timers 收集注入的 nativeSetTimeout，測試自己決定何時觸發逾時。
+ * timers 收集注入的原生計時器（WebGameTimers.setTimeout），測試自己決定何時觸發逾時。
  */
-function load({ storage = SINGLE, reports = {}, runtime = true, outbox = null } = {}) {
+function load({ storage = SINGLE, reports = {}, outbox = null } = {}) {
   const calls = [];
   const timers = [];
   const store = new Map(Object.entries(storage));
   const window = {
     location: { hostname: 'localhost', protocol: 'http:', pathname: '/app/EFT_single/EFT_single.html', origin: 'http://localhost:5001' },
   };
-  if (runtime) window.WebGameRuntime = { nativeSetTimeout: (fn, delay) => { timers.push({ fn, delay }); return timers.length; } };
+  window.WebGameTimers = { setTimeout: (fn, delay) => { timers.push({ fn, delay }); return timers.length; } };
   if (outbox) window.WebGameOutbox = outbox;
   const fetch = async (url, opts) => {
     calls.push({ url, headers: opts && opts.headers });

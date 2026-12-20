@@ -33,7 +33,7 @@
    * 顯示確認框，回傳 Promise<boolean>：確定離開為 true，繼續遊戲／Esc 為 false。
    * labels 可換標題與按鈕文字，例如選遊戲頁的登出確認。
    * 開著時暫停遊戲時鐘並攔下按鍵；取消時只解除這裡掛的暫停（例如視窗太小造成的
-   * 暫停要維持）。確定時維持暫停，存檔請求的逾時要用 WebGameRuntime.nativeSetTimeout。
+   * 暫停要維持）。確定時維持暫停，存檔請求的逾時要用原生計時器 WebGameTimers。
    */
   window.confirmLeave = function (message = '離開後會回到選擇遊戲頁面。', labels = {}) {
     if (pending) return pending;

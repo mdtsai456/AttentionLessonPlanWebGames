@@ -16,6 +16,7 @@ function saver(status) {
       submit: async () => ({ ok: status >= 200 && status < 300, status, json: async () => ({ sessionId: 1 }) }),
       isPermanentRejection: (code) => code >= 400 && code < 500 && ![401, 403, 408, 429].includes(code),
     },
+    WebGameTimers: { setTimeout, clearTimeout },
   };
   vm.runInNewContext(SOURCE, { window, setTimeout, clearTimeout, AbortController, JSON, Promise, Map });
   return { save: window.DatSave.create({ url: '/api/sessions', onChange: (change) => changes.push(change) }), changes };

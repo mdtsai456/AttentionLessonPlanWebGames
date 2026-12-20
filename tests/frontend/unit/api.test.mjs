@@ -75,9 +75,9 @@ test('timeoutMs：後端沒回應時中斷請求並 reject，用的是不受遊�
   const window = {
     location: { hostname: 'localhost', protocol: 'http:', pathname: '/app/Select/index.html', origin: 'http://localhost:5001' },
     WebGameAuth: { active: true, session: { mode: 'single', bodies: [first], tokens: ['one'] }, invalidate() {} },
-    WebGameRuntime: {
-      nativeSetTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
-      nativeClearTimeout: () => { cleared += 1; },
+    WebGameTimers: {
+      setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
+      clearTimeout: () => { cleared += 1; },
     },
   };
   vm.runInNewContext(API_BASE, { window });

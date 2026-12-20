@@ -55,8 +55,8 @@ function api({
     WebGameAuth: auth,
     WEBGAME_GAME_ID: gameId,
     navigator: { onLine: true },
-    setTimeout: fast ? (fn, ms) => setTimeout(fn, ms / 100) : setTimeout,
-    clearTimeout,
+    // 頁面上 require-student.js 給的原生計時器（拿票的等待與重試用它）。
+    WebGameTimers: { setTimeout: fast ? (fn, ms) => setTimeout(fn, ms / 100) : setTimeout, clearTimeout },
     addEventListener: events.addEventListener.bind(events),
     removeEventListener: events.removeEventListener.bind(events),
     dispatchEvent: events.dispatchEvent.bind(events),
