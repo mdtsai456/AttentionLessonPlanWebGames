@@ -1,8 +1,9 @@
 // 動物追擊令 E2E 測試共用工具
 // 內建靜態伺服器，不需要 Python。
 // Playwright 模擬時鐘加速遊戲時間，使每題 10 秒的流程在數百毫秒內完成。
-// 攔截所有外部請求。學生素材 API（後端 /api/assets/me）回傳指定清單，成績 API 僅記錄請求，報表 API 預設沒有紀錄，並阻止字型請求。
+// 攔截所有 /api 與外部請求。學生素材 API（後端 /api/assets/me）回傳指定清單，成績 API 僅記錄請求，報表 API 預設沒有紀錄，並阻止字型請求。
 // 在頁面注入觀測函式，記錄回饋文字、動物圖片、data-result 與準心的瞄準狀態。
+/* global questions, index -- DAT_single.js 的頂層變數，在 page.evaluate 裡讀 */
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -162,10 +163,8 @@ export async function openGame(browser, origin, { game, mode = 'game', assetFile
   });
 
   const placeholderPng = await readFile(path.join(SITE_ROOT, 'DAT_double/assets/animals/rabbit.png'));
-  // 假時鐘起點；登入到期時間以頁面看到的「現在」為準，不可寫死遠未來日期：
-  // require-student.js 會以 setTimeout(到期 − 現在) 排程登出，延遲超過 2^31−1 ms 會立即觸發
+  // 假時鐘起點（page.clock.install）。
   const start = new Date('2026-10-04T09:00:00+08:00').getTime();
-  const pageNow = () => (realClock ? Date.now() : start);
   const SESSION_TTL_MS = 6 * 60 * 60 * 1000;
   await context.route('**/*', async (route) => {
     const req = route.request();
@@ -191,8 +190,8 @@ export async function openGame(browser, origin, { game, mode = 'game', assetFile
           caseId,
           school: 'KMU',
           studentKey: `G1_${caseId}`,
-          // 登入驗證使用 setTimeout 安排登出。延遲超過約 24.8 天會溢位，並立即到期。到期時間從頁面時鐘起算 6 小時。
-          expiresAt: new Date(pageNow() + SESSION_TTL_MS).toISOString(),
+          // 剩餘 6 小時，從頁面收到回應的時間起算：比測試推進的模擬時間長，也不超過 setTimeout 約 24.8 天的上限。
+          expiresIn: SESSION_TTL_MS / 1000,
         }),
       });
     }
@@ -240,7 +239,8 @@ export async function openGame(browser, origin, { game, mode = 'game', assetFile
         body: JSON.stringify({ DAT: { assets: { files: (files || []).map((file) => new URL(file, ASSET_HOST).href) } } }),
       });
     }
-    if (url.startsWith(origin)) return route.continue();
+    // 頁面檔案交給靜態伺服器；/api 和頁面同源（#198），上面沒處理的 /api 照樣攔下，不送到靜態伺服器。
+    if (url.startsWith(origin) && !pathname.startsWith('/api/')) return route.continue();
     if (url.startsWith(`${ASSET_HOST}/`)) {
       return route.fulfill({ status: 200, contentType: 'image/png', body: placeholderPng });
     }
@@ -317,7 +317,6 @@ export class GameDriver {
   async waitFor(predicate, label, { stepMs = 500, maxMs = 120000, arg } = {}) {
     for (let t = 0; t <= maxMs; t += stepMs) {
       const done = await this.page.evaluate(({ src, arg }) => {
-        // eslint-disable-next-line no-new-func
         if (new Function(`return (${src})`)()(arg)) return true;
         const visible = (el) => el && el.getClientRects().length && !el.disabled && !el.closest('[hidden]');
         for (const sel of ['.shared-stage-clear-btn', '#btn-next-stage', '#mid-continue']) {
@@ -354,7 +353,7 @@ export class GameDriver {
   async solve(p) {
     if (this.game === 'single') {
       // 單人版的題目是全域變數
-      return this.page.evaluate(() => questions[index].answer); // eslint-disable-line no-undef
+      return this.page.evaluate(() => questions[index].answer);
     }
     const snap = (await this.snapshot())[p];
     if (/顏色判斷/.test(snap.questionType)) {

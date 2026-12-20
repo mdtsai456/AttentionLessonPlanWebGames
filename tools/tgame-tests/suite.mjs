@@ -1,5 +1,6 @@
 // 執行：npm --prefix tools/tgame-tests test -- [round|images|viewport|flow]
 // 測試操作實際頁面，並攔截遠端服務請求及圖片載入、解碼失敗的情況。
+/* global DEFAULT_STAGE_RULES, endLevel, levelItemIds, makeQuestion, players, session, stageRules, startGame, state -- TGame 頁面的頂層變數與函式，在 page.evaluate 裡讀 */
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -40,7 +41,7 @@ async function gamePage(game, { stall = false, width = 1440, height = 810, noCsv
     if (url.pathname.includes('/auth/me')) {
       const second = (route.request().headers().authorization || '').includes('t2');
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
-        role: 'student', expiresAt: new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString(), grade: 'G1', school: 'KMU',
+        role: 'student', expiresIn: 6 * 60 * 60, grade: 'G1', school: 'KMU',
         caseId: second ? 'S02' : 'S01', studentKey: second ? 'G1_S02' : 'G1_S01',
       }) });
     }

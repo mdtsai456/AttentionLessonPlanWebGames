@@ -17,11 +17,10 @@ def authorized_api(monkeypatch):
     rows = {
         'owner': dict(subject_type='student', grade='G1', case_id='S03', school='測試場域', expires_at=future),
         'partner': dict(subject_type='student', grade='G2', case_id='S04', school='其他場域', expires_at=future),
-        'teacher': dict(subject_type='teacher', teacher_id=1, expires_at=future),
+        'teacher': dict(subject_type='teacher', teacher_id=1, teacher_name='老師', teacher_school='測試場域', expires_at=future),
         'expired': dict(subject_type='student', grade='G1', case_id='S03', school='測試場域', expires_at=future - timedelta(hours=2)),
     }
     monkeypatch.setattr(queries, 'fetch_login_session', rows.get)
-    monkeypatch.setattr(queries, 'fetch_teacher', lambda _: dict(teacher_id=1, name='老師', school='測試場域'))
     calls = []
     monkeypatch.setattr(writes, 'insert_session_with_stats', lambda **kw: calls.append(kw) or 'saved')
     with TestClient(main.app) as client:

@@ -21,7 +21,7 @@ async function openClientPage(page, { runtime = false } = {}) {
   await page.evaluate(async () => {
     // 沒有登入資料：只留 uuid，送出走一般 fetch，不走 WebGameApi.submitSession。
     window.WebGameApi = { uuid: window.WebGameApi.uuid };
-    window.client = await import('/DCCS_single/js/net/client.js?v=9');
+    window.client = await import('/DCCS_single/js/net/client.js');
   });
 }
 

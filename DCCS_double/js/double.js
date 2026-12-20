@@ -1,9 +1,8 @@
-import { mountDCCS, buildTutorialContent } from './dccs.js?v=16';
-import { AssetLoadError, loadManifest } from './core/assets.js?v=2';
-import { ensureOverlayStyles, renderTutorialInto } from './ui/overlays.js';
-import { submitResult, failureMessage, flushPendingResults } from './net/client.js?v=9';
-import { readLobbySession, resolveCurrentDay, returnToLobby } from './lobby.js?v=2';
-import { readSessionSecondsOverride, markDebugSession } from './debugParams.js?v=2';
+import { mountDCCS } from './dccs.js';
+import { AssetLoadError } from './core/assets.js';
+import { submitResult, failureMessage, flushPendingResults } from './net/client.js';
+import { readLobbySession, resolveCurrentDay } from './lobby.js';
+import { readSessionSecondsOverride, markDebugSession } from './debugParams.js';
 
 const form =
   document.getElementById('setup-form');
@@ -25,9 +24,6 @@ const sharedTitle =
 
 const sharedTutorial =
   document.getElementById('shared-tutorial');
-
-const sharedTutorialBody =
-  document.getElementById('shared-tutorial-body');
 
 const sharedLevel =
   document.getElementById('shared-level');
@@ -146,107 +142,9 @@ async function submitPlayerResult(payload, player) {
 
   try {
     return JSON.parse(detail);
-  } catch (_err) {
+  } catch {
     return {};
   }
-}
-
-function escapeHtml(value) {
-  return String(value)
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#039;');
-}
-
-function submissionMessage(
-  result,
-  playerName
-) {
-  if (result.status === 'fulfilled') {
-    return `
-      <p class="save-success">
-        ${playerName}：成績已成功送出。
-      </p>
-    `;
-  }
-
-  const reason =
-    result.reason instanceof Error
-      ? result.reason.message
-      : String(result.reason);
-
-  // 伺服器可能回傳完整的 HTML 錯誤頁。結算卡只顯示第一行摘要，
-  // 避免插入外部 HTML、影響卡片版面，或將不可信內容解析為標記。
-  const reasonSummary =
-    escapeHtml(
-      (reason.split(/\r?\n/, 1)[0] || '未知錯誤')
-        .slice(0, 180)
-    );
-
-  return `
-    <p class="save-error">
-      ${playerName}：${reasonSummary}
-    </p>
-  `;
-}
-
-let cameFromLobby = false;
-
-// 只顯示一份共用教學。兩個 mountDCCS 實例皆停用各自的教學層。
-async function showSharedTutorial() {
-  ensureOverlayStyles();
-
-  try {
-    const manifestUrl =
-      new URL('../manifest.json', import.meta.url).href;
-
-    const assetBase =
-      new URL('../', import.meta.url).href;
-
-    const manifest =
-      await loadManifest(manifestUrl);
-
-    renderTutorialInto(
-      sharedTutorialBody,
-      buildTutorialContent(manifest, assetBase)
-    );
-  } catch (error) {
-    console.warn('操作說明載入失敗，略過：', error);
-    return;
-  }
-
-  showSharedScreen(sharedTutorial);
-
-  await new Promise((resolve) => {
-    let settled = false;
-
-    function finish() {
-      if (settled) return;
-      settled = true;
-
-      window.removeEventListener('keydown', onKeyDown);
-      resolve();
-    }
-
-    function onKeyDown(event) {
-      if (
-        event.code !== 'Enter' &&
-        event.code !== 'NumpadEnter' &&
-        event.code !== 'Space'
-      ) {
-        return;
-      }
-
-      event.preventDefault();
-      finish();
-    }
-
-    window.addEventListener('keydown', onKeyDown);
-  });
-
-  showSharedScreen(sharedLoading);
 }
 
 // startLevel 是起始關，可以是數字或 promise（查報表的結果，不會 reject）；兩位玩家的引擎各自在第一個關卡提示前等它。
@@ -842,133 +740,10 @@ async function startSession(player1, player2, startLevel = 1) {
 
       // 同一檢查點若已由「離開」送過（例如取消離開後在中場選返回大廳），
       // 不再重送；導頁前等所有送出完成，避免中斷還在送的請求。
-      const submissions =
-        await submitStageOnce(finalStage, [payload1, payload2]);
+      await submitStageOnce(finalStage, [payload1, payload2]);
 
       await Promise.all(stageSubmissions.values());
 
-      const player1Accuracy =
-        (
-          result1.summary.accuracy *
-          100
-        ).toFixed(1);
-
-      const player2Accuracy =
-        (
-          result2.summary.accuracy *
-          100
-        ).toFixed(1);
-
-      // 隱藏結算表。成績送出後，直接返回 Home。需要結算表時，可啟用下方的程式碼。
-      /*
-      doubleGame.hidden = true;
-      hideSharedOverlay();
-      finalResult.hidden = false;
-
-      finalResult.innerHTML = `
-        <h1 class="result-title">雙人遊戲完成</h1>
-
-        <p class="result-pair-id">
-          本局 pairId：
-          ${pairId}
-        </p>
-
-        <div class="result-players">
-          <section class="result-player-card">
-            <h2>玩家 1</h2>
-
-            <p>
-              個案編號：
-              <strong>${escapeHtml(player1.caseId)}</strong>
-            </p>
-
-            <p>
-              答對：
-              <strong>${result1.summary.correct_count}</strong>
-            </p>
-
-            <p>
-              答錯：
-              <strong>${result1.summary.wrong_count}</strong>
-            </p>
-
-            <p>
-              正確率：
-              <strong>${player1Accuracy}%</strong>
-            </p>
-
-            ${submissionMessage(
-              submissions[0],
-              '玩家 1'
-            )}
-          </section>
-
-          <section class="result-player-card">
-            <h2>玩家 2</h2>
-
-            <p>
-              個案編號：
-              <strong>${escapeHtml(player2.caseId)}</strong>
-            </p>
-
-            <p>
-              答對：
-              <strong>${result2.summary.correct_count}</strong>
-            </p>
-
-            <p>
-              答錯：
-              <strong>${result2.summary.wrong_count}</strong>
-            </p>
-
-            <p>
-              正確率：
-              <strong>${player2Accuracy}%</strong>
-            </p>
-
-            ${submissionMessage(
-              submissions[1],
-              '玩家 2'
-            )}
-          </section>
-        </div>
-
-        <div class="result-actions">
-          <button
-            type="button"
-            id="play-again"
-          >
-            再玩一次
-          </button>
-
-          ${
-            cameFromLobby
-              ? '<button type="button" id="back-to-lobby">回遊戲大廳</button>'
-              : ''
-          }
-        </div>
-      `;
-
-      document
-        .getElementById('play-again')
-        .addEventListener(
-          'click',
-
-          () => {
-            window.location.reload();
-          }
-        );
-
-      // 雙人模式手動返回，供兩位受試者查看成績與送出狀態。
-      if (cameFromLobby) {
-        document
-          .getElementById('back-to-lobby')
-          .addEventListener(
-            'click',
-            returnToLobby
-          );
-      }
-      */
       // 場次已結束、成績已送，直接導頁。
       window.location.href = '../Select/index.html';
     } catch (error) {
@@ -1018,14 +793,10 @@ async function bootFromLobby() {
     }
   }
 
-  cameFromLobby = true;
-
   // 兩位學生這個課次都已完成前半才從第 4 關開始；不會 reject。
   // 先等這台電腦的待送成績補送完（最多 3 秒，和 mountDCCS 的補送是同一次），再查報表（最多 5 秒）。
   // 不在這裡等：startSession 先顯示載入畫面、綁好離開，查詢和載入關卡資料、圖片同時進行。
-  const startLevel = window.WebGameSecondHalf
-    ? window.WebGameSecondHalf.startStage('DCCS', { mode: 'double', slots: [1, 2], flush: () => flushPendingResults() })
-    : 1;
+  const startLevel = window.WebGameSecondHalf.startStage('DCCS', { mode: 'double', slots: [1, 2], flush: () => flushPendingResults() });
 
   await startSession(
     { grade: lobby1.grade, caseId: lobby1.caseId, school: lobby1.school, currentDay: day1 },

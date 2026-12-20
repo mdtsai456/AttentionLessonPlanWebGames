@@ -37,28 +37,5 @@
 | `js/main.js` | 兩位玩家的開局、等待、素材網址 |
 | `js/game.js` | 單一玩家的遊玩、彩蛋與成績 |
 | `assets/animals/` | 預設動物圖 |
-| `local_sqlite_server.py` | 本機開發用的 SQLite 成績後端（見下方） |
 
 說明頁在 `Tutorial/DAT_double_tutorial.html`。
-
-## 本地 SQLite 後端
-
-`local_sqlite_server.py` 把成績寫進 `DAT_double/local_test.db`（已列入 `.gitignore`），不碰正式資料庫。只在本機開發時使用。
-
-```bash
-uv run --with fastapi --with uvicorn python DAT_double/local_sqlite_server.py
-```
-
-開啟 <http://127.0.0.1:5002/app/DAT_double/DAT_double.html>。頁面在 `/app/` 底下時，遊戲會把 API 指向同一個來源的 `/api`，所以成績會送到這台伺服器，而不是 5001 的開發後端。
-
-- `POST /api/sessions` 寫入 SQLite；`GET /api/sessions` 列出已寫入的場次。`DAT_levelAccuracy` 這類逗號字串原樣保存。帶 `submissionId` 時和正式後端一樣冪等：同一位學生重送同一個 submissionId 回同一個 `sessionId`，不多寫一列；格式不是 UUID 回 422。
-- 登入、`/api/auth/me` 等其他 `/api` 路徑轉送到開發後端（預設 `http://127.0.0.1:5001`），所以登入守門仍需要先照專案 README 啟動後端。連不上時回 502。
-- `/app/` 只提供前端檔案（html、js、css、圖片、音效、json），不提供 `.db`、`.py`、隱藏檔，以及 `backend/`、`tests/`、`tools/`。
-- `GET /health` 回傳 `{"status": "ok"}`。
-- 環境變數：`DAT_LOCAL_PORT`（預設 5002）、`DAT_LOCAL_UPSTREAM`（預設 `http://127.0.0.1:5001`）、`DAT_LOCAL_DB`（資料庫路徑）。
-
-測試：
-
-```bash
-uv run --with fastapi --with httpx --with pytest pytest tests/unit/test_dat_local_sqlite_server.py
-```
