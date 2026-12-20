@@ -16,7 +16,8 @@ def authorized_api(monkeypatch):
     future = datetime.now(timezone.utc) + timedelta(hours=1)
     rows = {
         'owner': dict(subject_type='student', grade='G1', case_id='S03', school='測試場域', expires_at=future),
-        'partner': dict(subject_type='student', grade='G2', case_id='S04', school='其他場域', expires_at=future),
+        'partner': dict(subject_type='student', grade='G2', case_id='S04', school='測試場域', expires_at=future),
+        'stranger': dict(subject_type='student', grade='G2', case_id='S05', school='其他場域', expires_at=future),
         'teacher': dict(subject_type='teacher', teacher_id=1, expires_at=future),
         'expired': dict(subject_type='student', grade='G1', case_id='S03', school='測試場域', expires_at=future - timedelta(hours=2)),
     }
@@ -46,7 +47,9 @@ def test_reject_other_student_result(authorized_api, field, value):
     assert calls == []
 
 
-@pytest.mark.parametrize('partner,status', [(None,401), ('fake',401), ('expired',401), ('teacher',403), ('partner',201), ('owner',400)])
+@pytest.mark.parametrize('partner,status', [
+    (None,401), ('fake',401), ('expired',401), ('teacher',403), ('partner',201), ('owner',400), ('stranger',400),
+])
 def test_double_requires_valid_student_partner(authorized_api, partner, status):
     client, calls, _ = authorized_api
     payload = dccs_payload()

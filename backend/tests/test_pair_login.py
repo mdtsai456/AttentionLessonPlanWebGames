@@ -152,6 +152,19 @@ def test_same_account_twice_is_400_without_checking_passwords(api, fake_db, seco
     assert fake_db["fetched"] == []
 
 
+def test_students_from_two_schools_cannot_log_in_as_a_pair(api, fake_db, monkeypatch):
+    """雙人局兩位要同一個場域（#196）：密碼都對也不接手，訊息不指名是哪一位。"""
+    monkeypatch.setattr(queries, "fetch_student_by_account", lambda account: {
+        **_row(account.upper()), "school": "B" if account.upper() == "S002" else "A",
+    })
+
+    response = api.post(PATH, json=body())
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "兩位學生要是同一個場域"}
+    assert fake_db["replaced"] == []
+
+
 @pytest.mark.parametrize("count", [0, 1, 3])
 def test_needs_exactly_two_students(api, fake_db, count):
     students = [{"account": f"S00{i + 1}", "password": PASSWORD} for i in range(count)]

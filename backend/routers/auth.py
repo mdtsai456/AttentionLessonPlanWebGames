@@ -240,6 +240,10 @@ def student_pair_login(payload: StudentPairLoginRequest) -> StudentPairLoginResp
     keys = [(s["grade"], s["case_id"], s["school"]) for s in students]
     if keys[0] == keys[1]:
         raise _same_student()
+    # 雙人局的兩位要同一個場域：成績端也會擋（routers/sessions.py），在這裡先擋，
+    # 免得兩位玩完整局才發現成績送不進去（#196）。不帶 player：不是哪一位打錯。
+    if keys[0][2] != keys[1][2]:
+        raise HTTPException(status_code=400, detail="兩位學生要是同一個場域")
 
     expires_at = datetime.now(timezone.utc) + TOKEN_TTL
     tokens = [generate_token() for _ in students]
