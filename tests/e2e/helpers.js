@@ -536,11 +536,11 @@ export function pendingScores(page) {
     .map((key) => JSON.parse(localStorage.getItem(key))));
 }
 
-// 推進時鐘，等到送出的成績有 count 筆（只能在結果畫面這類遊戲不會往下打的時候用）
+// 推進時鐘（driver.tick：先等請求回來），等到送出的成績有 count 筆（只能在結果畫面這類遊戲不會往下打的時候用）
 export async function waitPosts(session, count, maxMs = 30000) {
   for (let t = 0; t <= maxMs; t += 100) {
     if (session.sessionPosts.length >= count) return;
-    await session.page.clock.runFor(100);
+    await session.driver.tick(100);
   }
   throw new Error(`等待逾時：送出 ${count} 筆成績（目前 ${session.sessionPosts.length} 筆）`);
 }
@@ -550,7 +550,7 @@ export async function waitSaved(session, count, maxMs = 30000) {
   await waitPosts(session, count, maxMs);
   for (let t = 0; t <= maxMs; t += 100) {
     if ((await pendingScores(session.page)).length === 0) return;
-    await session.page.clock.runFor(100);
+    await session.driver.tick(100);
   }
   throw new Error('等待逾時：成績存好（還留在這台電腦）');
 }
