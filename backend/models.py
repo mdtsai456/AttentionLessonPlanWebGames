@@ -88,7 +88,7 @@ class StudentListItem(BaseModel):
 
 
 class StudentListResponse(BaseModel):
-    school: str | None = None  # 回顯查詢參數；未指定時為 None
+    school: str | None = None  # 一律是登入老師的場域；查詢沒帶 school 時也會填上
     studentCount: int
     students: list[StudentListItem] = Field(default_factory=list)
 

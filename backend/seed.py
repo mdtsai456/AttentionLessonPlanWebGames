@@ -512,8 +512,8 @@ def main() -> None:
     print(f"  各遊戲明細合計      {detail_total:>5}")
     if not scores_only:
         print(f"所有假學生密碼統一是：{TEST_STUDENT_PASSWORD}（測試/本機 demo 用）")
-        print(f"帳號依 student_id 依序指派為 S001、S002……（帳號不會出現在任何 API 回應裡，")
-        print(f"要看完整清單請直接查 DB 的 student.account 欄位）；隨便挑一個試登入，例如：{sample_account}")
+        print("帳號依 student_id 依序指派為 S001、S002……，完整清單請直接查 DB 的 student.account 欄位；")
+        print(f"隨便挑一個試登入，例如：{sample_account}")
 
 
 if __name__ == "__main__":
