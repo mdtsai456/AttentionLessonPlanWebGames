@@ -31,7 +31,7 @@ for(const game of ['TGame_single','TGame_double']){
     const t=await gamePage(game);try{
       // 中場送第 3 關是非同步的（請求經過攔截），先等它送到，下面「取消離開不得多送」才比得準。
       await t.toMidBreak();await until(t,()=>t.saves.length===saveCount,'到中場應先送第 3 關');
-      await t.page.click(next);await t.ready();await t.startTimer();
+      await t.page.click(next);await t.ready();
       await t.page.click('#leave-btn');await confirmBox(t).waitFor({state:'visible',timeout:2000});
       assert.equal(await t.page.evaluate(()=>window.WebGameRuntime.paused),true,'確認框開著時遊戲應暫停');
       await t.answer();assert.ok((await t.snapshot()).players.every(p=>p.score===3),'確認框開著時按鍵不得作答');
@@ -85,7 +85,7 @@ for(const game of ['TGame_single','TGame_double']){
       });
       await t.toMidBreak();await t.page.click(next);await t.ready();
       for(let level=4;level<=5;level++){await t.answer();await t.advance(60100);await t.page.click('.shared-stage-clear-btn');await t.ready();}
-      await t.startTimer();await t.answer();await t.advance(2600);
+      await t.answer();await t.advance(2600);
       const base=sent.length;assert.equal(base,saveCount,'中場應已自動送過第 3 關（卡住後逾時）');
       const clock=()=>t.page.evaluate(g=>{const s=g==='TGame_single'?state:session;return {level:s.level,playing:s.playing,leftMs:s.levelDeadline-window.WebGameRuntime.now()};},game);
       const before=await clock();const scores=(await t.snapshot()).players.map(p=>p.score);
@@ -117,7 +117,7 @@ for(const game of ['TGame_single','TGame_double']){
       });
       await t.toMidBreak();await until(t,()=>failed.length===saveCount,'中場應自動送第 3 關');
       assert.equal(t.saves.length,0,'中場那次失敗了，還沒有存好的成績');
-      await t.page.click(next);await t.ready();await t.startTimer();
+      await t.page.click(next);await t.ready();
       await t.page.click('#leave-btn');await confirmBox(t).waitFor({state:'visible',timeout:2000});
       await Promise.all([t.page.waitForURL('**/Select/index.html',{timeout:5000}),go(t).click()]);
       assert.deepEqual(stages(t),Array(saveCount).fill(3),'離開時重送第 3 關');
@@ -195,7 +195,7 @@ for(const game of ['TGame_single','TGame_double']){
         return route.fulfill({status:500,contentType:'application/json',body:'{}'});
       });
       await t.toMidBreak();await until(t,()=>failed.length===saveCount,'中場應自動送第 3 關');
-      await t.page.click(next);await t.ready();await t.startTimer();
+      await t.page.click(next);await t.ready();
       await t.page.click('#leave-btn');await confirmBox(t).waitFor({state:'visible',timeout:2000});await go(t).click();
       const box=t.page.getByRole('alertdialog',{name:'成績還沒存好'});
       await box.waitFor({state:'visible',timeout:5000});
@@ -261,7 +261,7 @@ for(const game of ['TGame_single','TGame_double']){
   });
   test(`leave ${game} 確定離開後流程出錯留在頁面時遊戲恢復`, async ({ gamePage }) => {
     const t=await gamePage(game);try{
-      await t.toMidBreak();await t.page.click(next);await t.ready();await t.startTimer();
+      await t.toMidBreak();await t.page.click(next);await t.ready();
       await t.page.evaluate(()=>{window.leaveTo=()=>{throw new Error('導頁失敗');};});
       await t.page.click('#leave-btn');await confirmBox(t).waitFor({state:'visible',timeout:2000});await go(t).click();
       await until(t,()=>t.saves.length===saveCount,'確定離開應送出第 3 關檢查點');await t.advance(200);

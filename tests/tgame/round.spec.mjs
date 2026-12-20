@@ -1,4 +1,4 @@
-// 勇闖迷宮：作答與關卡時間（舊動畫、到期、裝置時鐘、長按、雙人開始計時前的等待）。
+// 勇闖迷宮：作答與關卡時間（舊動畫、到期、裝置時鐘、長按、每關一開始就倒數、反應時間從題目出現起算）。
 // 測試名稱開頭的 round／images／viewport／flow／leave／second-half 可用 -g 篩選，例如 npx playwright test --project=tgame -g viewport。
 /* global endLevel, players, session, state -- TGame 頁面的頂層變數與函式，在 page.evaluate 裡讀 */
 import assert from 'node:assert/strict';
@@ -32,18 +32,37 @@ for(const game of ['TGame_single','TGame_double']) {
     const t=await gamePage(game);try{await t.ready();await t.answer();await t.advance(2600);await t.answer({repeat:true});assert.ok((await t.snapshot()).players.every(p=>p.answers.length===1));}finally{await t.close();}
   });
 }
-test('round TGame_double 按鍵開始前的等待不計入反應時間', async ({ gamePage }) => {
+// #188：雙人和單人一樣，每關一開始就倒數；每一題（含第一題）都記反應時間，從題目出現起算。
+for(const game of ['TGame_single','TGame_double']){
+  test(`round ${game} 每關一開始就倒數，沒人按鍵 60 秒到也結束這關`, async ({ gamePage }) => {
+    const t=await gamePage(game);try{
+      await t.ready();await t.advance(30000);const half=await t.snapshot();
+      assert.equal(half.playing,true);assert.ok(half.remaining>=29&&half.remaining<=30,`開局 30 秒後應剩約 30 秒：${half.remaining}`);
+      await t.advance(30100);const end=await t.snapshot();
+      assert.equal(end.level,1);assert.equal(end.playing,false,'第 1 關 60 秒到就結束');
+      assert.ok(end.players.every(p=>p.answers.length===0),'沒有人按鍵');
+    }finally{await t.close();}
+  });
+  test(`round ${game} 第一題也記反應時間，從題目出現起算`, async ({ gamePage }) => {
+    const t=await gamePage(game);try{
+      await t.ready();await t.advance(3000);await t.answer();
+      const samples=await t.page.evaluate(g=>(g==='TGame_single'?[state]:[players.p1,players.p2]).map(p=>p.reactionSamples.slice()),game);
+      assert.ok(samples.every(list=>list.length===1&&list[0]>=2900&&list[0]<=3100),`每位玩家第一題都要有約 3000 ms 的反應時間：${JSON.stringify(samples)}`);
+    }finally{await t.close();}
+  });
+}
+test('round TGame_double 兩人各自從題目出現起算，先按的人不影響另一人', async ({ gamePage }) => {
   const t=await gamePage('TGame_double');try{
-    await t.ready();await t.advance(30000);
+    await t.ready();await t.advance(3000);
     await t.page.evaluate(()=>document.dispatchEvent(new KeyboardEvent('keydown',{code:players.p1.currentQuestion.correct==='left'?'KeyA':'KeyD',bubbles:true})));
-    await t.advance(3000);
+    await t.advance(2000);
     await t.page.evaluate(()=>document.dispatchEvent(new KeyboardEvent('keydown',{code:players.p2.currentQuestion.correct==='left'?'ArrowLeft':'ArrowRight',bubbles:true})));
     const [p1,p2]=await t.page.evaluate(()=>[players.p1.reactionSamples.slice(),players.p2.reactionSamples.slice()]);
-    assert.ok([...p1,...p2].every(ms=>ms<30000),`開始前的等待被算進反應時間：${p1} / ${p2}`);
-    assert.equal(p2.length,1);assert.ok(p2[0]>=2900&&p2[0]<=3100,`玩家二應從開始計時起算約 3000 ms：${p2}`);
-    assert.deepEqual(p1,[],'按鍵開始的那一下沒有可量的反應時間，不列入平均');
+    assert.equal(p1.length,1);assert.ok(p1[0]>=2900&&p1[0]<=3100,`玩家一約 3000 ms：${p1}`);
+    assert.equal(p2.length,1);assert.ok(p2[0]>=4900&&p2[0]<=5100,`玩家二約 5000 ms：${p2}`);
     await t.advance(2600);await t.advance(1000);await t.answer();
     const after=await t.page.evaluate(()=>[players.p1.reactionSamples.slice(),players.p2.reactionSamples.slice()]);
-    assert.equal(after[0].length,1);assert.ok(after.flat().every(ms=>ms<5000),`之後的題目照常計時：${after}`);
+    assert.ok(after.every(list=>list.length===2),`第二題兩人都記到：${JSON.stringify(after)}`);
+    assert.ok(after.every(list=>list[1]<5000),`之後的題目照常計時：${JSON.stringify(after)}`);
   }finally{await t.close();}
 });

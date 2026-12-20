@@ -14,9 +14,10 @@ import json
 import logging
 from typing import Any
 
+from games import ASSET_GAMES
+
 logger = logging.getLogger(__name__)
 
-ASSETS_USED_GAMES = frozenset({"DAT", "EFT"})
 FALLBACK_REASONS = frozenset({None, "asset-timeout", "asset-unavailable", "image-failed"})
 MAX_NAMES = 50
 MAX_NAME_LENGTH = 255
@@ -49,7 +50,7 @@ def _names(value: Any) -> list[str]:
 
 def normalize_assets_used(game_name: str, raw: Any) -> str | None:
     """合格就回傳要存進 assets_used 的 JSON 字串；沒帶、不合格或不是 DAT／EFT 回 None。"""
-    if raw is None or game_name not in ASSETS_USED_GAMES:
+    if raw is None or game_name not in ASSET_GAMES:
         return None
     try:
         if not isinstance(raw, dict) or "shown" not in raw:

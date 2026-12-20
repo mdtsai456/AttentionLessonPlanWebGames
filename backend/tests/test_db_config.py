@@ -18,8 +18,8 @@ def test_read_and_write_configs_use_distinct_credentials(monkeypatch):
     monkeypatch.setenv("DB_WRITE_USER", "game_writer")
     monkeypatch.setenv("DB_WRITE_PASSWORD", "write-secret")
 
-    read_config = db.get_read_db_config()
-    write_config = db.get_write_db_config()
+    read_config = db.get_db_config()
+    write_config = db.get_db_config(write=True)
 
     assert read_config["user"] == "app_ro"
     assert read_config["password"] == "read-secret"
@@ -74,18 +74,12 @@ def test_connection_contexts_route_and_close_each_account(monkeypatch):
 
     monkeypatch.setattr(db.pymysql, "connect", connect)
 
-    with db.get_read_connection():
-        pass
-    with db.get_write_connection():
-        pass
     with db.get_connection():
         pass
+    with db.get_connection(write=True):
+        pass
 
-    assert [config["user"] for config in configs] == [
-        "app_ro",
-        "game_writer",
-        "app_ro",
-    ]
+    assert [config["user"] for config in configs] == ["app_ro", "game_writer"]
     assert all(connection.closed for connection in connections)
 
 

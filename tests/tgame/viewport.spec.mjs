@@ -16,7 +16,7 @@ test('viewport TGame_double 所有支援寬度的 HUD／回饋／提示／進度
 for(const game of ['TGame_single','TGame_double']){
   test(`viewport ${game} 恢復準備中再次縮小必須重新按繼續`, async ({ gamePage }) => {
     const t=await gamePage(game);try{
-      await t.ready();await t.startTimer();await t.advance(5000);await t.resize({width:320,height:400});await t.advance(1000);
+      await t.ready();await t.advance(5000);await t.resize({width:320,height:400});await t.advance(1000);
       const before=await t.snapshot();await t.resize({width:900,height:620});
       await t.page.evaluate(()=>{
         const decode=HTMLImageElement.prototype.decode;
@@ -38,7 +38,7 @@ for(const game of ['TGame_single','TGame_double']){
   });
   test(`viewport ${game} 錯答重試保留思考時間，多次暫停仍累計有效時間`, async ({ gamePage }) => {
     const t=await gamePage(game);try{
-      await t.ready();await t.startTimer();await t.page.evaluate(g=>{
+      await t.ready();await t.page.evaluate(g=>{
         const ps=g==='TGame_single'?[state]:[players.p1,players.p2];
         ps.forEach((p,i)=>{
           const left=p.currentQuestion.correct!=='left';
@@ -56,7 +56,7 @@ for(const game of ['TGame_single','TGame_double']){
   });
   test(`viewport ${game} 同題保留暫停前思考時間並排除暫停時間`, async ({ gamePage }) => {
     const t=await gamePage(game);try{
-      await t.ready();await t.startTimer();await t.advance(5000);await t.resize({width:320,height:400});await t.advance(20000);
+      await t.ready();await t.advance(5000);await t.resize({width:320,height:400});await t.advance(20000);
       await t.resize({width:900,height:620});await t.advance(5000);await t.page.getByRole('button',{name:'繼續',exact:true}).click();
       await t.advance(1000);await t.answer();
       const samples=await t.page.evaluate(g=>(g==='TGame_single'?[state]:[players.p1,players.p2]).map(p=>p.reactionSamples[0]),game);
@@ -73,9 +73,15 @@ for(const game of ['TGame_single','TGame_double']){
     }finally{await t.close();}
   });
 }
-test('viewport TGame_double 未按鍵開局且直向時暫停，恢復後仍須首次作答才倒數', async ({ gamePage }) => {
-  const t=await gamePage('TGame_double',{width:768,height:1024});try{
-    await t.ready();assert.equal((await t.snapshot()).paused,true);await t.advance(20000);await t.resize({width:1024,height:768});await t.page.getByRole('button',{name:'繼續',exact:true}).click();
-    assert.equal((await t.snapshot()).timerStarted,false);await t.answer();assert.equal((await t.snapshot()).timerStarted,true);
-  }finally{await t.close();}
-});
+// #188：雙人和單人一樣，每關一開始就倒數。開局就太窄時停在 60 秒，按「繼續」後照常倒數，不用等誰先按鍵。
+for(const game of ['TGame_single','TGame_double']){
+  test(`viewport ${game} 開局就太窄時倒數停在 60 秒，繼續後不按鍵也照常倒數`, async ({ gamePage }) => {
+    const t=await gamePage(game,{width:500,height:400});try{
+      await t.ready();assert.equal((await t.snapshot()).paused,true);await t.advance(20000);assert.equal((await t.snapshot()).remaining,60);
+      await t.resize({width:1024,height:768});await t.page.getByRole('button',{name:'繼續',exact:true}).click();
+      for(let i=0;i<20&&(await t.snapshot()).paused;i++)await t.advance(50);
+      await t.advance(5000);const {remaining}=await t.snapshot();
+      assert.ok(remaining>=54&&remaining<=55,`繼續後 5 秒應剩約 55 秒：${remaining}`);
+    }finally{await t.close();}
+  });
+}

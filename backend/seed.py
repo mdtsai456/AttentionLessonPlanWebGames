@@ -22,6 +22,7 @@ from datetime import date, datetime, timedelta
 
 from dotenv import load_dotenv
 
+import games
 from cli_db import assert_test_database, select_database
 
 load_dotenv()
@@ -37,8 +38,8 @@ SCHOOLS = ["KMU", "NTHU-01", "NTHU-02"]
 STUDENTS = [("G1", "S01"), ("G1", "S02"), ("G1", "S03"),
             ("G2", "S04"), ("G2", "S05"), ("G2", "S06")]
 
-# 每日使用固定順序。game_type 須符合 queries.GAME_RESULT_TABLES 的鍵，TGAME 須使用大寫。
-GAMES = ["DCCS", "DAT", "EFT", "IM", "TGAME"]
+# 每天依 games.GAMES 的順序各玩一次。存的是資料庫的 game_type（TGame 存成 TGAME）。
+GAMES = [game.db_type for game in games.GAMES]
 
 # 模擬學生使用此密碼登入，僅供測試與本機展示。
 # 真實帳號的密碼由 import_roster.py 隨機產生。
@@ -52,19 +53,10 @@ TEST_STUDENT_PASSWORD_HASH = (
     "0aa3fbae00fe840815feecee3ec4a5a7ba703e8a62feb369a6edc08042b780e9"
 )
 
-GAME_TABLE = {
-    "DCCS": "dccs_result",
-    "DAT": "dat_result",
-    "EFT": "eft_result",
-    "IM": "im_result",
-    "TGAME": "tgame_result",
-}
+GAME_TABLE = games.GAME_RESULT_TABLES
 
 # 先刪除子表，再刪除父表，避免違反外鍵約束。
-SCORE_TABLES_CHILD_FIRST = (
-    "dat_result", "dccs_result", "eft_result", "im_result", "tgame_result",
-    "assessment_result",
-)
+SCORE_TABLES_CHILD_FIRST = (*GAME_TABLE.values(), "assessment_result")
 TABLES_CHILD_FIRST = SCORE_TABLES_CHILD_FIRST + ("student",)
 
 # 施測日曆：兩個週期各四週，週一、三、五施測，中間休息四週。第二個週期在 2026-12-18 結束。
@@ -95,8 +87,8 @@ GAME_PROFILE = {
 # 後面的關卡比較難。
 LEVEL_DRIFT = (0.04, 0.02, 0.0, 0.0, -0.02, -0.04)
 
-# 這四款遊戲支援雙人模式。雙人場取代當次該款的單人場，一次仍是五款、約 30 分鐘。
-DOUBLE_GAMES = {"DCCS", "DAT", "EFT", "TGAME"}
+# 有雙人模式的遊戲（指令出擊以外的四款）。雙人場取代當次該款的單人場，一次仍是五款、約 30 分鐘。
+DOUBLE_GAMES = {game.db_type for game in games.GAMES if game.double_capable}
 DOUBLE_RATE = 0.25
 DOUBLE_BONUS = 0.04  # 兩人合作的正確率略高。
 

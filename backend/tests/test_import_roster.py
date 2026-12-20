@@ -112,10 +112,10 @@ def test_main_rejects_file_that_is_not_utf8(monkeypatch, tmp_path):
 
 
 def run(kind: str, *lines: str, dry_run: bool = False):
-    from db import get_write_connection
+    from db import get_connection
 
     rows = read(kind, *lines)
-    with get_write_connection() as connection:
+    with get_connection(write=True) as connection:
         return import_roster.import_rows(connection, kind, rows, dry_run=dry_run)
 
 

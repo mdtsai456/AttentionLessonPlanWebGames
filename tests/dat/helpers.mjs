@@ -323,9 +323,8 @@ export class GameDriver {
     }
     const snap = (await this.snapshot())[p];
     if (/顏色判斷/.test(snap.questionType)) {
-      return this.page.evaluate(async ({ text, color }) => {
-        const { COLOR_POOL } = await import('/DAT_double/js/questions.js');
-        const hex = COLOR_POOL.find((c) => c.name === text)?.hex;
+      return this.page.evaluate(({ text, color }) => {
+        const hex = window.DatQuestions.COLORS.find((c) => c.name === text)?.code;
         if (!hex) throw new Error(`未知色名 ${text}`);
         const el = document.createElement('span');
         el.style.color = hex;

@@ -1,7 +1,7 @@
 // 勇闖迷宮瀏覽器測試共用工具。測試操作實際頁面；靜態檔、登入、成績票與成績由假後端（tests/support/server.mjs）回應。
 // 攔截：外部請求一律停止；可模擬讀不到 CSV、圖片請求停滯。圖片 404、解碼失敗等情況由各測試另外攔截。
 // 假時鐘用於重現截止時間、動畫競態、圖片逾時與畫面暫停；PNG 載入和 SVG 解碼仍使用瀏覽器。
-/* global players, startLevelTimer, state -- TGame 頁面的頂層變數與函式，在 page.evaluate 裡讀 */
+/* global players, state -- TGame 頁面的頂層變數與函式，在 page.evaluate 裡讀 */
 import assert from 'node:assert/strict';
 import { test as base } from '@playwright/test';
 import { STUDENT, DOUBLE, storeSession, mockReport, checkTicket } from '../support/helpers.mjs';
@@ -61,7 +61,7 @@ async function gamePage(browser, origin, game, { stall = false, width = 1440, he
     ? typeof state !== 'undefined' : typeof players !== 'undefined'), game);
   const snapshot = () => page.evaluate(g => {
     const s = g === 'TGame_single' ? state : session;const ps=g==='TGame_single'?[state]:[players.p1,players.p2];
-    return { level:s.level,playing:s.playing,paused:!!s.paused,timerStarted:s.timerStarted,remaining:g==='TGame_single'?s.remaining:Math.max(0,Math.ceil(((s.paused?s.pausedRemainingMs:s.levelDeadline-Date.now()))/1000)),players:ps.map(p=>({busy:p.busy,seq:p.questionSeq,score:p.score,answers:p.answers.map(a=>({...a}))})) };
+    return { level:s.level,playing:s.playing,paused:!!s.paused,remaining:g==='TGame_single'?s.remaining:Math.max(0,Math.ceil(((s.paused?s.pausedRemainingMs:s.levelDeadline-Date.now()))/1000)),players:ps.map(p=>({busy:p.busy,seq:p.questionSeq,score:p.score,answers:p.answers.map(a=>({...a}))})) };
   }, game);
   const advance = async ms => { await page.clock.runFor(ms);await new Promise(r=>setTimeout(r,20)); };
   const ready = async () => {
@@ -87,8 +87,7 @@ async function gamePage(browser, origin, game, { stall = false, width = 1440, he
     await ready();for(let level=1;level<=3;level++){await answer();await advance(60100);if(level<3){await page.click('.shared-stage-clear-btn');await ready();}}
   };
   // 雙人要有人按鍵才開始倒數，按鍵前的等待不算反應時間；量暫停扣除時先開始計時
-  const startTimer = async () => { if (game === 'TGame_double') await page.evaluate(() => startLevelTimer()); };
-  return { page,context,saves,errors,dialogs,badTickets,ready,answer,snapshot,advance,resize,close,toMidBreak,startTimer };
+  return { page,context,saves,errors,dialogs,badTickets,ready,answer,snapshot,advance,resize,close,toMidBreak };
 }
 
 // 等待頁面內非同步動作（例如存檔請求）完成；假時鐘一併往前推。

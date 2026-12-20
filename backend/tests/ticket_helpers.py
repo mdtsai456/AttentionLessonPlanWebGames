@@ -5,8 +5,8 @@ from __future__ import annotations
 import copy
 from datetime import datetime, timezone
 
+import games
 import score_ticket
-from routers import sessions
 
 
 def with_ticket(payload: dict) -> dict:
@@ -21,8 +21,8 @@ def with_ticket(payload: dict) -> dict:
             grade=data["grade"].strip(),
             case_id=data["caseId"].strip(),
             school=data["school"].strip(),
-            game=sessions.parse_game_name(body["lessonId"]),
-            submission_id=sessions.normalize_submission_id(data["submissionId"]),
+            game=games.parse_game_name(body["lessonId"]),
+            submission_id=games.normalize_submission_id(data["submissionId"]),
             now=datetime.now(timezone.utc),
         )
     except (KeyError, TypeError, AttributeError, ValueError):
