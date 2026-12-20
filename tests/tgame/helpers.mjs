@@ -1,7 +1,7 @@
 // 勇闖迷宮瀏覽器測試共用工具。測試操作實際頁面；靜態檔、登入、成績票與成績由假後端（tests/support/server.mjs）回應。
 // 攔截：外部請求一律停止；可模擬讀不到 CSV、圖片請求停滯。圖片 404、解碼失敗等情況由各測試另外攔截。
 // 假時鐘用於重現截止時間、動畫競態、圖片逾時與畫面暫停；PNG 載入和 SVG 解碼仍使用瀏覽器。
-/* global players, state -- TGame 頁面的頂層變數與函式，在 page.evaluate 裡讀 */
+/* global players, session, state -- TGame 頁面的頂層變數與函式，在 page.evaluate 裡讀 */
 import assert from 'node:assert/strict';
 import { test as base } from '@playwright/test';
 import { STUDENT, DOUBLE, storeSession, mockReport, checkTicket } from '../support/helpers.mjs';
@@ -47,9 +47,8 @@ async function gamePage(browser, origin, game, { stall = false, width = 1440, he
   });
   // 報表要在上面的攔截之後註冊才會先處理（route.continue() 不會再交給先註冊的 route）。
   if (report) await mockReport(context, report);
-  const session = game === 'TGame_double' ? DOUBLE : STUDENT;
-  // 沒給 report 時不帶學生編號，遊戲不查報表（同原本的測試）。
-  await storeSession(page, report ? session : Object.fromEntries(Object.entries(session).filter(([key]) => !/^student\d_key$/.test(key))));
+  // 學生編號由 /auth/me 給（#186），遊戲一定會查報表；沒給 report 時假後端回空的，從第 1 關開始。
+  await storeSession(page, game === 'TGame_double' ? DOUBLE : STUDENT);
   await page.addInitScript(() => {
     let seed=12345;Math.random=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
   });
@@ -93,4 +92,4 @@ async function gamePage(browser, origin, game, { stall = false, width = 1440, he
 // 等待頁面內非同步動作（例如存檔請求）完成；假時鐘一併往前推。
 export async function until(t,check,message){for(let i=0;i<100;i++){if(await check())return;await t.advance(50);}throw new Error(message);}
 
-export { STUDENT, DOUBLE, firstHalfRecord } from '../support/helpers.mjs';
+export { PLAYER1, PLAYER2, firstHalfRecord } from '../support/helpers.mjs';

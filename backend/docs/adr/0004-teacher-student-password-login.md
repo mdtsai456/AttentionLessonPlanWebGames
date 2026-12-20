@@ -129,3 +129,12 @@ mockup 隱含的需求，所以改成另外發一組**全域唯一**的帳號。
   [`backend/schema.sql`](../../schema.sql)（#194 從 `tests/` 搬出來），`account`、`password_hash`、`student_id`
   與 `login_session` 都以它為準。之後改正式庫要在 `migrations/` 附遷移，步驟見
   [`database-schema.md`](../database-schema.md)「改資料表結構」。
+
+## 補註（2026-12-21，#198）
+
+- **決策第 6、7 點的舊端點已刪**：`GET /api/schools`、`GET /api/schools/{school}/teachers` 與
+  `GET /api/teachers/{teacherId}/students` 查 30 天的正式站紀錄只有測試工具在打，前端只用
+  `GET /api/me/students`，所以刪掉了。同一次也刪了 `GET /api/students`、
+  `GET /api/students/{studentKey}/sessions` 與 `GET /api/games`。現行端點見
+  [`backend-reference.md`](../backend-reference.md) §1。
+- **`/demo`**：上一則補註說它轉到老師平台；#198 拿掉了 `main.py` 的舊網址轉址，`/demo` 現在回 `404`。

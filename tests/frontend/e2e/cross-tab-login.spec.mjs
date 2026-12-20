@@ -62,9 +62,13 @@ async function expectVisible(page) {
   await expect(page.locator('html')).not.toHaveAttribute('style', /visibility: hidden/);
 }
 
-const session = (page, key) => page.evaluate((name) => sessionStorage.getItem(name), key);
+/** 這個分頁登入的第 1 位（{ token, account, currentDay }）；沒有登入時是 null。 */
+const firstLogin = (page) => page.evaluate(() => {
+  const identity = JSON.parse(sessionStorage.getItem('webgame_identity'));
+  return identity ? identity.logins[0] : null;
+});
 // 分頁正在導頁時 evaluate 會失敗；輪詢時當成「還沒讀到」，下一輪再試。
-const sessionSoon = (page, key) => session(page, key).catch(() => undefined);
+const accountSoon = (page) => firstLogin(page).then((login) => login && login.account).catch(() => undefined);
 
 async function logoutFromSelect(page) {
   await page.click('#logout-btn');
@@ -84,8 +88,8 @@ test('登入後開新分頁進入 Select，不用重新登入', async ({ context
 
   await expect(second).toHaveURL(SELECT_URL);
   await expectVisible(second);
-  expect(await session(second, 'caseId')).toBe('S99');
-  expect(await session(second, 'token')).toBe(await session(first, 'token'));
+  expect(await firstLogin(second)).toEqual(await firstLogin(first));
+  expect((await firstLogin(second)).account).toBe('S099');
 });
 
 test('登入後開新分頁直接進遊戲頁，不用重新登入', async ({ context }) => {
@@ -173,7 +177,7 @@ test('一個分頁登出，其他分頁一起回登入頁', async ({ context }) 
   await logoutFromSelect(first);
 
   await expect(second).toHaveURL(HOME_URL);
-  expect(await session(second, 'user_role')).toBeNull();
+  expect(await firstLogin(second)).toBeNull();
   // 登出後開新分頁不會又自動登入。
   const third = await context.newPage();
   await third.goto('Home/index.html');
@@ -215,7 +219,7 @@ test('從上一頁返回登入頁換帳號，其他分頁改用新帳號', async
   await first.waitForURL(SELECT_URL);
 
   // 舊分頁不能繼續用舊帳號：回登入頁後自動進入新帳號的 Select。
-  await expect.poll(() => sessionSoon(second, 'caseId')).toBe('S77');
+  await expect.poll(() => accountSoon(second)).toBe('S077');
   await expect(second).toHaveURL(SELECT_URL);
 });
 
@@ -244,7 +248,7 @@ test('換帳號的分頁換頁較慢時，其他分頁仍改用新帳號', async
   await first.locator('#login-form [type="submit"]').click();
   await first.waitForURL(SELECT_URL);
 
-  await expect.poll(() => sessionSoon(second, 'caseId')).toBe('S77');
+  await expect.poll(() => accountSoon(second)).toBe('S077');
   await expect(second).toHaveURL(SELECT_URL);
 });
 
@@ -252,7 +256,7 @@ test('一個分頁發現登入失效，其他分頁也一起回登入頁', async
   await setup(context);
   const first = await context.newPage();
   await loginStudent(first);
-  const token = await session(first, 'token');
+  const { token } = await firstLogin(first);
   await request.get(`/__test/revoke?token=${encodeURIComponent(token)}`);
 
   const second = await context.newPage();
@@ -260,7 +264,7 @@ test('一個分頁發現登入失效，其他分頁也一起回登入頁', async
 
   await expect(second).toHaveURL(/\/Home\/index\.html\?auth=expired$/);
   await expect(first).toHaveURL(HOME_URL);
-  expect(await session(first, 'user_role')).toBeNull();
+  expect(await firstLogin(first)).toBeNull();
 });
 
 test('從驗證失敗導回的登入頁（?auth=）不自動導向，先顯示提示', async ({ context }) => {

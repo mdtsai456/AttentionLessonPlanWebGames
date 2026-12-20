@@ -1,6 +1,6 @@
 // 完整生命週期與存檔契約測試。openGame 攔截所有外部流量。
 import assert from 'node:assert/strict';
-import { test, GameDriver, RESULT_RE, leaveDialog, STUDENT, DOUBLE } from './helpers.mjs';
+import { test, GameDriver, RESULT_RE, leaveDialog, PLAYER1, PLAYER2 } from './helpers.mjs';
 import { expectNoErrors } from './animal-model.mjs';
 
 const SAVED = '成績已儲存';
@@ -64,7 +64,7 @@ function assertPayloads(all, game) {
     assert.equal(own?.data.submissionId, post.data.submissionId, '第 6 關沿用中場的 submissionId');
   }
   assert.equal(posts.length, game === 'double' ? 2 : 1, '每位玩家同局只送一次第 6 關');
-  assert.deepEqual(posts.map((post) => post.data.caseId).sort(), game === 'double' ? [DOUBLE.student1_case, DOUBLE.student2_case].sort() : [STUDENT.caseId]);
+  assert.deepEqual(posts.map((post) => post.data.caseId).sort(), game === 'double' ? [PLAYER1.caseId, PLAYER2.caseId].sort() : [PLAYER1.caseId]);
   for (const post of posts) {
     assert.equal(post.lessonId, '1140908_DAT', '動物追擊令成績代號為 DAT');
     assert.equal(post.data.mode, game);
@@ -193,7 +193,7 @@ test.describe('動物追擊令完整流程與存檔錯誤', () => {
           if (stageOf(body) === 3) { await fulfillSession(route); return true; }
           const count = sessionPosts.filter((post) => post.data.caseId === body.data.caseId && stageOf(post) === 6).length;
           if (count === 1) await fulfillSession(route, 500);
-          else if (request.postDataJSON().data.caseId === STUDENT.caseId) { retryRoute = route; notifyRetry(); }
+          else if (request.postDataJSON().data.caseId === PLAYER1.caseId) { retryRoute = route; notifyRetry(); }
           else await fulfillSession(route);
           return true;
         },
@@ -201,7 +201,7 @@ test.describe('動物追擊令完整流程與存檔錯誤', () => {
       try {
         await completeSixStages(session, game);
         await waitStatus(session, game, FAILED);
-        const original = structuredClone(session.sessionPosts.find((post) => post.data.caseId === STUDENT.caseId && stageOf(post) === 6));
+        const original = structuredClone(session.sessionPosts.find((post) => post.data.caseId === PLAYER1.caseId && stageOf(post) === 6));
         await assertReplayRetainsResult(session, game);
         assert.equal(session.sessionPosts.length, game === 'double' ? 4 : 2);
         await session.page.evaluate((s) => { const button = document.querySelector(s); button.click(); button.click(); button.click(); }, selector(game, 'retry-save'));

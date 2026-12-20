@@ -4,13 +4,13 @@
 // 這裡讓每個請求都晚 DELAY_MS 毫秒（真實時間）才處理，結果要和網路快時一樣。
 /* global saveGameDataToBackend -- DAT_single.js 的頂層函式，在 page.evaluate 裡呼叫 */
 import assert from 'node:assert/strict';
-import { test, ASSET_HOST, STUDENT, DOUBLE, firstHalfRecord } from './helpers.mjs';
+import { test, ASSET_HOST, firstHalfRecord, PLAYER1, PLAYER2 } from './helpers.mjs';
 
 const DELAY_MS = 100;
 const files = ['/uploads/initial.png', '/uploads/evolved.png'];
 const delay = () => new Promise((resolve) => setTimeout(resolve, DELAY_MS));
 // 登入的課次：第 1 位是 3、雙人第 2 位是 1。報表要對上各自的課次才算數。
-const DAYS = { [STUDENT.student1_key]: Number(STUDENT.student1_day), [DOUBLE.student2_key]: Number(DOUBLE.student2_day) };
+const DAYS = { [PLAYER1.key]: PLAYER1.day, [PLAYER2.key]: PLAYER2.day };
 
 // 每個請求先等 DELAY_MS 再照 openGame 的預設處理。firstHalf 指定時，報表回「這位學生在這個課次、這個模式只完成前半」。
 // 報表也在這裡回（不用 openGame 的 report），才會一樣晚到。

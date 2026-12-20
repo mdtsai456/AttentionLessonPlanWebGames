@@ -89,39 +89,33 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 單靠帳號查到唯一一個人的登入表單。帳號由 `import_roster.py` 匯入名錄時產生，
 `manage_passwords.py` 重設密碼時替還沒帳號的人補一個，見 §3.4。
 
-### 1.3 場域／老師名錄（`routers/directory.py`、`routers/rejected_scores.py`）
+### 1.3 老師看自己場域（`routers/directory.py`、`routers/rejected_scores.py`）
 
-欄位：[`frontend-integration-guide.md`](frontend-integration-guide.md) §2.1–§2.3.1；解除登入鎖定見 §2.8，被退回的成績見 §2.9。
+欄位：[`frontend-integration-guide.md`](frontend-integration-guide.md) §2.3；解除登入鎖定見 §2.8，被退回的成績見 §2.9。
 
 | 方法 | 路徑 | 驗證 | 說明 |
 |---|---|---|---|
-| GET | `/api/schools` | 老師 | 場域清單，依 `sort_order` 排序 |
-| GET | `/api/schools/{school}/teachers` | 老師 | 自己場域的老師清單。別的場域（含不存在的）回 `403` |
-| GET | `/api/me/students` | 老師 | **登入後請用這支**：老師所屬場域全部學生的概況，身分只取自 token，不接受任何參數 |
+| GET | `/api/me/students` | 老師 | 老師所屬場域全部學生的概況，身分只取自 token，不接受任何參數 |
 | POST | `/api/me/students/{studentKey}/unlock-login` | 老師 | 解除自己場域某位學生的登入鎖定；別的場域的學生回 `404`。每次解除都寫一筆 log（`auth.unlock`） |
 | GET | `/api/me/rejected-scores` | 老師 | 自己場域還沒處理的被退回成績（#139），新到舊最多 200 筆。不回傳學生帳號（#178） |
 | POST | `/api/me/rejected-scores/{id}/resolve` | 老師 | 標記一筆被退回的成績已處理，從清單拿掉；不存在或別的場域回 `404`。每次標記寫一筆 log（`rejected_scores`） |
-| GET | `/api/teachers/{teacherId}/students` | 老師（限本人） | 舊端點，回應同 `/api/me/students`，保留給相容用途。`teacherId` 不是自己 → `403` |
 
-### 1.4 學生資料（`routers/students.py`）
+### 1.4 學生報表（`routers/students.py`）
 
-欄位：[`frontend-integration-guide.md`](frontend-integration-guide.md) §2.4–§2.6。
+欄位：[`frontend-integration-guide.md`](frontend-integration-guide.md) §2.6。
 
 | 方法 | 路徑 | 驗證 | 說明 |
 |---|---|---|---|
-| GET | `/api/students` | 老師 | 自己場域的學生清單；`?school=` 帶別的場域回 `403`（不是查全部場域） |
-| GET | `/api/students/{studentKey}/sessions` | 老師或學生 | 場次清單（輕量版，沒有成績數字） |
-| GET | `/api/students/{studentKey}/report` | 老師或學生 | ★主要端點：場次明細＋各遊戲彙總＋趨勢序列 |
+| GET | `/api/students/{studentKey}/report` | 老師或學生 | 場次明細＋各遊戲彙總＋趨勢序列。老師頁、遊戲大廳、分析平台都用這支 |
 
 `studentKey` 格式是 `grade_caseId`（例 `G1_S03`），格式錯回 `400`。
 
-### 1.5 遊戲清單（`routers/sessions.py`）
+### 1.5 已刪除的端點
 
-欄位：[`frontend-integration-guide.md`](frontend-integration-guide.md) §2.7。
-
-| 方法 | 路徑 | 驗證 | 說明 |
-|---|---|---|---|
-| GET | `/api/games` | 公開 | 靜態遊戲清單：固定 5 款，標出哪些有雙人版 |
+`GET /api/schools`、`/api/schools/{school}/teachers`、`/api/teachers/{teacherId}/students`、`/api/students`、
+`/api/students/{studentKey}/sessions`、`/api/games` 在 #198 刪掉了：2026-12 查 30 天的 Railway HTTP 紀錄，
+只有測試工具在打，前端與分析平台都沒用。現在打這幾個網址回 `404`。
+節號不重排，下面的 §1.6 以後不變。
 
 ### 1.6 成績寫入（`routers/sessions.py`、`routers/rejected_scores.py`）
 
@@ -320,9 +314,9 @@ student ──┘
 | `login.py` | 核對帳號密碼：帳號查詢、密碼比對、失敗次數與同時登入的限制（見 §1.2）；`routers/auth.py` 的登入與 `routers/asset_service.py` 的核對共用 |
 | `queries.py` | 讀取用 SQL，走讀取帳號 |
 | `writes.py` | 寫入用 SQL，走寫入帳號：成績、登入 token、遊戲鎖、被退回成績的回報 |
-| `routers/sessions.py` | `POST /api/sessions`、`POST /api/sessions/ticket`、`GET /api/games` |
-| `routers/students.py` | `/api/students`、`/sessions`、`/report`（組裝函式在 `games.py`） |
-| `routers/directory.py` | `/api/schools`、`/api/me/students`（含解除學生登入鎖定）、`/api/teachers/{id}/students` |
+| `routers/sessions.py` | `POST /api/sessions`、`POST /api/sessions/ticket` |
+| `routers/students.py` | `/api/students/{studentKey}/report`（組裝函式在 `games.py`） |
+| `routers/directory.py` | `/api/me/students`（含解除學生登入鎖定） |
 | `routers/auth.py` | 登入、雙人登入、登出、`/api/auth/me`、heartbeat |
 | `routers/game_lock.py` | `/api/game-lock/acquire`、`heartbeat`、`release` |
 | `routers/attention.py` | `/api/attention/me`（轉發手錶專心判定） |

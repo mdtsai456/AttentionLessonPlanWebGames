@@ -1,17 +1,17 @@
 // 後半那一局：同一個課次、同模式只完成前 3 關時，進遊戲直接從第 4 關開始，打完只送一筆只含第 4～6 關的 stage 6。
 // 用 openGame 的 report 模擬後端報表（/api/students/{key}/report）。登入的課次：第 1 位是 3、雙人第 2 位是 1。
 import assert from 'node:assert/strict';
-import { test, GameDriver, RESULT_RE, leaveDialog, STUDENT, DOUBLE, firstHalfRecord } from './helpers.mjs';
+import { test, GameDriver, RESULT_RE, leaveDialog, firstHalfRecord, PLAYER1, PLAYER2 } from './helpers.mjs';
 import { expectNoErrors } from './animal-model.mjs';
 
 const SAVED = '成績已儲存';
 const FAILED = '成績儲存失敗，請重試';
 const V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const P1 = STUDENT.student1_key;
-const P2 = DOUBLE.student2_key;
+const P1 = PLAYER1.key;
+const P2 = PLAYER2.key;
 const KEYS = { single: [P1], double: [P1, P2].sort() };
-const TOKENS = { [P1]: STUDENT.student1_token, [P2]: DOUBLE.student2_token };
-const DAYS = { [P1]: Number(STUDENT.student1_day), [P2]: Number(DOUBLE.student2_day) };
+const TOKENS = { [P1]: PLAYER1.token, [P2]: PLAYER2.token };
+const DAYS = { [P1]: PLAYER1.day, [P2]: PLAYER2.day };
 const selector = (game, id, p = 0) => game === 'single' ? `#${id}` : `.player-${p + 1} [data-ui="${id}"]`;
 const statsOf = (post) => Object.fromEntries(post.data.stats.map(({ apiname, value }) => [apiname, value]));
 
@@ -155,7 +155,7 @@ test.describe('動物追擊令後半那一局', () => {
     }
 
     test(`${game}：後半打完 stage 6 送失敗，離開時照舊重送同一筆，成功才回大廳`, async ({ openGame }) => {
-      const failing = STUDENT.caseId;
+      const failing = PLAYER1.caseId;
       const { report, routeOverride, assertOwnTokens } = backend(allFirstHalf, { failFirstStage6: failing });
       const session = await openGame({ game, report, routeOverride });
       try {

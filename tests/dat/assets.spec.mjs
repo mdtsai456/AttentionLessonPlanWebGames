@@ -1,6 +1,6 @@
 /* global saveGameDataToBackend, startGame, updateAnimalImage -- DAT_single.js 的頂層函式，在 page.evaluate 裡讀 */
 import assert from 'node:assert/strict';
-import { test, ASSET_HOST as assetHost, STUDENT, DOUBLE } from './helpers.mjs';
+import { test, ASSET_HOST as assetHost, PLAYER1, PLAYER2 } from './helpers.mjs';
 
 const files = ['/uploads/initial.png', '/uploads/evolved.png'];
 
@@ -47,23 +47,23 @@ test.describe('DAT 素材錯誤回退', () => {
 
   test('single：用自己的登入向後端要素材，畫面上是學生的圖', async ({ openGame }) => {
     const session = await openGame({
-      game: 'single', assetFiles: (token) => (token === STUDENT.token ? ['/uploads/S099/DAT/mine.png'] : []),
+      game: 'single', assetFiles: (token) => (token === PLAYER1.token ? ['/uploads/S099/DAT/mine.png'] : []),
     });
     try {
       await expectAnimal(session, 'single', '/uploads/S099/DAT/mine.png');
-      assert.deepEqual([...new Set(session.assetRequests)], [STUDENT.token]);
+      assert.deepEqual([...new Set(session.assetRequests)], [PLAYER1.token]);
     } finally { await session.context.close(); }
   });
 
   test('double：兩位玩家各用自己的登入要素材，畫面上是各自的圖', async ({ openGame }) => {
-    const perPlayer = { [DOUBLE.student1_token]: ['/uploads/p1.png'], [DOUBLE.student2_token]: ['/uploads/p2.png'] };
+    const perPlayer = { [PLAYER1.token]: ['/uploads/p1.png'], [PLAYER2.token]: ['/uploads/p2.png'] };
     const session = await openGame({ game: 'double', assetFiles: (token) => perPlayer[token] || [] });
     try {
       await session.driver.waitFor((expected) => ['.player-1', '.player-2'].every((player, index) => {
         const img = document.querySelector(`${player} [data-ui="animal-image"]`);
         return img && img.complete && img.naturalWidth > 0 && img.src === expected[index];
       }), '兩位玩家各自的動物圖片', { maxMs: 15000, arg: [`${assetHost}/uploads/p1.png`, `${assetHost}/uploads/p2.png`] });
-      assert.deepEqual([...new Set(session.assetRequests)].sort(), [DOUBLE.student1_token, DOUBLE.student2_token].sort());
+      assert.deepEqual([...new Set(session.assetRequests)].sort(), [PLAYER1.token, PLAYER2.token].sort());
     } finally { await session.context.close(); }
   });
 
@@ -138,7 +138,7 @@ async function saveNow(session) {
       avgReactionMs: 500, questionCount: 1, aimRatio: 1, focusMs: 1000,
     });
   });
-  return (await waitForPost(session, STUDENT.caseId)).data.assets;
+  return (await waitForPost(session, PLAYER1.caseId)).data.assets;
 }
 
 test.describe('DAT 成績記下看到的素材圖（#154）', () => {
@@ -146,7 +146,7 @@ test.describe('DAT 成績記下看到的素材圖（#154）', () => {
     const session = await openGame({ game: 'single', assetFiles: files });
     try {
       for (let i = 0; i < 18; i++) await session.driver.playQuestion('correct');
-      const post = await waitForPost(session, STUDENT.caseId);
+      const post = await waitForPost(session, PLAYER1.caseId);
       assert.equal(post.data.stats.find((stat) => stat.apiname === 'DAT_stage').value, 3);
       assert.deepEqual(post.data.assets, { shown: ['initial.png', 'evolved.png'], fallback: null });
     } finally { await session.context.close(); }
@@ -154,14 +154,14 @@ test.describe('DAT 成績記下看到的素材圖（#154）', () => {
 
   test('double：兩位玩家的成績各自只有自己的圖', async ({ openGame }) => {
     const perPlayer = {
-      [DOUBLE.student1_token]: ['/uploads/p1-a.png', '/uploads/p1-b.png'],
-      [DOUBLE.student2_token]: ['/uploads/p2-a.png'],
+      [PLAYER1.token]: ['/uploads/p1-a.png', '/uploads/p1-b.png'],
+      [PLAYER2.token]: ['/uploads/p2-a.png'],
     };
     const session = await openGame({ game: 'double', assetFiles: (token) => perPlayer[token] || [] });
     try {
       for (let i = 0; i < 18; i++) await session.driver.playQuestion('correct', 'correct');
-      const p1 = (await waitForPost(session, DOUBLE.student1_case)).data.assets;
-      const p2 = (await waitForPost(session, DOUBLE.student2_case)).data.assets;
+      const p1 = (await waitForPost(session, PLAYER1.caseId)).data.assets;
+      const p2 = (await waitForPost(session, PLAYER2.caseId)).data.assets;
       assert.deepEqual(p1, { shown: ['p1-a.png', 'p1-b.png'], fallback: null });
       assert.equal(p2.fallback, null);
       assert.equal(p2.shown[0], 'p2-a.png');

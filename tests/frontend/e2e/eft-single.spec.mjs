@@ -27,7 +27,7 @@ async function openSingle(page, { clock = false } = {}) {
   const writes = await recordWrites(page);
   await loginAs(page, STUDENT);
   if (clock) await page.clock.install();
-  await page.goto('EFT_single/EFT_single.html');
+  await page.goto('EFT/single.html');
   await expect(page.locator('#bubble-field .bubble')).toHaveCount(3);
   return writes;
 }
@@ -89,7 +89,7 @@ test('#41 離開→繼續遊戲不多送、遊戲照常；再離開並確定也�
   await page.waitForTimeout(300);
   // 只有中場先送的第 3 關，取消離開不會多送。
   expect(sessionsOf(writes).map((request) => stat(request.body, 'EFT_stage'))).toEqual([3]);
-  expect(new URL(page.url()).pathname).toBe('/EFT_single/EFT_single.html');
+  expect(new URL(page.url()).pathname).toBe('/EFT/single.html');
   expect(await page.evaluate(() => window.WebGameRuntime.paused)).toBe(false);
   await expect(page.locator('#leave-btn')).toBeEnabled();
   // 取消後第 4 關照常進行。

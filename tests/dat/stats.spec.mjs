@@ -1,6 +1,6 @@
 // 成績統計內容：平均反應時間只算有按鍵的題目（#9）；第 4–5 關離開時的第 3 關檢查點只含前三關（#10）
 import assert from 'node:assert/strict';
-import { test, leaveDialog, STUDENT, DOUBLE } from './helpers.mjs';
+import { test, leaveDialog, PLAYER1, PLAYER2 } from './helpers.mjs';
 import { expectNoErrors } from './animal-model.mjs';
 
 const statsOf = (post) => Object.fromEntries(post.data.stats.map(({ apiname, value }) => [apiname, value]));
@@ -16,7 +16,7 @@ async function waitPage(session, predicate, label, arg) {
 
 test.describe('動物追擊令成績統計', () => {
   for (const game of ['single', 'double']) {
-    const players = game === 'double' ? [DOUBLE.student1_case, DOUBLE.student2_case] : [STUDENT.caseId];
+    const players = game === 'double' ? [PLAYER1.caseId, PLAYER2.caseId] : [PLAYER1.caseId];
 
     test(`${game}：平均反應時間只計算有按鍵的題目，不含「不要按」的 10 秒等待（#9）`, async ({ openGame }) => {
       const session = await openGame({ game });

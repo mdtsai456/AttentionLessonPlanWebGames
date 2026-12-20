@@ -407,4 +407,4 @@ export function hintFor(remaining) {
 }
 
 // 登入的學生：單人與雙人第 1 位是 STUDENT（S99），雙人第 2 位是 DOUBLE 的 student2（S88）。
-export { STUDENT, DOUBLE, leaveDialog, firstHalfRecord } from '../support/helpers.mjs';
+export { PLAYER1, PLAYER2, leaveDialog, firstHalfRecord } from '../support/helpers.mjs';

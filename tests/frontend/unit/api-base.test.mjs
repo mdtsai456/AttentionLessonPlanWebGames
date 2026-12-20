@@ -20,14 +20,14 @@ test('本機也打同一個 origin，不再轉到 5001（#198）', () => {
 });
 
 test('後端位址只在 api-base.js 判斷，其他檔案不再各寫一份', () => {
-  for (const file of ['shared/api.js', 'shared/require-student.js', 'shared/session-timeout.js', 'DCCS_single/js/net/apiBase.js', 'DCCS_double/js/net/apiBase.js']) {
+  for (const file of ['shared/api.js', 'shared/require-student.js', 'DCCS_single/js/net/apiBase.js', 'DCCS_double/js/net/apiBase.js']) {
     const text = fs.readFileSync(`${SITE_ROOT}/${file}`, 'utf8');
     assert.doesNotMatch(text, /zeabur\.app|:5001/, file);
   }
 });
 
 test('學生素材向自己的後端要，動物追擊令與漂浮泡泡不寫死素材服務網址（#116）', () => {
-  for (const file of ['shared/dat-assets.js', 'shared/eft-assets.js', 'DAT_single/DAT_single.js', 'DAT_double/js/main.js', 'EFT_single/EFT_single.js', 'EFT_double/EFT_double.js']) {
+  for (const file of ['shared/dat-assets.js', 'shared/eft-assets.js', 'DAT_single/DAT_single.js', 'DAT_double/js/main.js', 'EFT/single.js', 'EFT/double.js']) {
     const text = fs.readFileSync(`${SITE_ROOT}/${file}`, 'utf8');
     assert.doesNotMatch(text, /https?:\/\//, file);
   }

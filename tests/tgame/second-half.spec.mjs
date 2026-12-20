@@ -1,12 +1,12 @@
 // 勇闖迷宮：同一個課次已完成前半時從第 4 關開始。
 // 測試名稱開頭的 round／images／viewport／flow／leave／second-half 可用 -g 篩選，例如 npx playwright test --project=tgame -g viewport。
 import assert from 'node:assert/strict';
-import { test, until, UUID_V4, STUDENT, DOUBLE, firstHalfRecord } from './helpers.mjs';
+import { test, until, UUID_V4, firstHalfRecord, PLAYER1, PLAYER2 } from './helpers.mjs';
 // 後半（第 4～6 關）：同一個課次已完成前半的學生，下次進來直接從第 4 關開始。
 {
-  // 第 1 位玩家（STUDENT）登入的課次是 3，雙人第 2 位是 1：紀錄要記在各自的課次。
-  const P1 = STUDENT.student1_key, P2 = DOUBLE.student2_key;
-  const firstHalf = (mode, key = P1) => firstHalfRecord('TGame', { mode, day: key === P1 ? Number(STUDENT.student1_day) : Number(DOUBLE.student2_day) });
+  // 第 1 位玩家登入的課次是 3，雙人第 2 位是 1：紀錄要記在各自的課次。
+  const P1 = PLAYER1.key, P2 = PLAYER2.key;
+  const firstHalf = (mode, key = P1) => firstHalfRecord('TGame', { mode, day: key === P1 ? PLAYER1.day : PLAYER2.day });
   const reportOf = game => game === 'TGame_single'
     ? { [P1]: [firstHalf('single')] }
     : { [P1]: [firstHalf('double')], [P2]: [firstHalf('double', P2)] };
@@ -72,7 +72,7 @@ import { test, until, UUID_V4, STUDENT, DOUBLE, firstHalfRecord } from './helper
       } finally { await t.close(); }
     });
     test(`second-half ${game} 報表沒有前半或已有 stage 6：從第 1 關開始`, async ({ gamePage }) => {
-      const done = firstHalfRecord('TGame', { mode: game === 'TGame_single' ? 'single' : 'double', day: Number(STUDENT.student1_day), stats: { stage: 6 } });
+      const done = firstHalfRecord('TGame', { mode: game === 'TGame_single' ? 'single' : 'double', day: PLAYER1.day, stats: { stage: 6 } });
       for (const report of [{}, { [P1]: [firstHalf(done.mode), done], [P2]: [firstHalf(done.mode, P2)] }]) {
         const t = await gamePage(game, { report }); try {
           await t.ready(); assert.equal((await t.snapshot()).level, 1);

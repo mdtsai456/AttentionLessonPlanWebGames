@@ -20,14 +20,14 @@ const pageGlobals = {
   WebGameAuth: 'readonly',
   // shared/game-runtime.js
   WebGameRuntime: 'readonly',
+  // shared/games.js
+  WebGameGames: 'readonly',
   // shared/api.js
   WebGameApi: 'readonly',
   // shared/score-outbox.js
   WebGameOutbox: 'readonly',
   // shared/second-half.js
   WebGameSecondHalf: 'readonly',
-  // shared/session-timeout.js
-  WebGameSession: 'readonly',
   // shared/image-wait.js
   WebGameImageWait: 'readonly',
   // shared/audio.js
@@ -71,8 +71,8 @@ const browserModules = [
   'DAT_double/js/**/*.js',
   'DCCS_single/js/**/*.js',
   'DCCS_double/js/**/*.js',
-  'EFT_single/EFT_single.js',
-  'EFT_double/EFT_double.js',
+  'EFT/single.js',
+  'EFT/double.js',
   'shared/eft-*.js',
 ];
 

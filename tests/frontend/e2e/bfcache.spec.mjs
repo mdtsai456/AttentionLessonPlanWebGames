@@ -2,7 +2,7 @@
 /* global authProbe -- 測試自己掛在頁面 window 上的計數器，在 page.evaluate 裡讀 */
 import { test, expect } from "@playwright/test";
 import { DCCS_PAGE } from "../site.mjs";
-import { HOME_URL, STUDENT, loginAs, waitForPageScripts } from "./helpers.mjs";
+import { HOME_URL, STUDENT, loginAs, waitForPageScripts, withLogin, storedTokens, storedIdentity } from "./helpers.mjs";
 
 // Playwright 預設使用 --disable-back-forward-cache。舊版 headless 也不支援 bfcache。
 test.use({
@@ -92,20 +92,21 @@ for (const path of ['Select/index.html', DCCS_PAGE, 'DAT_double/DAT_double.html'
     const shows = await trackPageshow(page);
     await loginAs(page, path.startsWith('Teacher_platform/') ? TEACHER : path.includes('double') ? DOUBLE : STUDENT);
     await page.goto(path);
-    await expect.poll(() => page.evaluate(() => !!window.WebGameAuth?.active && !!window.WebGameRuntime)).toBe(true);
-    const token = await page.evaluate((double) => sessionStorage.getItem(double ? 'student2_token' : 'token'), path.includes('double'));
+    // 選遊戲頁、老師平台沒有 game-runtime.js（只載在遊戲頁），等功能腳本全部載完。
+    await waitForPageScripts(page);
+    const token = (await storedTokens(page)).at(-1);
     await page.goto('Home/index.html');
     await request.get(`/__test/revoke?token=${encodeURIComponent(token)}`);
     await page.goBack({ waitUntil: 'commit' });
     await expect.poll(() => shows).toContainEqual({ path: '/' + path, persisted: true });
     await expect(page).toHaveURL(HOME_URL);
-    expect(await page.evaluate(() => sessionStorage.getItem('token'))).toBeNull();
+    expect(await storedIdentity(page)).toBeNull();
   });
 }
 
 test('bfcache 等待後端驗證時凍結輸入、計時與成績，成功後保留狀態', async ({ page }) => {
   const shows = await trackPageshow(page);
-  await loginAs(page, { ...STUDENT, token: 'delayed', student1_token: 'delayed' });
+  await loginAs(page, withLogin(STUDENT, 0, { token: 'delayed' }));
   await page.goto('DAT_single/DAT_single.html');
   await expect.poll(() => page.evaluate(() => !!window.WebGameRuntime && !!window.WebGameApi)).toBe(true);
   await page.evaluate(() => {

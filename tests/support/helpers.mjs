@@ -1,51 +1,38 @@
 // 瀏覽器測試共用：登入資料、離開確認框、報表模擬、成績票檢查。
-// 身分要和假後端（server.mjs 的 FIXTURES）一致：student-token 是 G9_S99，student2-token 是 G8_S88。
+// 身分要和假後端（server.mjs 的 FIXTURES）一致：student-token 是 G9_S99，student2-token 是 G8_S88（PLAYER1、PLAYER2）。
 import { ticketMatches } from './ticket.mjs';
 
-// 欄位同 Home/app.js 的 storeStudentSession（單人登入）。
+// 兩位測試學生：假後端（server.mjs 的 FIXTURES）依 token 回的學生編號、個案編號，以及登入的課次。
+// 第 2 位的課次是 1，和第 1 位不同，測得出各自用自己的課次。
+export const PLAYER1 = { token: 'student-token', key: 'G9_S99', caseId: 'S99', day: 3 };
+export const PLAYER2 = { token: 'student2-token', key: 'G8_S88', caseId: 'S88', day: 1 };
+
+// 登入身分同 Home/app.js 的 storeStudentSession：只有 token、帳號、第幾天（#186）。
+// 年級、個案編號、場域與學生編號由 /auth/me 依 token 回應。
 export const STUDENT = {
-  user_role: 'student',
-  login_role: 'student',
-  game_mode: 'single',
-  token: 'student-token',
-  student1_token: 'student-token',
-  student1_key: 'G9_S99',
-  student1_case: 'S99',
-  student1_grade: 'G9',
-  student1_school: 'TEST',
-  student1_day: '3',
-  grade: 'G9',
-  caseId: 'S99',
-  school: 'TEST',
-  current_day: '3',
-  currentDay: '3',
+  role: 'student',
+  mode: 'single',
+  logins: [{ token: PLAYER1.token, account: 'S0099', currentDay: PLAYER1.day }],
 };
 
-// 雙人登入：第 2 位的課次是 1，和第 1 位不同，測得出各自用自己的課次。
 export const DOUBLE = {
-  ...STUDENT, game_mode: 'double',
-  student2_token: 'student2-token', student2_key: 'G8_S88',
-  student2_case: 'S88', student2_grade: 'G8', student2_school: 'TEST', student2_day: '1',
+  role: 'student',
+  mode: 'double',
+  logins: [...STUDENT.logins, { token: PLAYER2.token, account: 'S0088', currentDay: PLAYER2.day }],
 };
 
-// 欄位同 Home/app.js 的 storeTeacherSession。
-export const TEACHER = {
-  user_role: 'teacher',
-  login_role: 'teacher',
-  token: 'teacher-token',
-  teacher_id: '1',
-  teacher_name: '測試',
-  teacher_school: 'TEST',
-};
+// 同 Home/app.js 的 storeTeacherSession。
+export const TEACHER = { role: 'teacher', mode: 'teacher', logins: [{ token: 'teacher-token' }] };
 
 /**
- * 在頁面腳本執行前寫入登入資料，不經過 Home（要先裝假時鐘、或一載入就要控制頁面的測試用這個）。
- * target 是 page 或 browser context。API 和頁面同源（#198），就是假後端。
+ * 在頁面腳本執行前寫入登入身分（sessionStorage 的 webgame_identity，見 shared/login-share.js），不經過 Home
+ * （要先裝假時鐘、或一載入就要控制頁面的測試用這個）。target 是 page 或 browser context。
+ * API 和頁面同源（#198），就是假後端。
  */
-export async function storeSession(target, session) {
-  await target.addInitScript((values) => {
-    for (const [key, value] of Object.entries(values)) sessionStorage.setItem(key, value);
-  }, session);
+export async function storeSession(target, identity) {
+  await target.addInitScript((value) => {
+    sessionStorage.setItem('webgame_identity', value);
+  }, JSON.stringify(identity));
 }
 
 /** 遊戲內的離開確認框（shared/leave-confirm.js）。 */
@@ -54,7 +41,7 @@ export function leaveDialog(page) {
 }
 
 /**
- * 這個課次只完成前半的 stage 3 紀錄。day 要和登入的課次一致：STUDENT 是 3，DOUBLE 的第 2 位是 1。
+ * 這個課次只完成前半的 stage 3 紀錄。day 要和登入的課次一致：PLAYER1.day 是 3，PLAYER2.day 是 1。
  * stats 會併進 { stage: 3 }，其他欄位（startTime 等）直接覆寫。
  */
 export function firstHalfRecord(gameType, { mode = 'single', day = 3, stats = {}, ...rest } = {}) {

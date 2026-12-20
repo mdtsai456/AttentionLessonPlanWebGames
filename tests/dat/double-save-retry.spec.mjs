@@ -1,6 +1,6 @@
 // 雙人版：六關最終成績第一次送出失敗，人工重試成功後，「離開」與「返回遊戲大廳」都要能回選遊戲頁（#11）
 import assert from 'node:assert/strict';
-import { test, DOUBLE } from './helpers.mjs';
+import { test, PLAYER1 } from './helpers.mjs';
 
 const SAVED = '成績已儲存';
 const FAILED = '成績儲存失敗，請重試';
@@ -25,7 +25,7 @@ test.describe('雙人版最終存檔重試後可以離開', () => {
           const body = request.postDataJSON();
           const id = body.data.caseId;
           const count = sessionPosts.filter((post) => post.data.caseId === id && stageOf(post) === 6).length;
-          const failed = id === DOUBLE.student1_case && stageOf(body) === 6 && count === 1;
+          const failed = id === PLAYER1.caseId && stageOf(body) === 6 && count === 1;
           await route.fulfill({
             status: failed ? 500 : 201, contentType: 'application/json',
             headers: { 'Access-Control-Allow-Origin': '*' },
