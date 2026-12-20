@@ -10,7 +10,7 @@ const GAMES = [
   { name: "DAT_single", page: "DAT_single/DAT_single.html", save: "window.saveGameDataToBackend", started: "typeof playId !== 'undefined' && playId !== ''" },
   { name: "EFT_single", page: "EFT/single.html", save: "window.EFTSingle?.saveGameDataToBackend" },
   { name: "TGame_single", page: "TGame_single/index.html", save: "window.submitResult" },
-  { name: "IM_single", page: "IM_single/index.html", save: "window.submitResult" },
+  { name: "IM_single", page: "IM/single.html", save: "window.submitResult" },
 ];
 
 async function waitForGame(page, game) {

@@ -59,9 +59,9 @@ test('EFT_single：圖片載入失敗，重試後顯示錯誤與「重新載入�
 });
 
 test('IM_single：房間圖還沒載完不開局，載完才出題目卡', async ({ page }) => {
-  const scene = await holdRequests(page, '**/IM_single/img/scene/kitchen.png*');
+  const scene = await holdRequests(page, '**/IM/img/scene/kitchen.png*');
   await loginAs(page, STUDENT);
-  await page.goto('IM_single/index.html', { waitUntil: 'domcontentloaded' });
+  await page.goto('IM/single.html', { waitUntil: 'domcontentloaded' });
 
   await expect(overlay(page)).toContainText('正在載入圖片');
   await expect.poll(scene.count).toBeGreaterThan(0);

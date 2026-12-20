@@ -1,7 +1,7 @@
 // 漂浮泡泡、指令出擊離開時的存檔：送失敗或後端 10 秒沒回應要出現「成績還沒存好」，
 // 可以再試一次（同一個 submissionId）或放棄離開；不能卡在按鈕停用的畫面，也不能默默丟掉成績。
 // 勇闖迷宮的同一組情境在 tools/tgame-tests/suite.mjs。
-/* global passStage, state -- IM_single/app.js 的頂層變數與函式，在 page.evaluate 裡讀 */
+/* global passStage, state -- IM/app.js 的頂層變數與函式，在 page.evaluate 裡讀 */
 import { test, expect } from '@playwright/test';
 import { DOUBLE, STUDENT, loginAs, recordWrites } from './helpers.mjs';
 
@@ -200,7 +200,7 @@ async function openIm(page, mode) {
   const writes = await recordWrites(page);
   const control = await controlSaves(page, mode);
   await loginAs(page, STUDENT);
-  await page.goto('IM_single/index.html');
+  await page.goto('IM/single.html');
   await page.waitForFunction(() => typeof state !== 'undefined' && state.task && state.rooms.length);
   return { writes, control };
 }
@@ -225,7 +225,7 @@ test('IM：離開時存檔失敗會提示，再試一次成功才回選遊戲頁
 
   await confirmLeave(page);
   await expect(failedDialog(page)).toBeVisible();
-  expect(page.url()).toContain('IM_single');
+  expect(page.url()).toContain('IM/single.html');
 
   control.mode = 'ok';
   await retryButton(page).click();

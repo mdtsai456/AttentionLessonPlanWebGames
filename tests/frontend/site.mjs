@@ -15,12 +15,12 @@ export const GUARDED_PAGES = [
   "Tutorial/DAT_tutorial.html",
   "EFT/tutorial.html",
   "Tutorial/TGame_tutorial.html",
-  "Tutorial/InstructionGame_tutorial.html",
+  "IM/tutorial.html",
   DCCS_PAGE,
   "DAT_single/DAT_single.html",
   "EFT/single.html",
   "TGame_single/index.html",
-  "IM_single/index.html",
+  "IM/single.html",
 ];
 
 // 兩種模式共用的說明頁（<代號>/tutorial.html）：列在 GUARDED_PAGES、用單人登入測；

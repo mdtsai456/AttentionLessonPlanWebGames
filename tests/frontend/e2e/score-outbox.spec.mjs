@@ -127,7 +127,7 @@ const GAMES = [
   { name: 'DAT_single', page: 'DAT_single/DAT_single.html', save: 'window.saveGameDataToBackend', started: PLAY_ID_SET, session: STUDENT, count: 1 },
   { name: 'EFT_single', page: 'EFT/single.html', save: 'window.EFTSingle?.saveGameDataToBackend', started: "document.querySelectorAll('#bubble-field .bubble').length === 3", session: STUDENT, count: 1 },
   { name: 'TGame_single', page: 'TGame_single/index.html', save: 'window.submitResult', started: PLAY_ID_SET, session: STUDENT, count: 1 },
-  { name: 'IM_single', page: 'IM_single/index.html', save: 'window.submitResult', started: PLAY_ID_SET, session: STUDENT, count: 1 },
+  { name: 'IM_single', page: 'IM/single.html', save: 'window.submitResult', started: PLAY_ID_SET, session: STUDENT, count: 1 },
 ];
 const RESULT = { score: 3, wrong: 1, accuracy: 75, duration: 1000, stage: 3, levelAccuracy: '', avgReactionMs: 500, questionCount: 4, aimRatio: 0.5, focusMs: 500 };
 
