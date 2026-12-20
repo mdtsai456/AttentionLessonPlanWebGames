@@ -30,8 +30,7 @@
   }
 
   function gameText(item) {
-    const api = global.WebGameApi;
-    const game = api.GAMES.find((entry) => entry.id === api.mapGameId(item.gameType));
+    const game = global.WebGameGames.find((entry) => entry.id === item.gameType);
     const name = game ? game.name : item.gameType || "未知遊戲";
     const parts = [item.mode === "double" ? "雙人" : "單人"];
     if (Number.isFinite(item.stage)) parts.push(`第 ${item.stage} 關`);

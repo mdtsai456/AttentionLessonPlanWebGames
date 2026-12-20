@@ -5,35 +5,21 @@
 // 進度使用後端的當日場次。五款遊戲都是完成前 3 關為 50%，打完後段為 100%。
 // =============================================================================
 
-const { GAMES, emptyProgress, dayProgress, normalizeProgress } = WebGameApi;
+const GAMES = WebGameGames;
+const { emptyProgress, dayProgress, normalizeProgress } = WebGameApi;
 
-/** 雙人模式不包含指令出擊。 */
-const DUO_GAMES = GAMES.filter((game) => game.id !== "InstructionGame");
+/** 雙人模式只列有雙人版的遊戲（沒有指令出擊）。 */
+const DUO_GAMES = GAMES.filter((game) => game.double);
 
 /** 等待遮罩上稱呼另一位玩家。 */
 const PARTNER_NAME = { 1: "玩家二", 2: "玩家一" };
 
-const ROUTES = {
-  DCCS: {
-    single: "../Tutorial/DCCS_tutorial.html",
-    double: "../Tutorial/DCCS_double_tutorial.html",
-  },
-  DAT: {
-    single: "../Tutorial/DAT_tutorial.html",
-    double: "../Tutorial/DAT_double_tutorial.html",
-  },
-  EFT: {
-    single: "../Tutorial/EFT_tutorial.html",
-    double: "../Tutorial/EFT_double_tutorial.html",
-  },
-  TGame: {
-    single: "../Tutorial/TGame_tutorial.html",
-    double: "../Tutorial/TGame_double_tutorial.html",
-  },
-  // 雙人模式不含指令出擊（DUO_GAMES），所以沒有 double。
-  InstructionGame: {
-    single: "../Tutorial/InstructionGame_tutorial.html",
-  },
+// 選完遊戲先到該遊戲資料夾的說明頁 <代號>/tutorial.html，兩種模式共用（#189）。
+// 還沒搬進 <代號>/ 的遊戲先用 Tutorial/ 的舊說明頁，搬完一款刪一行。
+const OLD_TUTORIALS = {
+  DCCS: { single: "../Tutorial/DCCS_tutorial.html", double: "../Tutorial/DCCS_double_tutorial.html" },
+  DAT: { single: "../Tutorial/DAT_tutorial.html", double: "../Tutorial/DAT_double_tutorial.html" },
+  TGame: { single: "../Tutorial/TGame_tutorial.html", double: "../Tutorial/TGame_double_tutorial.html" },
 };
 
 // 模式只在這裡讀一次。require-student.js 驗證過，只會是 single 或 double。
@@ -282,8 +268,8 @@ function enterSelectedGame() {
 }
 
 function goToGame(gameId, doubleMode) {
-  const pages = ROUTES[gameId];
-  location.href = doubleMode ? pages.double : pages.single;
+  const old = OLD_TUTORIALS[gameId];
+  location.href = old ? old[doubleMode ? "double" : "single"] : `../${gameId}/tutorial.html`;
 }
 
 /** 讀取第 slot 位學生（1 或 2）當日的進度。 */
@@ -357,7 +343,7 @@ function unsentScores() {
 function unsentLabel({ status, payload }) {
   const data = payload.data;
   const code = String(payload.lessonId || "").split("_").pop();
-  const game = GAMES.find((item) => item.id === WebGameApi.mapGameId(code));
+  const game = GAMES.find((item) => item.id === code);
   const played = Number.isFinite(Number(data.endTime)) ? new Date(Number(data.endTime)).toLocaleString("zh-TW", { hour12: false }) : "時間不明";
   const mode = data.mode === "double" ? "雙人" : "單人";
   return `${UNSENT_STATUS[status]}：${game ? game.name : payload.lessonId || "未知遊戲"}（${mode}）・${data.school || "--"} ${data.grade || "--"} ${data.caseId || "--"}・第 ${data.currentDay ?? "--"} 天・${played}`;

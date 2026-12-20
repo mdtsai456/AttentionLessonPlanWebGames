@@ -31,7 +31,7 @@ async function load({ storage = { ...SINGLE }, respond = () => null } = {}) {
   };
   const document = {
     currentScript: { src: 'https://example.test/shared/require-student.js', dataset: { mode: 'select', role: 'student' } },
-    documentElement: { style: {}, inert: false }, readyState: 'complete', querySelectorAll: () => [],
+    documentElement: { style: {}, inert: false, dataset: {} }, readyState: 'complete', querySelectorAll: () => [],
   };
   const window = {
     location: { href: 'https://example.test/Select/index.html', pathname: '/Select/index.html', hostname: 'example.test', origin: 'https://example.test', replace: (url) => replaced.push(url) },

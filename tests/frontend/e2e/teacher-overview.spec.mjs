@@ -128,7 +128,7 @@ test("反應時間要先選一款遊戲；指令出擊改稱平均任務用時",
   await expect(headline).toContainText("第二個月 1.60 秒");
   await expect(headline).toContainText("▼ 變快 20.0%");
 
-  await page.selectOption("#overview-game", "InstructionGame");
+  await page.selectOption("#overview-game", "IM");
   await expect(reaction).toHaveText("平均任務用時");
 
   // 切回全部遊戲時，反應時間不適用，回到正確率。

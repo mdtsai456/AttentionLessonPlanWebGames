@@ -1,6 +1,6 @@
 # 指令出擊
 
-對齊 Unity 的 Instruction Memory。玩家在隨機房間裡移動，靠近門或物品後執行拿取、放下或走進指定房間。選單代號是 `InstructionGame`，成績 `lessonId` 是 `1140908_IM`。後端若把遊戲記成 `IM`，選單與老師後台會把它對回指令出擊。
+對齊 Unity 的 Instruction Memory。玩家在隨機房間裡移動，靠近門或物品後執行拿取、放下或走進指定房間。選單、資料夾與成績代號都是 `IM`，成績 `lessonId` 是 `1140908_IM`。
 
 只有單人版，雙人選單不會出現這個遊戲。
 
@@ -35,9 +35,9 @@
 
 | 路徑 | 用途 |
 | --- | --- |
-| `index.html` | 遊戲畫面 |
+| `single.html` | 遊戲畫面（只有單人版） |
 | `app.js` | 地圖、指令、移動、背包與成績 |
 | `style.css` | 版面 |
+| `tutorial.html` | 說明頁 |
 | `img/` | 角色、房間與物品 |
 
-說明頁在 `Tutorial/InstructionGame_tutorial.html`。

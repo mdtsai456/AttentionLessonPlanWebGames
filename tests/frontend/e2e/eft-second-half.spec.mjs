@@ -43,7 +43,7 @@ async function openSingle(page, { records = [firstHalfRecord('EFT')], failFirst 
   await mockReport(page, { [STUDENT_KEY]: records });
   await loginAs(page, STUDENT);
   await page.clock.install();
-  await page.goto('EFT_single/EFT_single.html');
+  await page.goto('EFT/single.html');
   await expect(page.locator('#bubble-field .bubble')).toHaveCount(3);
   return writes;
 }
@@ -192,7 +192,7 @@ async function openDouble(page, { reports }) {
   await mockReport(page, reports);
   await loginAs(page, DOUBLE);
   await page.clock.install();
-  await page.goto('EFT_double/EFT_double.html');
+  await page.goto('EFT/double.html');
   await expect(page.locator('.player-1 [data-ui="bubble-field"] .bubble')).toHaveCount(3);
   await expect(page.locator('.player-2 [data-ui="bubble-field"] .bubble')).toHaveCount(3);
   return writes;
