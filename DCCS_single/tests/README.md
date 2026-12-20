@@ -11,7 +11,7 @@ npm test
 
 測試會自動啟動本機靜態伺服器，使用假的登入資料、攔截登入驗證（`/api/auth/me`）、成績開局票（`/api/sessions/ticket`）與成績 POST。測試不會寫入正式後端或資料庫。共用的登入設定與關卡推進工具在 `helpers.mjs`。
 
-引擎單元測試（出題、整場關卡推進、按鍵計數）不需要瀏覽器，單人與雙人兩份引擎都會驗。同一個指令也跑 HUD 進度條左右位置（`hud.test.mjs`）與 `resolveCurrentDay` 用台灣時間判斷「今天」（`lobby.test.mjs`）：
+引擎單元測試（出題、整場關卡推進、按鍵計數）不需要瀏覽器，單人與雙人兩份引擎都會驗。同一個指令也跑 HUD 進度條左右位置（`hud.test.mjs`）：
 
 ```bash
 npm run test:unit

@@ -341,9 +341,9 @@ def main(argv: list[str] | None = None) -> None:
     target_db = select_database(args, allow_prod=True)
     rows = _read_input(kind, positional[1] if len(positional) == 2 else "-")
 
-    from db import get_write_connection
+    from db import get_connection
 
-    with get_write_connection() as connection:
+    with get_connection(write=True) as connection:
         try:
             plan, credentials = import_rows(connection, kind, rows, dry_run=dry_run)
         except RosterError as exc:
