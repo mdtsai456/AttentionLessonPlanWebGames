@@ -72,14 +72,10 @@ export class Track {
     this._valveShape = null;
     this._valveObject = null;
 
-    // 按鍵時間以 target.ageMs 為共同基準，每次出題時重置。ageMs 是遊戲內時間，
+    // 每道閥第一次按鍵的時間，以 target.ageMs 為共同基準，每次出題時重置。ageMs 是遊戲內時間，
     // 不要改用牆上時鐘：分頁在背景或暫停的時間不能算進按鍵時間。
-    this._shapePressCount = 0;
     this._shapeFirstPressAgeMs = null;
-    this._shapeLastPressAgeMs = null;
-    this._objectPressCount = 0;
     this._objectFirstPressAgeMs = null;
-    this._objectLastPressAgeMs = null;
 
     this._warnedNoTrial = false;
     this._retryTimer = 0;
@@ -128,12 +124,8 @@ export class Track {
   }
 
   _resetPressTracking() {
-    this._shapePressCount = 0;
     this._shapeFirstPressAgeMs = null;
-    this._shapeLastPressAgeMs = null;
-    this._objectPressCount = 0;
     this._objectFirstPressAgeMs = null;
-    this._objectLastPressAgeMs = null;
   }
 
   _spawnTrial() {
@@ -198,13 +190,9 @@ export class Track {
 
     const isShape = valve.kind === 'shape';
     const firstPressAgeMs = isShape ? this._shapeFirstPressAgeMs : this._objectFirstPressAgeMs;
-    const lastPressAgeMs = isShape ? this._shapeLastPressAgeMs : this._objectLastPressAgeMs;
-    const pressCount = isShape ? this._shapePressCount : this._objectPressCount;
 
     // 不記 rtMs（目標出生到判定）：它由 Z_SPAWN／TARGET_SPEED 決定，每題都一樣。
-    const settleMs = lastPressAgeMs === null ? null : Math.round(target.ageMs - lastPressAgeMs);
     const firstInputMs = firstPressAgeMs === null ? null : Math.round(firstPressAgeMs);
-    const slotsRotated = pressCount;
 
     const optionCount = isShape ? this._trialShapeCount : this._trialObjectCount;
 
@@ -217,9 +205,7 @@ export class Track {
       targetId,
       answerId: answer.id,
       correct,
-      settleMs,
       firstInputMs,
-      slotsRotated,
     });
 
     if (!correct) this._trialAllCorrect = false;
@@ -321,17 +307,13 @@ export class Track {
     this._finishTrialIfJudged(target);
 
     // 本幀按鍵在判定之後才記錄：它們下一幀才開始轉，不影響本幀答案，
-    // 也就不能算進剛判定那道閥的 slotsRotated／settleMs／firstInputMs。
+    // 也就不能算進剛判定那道閥的 firstInputMs。
     // 時間以移動後的 target.ageMs 為準，與判定共用時間基準。
-    if (this._valveShape && shapePresses > 0) {
-      this._shapePressCount += shapePresses;
-      if (this._shapeFirstPressAgeMs === null) this._shapeFirstPressAgeMs = target.ageMs;
-      this._shapeLastPressAgeMs = target.ageMs;
+    if (this._valveShape && shapePresses > 0 && this._shapeFirstPressAgeMs === null) {
+      this._shapeFirstPressAgeMs = target.ageMs;
     }
-    if (this._valveObject && objectPresses > 0) {
-      this._objectPressCount += objectPresses;
-      if (this._objectFirstPressAgeMs === null) this._objectFirstPressAgeMs = target.ageMs;
-      this._objectLastPressAgeMs = target.ageMs;
+    if (this._valveObject && objectPresses > 0 && this._objectFirstPressAgeMs === null) {
+      this._objectFirstPressAgeMs = target.ageMs;
     }
 
     if (this._valveShape && shapePresses > 0) this._valveShape.step(shapePresses);

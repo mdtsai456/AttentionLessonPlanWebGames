@@ -242,15 +242,19 @@ export async function watchTracks(page, mode) {
     .toBe(mode === 'double' ? 2 : 1);
 }
 
-/** 每個 Track 目前的遊戲時間、關卡、這題轉了幾格與已記錄的題數。 */
+/** 每個 Track 目前的遊戲時間、關卡、這題兩道閥轉了幾格與已記錄的判定數。 */
 export function trackStates(page) {
-  return page.evaluate(() => [...window.watchedTracks].map((track) => ({
-    elapsed: track.elapsed,
-    level: track.currentLevelNo,
-    shapePresses: track._shapePressCount,
-    objectPresses: track._objectPressCount,
-    rows: track.stats.rows().length,
-  })));
+  return page.evaluate(() => {
+    // 轉完的格數加上還在排的格數。換題時輪盤重建、從 0 算起。
+    const turns = (valve) => (valve ? valve._settledSteps + valve.pendingSteps : 0);
+    return [...window.watchedTracks].map((track) => ({
+      elapsed: track.elapsed,
+      level: track.currentLevelNo,
+      shapeTurns: turns(track._valveShape),
+      objectTurns: turns(track._valveObject),
+      rows: track.stats.rows().length,
+    }));
+  });
 }
 
 /**
