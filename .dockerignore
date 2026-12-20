@@ -1,0 +1,6 @@
+# 不進映像的檔案。Railway 從 GitHub 拿原始碼，本來就沒有這些；本機 docker build 時才用得到。
+.git
+**/.venv
+**/node_modules
+**/__pycache__
+**/.env
