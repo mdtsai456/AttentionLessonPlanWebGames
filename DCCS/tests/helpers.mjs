@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 export const FULL_LENGTH = process.env.DCCS_FULL_LENGTH === '1';
 export const LEVEL_SECONDS = FULL_LENGTH ? 60 : 10;
 export const QUERY = FULL_LENGTH ? '' : '?sessionSeconds=60';
-export const SUBMIT_PATH = '/__test__/api/sessions';
+// 成績送到同源的 /api/sessions，由 setup() 的 route 回應（和登入驗證、拿票一樣）。
+export const SUBMIT_PATH = '/api/sessions';
 export const screenshotPath = (name) => fileURLToPath(new URL(`../../.context/${name}.png`, import.meta.url));
 
 // 一關的時間加上等待題目離場的餘裕。機器忙時影格變慢，遊戲時間會落後實際時間，所以抓寬一點。
@@ -19,7 +20,7 @@ const STUDENTS = {
 };
 
 /**
- * 寫入大廳登入資料、攔截登入驗證，並把成績送出位址改到可攔截的同源路徑。
+ * 寫入大廳登入資料，並攔截登入驗證、拿票與送成績。
  * @param {import('@playwright/test').Page} page
  * @param {'single' | 'double'} mode
  * @param {{delayMs?: number, fail?: boolean, hang?: boolean, hold?: boolean}} [submitOptions]
@@ -33,13 +34,12 @@ export async function setup(page, mode, submitOptions = {}) {
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
 
-  await page.addInitScript(({ mode, submitPath }) => {
+  await page.addInitScript((mode) => {
     // Home 登入時存的身分（shared/login-share.js）；學生的年級、代號、學校由下面的 /auth/me 回應。
     const logins = [{ token: 'token-1', account: 'T0001', currentDay: 1 }];
     if (mode === 'double') logins.push({ token: 'token-2', account: 'T0002', currentDay: 1 });
     window.sessionStorage.setItem('webgame_identity', JSON.stringify({ role: 'student', mode, logins }));
-    window.DCCS_SUBMIT_URL = submitPath;
-  }, { mode, submitPath: SUBMIT_PATH });
+  }, mode);
 
   await page.route('**/api/auth/me', async (route) => {
     const token = (route.request().headers().authorization || '').replace(/^Bearer /, '');

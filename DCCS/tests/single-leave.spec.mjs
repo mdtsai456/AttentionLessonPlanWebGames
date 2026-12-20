@@ -147,7 +147,7 @@ test.describe('單人版 離開：先確認，確定後才存檔', () => {
     const { posts, pageErrors } = await setup(page, 'single', { delayMs: 3000 });
     const aborted = [];
     page.on('requestfailed', (request) => {
-      if (request.url().includes(SUBMIT_PATH)) aborted.push(request.failure()?.errorText);
+      if (new URL(request.url()).pathname === SUBMIT_PATH) aborted.push(request.failure()?.errorText);
     });
     await page.goto('/DCCS/single.html?sessionSeconds=5');
     await page.locator('.dccs-level-continue:not([data-break])').click();

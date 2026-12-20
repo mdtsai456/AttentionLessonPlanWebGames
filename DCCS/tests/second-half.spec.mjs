@@ -7,6 +7,7 @@ import {
   LEVEL_SECONDS,
   LEVEL_TIMEOUT,
   QUERY,
+  SUBMIT_PATH,
   answerLeave,
   drive,
   pendingResults,
@@ -326,7 +327,7 @@ test('單人版 第 3 關成績還在這台電腦：先補送完才查報表，�
   const resent = [];
   let saved = false;
   // 後註冊的 route 優先：補送慢一點，報表若沒等補送，一定先回來。
-  await page.route('**/__test__/api/sessions', async (route) => {
+  await page.route(`**${SUBMIT_PATH}`, async (route) => {
     resent.push(route.request().postDataJSON());
     await new Promise((resolve) => setTimeout(resolve, 1500));
     saved = true;
