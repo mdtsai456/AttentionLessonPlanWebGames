@@ -911,8 +911,8 @@ postMessage 傳遞受試者資料，只需把使用者導過來。`returnToLobby
 自己跑一場」的殼，只負責蒐集受試者資料，遊戲本身一行都不做：
 
 1. 用 `lobby.js` 的 `readLobbySession()` 讀登入時寫進 `sessionStorage` 的受試者
-   資料（見 4.13c），不讀 URL、不顯示輸入表單。`game_mode` 是雙人且有第二位
-   就轉到 `DCCS_double/index.html`；沒有登入資料，或 `grade`、`caseId`、`school`、
+   資料（見 4.13c），不讀 URL、不顯示輸入表單（雙人由選遊戲頁直接開
+   `DCCS_double/index.html`，不經過這裡）。沒有登入資料，或 `grade`、`caseId`、`school`、
    `currentDay` 缺任何一項，就回登入頁（`Home/index.html`）。
 2. 用 `shared/second-half.js` 的 `startStage` 決定起始關（同一個課次已完成前半就從
    第 4 關開始，見 README），查之前先等這台電腦的暫存補送完（`flushPendingResults`，最多 3 秒）。

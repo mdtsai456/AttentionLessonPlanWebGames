@@ -4,7 +4,7 @@ name: 相依套件弱點檢查
 # GitHub 會寄失敗通知。改到相依套件的 PR 也會跑，免得把有弱點的版本合進來。
 #
 # - backend：uv audit 查 uv.lock（含 dev 群組；正式站只裝 requirements.txt，但兩者由 uv.lock 匯出）。
-# - 前端測試工具：四個資料夾各跑 npm audit。只是測試用的套件，不會部署到正式站。
+# - 前端工具：根目錄（ESLint）與四個測試資料夾各跑 npm audit。只是檢查與測試用的套件，不會部署到正式站。
 #
 # 查到弱點時：升級套件修掉。暫時修不了的，在指令加 --ignore <ID>（uv）並寫明原因與期限。
 
@@ -57,6 +57,7 @@ jobs:
       fail-fast: false
       matrix:
         directory:
+          - .
           - tests
           - tests/frontend
           - DCCS_single/tests

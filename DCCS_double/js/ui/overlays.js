@@ -600,64 +600,6 @@ function buildOverlay(extraClassName, innerHTML) {
   return overlay;
 }
 
-/** 供雙人模式等外部畫面使用，確保已注入 .dccs-* 樣式。 */
-export function ensureOverlayStyles() {
-  injectStyleOnce();
-}
-
-/**
- * 在指定元素中建立單頁操作說明的 DOM，不處理顯示與互動。
- * 單人模式由 showTutorial() 呼叫。雙人模式直接呼叫此函式，建立共用教學畫面，避免兩側分別顯示。
- *
- * @param {HTMLElement} element 目標容器，原內容會被清除
- * @param {object} content 見 showTutorial 的 content 參數
- */
-export function renderTutorialInto(element, content) {
-  injectStyleOnce();
-  element.replaceChildren();
-  if (!content) return;
-
-  const headerEl = document.createElement('header');
-  headerEl.className = 'dccs-tutorial-header';
-
-  const eyebrowEl = document.createElement('span');
-  eyebrowEl.className = 'dccs-tutorial-eyebrow';
-  eyebrowEl.textContent = '操作說明';
-  headerEl.appendChild(eyebrowEl);
-
- 
-
-  const leadEl = document.createElement('p');
-  leadEl.className = 'dccs-tutorial-lead';
-  leadEl.textContent = content.lead || '';
-  headerEl.appendChild(leadEl);
-  element.appendChild(headerEl);
-
-  const rowsEl = document.createElement('div');
-  rowsEl.className = 'dccs-tutorial-rows';
-  for (const row of content.rows || []) {
-    rowsEl.appendChild(buildTutorialRowElement(row));
-  }
-  element.appendChild(rowsEl);
-
-  const answerEl = document.createElement('div');
-  answerEl.className = 'dccs-tutorial-answer';
-
-  const answerLabelEl = document.createElement('strong');
-  answerLabelEl.textContent = '怎麼作答';
-  answerEl.appendChild(answerLabelEl);
-
-  const answerTextEl = document.createElement('p');
-  answerTextEl.textContent = content.answer || '';
-  answerEl.appendChild(answerTextEl);
-  element.appendChild(answerEl);
-
-  const reassuranceEl = document.createElement('p');
-  reassuranceEl.className = 'dccs-tutorial-reassurance';
-  reassuranceEl.textContent = content.reassurance || '';
-  element.appendChild(reassuranceEl);
-}
-
 function buildTutorialRowElement(row) {
   const rowEl = document.createElement('div');
   rowEl.className = 'dccs-tutorial-row';
