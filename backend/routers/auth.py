@@ -26,7 +26,6 @@ from auth import (
     is_usable_password_hash,
     verify_password,
 )
-from errors import db_error
 from models import (
     StudentLoginRequest,
     StudentLoginResponse,
@@ -117,11 +116,7 @@ def _authenticate(role: str, fetch, account_name: str, password: str) -> dict:
     try:
         # 同一個帳號的檢查、驗證、記錄要一氣呵成，否則同時送來的請求會繞過次數限制。
         with login_throttle.attempt(role, account_name):
-            try:
-                account = _lookup(fetch, account_name)
-            except Exception as exc:
-                raise db_error(exc) from exc
-
+            account = _lookup(fetch, account_name)
             _check_password(role, account_name, account, password)
     except login_throttle.LockedOut as exc:
         raise _too_many_attempts(role, exc.retry_after) from None
@@ -163,13 +158,10 @@ def teacher_login(payload: TeacherLoginRequest) -> TeacherLoginResponse:
 
     token = generate_token()
     expires_at = datetime.now(timezone.utc) + TOKEN_TTL
-    try:
-        # 新登入接手：同帳號原本的登入失效（見 docs/adr/0005-block-duplicate-login.md）。
-        writes.replace_login_session(
-            token, "teacher", expires_at, teacher_id=teacher["teacher_id"]
-        )
-    except Exception as exc:
-        raise db_error(exc) from exc
+    # 新登入接手：同帳號原本的登入失效（見 docs/adr/0005-block-duplicate-login.md）。
+    writes.replace_login_session(
+        token, "teacher", expires_at, teacher_id=teacher["teacher_id"]
+    )
 
     return TeacherLoginResponse(
         token=token,
@@ -187,14 +179,11 @@ def student_login(payload: StudentLoginRequest) -> StudentLoginResponse:
 
     token = generate_token()
     expires_at = datetime.now(timezone.utc) + TOKEN_TTL
-    try:
-        # 新登入接手：同帳號原本的登入失效（見 docs/adr/0005-block-duplicate-login.md）。
-        writes.replace_login_session(
-            token, "student", expires_at,
-            grade=student["grade"], case_id=student["case_id"], school=student["school"],
-        )
-    except Exception as exc:
-        raise db_error(exc) from exc
+    # 新登入接手：同帳號原本的登入失效（見 docs/adr/0005-block-duplicate-login.md）。
+    writes.replace_login_session(
+        token, "student", expires_at,
+        grade=student["grade"], case_id=student["case_id"], school=student["school"],
+    )
 
     return _student_login_response(student, token, expires_at)
 
@@ -242,13 +231,10 @@ def student_pair_login(payload: StudentPairLoginRequest) -> StudentPairLoginResp
 
     expires_at = datetime.now(timezone.utc) + TOKEN_TTL
     tokens = [generate_token() for _ in students]
-    try:
-        # 新登入接手兩位，在同一個交易內完成（見 docs/adr/0005-block-duplicate-login.md）。
-        writes.replace_student_login_sessions(
-            [(token, *key) for token, key in zip(tokens, keys)], expires_at
-        )
-    except Exception as exc:
-        raise db_error(exc) from exc
+    # 新登入接手兩位，在同一個交易內完成（見 docs/adr/0005-block-duplicate-login.md）。
+    writes.replace_student_login_sessions(
+        [(token, *key) for token, key in zip(tokens, keys)], expires_at
+    )
 
     return StudentPairLoginResponse(
         students=[
@@ -263,10 +249,7 @@ def logout(authorization: str | None = Header(default=None)) -> None:
     token = extract_bearer_token(authorization)
     if token is None:
         return
-    try:
-        writes.delete_login_session(token)
-    except Exception as exc:
-        raise db_error(exc) from exc
+    writes.delete_login_session(token)
 
 
 @router.get("/api/auth/me")
@@ -303,14 +286,10 @@ def heartbeat(response: Response, authorization: str | None = Header(default=Non
     response.headers["Cache-Control"] = "no-store"
     token = extract_bearer_token(authorization)
     now = datetime.now(timezone.utc)
-    try:
-        extended = writes.extend_login_session(
-            token, now, SESSION_IDLE_TIMEOUT, SESSION_MAX_LIFETIME
-        )
-        row = queries.fetch_login_session(token) if extended else None
-    except Exception as exc:
-        raise db_error(exc) from exc
-
+    extended = writes.extend_login_session(
+        token, now, SESSION_IDLE_TIMEOUT, SESSION_MAX_LIFETIME
+    )
+    row = queries.fetch_login_session(token) if extended else None
     if row is None:
         raise _session_expired()
     expires_at = row["expires_at"]

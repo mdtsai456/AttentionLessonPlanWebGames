@@ -23,7 +23,6 @@ from models import (
     TeacherStudentsResponse,
     UnlockLoginResponse,
 )
-from errors import db_error
 from routers.identity import Identity, require_same_school, require_teacher
 from routers.students import build_student_list_items, parse_student_key
 
@@ -41,11 +40,7 @@ if not unlock_log.handlers:
 @router.get("/api/schools", response_model=SchoolListResponse)
 def list_schools(_: Identity = Depends(require_teacher)) -> SchoolListResponse:
     """回傳場域清單。需要老師登入；沒有場域時回傳 200 與空陣列。"""
-    try:
-        rows = queries.fetch_schools()
-    except Exception as exc:
-        raise db_error(exc) from exc
-
+    rows = queries.fetch_schools()
     return SchoolListResponse(
         schools=[
             SchoolItem(school=row["school"], displayName=row["display_name"])
@@ -61,11 +56,7 @@ def list_teachers(
     """回傳自己場域的老師清單。別的場域（包含不存在的場域）一律 403。"""
     school = school.strip()
     require_same_school(identity, school)
-    try:
-        rows = queries.fetch_teachers(school)
-    except Exception as exc:
-        raise db_error(exc) from exc
-
+    rows = queries.fetch_teachers(school)
     return TeacherListResponse(
         school=school,
         teachers=[
@@ -83,11 +74,7 @@ def list_my_students(
     身分僅由 token 決定，不接受路徑或查詢參數指定其他身分。
     前端登入後使用此端點，取代需提供 teacherId 的 /api/teachers/{teacherId}/students。
     """
-    try:
-        rows = queries.fetch_students(identity.school)
-    except Exception as exc:
-        raise db_error(exc) from exc
-
+    rows = queries.fetch_students(identity.school)
     students = build_student_list_items(rows)
     return TeacherStudentsResponse(
         teacherId=identity.teacher_id,
@@ -111,10 +98,7 @@ def unlock_student_login(
     場域只取自老師的 token：別的場域的學生一律查無此人。
     """
     grade, case_id = parse_student_key(student_key)
-    try:
-        account = queries.fetch_student_account(grade, case_id, identity.school)
-    except Exception as exc:
-        raise db_error(exc) from exc
+    account = queries.fetch_student_account(grade, case_id, identity.school)
     if not account:
         raise HTTPException(status_code=404, detail="查無此學生")
 
@@ -138,16 +122,10 @@ def list_teacher_students(
     if identity.teacher_id != teacher_id:
         raise HTTPException(status_code=403, detail="無權查看其他場域資料")
 
-    try:
-        teacher = queries.fetch_teacher(teacher_id)
-        if teacher is None:
-            raise HTTPException(status_code=404, detail="查無此老師")
-        rows = queries.fetch_students(teacher["school"])
-    except HTTPException:
-        raise
-    except Exception as exc:
-        raise db_error(exc) from exc
-
+    teacher = queries.fetch_teacher(teacher_id)
+    if teacher is None:
+        raise HTTPException(status_code=404, detail="查無此老師")
+    rows = queries.fetch_students(teacher["school"])
     students = build_student_list_items(rows)
     return TeacherStudentsResponse(
         teacherId=teacher["teacher_id"],

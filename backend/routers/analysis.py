@@ -20,7 +20,6 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 
 import queries
-from errors import db_error
 from converters import format_optional_datetime
 from models import AnalysisExport, AnalysisRecord, AnalysisStudent
 from routers.students import build_game_stats, session_fields_from_row
@@ -95,19 +94,14 @@ def export_records(probe_id: str, request: Request, response: Response) -> Analy
         )
         raise
 
-    try:
-        teacher = queries.fetch_teacher_by_account(account)
-        if teacher is None:
-            access_log.warning("拒絕：查無老師 ip=%s account=%s", _caller(request), account)
-            raise _hidden()
-        school = teacher["school"]
-        roster = queries.fetch_students(school)
-        rows = queries.fetch_school_session_rows(school)
-        grouped = group_by_student(rows, queries.fetch_stats_for_rows(rows))
-    except HTTPException:
-        raise
-    except Exception as exc:
-        raise db_error(exc) from exc
+    teacher = queries.fetch_teacher_by_account(account)
+    if teacher is None:
+        access_log.warning("拒絕：查無老師 ip=%s account=%s", _caller(request), account)
+        raise _hidden()
+    school = teacher["school"]
+    roster = queries.fetch_students(school)
+    rows = queries.fetch_school_session_rows(school)
+    grouped = group_by_student(rows, queries.fetch_stats_for_rows(rows))
 
     # 名冊在前（含沒玩過的）；有場次但不在名冊的學生接在後面，不讓資料無聲消失。
     keys = [(s["grade"], s["case_id"]) for s in roster]

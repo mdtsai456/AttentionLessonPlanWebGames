@@ -22,7 +22,6 @@ import sys
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 
 import queries
-from errors import db_error
 from models import AssetServiceLoginResponse, AssetServiceStudent, TeacherLoginRequest
 from routers.auth import authenticate_teacher
 from service_key import caller, configured_key, key_matches
@@ -72,10 +71,7 @@ def asset_login(
         )
         raise
 
-    try:
-        students = queries.fetch_student_accounts(teacher["school"])
-    except Exception as exc:
-        raise db_error(exc) from exc
+    students = queries.fetch_student_accounts(teacher["school"])
 
     access_log.info(
         "核對成功 ip=%s account=%s school=%s students=%d",

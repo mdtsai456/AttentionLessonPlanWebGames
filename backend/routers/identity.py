@@ -15,7 +15,6 @@ from datetime import datetime, timezone
 from fastapi import Depends, Header, HTTPException
 
 import queries
-from errors import db_error
 
 
 # 每次 raise 都要建新的例外物件：重複 raise 同一個模組層級實例，Python 會把每次的
@@ -51,11 +50,7 @@ def get_current_identity(authorization: str | None = Header(default=None)) -> Id
     if token is None:
         raise _not_authenticated()
 
-    try:
-        row = queries.fetch_login_session(token)
-    except Exception as exc:
-        raise db_error(exc) from exc
-
+    row = queries.fetch_login_session(token)
     if row is None:
         raise _not_authenticated()
 
@@ -66,10 +61,7 @@ def get_current_identity(authorization: str | None = Header(default=None)) -> Id
         raise _not_authenticated()
 
     if row["subject_type"] == "teacher":
-        try:
-            teacher = queries.fetch_teacher(row["teacher_id"])
-        except Exception as exc:
-            raise db_error(exc) from exc
+        teacher = queries.fetch_teacher(row["teacher_id"])
         if teacher is None:
             raise _not_authenticated()
         return Identity(

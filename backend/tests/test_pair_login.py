@@ -10,6 +10,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
+import pymysql
 import pytest
 from fastapi.testclient import TestClient
 
@@ -133,7 +134,7 @@ def test_busy_server_is_503_with_the_player(api, fake_db):
 
 def test_database_failure_on_takeover_is_a_generic_500(api, monkeypatch):
     def boom(grants, expires_at):
-        raise RuntimeError("Access denied for user 'game_writer'@'10.0.0.1'")
+        raise pymysql.OperationalError(1045, "Access denied for user 'game_writer'@'10.0.0.1'")
 
     monkeypatch.setattr(writes, "replace_student_login_sessions", boom, raising=False)
 

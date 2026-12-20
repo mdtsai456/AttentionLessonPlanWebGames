@@ -35,7 +35,6 @@ from converters import (
     normalize_game_type_for_db,
     normalize_game_type_from_db,
 )
-from errors import db_error
 from models import (
     RejectedScoreItem,
     RejectedScoreListResponse,
@@ -172,9 +171,7 @@ def report_rejected_score(
         if exc.args and exc.args[0] == 1452:
             # 學生在請求途中被刪除：token 驗過了，正常走不到。
             raise HTTPException(status_code=400, detail="找不到這位學生") from exc
-        raise db_error(exc) from exc
-    except Exception as exc:
-        raise db_error(exc) from exc
+        raise
     rejection_log.info(
         "收到被退回的成績回報：school=%s grade=%s caseId=%s submissionId=%s",
         school, grade, case_id, submission_id,
@@ -185,10 +182,7 @@ def report_rejected_score(
 @router.get("/api/me/rejected-scores", response_model=RejectedScoreListResponse)
 def list_rejected_scores(identity: Identity = Depends(require_teacher)) -> RejectedScoreListResponse:
     """登入老師所屬場域還沒處理的被退回成績。場域只取自 token。"""
-    try:
-        rows, total = queries.fetch_open_rejected_scores(identity.school, MAX_LISTED)
-    except Exception as exc:
-        raise db_error(exc) from exc
+    rows, total = queries.fetch_open_rejected_scores(identity.school, MAX_LISTED)
     return RejectedScoreListResponse(
         school=identity.school,
         total=total,
@@ -217,13 +211,10 @@ def resolve_rejected_score(
     rejection_id: int, identity: Identity = Depends(require_teacher)
 ) -> ResolveRejectedScoreResponse:
     """老師處理完（例如已在那台電腦下載 JSON、補登或確認不必補）後標記，從清單拿掉。"""
-    try:
-        resolved = writes.resolve_rejected_score(
-            rejection_id, identity.school, identity.teacher_id,
-            datetime.now(timezone.utc).replace(tzinfo=None),
-        )
-    except Exception as exc:
-        raise db_error(exc) from exc
+    resolved = writes.resolve_rejected_score(
+        rejection_id, identity.school, identity.teacher_id,
+        datetime.now(timezone.utc).replace(tzinfo=None),
+    )
     if resolved is None:
         raise HTTPException(status_code=404, detail="查無這筆紀錄")
     if resolved:

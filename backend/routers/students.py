@@ -31,7 +31,6 @@ from models import (
     TrendItem,
     TrendPoint,
 )
-from errors import db_error
 from routers.identity import (
     Identity,
     get_current_identity,
@@ -246,11 +245,7 @@ def list_students(
     if normalized_school != identity.school:
         raise HTTPException(status_code=403, detail="無權查看其他場域資料")
 
-    try:
-        rows = queries.fetch_students(normalized_school)
-    except Exception as exc:
-        raise db_error(exc) from exc
-
+    rows = queries.fetch_students(normalized_school)
     items = build_student_list_items(rows)
 
     return StudentListResponse(
@@ -275,17 +270,13 @@ def list_student_sessions(
     grade, case_id = parse_student_key(student_key)
     require_own_student_or_same_school_teacher(identity, grade, case_id, school)
 
-    try:
-        rows = queries.fetch_assessment_rows(
-            grade,
-            case_id,
-            school,
-            normalize_game_type_for_db(game_type),
-            normalize_mode_for_db(mode),
-        )
-    except Exception as exc:
-        raise db_error(exc) from exc
-
+    rows = queries.fetch_assessment_rows(
+        grade,
+        case_id,
+        school,
+        normalize_game_type_for_db(game_type),
+        normalize_mode_for_db(mode),
+    )
     return SessionsResponse(
         studentKey=student_key,
         grade=grade,
@@ -308,18 +299,14 @@ def get_student_report(
     grade, case_id = parse_student_key(student_key)
     require_own_student_or_same_school_teacher(identity, grade, case_id, school)
 
-    try:
-        rows = queries.fetch_assessment_rows(
-            grade,
-            case_id,
-            school,
-            normalize_game_type_for_db(game_type),
-            normalize_mode_for_db(mode),
-        )
-        records = build_play_records(rows, queries.fetch_stats_for_rows(rows))
-    except Exception as exc:
-        raise db_error(exc) from exc
-
+    rows = queries.fetch_assessment_rows(
+        grade,
+        case_id,
+        school,
+        normalize_game_type_for_db(game_type),
+        normalize_mode_for_db(mode),
+    )
+    records = build_play_records(rows, queries.fetch_stats_for_rows(rows))
     return StudentReportResponse(
         studentKey=student_key,
         grade=grade,

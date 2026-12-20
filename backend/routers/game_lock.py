@@ -14,7 +14,6 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 import writes
-from errors import db_error
 from routers.identity import Identity, require_student
 from routers.sessions import KNOWN_GAME_NAMES
 
@@ -57,19 +56,15 @@ def acquire(
 
     lock_id = token_urlsafe(16)
     now = datetime.now(timezone.utc)
-    try:
-        acquired = writes.acquire_game_lock(
-            identity.grade,
-            identity.case_id,
-            identity.school,
-            payload.gameId,
-            lock_id,
-            now,
-            now - HEARTBEAT_TIMEOUT,
-        )
-    except Exception as exc:
-        raise db_error(exc) from exc
-
+    acquired = writes.acquire_game_lock(
+        identity.grade,
+        identity.case_id,
+        identity.school,
+        payload.gameId,
+        lock_id,
+        now,
+        now - HEARTBEAT_TIMEOUT,
+    )
     if not acquired:
         raise _already_in_progress()
     return GameLockResponse(lockId=lock_id)
@@ -82,18 +77,14 @@ def heartbeat(
     if payload.gameId not in KNOWN_GAME_NAMES:
         raise _unsupported_game()
 
-    try:
-        refreshed = writes.heartbeat_game_lock(
-            identity.grade,
-            identity.case_id,
-            identity.school,
-            payload.gameId,
-            payload.lockId,
-            datetime.now(timezone.utc),
-        )
-    except Exception as exc:
-        raise db_error(exc) from exc
-
+    refreshed = writes.heartbeat_game_lock(
+        identity.grade,
+        identity.case_id,
+        identity.school,
+        payload.gameId,
+        payload.lockId,
+        datetime.now(timezone.utc),
+    )
     if not refreshed:
         raise _lock_lost()
 
@@ -105,13 +96,10 @@ def release(
     if payload.gameId not in KNOWN_GAME_NAMES:
         raise _unsupported_game()
 
-    try:
-        writes.release_game_lock(
-            identity.grade,
-            identity.case_id,
-            identity.school,
-            payload.gameId,
-            payload.lockId,
-        )
-    except Exception as exc:
-        raise db_error(exc) from exc
+    writes.release_game_lock(
+        identity.grade,
+        identity.case_id,
+        identity.school,
+        payload.gameId,
+        payload.lockId,
+    )

@@ -29,7 +29,6 @@ import urllib.request
 from fastapi import APIRouter, Depends
 
 import queries
-from errors import db_error
 from models import StudentAssetsResponse
 from routers.identity import Identity, require_student
 
@@ -97,10 +96,7 @@ def _unavailable() -> StudentAssetsResponse:
 @router.get("/api/assets/me", response_model=StudentAssetsResponse)
 def my_assets(identity: Identity = Depends(require_student)) -> StudentAssetsResponse:
     """目前登入學生的素材清單。失敗時回傳空清單，不阻止遊戲開始。"""
-    try:
-        account = queries.fetch_student_account(identity.grade, identity.case_id, identity.school)
-    except Exception as exc:
-        raise db_error(exc) from exc
+    account = queries.fetch_student_account(identity.grade, identity.case_id, identity.school)
     account = (account or "").strip()
     if not account:
         return _unavailable()

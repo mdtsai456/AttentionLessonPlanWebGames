@@ -17,6 +17,7 @@ import sys
 from datetime import datetime
 from typing import Any
 
+import pymysql
 import pytest
 from dotenv import load_dotenv
 
@@ -510,7 +511,7 @@ def break_query(monkeypatch: Any) -> Any:
         import queries
 
         def boom(*args: Any, **kwargs: Any) -> None:
-            raise RuntimeError("連線失敗 host=203.0.113.10 user=root")
+            raise pymysql.OperationalError(2003, "連線失敗 host=203.0.113.10 user=root")
 
         monkeypatch.setattr(queries, function_name, boom)
 

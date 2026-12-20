@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
+import pymysql
 import pytest
 from fastapi.testclient import TestClient
 
@@ -245,7 +246,7 @@ def test_database_error_returns_generic_500(store, monkeypatch):
     store(expires_at=datetime.now(timezone.utc) + timedelta(minutes=5))
 
     def broken(*args):
-        raise RuntimeError("secret-host user=game_writer")
+        raise pymysql.OperationalError(2003, "secret-host user=game_writer")
 
     monkeypatch.setattr(writes, "extend_login_session", broken)
 

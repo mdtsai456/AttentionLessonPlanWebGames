@@ -19,12 +19,14 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path, PurePath
 
+import pymysql
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -45,6 +47,8 @@ from routers import (
 )
 
 load_dotenv()
+
+logger = logging.getLogger(__name__)
 
 # 未設定 CORS_ALLOW_ORIGINS 時，允許此清單中的本機前端開發伺服器。
 _DEFAULT_DEV_ORIGINS = [
@@ -95,6 +99,17 @@ def _docs_urls() -> dict[str, str | None]:
 app = FastAPI(
     title="ADHD Game Data API", version="0.3.0", lifespan=lifespan, **_docs_urls()
 )
+
+@app.exception_handler(pymysql.MySQLError)
+async def database_error(_: Request, exc: pymysql.MySQLError) -> JSONResponse:
+    """資料庫例外一律回通用的 500，完整例外只記在伺服器日誌。
+
+    PyMySQL 例外可能包含表名、欄位名、主機位址與使用者名稱，HTTP 回應不可包含這些資訊。
+    個別端點要把某些例外轉成別的狀態碼時（例如外鍵 1452 → 400），在端點裡自己接。
+    """
+    logger.error("資料庫查詢失敗", exc_info=exc)
+    return JSONResponse({"detail": "資料庫查詢失敗"}, status_code=500)
+
 
 # 請求本文的上限。uvicorn 和 Starlette 都不限制，很大的 POST 會整個收進記憶體後才被 Pydantic 擋下；
 # Railway 的轉送主機也沒有本文大小上限（只限標頭合計 32 KB、本文 5 分鐘內傳完）。

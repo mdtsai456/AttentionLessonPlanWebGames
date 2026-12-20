@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime
 
+import pymysql
 import pytest
 from fastapi.testclient import TestClient
 
@@ -219,7 +220,7 @@ def test_sessions_of_students_missing_from_roster_are_still_exported(api, monkey
 
 def test_database_failure_is_a_generic_500(api, monkeypatch):
     def boom(school):
-        raise RuntimeError("Access denied for user 'app_ro'@'10.0.0.1'")
+        raise pymysql.OperationalError(1045, "Access denied for user 'app_ro'@'10.0.0.1'")
 
     monkeypatch.setattr(queries, "fetch_school_session_rows", boom)
     response = call(api)
