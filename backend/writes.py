@@ -52,7 +52,7 @@ def insert_session_with_stats(
     receipt: dict[str, Any] | None = None,
     day_limit: int | None = None,
 ) -> str:
-    """建立 Session 與五個共用遊戲統計欄位，並回傳 UUID。
+    """建立 Session 與它的遊戲統計（共同欄位加上該款的 RESULT_EXTRA_COLUMNS），並回傳 UUID。
 
     receipt 是後端收件時填的 received_at／clock_correction_seconds／ticket_issued_at（#140）。
 
@@ -82,7 +82,7 @@ def insert_session_with_stats(
              mode, pair_id, current_day, end_time, {", ".join(RECEIPT_COLUMNS)})
         VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
     """
-    # 共同統計欄位之外，DAT／EFT 另寫 assets_used（RESULT_EXTRA_COLUMNS）。
+    # 共同統計欄位之外，DCCS 另寫細項、DAT／EFT 另寫 assets_used（RESULT_EXTRA_COLUMNS）。
     result_columns = CORE_STAT_COLUMNS + RESULT_EXTRA_COLUMNS.get(table_name, ())
     stat_placeholders = ", ".join(["%s"] * len(result_columns))
     result_sql = f"""

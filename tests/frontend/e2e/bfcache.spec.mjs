@@ -1,4 +1,5 @@
 // 登出後按上一頁時，Chrome 會從 bfcache 還原頁面，不重新執行 script。
+/* global authProbe -- 測試自己掛在頁面 window 上的計數器，在 page.evaluate 裡讀 */
 import { test, expect } from "@playwright/test";
 import { DCCS_PAGE } from "../site.mjs";
 import { HOME_URL, STUDENT, loginAs, waitForPageScripts } from "./helpers.mjs";

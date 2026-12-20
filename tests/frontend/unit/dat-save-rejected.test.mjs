@@ -11,7 +11,7 @@ const PAYLOAD = { lessonId: '1140908_DAT', data: { grade: 'G1', caseId: 'S01', s
 function saver(status) {
   const changes = [];
   const window = {
-    WebGameApi: { uuid: () => 'play-1' },
+    WebGameApi: { newSubmissionId: () => 'play-1' },
     WebGameOutbox: {
       submit: async () => ({ ok: status >= 200 && status < 300, status, json: async () => ({ sessionId: 1 }) }),
       isPermanentRejection: (code) => code >= 400 && code < 500 && ![401, 403, 408, 429].includes(code),

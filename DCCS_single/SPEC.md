@@ -901,8 +901,8 @@ postMessage 傳遞受試者資料，只需把使用者導過來。`returnToLobby
 自己跑一場」的殼，只負責蒐集受試者資料，遊戲本身一行都不做：
 
 1. 用 `lobby.js` 的 `readLobbySession()` 讀登入時寫進 `sessionStorage` 的受試者
-   資料（見 4.13c），不讀 URL、不顯示輸入表單。`game_mode` 是雙人且有第二位
-   就轉到 `DCCS_double/index.html`；沒有登入資料，或 `grade`、`caseId`、`school`、
+   資料（見 4.13c），不讀 URL、不顯示輸入表單（雙人由選遊戲頁直接開
+   `DCCS_double/index.html`，不經過這裡）。沒有登入資料，或 `grade`、`caseId`、`school`、
    `currentDay` 缺任何一項，就回登入頁（`Home/index.html`）。
 2. 用 `shared/second-half.js` 的 `startStage` 決定起始關（同一個課次已完成前半就從
    第 4 關開始，見 README），查之前先等這台電腦的暫存補送完（`flushPendingResults`，最多 3 秒）。
@@ -1185,8 +1185,8 @@ payload 的欄位與型別要求見 4.13；遊戲端須完整輸出全部 12 筆
   與 `manifest.json`）；`README.md`、`SPEC.md`、`levels.json`、`tests/`、`.py`
   與點開頭的檔案回 404（`is_site_file`，#158）。
 - `/app/` 底下的檔案一律帶 `Cache-Control: no-cache`：瀏覽器每次載入都帶
-  `If-None-Match`（ETag）問伺服器，沒變回 304、改過就拿新版（#174）。改了 JS、
-  CSS 不必再把引用處的 `?v=` 加一。
+  `If-None-Match`（ETag）問伺服器，沒變回 304、改過就拿新版（#174）。所以引用處
+  的網址不帶 `?v=` 版號（#184）。
 - 頁面與 API 同源，後端不設 CORS（見 4.13b）。
 
 啟動：

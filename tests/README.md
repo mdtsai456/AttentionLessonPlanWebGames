@@ -10,17 +10,18 @@
 每個 PR 與每次推到 `main`，GitHub Actions 會跑兩個 workflow：
 
 - `.github/workflows/backend-tests.yml`：帶真的 MariaDB 跑 `backend/` 的 pytest。
-- `.github/workflows/frontend-tests.yml`：下表的前端測試。都用假的 `/api`，不需要後端與資料庫。
+- `.github/workflows/frontend-tests.yml`：下表的 ESLint 與前端測試。測試都用假的 `/api`，不需要後端與資料庫。
 
 | Job | 跑什麼 | 指令 |
 | --- | --- | --- |
+| ESLint | 根目錄 `eslint.config.mjs`：前端程式與測試（不含 `backend/`），只開 `no-unused-vars`、`no-undef`、`no-unreachable`（#184） | 根目錄的 `npm ci && npm run lint` |
 | 單元測試 | `tests/frontend/unit`、`tests/unit`（`*.test.js`）、`DCCS_single/tests` 的引擎單元測試 | 各資料夾的 `npm run test:unit` |
 | Playwright：全站流程 | `tests/frontend/e2e` | `npm run test:e2e` |
 | Playwright：賽道攔截 | `DCCS_single/tests` 的 `*.spec.mjs`（單人與雙人） | `npx playwright test` |
 | 瀏覽器測試：動物追擊令 | `tests/e2e` | `npm run test:e2e` |
 | 瀏覽器測試：勇闖迷宮 | `tools/tgame-tests` | `npm test`（用 Google Chrome） |
 
-另外 `.github/workflows/dependency-audit.yml` 每週一對 `tests/`、`tests/frontend/`、`DCCS_single/tests/`、`tools/tgame-tests/` 跑 `npm audit`（只讀 `package-lock.json`），改到 `package.json` 或 `package-lock.json` 的 PR 也會跑（#142）。
+另外 `.github/workflows/dependency-audit.yml` 每週一對根目錄（ESLint）、`tests/`、`tests/frontend/`、`DCCS_single/tests/`、`tools/tgame-tests/` 跑 `npm audit`（只讀 `package-lock.json`），改到 `package.json` 或 `package-lock.json` 的 PR 也會跑（#142）。
 
 CI 沒跑的：
 

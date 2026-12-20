@@ -271,13 +271,18 @@ python3 manage_passwords.py teacher KMU 林老師 --prod
 | 帳號 | 權限 | 綁定庫 | 用途 |
 |---|---|---|---|
 | `app_ro` | `SELECT`（含 `login_session`：每次驗證 token 都要查） | 正式庫 | 部署的讀取 API。`.env`／部署平台的環境變數設它 |
-| `game_writer` | `SELECT, INSERT, UPDATE, DELETE`（整庫） | 正式庫 | 部署的寫入：成績、登入、心跳、遊戲鎖、被退回成績的回報。`manage_passwords.py`、`seed_directory.py` 也用它 |
+| `game_writer` | `SELECT, INSERT, UPDATE`（整庫）；`DELETE` 只有 `login_session`、`game_lock` | 正式庫 | 部署的寫入：成績、登入、心跳、遊戲鎖、被退回成績的回報。`manage_passwords.py`、`seed_directory.py` 也用它 |
 | `seeder` | `SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER` | **只** `_test` | 本機 `seed.py`（預設）與測試套件 |
 | `root` | 全權 | 全域 | 只人工維運：改表結構、建帳號 |
 
-- `game_writer` 用整庫授權（`ON AttentionLessonPlan.*`），新增資料表不必補授權。它沒有
-  `CREATE`、`DROP`、`ALTER`：app 出錯時刪不掉表，也改不了表結構。但它可以 `DELETE`，
-  成績被整批刪掉只能靠備份救回。
+- 權限寫在 [`db_grants.sql`](db_grants.sql)，`railway_db_accounts.sh` 照它授權，
+  [`tests/test_db_grants.py`](tests/test_db_grants.py) 在 CI 照它建帳號，確認寫入帳號只能從
+  `login_session`、`game_lock` 刪資料，其他表都會被拒絕（`1142`）。
+- `game_writer` 的 `SELECT, INSERT, UPDATE` 是整庫授權（`ON AttentionLessonPlan.*`），新增資料表不必補授權。
+  `DELETE` 只在表層給 app 會刪的兩張表（#195）：MariaDB 的權限是資料庫層加表層，資料庫層給了 `DELETE`
+  就收不回來，所以資料庫層不給。成績表（`assessment_result`、五張 `*_result`、`rejected_score`）刪不了，
+  之後新增的表也刪不了，要刪才在 `db_grants.sql` 加一行。它也沒有 `CREATE`、`DROP`、`ALTER`：
+  app 出錯時刪不掉表，也改不了表結構。成績被 `UPDATE` 改壞仍然擋不住，只能靠備份救回。
 - app 的寫入都在 `writes.py`，全部走寫入連線。用到的表：
 
   | 表 | 用到 | 用在 |
@@ -287,6 +292,8 @@ python3 manage_passwords.py teacher KMU 林老師 --prod
   | `login_session` | `SELECT, INSERT, UPDATE, DELETE` | 登入接手、heartbeat 延長、登出 |
   | `game_lock` | `SELECT, INSERT, UPDATE, DELETE` | 遊戲鎖取得、心跳、釋放；登入時清掉舊鎖 |
   | `rejected_score` | `SELECT, INSERT, UPDATE` | 學生電腦回報被退回的成績；老師標記已處理 |
+
+  要讓 app 從新的表刪資料時，`db_grants.sql` 要一起改，並用 `--grants-only` 套用到兩個庫（見下面）。
 
   命令列工具也用寫入帳號：`seed_directory.py` 寫 `school`、`teacher`；`manage_passwords.py` 改
   `teacher`／`student` 的密碼與帳號，並刪掉該帳號的 `login_session`。
@@ -302,8 +309,8 @@ python3 manage_passwords.py teacher KMU 林老師 --prod
   換金鑰會讓還沒送出的成績被退回。每個部署都要設，含 Railway 的 `webgames` 與 `webgames-test`；
   新開的部署沒設就起不來。pytest 用 `tests/conftest.py` 的假金鑰，本機跑測試與 CI 不用另外設。
 - Railway：`webgames` 服務用 `app_ro`／`game_writer` 連 `AttentionLessonPlan`；
-  `webgames-test` 服務用 `wg_stage_reader`（只有 `SELECT`）／`wg_stage_writer`
-  （`SELECT, INSERT, UPDATE, DELETE`）連 `AttentionLessonPlan_test`。
+  `webgames-test` 服務用 `wg_stage_reader`／`wg_stage_writer` 連 `AttentionLessonPlan_test`，
+  權限和正式庫的一樣（同一份 `db_grants.sql`）。
 - `app_ro`、`game_writer` 由 [`railway_db_accounts.sh`](railway_db_accounts.sh) 建立：在本機產生密碼，
   建帳號、授權，再寫進 `webgames` 的四個 `DB_*` 變數，密碼不會出現在畫面上。輪換密碼也是重跑它，
   跑完要馬上重新部署 `webgames`（腳本最後會印出指令）。Windows 用 Git Bash 執行：
@@ -311,6 +318,17 @@ python3 manage_passwords.py teacher KMU 林老師 --prod
   ```bash
   bash backend/railway_db_accounts.sh
   ```
+
+  只改權限、不動密碼時加 `--grants-only`。`webgames-test` 的帳號用環境變數換掉預設值：
+
+  ```bash
+  bash backend/railway_db_accounts.sh --grants-only
+  DATABASE=AttentionLessonPlan_test READ_USER=wg_stage_reader WRITE_USER=wg_stage_writer \
+    bash backend/railway_db_accounts.sh --grants-only
+  ```
+
+  `db_grants.sql` 先收回全部權限再授權，同一個連線裡接著執行，中間不到一秒；這一瞬間進來的請求會失敗，
+  前端會重送。
 
 - 改表結構時，`railway ssh` 進 `mariadb` 容器用 root 執行：
 
