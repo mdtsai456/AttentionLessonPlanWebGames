@@ -51,11 +51,10 @@ def test_resolve_target_requires_test_db_name(monkeypatch):
 
 
 class _Cursor:
-    """記錄執行過的 SQL；information_schema 的查詢依 existing_tables 回答。"""
+    """記錄執行過的 SQL。"""
 
-    def __init__(self, log, existing_tables):
-        self.log, self.existing_tables = log, existing_tables
-        self.last = ("", None)
+    def __init__(self, log):
+        self.log = log
 
     def __enter__(self):
         return self
@@ -64,16 +63,12 @@ class _Cursor:
         return False
 
     def execute(self, sql, params=None):
-        self.last = (" ".join(sql.split()), params)
-        self.log.append(self.last[0])
+        self.log.append(" ".join(sql.split()))
 
     def executemany(self, sql, rows):
         self.log.append(" ".join(sql.split()))
 
     def fetchone(self):
-        sql, params = self.last
-        if "information_schema.TABLES" in sql:
-            return {"n": 1 if params[0] in self.existing_tables else 0}
         return {"n": 0}
 
     def fetchall(self):
@@ -81,33 +76,25 @@ class _Cursor:
 
 
 class _Connection:
-    def __init__(self, existing_tables):
-        self.log, self.existing_tables, self.commits = [], existing_tables, 0
+    def __init__(self):
+        self.log, self.commits = [], 0
 
     def cursor(self):
-        return _Cursor(self.log, self.existing_tables)
+        return _Cursor(self.log)
 
     def commit(self):
         self.commits += 1
 
 
-def test_seed_skips_create_table_when_tables_exist():
-    # 正式站的寫入帳號沒有 CREATE 權限；表已存在時，連 CREATE TABLE IF NOT EXISTS 都不能送。
-    connection = _Connection({"school", "teacher"})
+def test_seed_only_writes_data():
+    # 正式站的寫入帳號沒有 CREATE 權限；表由 schema.sql 建，這裡不送任何 DDL。
+    connection = _Connection()
 
     seed_directory.seed(connection)
 
-    assert not any(sql.startswith("CREATE TABLE") for sql in connection.log)
+    assert connection.log
+    assert all(sql.split()[0] in {"INSERT", "SELECT", "UPDATE"} for sql in connection.log)
     assert connection.commits == 1
-
-
-def test_seed_creates_missing_tables():
-    connection = _Connection(set())
-
-    seed_directory.seed(connection)
-
-    created = [sql for sql in connection.log if sql.startswith("CREATE TABLE")]
-    assert [sql.split("`")[1] for sql in created] == ["school", "teacher"]
 
 
 def test_main_uses_write_connection(monkeypatch):
@@ -116,7 +103,7 @@ def test_main_uses_write_connection(monkeypatch):
 
     import db
 
-    connection = _Connection({"school", "teacher"})
+    connection = _Connection()
 
     @contextmanager
     def write_connection():

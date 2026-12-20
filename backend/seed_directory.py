@@ -11,8 +11,7 @@ seed_directory.py 以冪等操作補齊名錄，不清空既有資料。
 只有使用 --prod 時，才讀取 DB_NAME，寫入正式資料庫。
 
 連線用寫入帳號 DB_WRITE_USER／DB_WRITE_PASSWORD：依 ADR-0001，正式站的 DB_USER 只能讀。
-school、teacher 兩張表已存在時只寫資料，寫入帳號就夠。表不存在時要建表，
-寫入帳號沒有 CREATE 權限，要把 DB_WRITE_USER／DB_WRITE_PASSWORD 換成 root 再執行。
+只寫資料，不建表：school、teacher 兩張表要先照 schema.sql 建好。
 
     uv run python seed_directory.py            # 預設：_test 資料庫
     uv run python seed_directory.py --prod     # 正式資料庫
@@ -57,31 +56,6 @@ TEACHERS: list[tuple[str, str]] = [
     ("NTHU-07", "洪老師"), ("NTHU-07", "曾老師"),
 ]
 
-CREATE_SCHOOL = """
-CREATE TABLE IF NOT EXISTS `school` (
-  `school` varchar(100) NOT NULL,
-  `display_name` varchar(100) NOT NULL,
-  `sort_order` int NOT NULL DEFAULT 0,
-  PRIMARY KEY (`school`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-"""
-
-CREATE_TEACHER = """
-CREATE TABLE IF NOT EXISTS `teacher` (
-  `teacher_id` int NOT NULL AUTO_INCREMENT,
-  `name` varchar(50) NOT NULL,
-  `school` varchar(100) NOT NULL,
-  `password_hash` varchar(255) NOT NULL DEFAULT '',
-  `account` varchar(20) DEFAULT NULL,
-  PRIMARY KEY (`teacher_id`),
-  UNIQUE KEY `uq_teacher_school_name` (`school`, `name`),
-  UNIQUE KEY `uq_teacher_account` (`account`),
-  CONSTRAINT `fk_teacher_school` FOREIGN KEY (`school`)
-    REFERENCES `school` (`school`) ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-"""
-
-
 def _assert_test_database(name: str) -> None:
     if not name.endswith("_test"):
         raise SystemExit(f"拒絕在非測試資料庫上執行：{name}")
@@ -100,15 +74,6 @@ def _resolve_target() -> str:
         raise SystemExit("未設定 TEST_DB_NAME，拒絕執行（不會去猜正式庫）。")
     _assert_test_database(name)
     return name
-
-
-def _table_exists(cursor, table: str) -> bool:
-    cursor.execute(
-        "SELECT COUNT(*) AS n FROM information_schema.TABLES "
-        "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s",
-        [table],
-    )
-    return cursor.fetchone()["n"] > 0
 
 
 def _generate_readable_password() -> str:
@@ -131,11 +96,6 @@ def seed(connection) -> tuple[int, int, list[tuple[str, str, str, str]]]:
     from auth import hash_password, teacher_account
 
     with connection.cursor() as cursor:
-        # 正式站的寫入帳號沒有 CREATE 權限，表已存在時連 IF NOT EXISTS 也會被拒，所以先查。
-        for table, create_sql in (("school", CREATE_SCHOOL), ("teacher", CREATE_TEACHER)):
-            if not _table_exists(cursor, table):
-                cursor.execute(create_sql)
-
         cursor.executemany(
             """
             INSERT INTO school (school, display_name, sort_order)
