@@ -58,7 +58,8 @@
     }
     const receivedAt = realNow();
     const body = await res.json();
-    const expires = expiryOf(body, receivedAt);
+    // 用伺服器算的剩餘秒數加上本機收到回應的時間：不和伺服器時鐘的 expiresAt 比，裝置時鐘快慢不影響。
+    const expires = receivedAt + body.expiresIn * 1000;
     if (body.role !== expectedRole || !Number.isFinite(expires) || expires <= realNow()) {
       const error = new Error('登入身分不符或已過期');
       error.invalid = true;
@@ -68,14 +69,7 @@
     return body;
   }
 
-  // 優先用 expiresIn（伺服器算的剩餘秒數）加上本機收到回應的時間：expiresAt 是伺服器
-  // 時鐘，直接和裝置時鐘比較時，裝置時鐘快幾分鐘就少幾分鐘，快超過 1 小時會一登入就失效。
-  function expiryOf(body, receivedAt) {
-    if (typeof body.expiresIn === 'number' && Number.isFinite(body.expiresIn)) return receivedAt + body.expiresIn * 1000;
-    return Date.parse(body.expiresAt);
-  }
-
-  // 本機到期時重新向後端驗證，不直接登出：別的分頁可能已經延長登入。
+  // 本機到期時重新向後端驗證，不直接登出：heartbeat 或別的分頁可能已經延長登入。
   // 後端說已失效（401）時，validate 會清除登入並回 Home。
   // 分段等，每次最多 EXPIRY_CHECK_MS 就對一次裝置時間：電腦睡眠時計時器也停，一次排到到期那一刻的話，
   // 睡多久就晚多久才發現已到期。
@@ -105,14 +99,14 @@
           method: 'POST', headers: { Authorization: 'Bearer ' + token }, cache: 'no-store', signal: controller.signal,
         });
         const receivedAt = realNow();
-        return { status: res.status, expires: res.ok ? expiryOf(await res.json(), receivedAt) : NaN };
+        return { status: res.status, expires: res.ok ? receivedAt + (await res.json()).expiresIn * 1000 : NaN };
       }));
       if (authenticated !== session) return;
       // 401：登入已失效（例如已達 8 小時上限、或在別處登出）。
       if (replies.some((reply) => reply.status === 401)) { global.WebGameAuth.invalidate(); return; }
       const expires = Math.min(...replies.map((reply) => reply.expires));
       if (expires > realNow()) { expiresAt = expires; armExpiry(); }
-    } catch (_err) {
+    } catch {
       // 連不上或逾時：不處理，到期時還會再問後端一次。
     } finally {
       nativeClear(timer);

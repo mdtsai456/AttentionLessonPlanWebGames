@@ -153,7 +153,7 @@ function withSubmissionId(payload) {
 function localStore() {
   try {
     return window.localStorage || null;
-  } catch (_err) {
+  } catch {
     // 隱私模式等情況下，讀取 localStorage 可能拋出錯誤。
     return null;
   }
@@ -166,7 +166,7 @@ function keep(key, raw) {
   try {
     if (storage.getItem(key) !== raw) storage.setItem(key, raw);
     return true;
-  } catch (_err) {
+  } catch {
     return false;
   }
 }
@@ -174,7 +174,7 @@ function keep(key, raw) {
 function forget(key) {
   try {
     localStore()?.removeItem(key);
-  } catch (_err) {
+  } catch {
     // 留著也只是下次多送一次，同一個 submissionId 後端只存一列。
   }
 }
@@ -183,7 +183,7 @@ function markSending(key) {
   sendingHere.add(key);
   try {
     localStore()?.setItem(SENDING_PREFIX + key, String(Date.now()));
-  } catch (_err) {
+  } catch {
     // 只是少了跨分頁的提示。
   }
 }
@@ -193,7 +193,7 @@ function touchSending(key) {
   if (!sendingHere.has(key)) return;
   try {
     localStore()?.setItem(SENDING_PREFIX + key, String(Date.now()));
-  } catch (_err) {
+  } catch {
     // 只是少了跨分頁的提示。
   }
 }
@@ -209,7 +209,7 @@ function isSending(key) {
   let startedAt = null;
   try {
     startedAt = localStore()?.getItem(SENDING_PREFIX + key) ?? null;
-  } catch (_err) {
+  } catch {
     return false;
   }
   if (startedAt === null) return false;
@@ -264,7 +264,7 @@ export async function submitResult(payload, { url = resolveSubmitUrl(), player }
   if (typeof window.trackSave === 'function') {
     try {
       window.trackSave(sending);
-    } catch (_err) {
+    } catch {
       // 少了離開詢問，成績照樣送。
     }
   }
@@ -300,7 +300,7 @@ function keepLateTicket(key, raw, payload) {
     const storage = localStore();
     try {
       if (storage && storage.getItem(key) === raw) storage.setItem(key, JSON.stringify(ticketed));
-    } catch (_err) {
+    } catch {
       // 存不進去：下次補送沒有票，後端拒收，移到 dccs_rejected_。
     }
   }, () => { /* lateTicket 不會 reject。 */ }).finally(() => unmarkSending(key));
@@ -340,7 +340,7 @@ function collectByPrefix(prefix) {
   try {
     storage = window.localStorage;
     if (!storage) return found;
-  } catch (_err) {
+  } catch {
     // 隱私模式等情況下，讀取 localStorage 可能拋出錯誤。
     return found;
   }
@@ -356,11 +356,11 @@ function collectByPrefix(prefix) {
     let payload;
     try {
       payload = JSON.parse(storage.getItem(key));
-    } catch (_err) {
+    } catch {
       // 刪除已損壞的資料，避免持續累積。
       try {
         storage.removeItem(key);
-      } catch (_removeErr) {
+      } catch {
         /* 忽略刪除失敗。 */
       }
       continue;
@@ -400,7 +400,7 @@ async function flushPending({ url = resolveSubmitUrl() } = {}) {
       await postPayload(payload, url);
       try {
         window.localStorage.removeItem(key);
-      } catch (_removeErr) {
+      } catch {
         // 送出成功但刪除失敗時，下次會重送。同一個 submissionId 只會存一列。
       }
       sent += 1;
@@ -420,7 +420,7 @@ async function flushPending({ url = resolveSubmitUrl() } = {}) {
             JSON.stringify(payload)
           );
           window.localStorage.removeItem(key);
-        } catch (_moveErr) {
+        } catch {
           // 移動失敗時，保留原資料。
         }
 

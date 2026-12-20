@@ -63,8 +63,7 @@
         global.location.reload();
       });
       overlay.querySelector('[data-action="back"]').addEventListener("click", function () {
-        if (typeof global.leaveTo === "function") global.leaveTo("../Select/index.html");
-        else global.location.href = "../Select/index.html";
+        global.leaveTo("../Select/index.html");
       });
       document.body.appendChild(overlay);
     }
@@ -168,7 +167,7 @@
     start(gameId);
   });
 
-  global.WebGameLock = { start, release };
+  global.WebGameLock = { release };
 
   if (global.WEBGAME_GAME_ID) start(global.WEBGAME_GAME_ID);
 })(window);

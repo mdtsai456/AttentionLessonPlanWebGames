@@ -33,7 +33,7 @@
       if (!res.ok) return false;
       const body = await res.json();
       return Array.isArray(body && body.records) && onlyFirstHalf(body.records, gameId, currentDay, mode);
-    } catch (_err) {
+    } catch {
       return false;
     }
   }
@@ -48,7 +48,7 @@
     let resent;
     try {
       resent = Promise.resolve(flush()).catch(() => {});
-    } catch (_err) {
+    } catch {
       return Promise.resolve();
     }
     return Promise.race([resent, new Promise((resolve) => setTimer(resolve, FLUSH_WAIT_MS))]);

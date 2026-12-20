@@ -127,7 +127,7 @@
    */
   window.saveBeforeLeave = async function (save, { giveUpText = '不存了，離開', queuedText = '先離開，之後補送', rejectedText = '先離開' } = {}) {
     const attempt = async () => {
-      window.WebGameOutbox?.resetFailures?.();
+      window.WebGameOutbox?.resetFailures();
       try {
         return (await save()) !== false;
       } catch (error) {
@@ -165,13 +165,13 @@
     function showFailed() {
       const outbox = window.WebGameOutbox;
       const queued = Boolean(outbox) && outbox.pendingCount() > 0;
-      const rejected = Boolean(outbox) && Boolean(outbox.rejectedByServer?.());
+      const rejected = Boolean(outbox) && outbox.rejectedByServer();
       if (rejected) {
         text.textContent = queued ? REJECTED_QUEUED : REJECTED;
         giveUp.textContent = queued ? rejectedText : giveUpText;
         return;
       }
-      if (queued && outbox.missingTicket?.()) {
+      if (queued && outbox.missingTicket()) {
         text.textContent = NO_TICKET;
         giveUp.textContent = rejectedText;
         return;

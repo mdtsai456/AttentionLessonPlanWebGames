@@ -30,9 +30,9 @@ const ROUTES = {
     single: "../Tutorial/TGame_tutorial.html",
     double: "../Tutorial/TGame_double_tutorial.html",
   },
+  // 雙人模式不含指令出擊（DUO_GAMES），所以沒有 double。
   InstructionGame: {
     single: "../Tutorial/InstructionGame_tutorial.html",
-    double: "../Tutorial/InstructionGame_tutorial.html",
   },
 };
 
@@ -107,7 +107,6 @@ async function init() {
  * 沒有待送成績時立刻結束。
  */
 function resentScores() {
-  if (!window.WebGameOutbox) return Promise.resolve();
   return Promise.race([
     WebGameOutbox.flush().catch(() => {}),
     new Promise((resolve) => setTimeout(resolve, 3000)),
@@ -284,16 +283,6 @@ function enterSelectedGame() {
 
 function goToGame(gameId, doubleMode) {
   const pages = ROUTES[gameId];
-  if (!pages) {
-    const message = "這個遊戲尚未開放";
-    if (doubleMode) {
-      playerError(1).textContent = message;
-      playerError(2).textContent = message;
-    } else {
-      errorMsg.textContent = message;
-    }
-    return;
-  }
   location.href = doubleMode ? pages.double : pages.single;
 }
 
@@ -311,7 +300,7 @@ async function fetchStudentProgress(slot) {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const body = await res.json();
     return dayProgress(body.records || [], day, games);
-  } catch (_err) {
+  } catch {
     // 讀取失敗時說明，免得 0% 看起來像沒玩過；進度仍以 0 顯示，可以選遊戲。
     const stage = isDouble ? dualStage : singleStage;
     stage.querySelector(`[data-progress-error="${slot}"]`).textContent =
@@ -348,12 +337,9 @@ async function celebrateAttention() {
 // 還沒送出、但沒有成績票的（玩的當下拿不到票，#175）不說會補送：補送時一定被退回。
 // ---------------------------------------------------------------------------
 
-/** 目前登入的學生自己被退回的成績。舊的快取 score-outbox.js 沒有 listOwnRejected，就照舊全部列出。 */
+/** 目前登入的學生自己被退回的成績。 */
 function ownRejectedScores() {
-  if (!window.WebGameOutbox) return [];
-  return typeof WebGameOutbox.listOwnRejected === "function"
-    ? WebGameOutbox.listOwnRejected()
-    : WebGameOutbox.listAllRejected();
+  return WebGameOutbox.listOwnRejected();
 }
 
 /**
@@ -361,7 +347,6 @@ function ownRejectedScores() {
  * 含遊戲頁正在背景補拿票的）。
  */
 function unsentScores() {
-  if (!window.WebGameOutbox) return [];
   const rejected = ownRejectedScores().map(({ key, payload }) => ({ key, status: "rejected", payload }));
   const pending = pendingChecked
     ? WebGameOutbox.listAllPending().map(({ key, payload }) => ({ key, status: payload.ticket ? "pending" : "noTicket", payload }))
@@ -388,7 +373,7 @@ function renderUnsentScores() {
     item.textContent = unsentLabel(entry);
     return item;
   }));
-  const canClear = entries.some((entry) => entry.status === "rejected") && typeof window.WebGameOutbox?.clearOwnRejected === "function";
+  const canClear = entries.some((entry) => entry.status === "rejected");
   document.getElementById("unsent-clear").hidden = !canClear;
   document.getElementById("unsent-clear-hint").hidden = !canClear;
   if (entries.length === 0) document.getElementById("unsent-dialog").hidden = true;
@@ -440,7 +425,6 @@ function watchUnsentScores() {
     if (event.key === "Escape") close();
   });
   renderUnsentScores();
-  if (!window.WebGameOutbox) return;
   // 載入時的補送可能剛把成績送出去或移到被退回區；補送完才列待送。
   const afterFlush = () => {
     pendingChecked = true;

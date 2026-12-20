@@ -6,10 +6,25 @@ import { readFile } from 'node:fs/promises';
 // 頁面上 require-student.js 給的原生計時器（測試裡沒有 game-runtime.js，就是 Node 的計時器）。
 const NATIVE_TIMERS = { setTimeout, clearTimeout };
 
-// uuid：模擬 shared/api.js 的 WebGameApi.uuid()；不給時代表沒有 submissionId（舊行為）。
-async function setup(fetch, { uuid } = {}) {
-  const window = uuid ? { WebGameApi: { uuid }, WebGameTimers: NATIVE_TIMERS } : { WebGameTimers: NATIVE_TIMERS };
-  const context = vm.createContext({ window, fetch, AbortController, setTimeout, clearTimeout });
+// 和 shared/score-outbox.js 相同的永久拒絕規則。
+const isPermanentRejection = (code) => typeof code === 'number' && code >= 400 && code < 500 && ![401, 403, 408, 429].includes(code);
+
+// dat-save.js 經 WebGameOutbox.submit 送出；這裡的 submit 直接交給測試的 fetch(url, { body, signal })。
+// 每局的 submissionId 來自 WebGameApi.newSubmissionId()。成績沒有 data 時不帶 submissionId（結果不明就不能重送）。
+function fakeWindow(fetch, extra = {}) {
+  return {
+    WebGameApi: { newSubmissionId: () => crypto.randomUUID() },
+    WebGameOutbox: {
+      submit: (payload, opts) => fetch(opts.url, { method: 'POST', body: JSON.stringify(payload), signal: opts.signal }),
+      isPermanentRejection,
+    },
+    WebGameTimers: NATIVE_TIMERS,
+    ...extra,
+  };
+}
+
+async function setup(fetch) {
+  const context = vm.createContext({ window: fakeWindow(fetch), AbortController, setTimeout, clearTimeout });
   vm.runInContext(await readFile(new URL('../../shared/dat-save.js', import.meta.url), 'utf8'), context);
   return context.window.DatSave;
 }
@@ -179,20 +194,21 @@ test('較高關卡明確失敗時，較低關卡不送出，改重送較高關�
 });
 
 test('較高關卡送出中排隊的較低關卡，等結果出來再判斷，不明就不送，也不立刻重送剛逾時的那筆（R2、#42）', async () => {
-  for (const uuid of [undefined, () => crypto.randomUUID()]) {
+  // 沒有 data 的成績沒有 submissionId，有 data 的有：兩種都一樣。
+  for (const payload of [(stage) => ({ stage }), (stage) => ({ data: { stage } })]) {
     const bodies = [];
     let fail;
     const api = await setup((url, options) => {
       bodies.push(JSON.parse(options.body));
       return new Promise((resolve, reject) => { fail = reject; });
-    }, { uuid });
+    });
     const saver = api.create({ url: '/sessions' });
-    const final = saver.save(6, { data: { stage: 6 } });
-    const checkpoint = saver.save(3, { data: { stage: 3 } });
+    const final = saver.save(6, payload(6));
+    const checkpoint = saver.save(3, payload(3));
     fail(new Error('offline'));
     assert.equal(await final, false);
     assert.equal(await checkpoint, false);
-    assert.deepEqual(bodies.map((body) => body.data.stage), [6], '等到的結果就是答案，不重送、不改送第 3 關');
+    assert.deepEqual(bodies.map((body) => body.stage ?? body.data.stage), [6], '等到的結果就是答案，不重送、不改送第 3 關');
     assert.equal(saver.status, 'unknown');
   }
 });
@@ -202,13 +218,12 @@ test('請求逾時使用原生計時器 WebGameTimers，遊戲暫停時仍會逾
   const native = [];
   const cleared = [];
   const context = vm.createContext({
-    window: {
+    window: fakeWindow(() => new Promise(() => {}), {
       WebGameTimers: {
         setTimeout: (fn, ms) => { native.push({ fn, ms }); return native.length; },
         clearTimeout: (id) => { cleared.push(id); },
       },
-    },
-    fetch: () => new Promise(() => {}),
+    }),
     AbortController,
     // 被暫停的遊戲計時器：永遠不觸發
     setTimeout: () => 0,
@@ -228,14 +243,13 @@ test('請求逾時使用原生計時器 WebGameTimers，遊戲暫停時仍會逾
 // #42：每筆成績帶 submissionId（UUID v4），重送沿用，後端遇到同一個 submissionId 回同一個 sessionId，
 // 所以結果不明的成績可以安全重送，學生不會被卡住。
 const V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const realUuid = () => crypto.randomUUID();
 const ok = (id = 'ok') => Promise.resolve({ ok: true, json: async () => ({ sessionId: id }) });
 const offline = () => Promise.reject(new Error('offline'));
 const payload = (stage) => ({ lessonId: '1140908_DAT', data: { caseId: 'S03', stage } });
 
 test('送出的成績帶 data.submissionId（UUID v4），不改到呼叫端的 payload（#42）', async () => {
   const bodies = [];
-  const api = await setup((url, options) => { bodies.push(JSON.parse(options.body)); return ok(); }, { uuid: realUuid });
+  const api = await setup((url, options) => { bodies.push(JSON.parse(options.body)); return ok(); });
   const saver = api.create({ url: '/sessions' });
   const original = payload(6);
   assert.equal(await saver.save(6, original), true);
@@ -250,7 +264,7 @@ test('結果不明後再存同一關（例如按離開）會用同一個 submiss
   const api = await setup((url, options) => {
     bodies.push(options.body);
     return bodies.length === 1 ? offline() : ok();
-  }, { uuid: realUuid });
+  });
   const saver = api.create({ url: '/sessions', onChange: (state) => changes.push(state) });
   assert.equal(await saver.save(3, payload(3)), false);
   assert.equal(saver.status, 'unknown');
@@ -270,7 +284,7 @@ test('未知結果用重試鈕重送；重送失敗留在失敗狀態，之後�
     if (bodies.length === 1) return offline();
     if (bodies.length === 2) return Promise.resolve({ ok: false, status: 500 });
     return ok();
-  }, { uuid: realUuid });
+  });
   const saver = api.create({ url: '/sessions' });
   assert.equal(await saver.save(6, payload(6)), false);
   assert.equal(saver.status, 'unknown');
@@ -288,7 +302,7 @@ test('逾時的未知結果也能重送（同一個 submissionId）（#42）', a
   const api = await setup((url, options) => {
     bodies.push(options.body);
     return bodies.length === 1 ? new Promise(() => {}) : ok();
-  }, { uuid: realUuid });
+  });
   const saver = api.create({ url: '/sessions', timeoutMs: 10 });
   assert.equal(await saver.save(6, payload(6)), false);
   assert.equal(saver.status, 'unknown');
@@ -298,7 +312,7 @@ test('逾時的未知結果也能重送（同一個 submissionId）（#42）', a
 
 test('同一局的第 3 關與第 6 關共用 submissionId（後端以較高關卡更新同一列）；新的一局（新 saver）是新的 submissionId（#42）', async () => {
   const bodies = [];
-  const api = await setup((url, options) => { bodies.push(JSON.parse(options.body)); return ok(); }, { uuid: realUuid });
+  const api = await setup((url, options) => { bodies.push(JSON.parse(options.body)); return ok(); });
   const first = api.create({ url: '/sessions' });
   assert.equal(await first.save(3, payload(3)), true);
   assert.equal(await first.save(6, payload(6)), true);
@@ -316,7 +330,7 @@ test('較高關卡結果不明時，存較低關卡改成重送較高那筆（�
   const api = await setup((url, options) => {
     bodies.push(JSON.parse(options.body));
     return bodies.length <= 2 ? offline() : ok();
-  }, { uuid: realUuid });
+  });
   const saver = api.create({ url: '/sessions' });
   assert.equal(await saver.save(6, payload(6)), false);
   assert.equal(await saver.save(3, payload(3)), false, '重送第 6 關仍不明');
@@ -327,10 +341,10 @@ test('較高關卡結果不明時，存較低關卡改成重送較高那筆（�
   assert.equal(saver.savedStage, 6);
 });
 
-test('有 WebGameOutbox 時經過它送出（送失敗會留在 localStorage 之後補送）', async () => {
+test('經過 WebGameOutbox 送出（送失敗會留在 localStorage 之後補送），雙人時帶第幾位玩家', async () => {
   const sent = [];
   const window = {
-    WebGameApi: { uuid: () => '11111111-1111-4111-8111-111111111111', submitSession: () => { throw new Error('不該直接呼叫 submitSession'); } },
+    WebGameApi: { newSubmissionId: () => '11111111-1111-4111-8111-111111111111' },
     WebGameOutbox: { submit: async (payload, opts) => { sent.push({ payload, opts }); return { ok: true, json: async () => ({ sessionId: 's' }) }; } },
     WebGameTimers: NATIVE_TIMERS,
   };
@@ -349,13 +363,8 @@ test('有 WebGameOutbox 時經過它送出（送失敗會留在 localStorage 之
 async function setupRejecting(status) {
   let calls = 0;
   const changes = [];
-  const window = {
-    WebGameApi: { uuid: () => '22222222-2222-4222-8222-222222222222' },
-    WebGameOutbox: { isPermanentRejection: (code) => code >= 400 && code < 500 && ![401, 403, 408, 429].includes(code) },
-    WebGameTimers: NATIVE_TIMERS,
-  };
-  const fetch = async () => { calls++; return { ok: false, status }; };
-  const context = vm.createContext({ window, fetch, AbortController, setTimeout, clearTimeout });
+  const window = fakeWindow(async () => { calls++; return { ok: false, status }; });
+  const context = vm.createContext({ window, AbortController, setTimeout, clearTimeout });
   vm.runInContext(await readFile(new URL('../../shared/dat-save.js', import.meta.url), 'utf8'), context);
   const saver = context.window.DatSave.create({ url: '/sessions', onChange: (change) => changes.push(change) });
   return { saver, changes, calls: () => calls };

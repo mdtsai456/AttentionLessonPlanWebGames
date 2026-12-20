@@ -15,7 +15,7 @@
   function isMuted() {
     try {
       return global.localStorage.getItem(MUTE_KEY) === "1";
-    } catch (_err) {
+    } catch {
       return false;
     }
   }
@@ -23,7 +23,7 @@
   function setMuted(muted) {
     try {
       global.localStorage.setItem(MUTE_KEY, muted ? "1" : "0");
-    } catch (_err) {
+    } catch {
       // localStorage 被封鎖（例如隱私模式）時，靜音偏好當次有效即可。
     }
     updateButton();
@@ -48,7 +48,7 @@
         osc.start(now + start);
         osc.stop(now + start + duration + 0.02);
       });
-    } catch (_err) {
+    } catch {
       // 瀏覽器不支援或被使用者手勢政策擋下時，安靜地不播放，不影響遊戲進行。
     }
   }

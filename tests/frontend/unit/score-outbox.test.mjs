@@ -55,6 +55,11 @@ function outbox({ stored = {}, storage = fakeStorage(stored), bodies = [ME], mod
         const status = await respond(payload, opts);
         return { status, ok: status >= 200 && status < 300 };
       },
+      // 預設：這一局沒有票，也不能替它拿（真的 ensureTicket 遇到這種成績回傳原物件），照樣送出。
+      // 票的情境用 ticketApi() 換掉這三個。
+      attachTicket: (payload) => payload,
+      ensureTicket: (payload) => Promise.resolve(payload),
+      lateTicket: () => Promise.resolve(null),
       ...api,
     },
     ...extra,
@@ -357,6 +362,8 @@ test('補送：送出途中同一局被換成較高關卡，送完不會把較�
   assert.equal(replies.length, 1);
   const saving = instance.submit(score(ME, 6));
   assert.deepEqual(pending(), [score(ME, 6)]);
+  // 先等過 ensureTicket（沒有票時照樣送），第 6 關的請求才送出。
+  await new Promise((resolve) => setImmediate(resolve));
   replies[1].resolve(500);
   await saving;
   replies[0].resolve(201);

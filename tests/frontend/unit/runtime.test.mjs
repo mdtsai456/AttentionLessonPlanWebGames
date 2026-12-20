@@ -44,7 +44,7 @@ test('原生計時器（WebGameTimers）的編號交給 clearTimeout：清掉那
   let serial = 0;
   const native = new Map();
   const window = {
-    setTimeout: (fn, delay) => { native.set(++serial, { fn }); return serial; },
+    setTimeout: (fn) => { native.set(++serial, { fn }); return serial; },
     clearTimeout: (id) => native.delete(id),
     requestAnimationFrame: (fn) => { native.set(++serial, { fn }); return serial; },
     cancelAnimationFrame: (id) => native.delete(id),

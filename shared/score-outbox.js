@@ -36,7 +36,7 @@
   function storage() {
     try {
       return global.localStorage || null;
-    } catch (_err) {
+    } catch {
       // 隱私模式等情況下，讀取 localStorage 可能拋出錯誤。
       return null;
     }
@@ -57,13 +57,13 @@
       let payload = null;
       try {
         payload = JSON.parse(store.getItem(key));
-      } catch (_err) {
+      } catch {
         payload = null;
       }
       if (payload && typeof payload === 'object' && payload.data && typeof payload.data === 'object') {
         found.push({ key, payload });
       } else if (prune) {
-        try { store.removeItem(key); } catch (_removeErr) { /* 忽略刪除失敗。 */ }
+        try { store.removeItem(key); } catch { /* 忽略刪除失敗。 */ }
       }
     }
     return found;
@@ -107,7 +107,7 @@
         : `${PENDING_PREFIX}${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
       store.setItem(key, JSON.stringify(payload));
       return key;
-    } catch (_err) {
+    } catch {
       // localStorage 不能用（滿了、被停用）時，送成績的結果照樣回給呼叫端。
       return null;
     }
@@ -118,13 +118,13 @@
 
   function markSending(key) {
     sendingHere.set(key, (sendingHere.get(key) || 0) + 1);
-    try { storage().setItem(SENDING_PREFIX + key, String(Date.now())); } catch (_err) { /* 只是少了跨分頁的提示。 */ }
+    try { storage().setItem(SENDING_PREFIX + key, String(Date.now())); } catch { /* 只是少了跨分頁的提示。 */ }
   }
 
   // 這一頁還在送（或等票）的標記重新計時，筆數不變：跨分頁看到的「開始送的時間」換成現在。
   function touchSending(key) {
     if (!sendingHere.has(key)) return;
-    try { storage().setItem(SENDING_PREFIX + key, String(Date.now())); } catch (_err) { /* 只是少了跨分頁的提示。 */ }
+    try { storage().setItem(SENDING_PREFIX + key, String(Date.now())); } catch { /* 只是少了跨分頁的提示。 */ }
   }
 
   function unmarkSending(key) {
@@ -134,18 +134,18 @@
       return;
     }
     sendingHere.delete(key);
-    try { storage().removeItem(SENDING_PREFIX + key); } catch (_err) { /* 過了 SENDING_TTL_MS 就不算數。 */ }
+    try { storage().removeItem(SENDING_PREFIX + key); } catch { /* 過了 SENDING_TTL_MS 就不算數。 */ }
   }
 
   /** 這筆暫存是不是正在送（這一頁，或別的分頁一分鐘內開始送的）。過期的標記順手刪掉。 */
   function isSending(store, key) {
     if (sendingHere.has(key)) return true;
     let startedAt = null;
-    try { startedAt = store.getItem(SENDING_PREFIX + key); } catch (_err) { return false; }
+    try { startedAt = store.getItem(SENDING_PREFIX + key); } catch { return false; }
     if (startedAt === null) return false;
     const age = Date.now() - Number(startedAt);
     if (age >= 0 && age < SENDING_TTL_MS) return true;
-    try { store.removeItem(SENDING_PREFIX + key); } catch (_err) { /* 下次再刪。 */ }
+    try { store.removeItem(SENDING_PREFIX + key); } catch { /* 下次再刪。 */ }
     return false;
   }
 
@@ -153,7 +153,7 @@
   function unchanged(store, key, payload) {
     try {
       return store.getItem(key) === JSON.stringify(payload);
-    } catch (_err) {
+    } catch {
       return false;
     }
   }
@@ -164,7 +164,7 @@
     if (!store || !payload || !payload.data || typeof payload.data !== 'object') return;
     for (const entry of collect(PENDING_PREFIX)) {
       if (!samePlay(entry.payload, payload) || stageOf(entry.payload) > stageOf(payload)) continue;
-      try { store.removeItem(entry.key); } catch (_err) { /* 留著也只是多送一次，後端認得 submissionId。 */ }
+      try { store.removeItem(entry.key); } catch { /* 留著也只是多送一次，後端認得 submissionId。 */ }
     }
   }
 
@@ -178,11 +178,11 @@
   // 補送（flushOnce）不拿票，只送暫存裡原本的票。
   async function submit(payload, opts) {
     const api = global.WebGameApi;
-    let body = typeof api.attachTicket === 'function' ? api.attachTicket(payload) : payload;
+    let body = api.attachTicket(payload);
     const key = keep(body);
     if (key) markSending(key);
     const sending = (async () => {
-      if (!body.ticket && typeof api.ensureTicket === 'function') {
+      if (!body.ticket) {
         const ticketed = await api.ensureTicket(body);
         if (!ticketed) return noTicket(body);
         if (ticketed.ticket) {
@@ -193,7 +193,7 @@
       return send(body, opts);
     })();
     if (typeof global.trackSave === 'function') {
-      try { global.trackSave(sending); } catch (_err) { /* 少了離開詢問，成績照樣送。 */ }
+      try { global.trackSave(sending); } catch { /* 少了離開詢問，成績照樣送。 */ }
     }
     try {
       return await sending;
@@ -225,13 +225,13 @@
   // 補拿最久（TICKET_LATE_MS）和標記的期限（SENDING_TTL_MS）一樣長：每次重拿前再重新計時，最後幾秒也不會過期。
   async function waitForTicket(key, payload) {
     const api = global.WebGameApi;
-    if (waitingTicket.has(key) || typeof api.lateTicket !== 'function') return;
+    if (waitingTicket.has(key)) return;
     waitingTicket.add(key);
     markSending(key);
     try {
       const ticketed = await api.lateTicket(payload, { beforeTry: () => touchSending(key) });
       if (ticketed && ticketed.ticket) attachStored(key, payload, ticketed.ticket);
-    } catch (_err) {
+    } catch {
       // lateTicket 不會 reject。
     } finally {
       waitingTicket.delete(key);
@@ -248,7 +248,7 @@
       if (stored && stored.data && !stored.ticket && samePlay(stored, payload)) {
         store.setItem(key, JSON.stringify({ ...stored, ticket }));
       }
-    } catch (_err) {
+    } catch {
       // 存不進去：之後補送沒有票，後端拒收，移到被退回。
     }
   }
@@ -303,7 +303,7 @@
         }).filter(Boolean);
         return parts.length ? parts.join('；') : null;
       }
-    } catch (_err) {
+    } catch {
       // 不是 JSON（例如代理伺服器的錯誤頁）。
     }
     return null;
@@ -330,7 +330,7 @@
           // 送出途中同一局換成較高關卡（遊戲又送了一筆）的話留著，那筆還沒存好。
           // 刪除失敗時下次會再送一次，同一個 submissionId 後端只存一列。
           if (unchanged(store, key, payload)) {
-            try { store.removeItem(key); } catch (_err) { /* 同上 */ }
+            try { store.removeItem(key); } catch { /* 同上 */ }
           }
           result.sent += 1;
           continue;
@@ -352,7 +352,7 @@
             : key.replace(PENDING_PREFIX, REJECTED_PREFIX);
           store.setItem(rejectedKey, JSON.stringify({ ...payload, rejection: { status, reason, at: Date.now() } }));
           store.removeItem(key);
-        } catch (_err) {
+        } catch {
           // 移不過去就留在原處。
         }
         result.rejected += 1;
@@ -402,7 +402,7 @@
       try {
         store.removeItem(key);
         cleared += 1;
-      } catch (_err) {
+      } catch {
         // 刪不掉就留著，畫面上還看得到。
       }
     }
@@ -444,13 +444,13 @@
             reason: rejection.reason ?? null,
           }),
         });
-      } catch (_err) {
+      } catch {
         break;
       }
       global.WebGameApi.checkLogin(res);
       if (!res.ok) break;
       let body = null;
-      try { body = await res.json(); } catch (_err) { body = null; }
+      try { body = await res.json(); } catch { body = null; }
       // 這位學生沒處理的回報已達上限，後端沒記：不標記，等老師處理掉一些之後再回報。
       if (!body || body.recorded !== true) continue;
       // 回報途中被清掉（或換成別的內容）就不寫回，免得把清掉的又存回去。
@@ -458,7 +458,7 @@
       try {
         store.setItem(key, JSON.stringify({ ...payload, rejection: { ...rejection, reported: true } }));
         reported += 1;
-      } catch (_err) {
+      } catch {
         // 標不上的話下次會再回報一次，後端同一局只留一列。
       }
     }
@@ -481,8 +481,6 @@
     submit,
     flush,
     pendingCount,
-    listPending: () => collect(PENDING_PREFIX),
-    listRejected: () => collect(REJECTED_PREFIX),
     /** 這台裝置上所有被後端拒絕、不會再送的成績（含賽道攔截的），不分學生。 */
     listAllRejected: allRejected,
     listOwnRejected,
@@ -510,7 +508,7 @@
       const store = storage();
       if (!store) return;
       for (const key of sendingHere.keys()) {
-        try { store.removeItem(SENDING_PREFIX + key); } catch (_err) { /* 過了 SENDING_TTL_MS 就不算數。 */ }
+        try { store.removeItem(SENDING_PREFIX + key); } catch { /* 過了 SENDING_TTL_MS 就不算數。 */ }
       }
     });
   }
