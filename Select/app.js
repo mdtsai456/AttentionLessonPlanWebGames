@@ -411,12 +411,23 @@ function renderUnsentScores() {
   if (entries.length === 0) document.getElementById("unsent-dialog").hidden = true;
 }
 
-/** 老師下載、處理完之後清掉這位（雙人是兩位）學生被退回的成績。待補送的不動：還要等補送。 */
-function clearRejectedScores() {
+/**
+ * 老師下載、處理完之後清掉這位（雙人是兩位）學生被退回的成績。待補送的不動：還要等補送。
+ * 先用和登出同一個頁內確認框（shared/leave-confirm.js）問過。
+ */
+async function clearRejectedScores() {
   const count = ownRejectedScores().length;
   if (count === 0) return;
-  const ok = window.confirm(`要從這台電腦刪掉 ${count} 筆被退回的成績嗎？刪掉之後就找不回來，請確定已經下載檔案或處理好了。`);
-  if (!ok) return;
+  const message = `會從這台電腦刪掉 ${count} 筆被退回的成績，刪掉之後就找不回來。請確定已經下載檔案或處理好了。`;
+  const labels = { title: "確定要清除嗎？", stayText: "取消", leaveText: "清除" };
+  const ok = await window.confirmLeave(message, labels);
+  const clear = document.getElementById("unsent-clear");
+  if (!ok) {
+    clear.focus();
+    return;
+  }
+  // 確認框按確定時會維持暫停等導頁；這裡不導頁，解除它。
+  window.cancelLeave();
   WebGameOutbox.clearOwnRejected();
   renderUnsentScores();
   const close = document.getElementById("unsent-close");
