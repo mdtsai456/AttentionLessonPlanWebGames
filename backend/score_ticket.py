@@ -71,7 +71,7 @@ def _sign(message: str) -> str:
 
 
 def issue(*, grade: str, case_id: str, school: str, game: str, submission_id: str, now: datetime) -> str:
-    """簽一張票。submission_id 要先正規化（routers.sessions.normalize_submission_id）；now 是有時區的 UTC。"""
+    """簽一張票。submission_id 要先正規化（games.normalize_submission_id）；now 是有時區的 UTC。"""
     body = {"g": grade, "c": case_id, "s": school, "game": game, "sid": submission_id, "iat": int(now.timestamp())}
     payload = _b64encode(json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
     signed = f"{VERSION}.{payload}"

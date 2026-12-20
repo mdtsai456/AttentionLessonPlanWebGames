@@ -10,7 +10,8 @@ import pymysql
 
 from auth import token_digest
 from db import get_write_connection
-from queries import CORE_STAT_COLUMNS, GAME_RESULT_TABLES, RESULT_EXTRA_COLUMNS
+from games import GAME_RESULT_TABLES
+from queries import CORE_STAT_COLUMNS, RESULT_EXTRA_COLUMNS
 
 # assessment_result 裡由後端在收件時填的欄位（#140）。receipt 參數是這幾個 key 的 dict；
 # 沒給（或少了某個 key）就存 NULL。

@@ -29,6 +29,7 @@ import urllib.request
 from fastapi import APIRouter, Depends
 
 import queries
+from games import ASSET_GAMES
 from models import StudentAssetsResponse
 from routers.identity import Identity, require_student
 
@@ -38,7 +39,6 @@ router = APIRouter(tags=["assets"])
 
 # 比前端的 5 秒短：素材服務沒回應時，前端拿到的是後端的空清單，而不是自己逾時。
 _TIMEOUT_SECONDS = 3
-GAMES = ("DAT", "EFT")
 
 
 class AssetServiceNotConfigured(Exception):
@@ -85,7 +85,7 @@ def _response(body: object = None, available: bool = True) -> StudentAssetsRespo
     base = _asset_api_base()
     return StudentAssetsResponse(
         available=available,
-        **{game: {"assets": {"files": _game_files(body, game, base)}} for game in GAMES},
+        **{game: {"assets": {"files": _game_files(body, game, base)}} for game in ASSET_GAMES},
     )
 
 

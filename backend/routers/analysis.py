@@ -21,8 +21,8 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 
 import queries
 from converters import format_optional_datetime
+from games import build_game_stats, session_fields_from_row
 from models import AnalysisExport, AnalysisRecord, AnalysisStudent
-from routers.students import build_game_stats, session_fields_from_row
 from service_key import caller as _caller
 from service_key import configured_key, key_matches
 

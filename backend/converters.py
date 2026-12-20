@@ -7,27 +7,11 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
-# Unity 的 TGame 在資料庫中儲存為 TGAME。
-GAME_TYPE_TO_DB = {"TGame": "TGAME", "TGAME": "TGAME"}
-GAME_TYPE_FROM_DB = {"TGAME": "TGame"}
-
-
-def normalize_game_type_for_db(game_type: str | None) -> str | None:
-    if not game_type or not game_type.strip():
-        return None
-
-    normalized = game_type.strip()
-    return GAME_TYPE_TO_DB.get(normalized, normalized.upper())
-
-
-def normalize_game_type_from_db(game_type: str) -> str:
-    return GAME_TYPE_FROM_DB.get(game_type, game_type)
-
 
 def normalize_mode_for_db(mode: str | None) -> str | None:
     """將查詢參數 ?mode= 正規化為資料庫值。
 
-    與 normalize_game_type_for_db 相同，None 或空白值回傳 None，不加入篩選條件。
+    與 games.normalize_game_type_for_db 相同，None 或空白值回傳 None，不加入篩選條件。
     其他值執行 strip().lower() 後回傳。無效值如 "foo" 會使 SQL 回傳空結果，不拋出錯誤。
     此行為與 ?game_type= 的既有處理相同。
     """

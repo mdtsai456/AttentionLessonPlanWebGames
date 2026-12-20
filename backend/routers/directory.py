@@ -23,8 +23,8 @@ from models import (
     TeacherStudentsResponse,
     UnlockLoginResponse,
 )
+from games import build_student_list_items, parse_student_key
 from routers.identity import Identity, require_same_school, require_teacher
-from routers.students import build_student_list_items, parse_student_key
 
 router = APIRouter(tags=["directory"])
 

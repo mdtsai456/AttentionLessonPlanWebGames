@@ -6,15 +6,7 @@ from typing import Any
 
 from auth import token_digest
 from db import get_read_connection
-
-# assessment_result.game_type → 各遊戲細部表
-GAME_RESULT_TABLES = {
-    "DCCS": "dccs_result",
-    "DAT": "dat_result",
-    "EFT": "eft_result",
-    "IM": "im_result",
-    "TGAME": "tgame_result",
-}
+from games import GAME_RESULT_TABLES, GAMES
 
 # /report 回傳的核心統計欄位（duration 單位為毫秒）
 CORE_STAT_COLUMNS = (
@@ -33,8 +25,7 @@ CORE_STAT_COLUMNS = (
 # 只有部分遊戲的細部表才有的欄位，POST /api/sessions 寫入，/report 不讀。
 # assets_used：這一局看到的素材圖（JSON 字串，見 assets_used.py，#154）。
 RESULT_EXTRA_COLUMNS: dict[str, tuple[str, ...]] = {
-    "dat_result": ("assets_used",),
-    "eft_result": ("assets_used",),
+    game.result_table: ("assets_used",) for game in GAMES if game.uses_assets
 }
 
 
@@ -123,7 +114,7 @@ def fetch_game_stats_by_uuids(
 ) -> dict[str, dict[str, Any]]:
     """依 uuid 批次查詢遊戲明細表。
 
-    table_name 以 f-string 加入 SQL，來源僅限 GAME_RESULT_TABLES 白名單，不接受外部輸入。
+    table_name 以 f-string 加入 SQL，來源僅限 games.GAME_RESULT_TABLES 白名單，不接受外部輸入。
     uuids 使用參數化查詢。
     """
     if not uuids:

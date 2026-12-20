@@ -27,13 +27,15 @@ from pydantic import BaseModel, ConfigDict
 
 import queries
 import writes
-from converters import (
-    INT_MAX,
-    INT_MIN,
-    format_datetime,
-    format_optional_datetime,
+from converters import INT_MAX, INT_MIN, format_datetime, format_optional_datetime
+from games import (
+    KNOWN_GAME_NAMES,
+    InvalidTimestampError,
+    ms_to_datetime,
     normalize_game_type_for_db,
     normalize_game_type_from_db,
+    normalize_submission_id,
+    parse_game_name,
 )
 from models import (
     RejectedScoreItem,
@@ -42,13 +44,6 @@ from models import (
     ResolveRejectedScoreResponse,
 )
 from routers.identity import Identity, require_student, require_teacher
-from routers.sessions import (
-    KNOWN_GAME_NAMES,
-    InvalidTimestampError,
-    ms_to_datetime,
-    normalize_submission_id,
-    parse_game_name,
-)
 
 router = APIRouter(tags=["rejected-scores"])
 

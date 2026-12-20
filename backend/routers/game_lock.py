@@ -14,8 +14,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 import writes
+from games import KNOWN_GAME_NAMES
 from routers.identity import Identity, require_student
-from routers.sessions import KNOWN_GAME_NAMES
 
 router = APIRouter(tags=["game-lock"])
 
