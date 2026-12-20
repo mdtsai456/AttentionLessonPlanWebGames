@@ -88,7 +88,7 @@
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         render(await res.json());
         status.textContent = "";
-      } catch (_err) {
+      } catch {
         // 讀不到時要說，不能看起來像沒有被退回的成績。
         section.hidden = false;
         sub.textContent = "被退回的成績讀取失敗，請按「重新整理」再試。";
@@ -109,7 +109,7 @@
       // 已經有人處理過是 200 {resolved: false}。404 是這一筆已不存在（例如學生被刪除）或不是這個場域的：
       // 都當成不用再列。
       if (!res.ok && res.status !== 404) throw new Error(`HTTP ${res.status}`);
-    } catch (_err) {
+    } catch {
       button.disabled = false;
       status.textContent = "標記失敗，請稍後再試。";
       return;

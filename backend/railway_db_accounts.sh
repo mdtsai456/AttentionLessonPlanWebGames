@@ -1,10 +1,18 @@
 #!/usr/bin/env bash
-# 建立或輪換 Railway 正式庫的 app_ro（只讀）與 game_writer（讀寫、不能改表結構），
+# 建立或輪換 Railway 正式庫的 app_ro（只讀）與 game_writer（讀寫、刪不了成績、不能改表結構），
 # 並把帳密寫進 webgames 服務的 DB_USER／DB_PASSWORD／DB_WRITE_USER／DB_WRITE_PASSWORD。
-# 權限與理由見 backend/README.md「資料庫帳號與權限」、docs/adr/0001-least-privilege-db-accounts.md。
+# 權限寫在 db_grants.sql；理由見 backend/README.md「資料庫帳號與權限」、docs/adr/0001-least-privilege-db-accounts.md。
 #
 # 用 bash 執行（Windows 用 Git Bash）：
 #   bash backend/railway_db_accounts.sh
+#
+# 只重新套用 db_grants.sql 的權限，不動密碼與變數（帳號要已經存在）：
+#   bash backend/railway_db_accounts.sh --grants-only
+#
+# webgames-test 的帳號（連 AttentionLessonPlan_test）用環境變數換掉預設值，例如：
+#   DATABASE=AttentionLessonPlan_test READ_USER=wg_stage_reader WRITE_USER=wg_stage_writer \
+#     bash backend/railway_db_accounts.sh --grants-only
+# 不加 --grants-only 時還要加 APP_SERVICE=webgames-test，帳密才會寫進那個服務。
 #
 # 需要：railway CLI 已登入、openssl（Git Bash 內建）。
 #
@@ -22,8 +30,11 @@ ENVIRONMENT="${RAILWAY_ENVIRONMENT:-production}"
 APP_SERVICE="${APP_SERVICE:-webgames}"
 DB_SERVICE="${DB_SERVICE:-mariadb}"
 DATABASE="${DATABASE:-AttentionLessonPlan}"
-READ_USER=app_ro
-WRITE_USER=game_writer
+READ_USER="${READ_USER:-app_ro}"
+WRITE_USER="${WRITE_USER:-game_writer}"
+GRANTS_SQL="$(dirname "$0")/db_grants.sql"
+GRANTS_ONLY=false
+[[ "${1:-}" == --grants-only ]] && GRANTS_ONLY=true
 
 # conda 啟用時把 SSL_CERT_FILE／SSL_CERT_DIR 指到它自己的憑證包，railway CLI 就不信任
 # Windows 憑證庫裡的公司憑證，連線失敗（invalid peer certificate: UnknownIssuer）。
@@ -35,7 +46,41 @@ for tool in railway openssl; do
   command -v "$tool" >/dev/null || { echo "找不到 $tool，請先安裝。" >&2; exit 1; }
 done
 
+# db_grants.sql 換上這次的庫名與帳號。
+grant_sql() {
+  sed -e "s/@DATABASE@/$DATABASE/g" -e "s/@READ_USER@/$READ_USER/g" -e "s/@WRITE_USER@/$WRITE_USER/g" "$GRANTS_SQL"
+}
+
+# 權限只印出 information_schema 的內容；SHOW GRANTS 會印出密碼雜湊，所以不用。
+show_privileges_sql() {
+  local grantees="\"'$READ_USER'@'%'\", \"'$WRITE_USER'@'%'\""
+  printf '%s\n' \
+    "SELECT GRANTEE, TABLE_SCHEMA, '*' AS TABLE_NAME,
+            GROUP_CONCAT(PRIVILEGE_TYPE ORDER BY PRIVILEGE_TYPE) AS privileges
+       FROM information_schema.SCHEMA_PRIVILEGES WHERE GRANTEE IN ($grantees)
+      GROUP BY GRANTEE, TABLE_SCHEMA
+     UNION ALL
+     SELECT GRANTEE, TABLE_SCHEMA, TABLE_NAME, GROUP_CONCAT(PRIVILEGE_TYPE ORDER BY PRIVILEGE_TYPE)
+       FROM information_schema.TABLE_PRIVILEGES WHERE GRANTEE IN ($grantees)
+      GROUP BY GRANTEE, TABLE_SCHEMA, TABLE_NAME
+      ORDER BY 1, 2, 3;"
+}
+
+# mariadb 用 batch 模式執行，遇到第一個錯誤就停。
+run_as_root() {
+  railway ssh -p "$PROJECT" -e "$ENVIRONMENT" -s "$DB_SERVICE" -- \
+    sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" --batch --table'
+}
+
 echo "專案 $PROJECT（WebGames）／環境 $ENVIRONMENT"
+if $GRANTS_ONLY; then
+  echo "資料庫服務 $DB_SERVICE 的 $DATABASE：重新套用 $READ_USER、$WRITE_USER 的權限（db_grants.sql），不動密碼與變數"
+  read -r -p "輸入 yes 繼續：" answer
+  [[ "$answer" == yes ]] || { echo "已取消，沒有改任何東西。"; exit 1; }
+  { grant_sql; show_privileges_sql; } | run_as_root
+  echo "完成：權限已套用。"
+  exit 0
+fi
 echo "資料庫服務 $DB_SERVICE 的 $DATABASE：建立或輪換 $READ_USER、$WRITE_USER"
 echo "app 服務 $APP_SERVICE：改寫四個 DB_* 變數（不重新部署）"
 read -r -p "輸入 yes 繼續：" answer
@@ -45,22 +90,16 @@ read_password=$(openssl rand -hex 24)
 write_password=$(openssl rand -hex 24)
 
 echo "1/3 在 $DB_SERVICE 用 root 建立帳號並授權"
-# mariadb 用 batch 模式執行，遇到第一個錯誤就停，後面的變數也不會動。
-# 權限只印出 information_schema 的內容；SHOW GRANTS 會印出密碼雜湊，所以不用。
-printf '%s\n' \
-  "CREATE USER IF NOT EXISTS '$READ_USER'@'%' IDENTIFIED BY '$read_password';" \
-  "ALTER USER '$READ_USER'@'%' IDENTIFIED BY '$read_password';" \
-  "CREATE USER IF NOT EXISTS '$WRITE_USER'@'%' IDENTIFIED BY '$write_password';" \
-  "ALTER USER '$WRITE_USER'@'%' IDENTIFIED BY '$write_password';" \
-  "REVOKE ALL PRIVILEGES, GRANT OPTION FROM '$READ_USER'@'%', '$WRITE_USER'@'%';" \
-  "GRANT SELECT ON \`$DATABASE\`.* TO '$READ_USER'@'%';" \
-  "GRANT SELECT, INSERT, UPDATE, DELETE ON \`$DATABASE\`.* TO '$WRITE_USER'@'%';" \
-  "SELECT GRANTEE, TABLE_SCHEMA, GROUP_CONCAT(PRIVILEGE_TYPE ORDER BY PRIVILEGE_TYPE) AS privileges
-     FROM information_schema.SCHEMA_PRIVILEGES
-    WHERE GRANTEE IN (\"'$READ_USER'@'%'\", \"'$WRITE_USER'@'%'\")
-    GROUP BY GRANTEE, TABLE_SCHEMA;" \
-  | railway ssh -p "$PROJECT" -e "$ENVIRONMENT" -s "$DB_SERVICE" -- \
-      sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" --batch --table'
+# 授權失敗時 mariadb 就停，後面的變數也不會動。
+{
+  printf '%s\n' \
+    "CREATE USER IF NOT EXISTS '$READ_USER'@'%' IDENTIFIED BY '$read_password';" \
+    "ALTER USER '$READ_USER'@'%' IDENTIFIED BY '$read_password';" \
+    "CREATE USER IF NOT EXISTS '$WRITE_USER'@'%' IDENTIFIED BY '$write_password';" \
+    "ALTER USER '$WRITE_USER'@'%' IDENTIFIED BY '$write_password';"
+  grant_sql
+  show_privileges_sql
+} | run_as_root
 
 echo "2/3 把帳密寫進 $APP_SERVICE 的變數"
 set_variable() {

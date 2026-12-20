@@ -6,13 +6,13 @@
 // GoTo（進入房間）。背包固定四格。
 //
 // 場次流程：
-//   init → startGame → prepareStage（出題卡、生成地圖）
+//   init → startGame → startStage → prepareTask（生成地圖、出題卡）
 //        → beginCurrentStage（開始倒數與移動）
-//        → 過關或逾時 → finishOrAdvance
-// 完成第 3 關後顯示中場休息。其餘關卡進入下一關，全部完成後呼叫 finishGame。
+//        → 過關（passStage）或逾時（timeOut）→ endStage
+// endStage 在第 3 關後先送第 3 關、顯示中場休息，其餘關卡進入下一關，第 6 關後呼叫 finishGame。
 // 同一個課次已完成前半（後端有 stage 3）時，init 會從第 4 關開始，這一局沒有中場，也不送 stage 3。
 //
-// 目前由前端執行。檔案底部的 fetchQuestions／submitResult 預留題目讀取與成績送出介面。
+// 題目是本檔的 LOCAL_QUESTIONS；成績由 submitResult 經 WebGameOutbox 送出。
 // =============================================================================
 
 // -----------------------------------------------------------------------------
@@ -42,8 +42,6 @@ const GOTO_WAIT_MS = 1000;
 const HINT_MS = 1200;
 /** 後半那一局的起始關。 */
 const SECOND_HALF_STAGE = 4;
-/** 後端進度僅接受 0／50／100 三個值。 */
-const PROGRESS_STEPS = [0, 50, 100];
 
 // -----------------------------------------------------------------------------
 // 房間與物品資料
@@ -106,7 +104,7 @@ const PLAYER_WALK = [1, 2, 3, 4, 5, 6, 7, 8].map(
 );
 
 /**
- * 未連接後端時，使用此本地題庫。
+ * 題庫，依序每關一題（第 4 關起的後半局從 P004 開始）。
  * problemType：Take 拿取物品／Place 放至指定房間／GoTo 進入指定房間。
  * targetRoom 為 "None" 時，不限制房間。
  */
@@ -117,7 +115,6 @@ const LOCAL_QUESTIONS = [
     problemType: "Take",
     targetItems: ["apple"],
     targetRoom: "None",
-    timeLimit: 60,
   },
   {
     id: "P002",
@@ -125,7 +122,6 @@ const LOCAL_QUESTIONS = [
     problemType: "GoTo",
     targetItems: [],
     targetRoom: "Bathroom",
-    timeLimit: 60,
   },
   {
     id: "P003",
@@ -133,7 +129,6 @@ const LOCAL_QUESTIONS = [
     problemType: "Place",
     targetItems: ["book"],
     targetRoom: "Study",
-    timeLimit: 60,
   },
   {
     id: "P004",
@@ -141,7 +136,6 @@ const LOCAL_QUESTIONS = [
     problemType: "Take",
     targetItems: ["banana", "hat"],
     targetRoom: "None",
-    timeLimit: 60,
   },
   {
     id: "P005",
@@ -149,7 +143,6 @@ const LOCAL_QUESTIONS = [
     problemType: "GoTo",
     targetItems: [],
     targetRoom: "Kitchen",
-    timeLimit: 60,
   },
   {
     id: "P006",
@@ -157,7 +150,6 @@ const LOCAL_QUESTIONS = [
     problemType: "Place",
     targetItems: ["soccer"],
     targetRoom: "LivingRoom",
-    timeLimit: 60,
   },
 ];
 
@@ -207,8 +199,7 @@ let playId = "";
 let firstStage = 1;
 
 const state = {
-  questions: [], // 目前題目的題庫，來源為後端或本地。
-  index: 0, // 用於地圖尺寸。正式關卡使用 stage。
+  questions: LOCAL_QUESTIONS, // 題庫
   stage: 1, // 目前關卡（1-based，共 6 關）
   task: null, // 目前關卡的題目
   taskCursor: 0,
@@ -257,9 +248,7 @@ async function init() {
   document.getElementById("leave-btn").addEventListener("click", leaveGame);
   const imagesReady = preloadImages();
   renderBackpack();
-  const startStageReady = (window.WebGameSecondHalf ? window.WebGameSecondHalf.startStage("IM", { mode: "single", slots: [1] }) : Promise.resolve(1));
-  const data = await fetchQuestions();
-  state.questions = data.questions;
+  const startStageReady = window.WebGameSecondHalf.startStage("IM", { mode: "single", slots: [1] });
   try {
     await imagesReady;
   } catch (error) {
@@ -396,7 +385,6 @@ function startGame(fromStage = 1) {
 
 function startStage(stageNumber) {
   state.stage = stageNumber;
-  state.index = stageNumber - 1;
   state.remaining = TIME_LIMIT_SEC;
   state.stageTasks = [];
   state.endingStage = false;
@@ -408,10 +396,6 @@ function startStage(stageNumber) {
 /** 為本關題目產生地圖並放置物品，接著顯示題目卡。玩家按開始後，才開始倒數。 */
 function prepareTask() {
   const list = state.questions;
-  if (!list.length) {
-    finishGame("complete");
-    return;
-  }
   state.task = list[state.taskCursor % list.length];
   state.taskCursor += 1;
 
@@ -706,7 +690,6 @@ function renderMinimap() {
     for (let c = 0; c < state.cols; c++) {
       const here = r === state.row && c === state.col;
 
-      // 開始：20260929，willie。
       // 有門時繪製通道。沒有門時不繪製通道。
       const room = state.rooms[r][c];
       const connections = [
@@ -717,7 +700,6 @@ function renderMinimap() {
           ? '<span class="map-connection is-down" aria-hidden="true"></span>'
           : "",
       ].join("");
-      // 結束：20260929，willie。
 
       html += `<span class="map-cell${here ? " is-here" : ""}" title="${ROOM_LABEL[room.type]}">${connections}</span>`;
     }
@@ -1045,7 +1027,7 @@ async function endStage(holdMs = 0) {
   await wait(700 + holdMs);
   hideFeedback();
   if (state.stage >= 6) {
-    finishGame("complete");
+    finishGame();
     return;
   }
   if (state.stage === MIDWAY_STAGE) {
@@ -1058,7 +1040,7 @@ async function endStage(holdMs = 0) {
   startStage(state.stage + 1);
 }
 
-/** 顯示中場畫面，並送出 progress = 50 的結果，使用 Unity 的中場送出規則。 */
+/** 顯示中場畫面（第 3 關成績由 endStage 先送）。 */
 function showMidway() {
   state.busy = true;
   midwayText.innerHTML = "已完成一半的遊玩進度<br>要繼續遊玩嗎？";
@@ -1066,7 +1048,7 @@ function showMidway() {
 }
 
 /** 所有關卡結束後結算。單關逾時不會結束整場遊戲。 */
-function finishGame(reason) {
+function finishGame() {
   if (!state.playing) return;
   state.playing = false;
   state.stageLive = false;
@@ -1157,50 +1139,6 @@ function averageReaction(stages) {
   return (total / stages.length) * 1000;
 }
 
-// -----------------------------------------------------------------------------
-// 成績送出資料
-// -----------------------------------------------------------------------------
-
-/** 建立符合 Unity SendInstructionMemoryResult 格式的 payload。 */
-function buildPayload(reason, progress) {
-  const summary = summarize(state.stageResults);
-  return {
-    gameId: "IM",
-    score: state.score,
-    total: state.questions.length,
-    durationSec: Math.round((window.WebGameRuntime.now() - state.startedAt) / 1000),
-    reason,
-    progress,
-    stages: state.stageResults,
-    imTakePlayed: summary.takePlayed,
-    imTakePassed: summary.takePassed,
-    imTakeFailed: summary.takeFailed,
-    imPlacePlayed: summary.placePlayed,
-    imPlacePassed: summary.placePassed,
-    imPlaceFailed: summary.placeFailed,
-    imGotoPlayed: summary.gotoPlayed,
-    imGotoPassed: summary.gotoPassed,
-    imGotoFailed: summary.gotoFailed,
-  };
-}
-
-/** 依題型統計遊玩、成功與失敗次數。passed == null 時，只計算該題型的總數。 */
-function summarize(stages) {
-  const count = (type, passed) =>
-    stages.filter((stage) => stage.type === type && (passed == null || stage.passed === passed)).length;
-  return {
-    takePlayed: count("Take"),
-    takePassed: count("Take", true),
-    takeFailed: count("Take", false),
-    placePlayed: count("Place"),
-    placePassed: count("Place", true),
-    placeFailed: count("Place", false),
-    gotoPlayed: count("GoTo"),
-    gotoPassed: count("GoTo", true),
-    gotoFailed: count("GoTo", false),
-  };
-}
-
 function controlHint(problem) {
   if (problem.problemType === "GoTo") return "用左右鍵走到門前，按空白鍵進入正確房間";
   if (problem.problemType === "Place") return "先拿起物品，走到目標房間的空位再放下";
@@ -1269,15 +1207,8 @@ function preloadImages() {
     ...PLAYER_IDLE,
     ...PLAYER_WALK,
   ];
-  if (window.WebGameImageWait) {
-    // 蓋在場景上、離開鈕（z-index 12）下面，載入時仍按得到離開。
-    return window.WebGameImageWait.waitFor(sources, { zIndex: 11 });
-  }
-  sources.forEach((src) => {
-    const image = new Image();
-    image.src = src;
-  });
-  return Promise.resolve();
+  // 蓋在場景上、離開鈕（z-index 12）下面，載入時仍按得到離開。
+  return window.WebGameImageWait.waitFor(sources, { zIndex: 11 });
 }
 
 function shuffle(list) {
@@ -1314,54 +1245,8 @@ function wait(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** 將得分百分比轉換為 0／50／100，供學生進度 API 使用。 */
-function toProgress(score, total) {
-  if (!total) return 0;
-  const percent = Math.round((score / total) * 100);
-  return PROGRESS_STEPS.reduce((closest, step) =>
-    Math.abs(step - percent) < Math.abs(closest - percent) ? step : closest
-  );
-}
-
-// -----------------------------------------------------------------------------
-// 預留的後端介面。連接後端時，修改這兩個函式。
-// -----------------------------------------------------------------------------
-
-/** 讀取目前遊戲的題目。現階段回傳本地模擬資料。 */
-async function fetchQuestions() {
-  // -------------------------------------------------------------------------
-  // 預留的題目讀取介面。連接 API 時，修改此處。
-  //
-  // 建議：GET /api/games/IM/questions
-  //
-  // 回傳範例：
-  // {
-  //   questions: [
-  //     {
-  //       id: "P001",
-  //       displayText: "請拿取蘋果",
-  //       problemType: "Take",          // Take | Place | GoTo
-  //       targetItems: ["apple"],       // GoTo 可為 []
-  //       targetRoom: "None",           // Kitchen | LivingRoom | Bedroom | Bathroom | Study | None
-  //       timeLimit: 45
-  //     }
-  //   ]
-  // }
-  //
-  // const response = await fetch("/api/games/IM/questions");
-  // if (!response.ok) return { questions: LOCAL_QUESTIONS };
-  // return await response.json();
-  // -------------------------------------------------------------------------
-
-  return { questions: LOCAL_QUESTIONS };
-}
-
-/**
- * 將本場結果送至後端。現階段只輸出日誌。
- * 中場 progress 為 50，全部完成時為 100。兩個階段各呼叫一次。
- */
+/** 送出到第 data.stage 關為止的成績（經 WebGameOutbox，送失敗會留在這台電腦之後補送）。送成功或沒有登入學生（不送）時回傳 true。 */
 async function submitResult(data) {
-
   const grade = sessionStorage.getItem("grade") || sessionStorage.getItem("student1_grade");
   const caseId = sessionStorage.getItem("caseId") || sessionStorage.getItem("student1_case");
   const school = sessionStorage.getItem("school") || sessionStorage.getItem("student1_school");

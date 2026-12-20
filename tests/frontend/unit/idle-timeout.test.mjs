@@ -16,6 +16,8 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
  */
 function loadTimeout({ storage = { token: 't1', user_role: 'teacher' }, respond } = {}) {
   const clock = { now: 1_000_000 };
+  // 登入時 Home 或 require-student.js 已寫好的到期時間：還有 30 分鐘。
+  if (Object.keys(storage).length && !storage.login_expires_at) storage.login_expires_at = String(clock.now + 30 * 60 * 1000);
   const timers = [], replaced = [], calls = [], listeners = {};
   const DateImpl = class extends Date { static now() { return clock.now; } };
   const sessionStorage = {
@@ -60,10 +62,9 @@ const ok = (expiresIn) => ({ status: 200, body: { role: 'teacher', expiresIn } }
 
 // 規則
 
-test('沒有登入回應的舊分頁，從開啟頁面起算 30 分鐘（原本 1 小時）', () => {
+test('依登入時寫好的到期時間（login_expires_at）排程', () => {
   const run = loadTimeout();
-  assert.equal(run.window.WebGameSession.ttlMs, 30 * 60 * 1000);
-  assert.equal(run.expiresIn(), 30 * 60 * 1000);
+  assert.equal(run.timers.at(-1).ms, 30 * 60 * 1000);
 });
 
 test('監聽鍵盤、滑鼠、觸控與捲動，用 capture 且 passive', () => {
