@@ -263,7 +263,7 @@ select {
   width: 100%;
 }
 
-.shared-screen:not(#shared-tutorial) {
+.shared-screen {
   text-align: center;
 }
 
@@ -271,18 +271,12 @@ select {
   display: none;
 }
 
-/* 操作說明填滿視窗，不受雙人遊戲的 16:9 畫布限制。
-   其餘版型使用 overlays.js 的 .dccs-overlay-tutorial／.dccs-panel。 */
-.shared-overlay.tutorial-mode {
-  position: fixed;
-}
-
-.shared-screen:not(#shared-tutorial):not(#shared-level) h1 {
+.shared-screen:not(#shared-level) h1 {
   margin: 0 0 0.75rem;
   font-size: 1.4rem;
 }
 
-.shared-screen:not(#shared-tutorial):not(#shared-level) p {
+.shared-screen:not(#shared-level) p {
   font-size: 0.95rem;
   line-height: 1.5;
 }
