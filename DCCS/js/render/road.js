@@ -1,4 +1,4 @@
-// 背景與 sprite 繪製（SPEC 4.6）。
+// 背景與 sprite 繪製。
 
 import { project } from './projection.js';
 
@@ -6,8 +6,7 @@ const BG_NATIVE_W = 1672;
 const BG_NATIVE_H = 941;
 
 /**
- * 以 cover 方式填滿 viewport：依寬度縮放，垂直靠上對齊。
- * 背景地平線對齊 VANISHING_Y 對應的位置。
+ * 依寬度縮放、垂直靠上對齊（不是 cover）；寬螢幕時背景高度不足，以底色補齊。
  * @param {CanvasRenderingContext2D} ctx
  * @param {HTMLImageElement} bgImage
  * @param {{x:number,y:number,w:number,h:number}} viewport

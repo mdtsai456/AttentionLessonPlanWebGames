@@ -276,6 +276,7 @@ class SiteFiles(StaticFiles):
 
 def mount_site_directories(application: FastAPI, site_root: Path) -> None:
     """只掛載存在的目錄。目錄不存在時，StaticFiles 會在啟動時拋出錯誤。"""
+    # 掛在 /app/ 底下，不掛 /：掛在 / 會蓋掉 /api/*、/health 與之後新增的路由。
     for directory_name in _SITE_DIRECTORIES:
         directory = site_root / directory_name
         if not directory.is_dir():

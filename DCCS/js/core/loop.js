@@ -1,4 +1,5 @@
-// 固定時間步迴圈（SPEC 4.2）。MAX_FRAME_DT 限制返回前景時的單幀時間差。
+// 固定時間步迴圈。邏輯一律以 FIXED_DT 推進，不隨螢幕更新率改變：按鍵時間是研究數據。
+// MAX_FRAME_DT 限制返回前景時的單幀時間差。
 
 import { CONFIG } from '../config.js';
 

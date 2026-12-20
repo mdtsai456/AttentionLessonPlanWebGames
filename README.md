@@ -83,12 +83,12 @@
 | 給分析平台的匯出 | [`backend/docs/analysis-export.md`](backend/docs/analysis-export.md) |
 | 場域名錄怎麼維護 | [`backend/docs/school-directory.md`](backend/docs/school-directory.md) |
 | 前端共用模組 | [`shared/README.md`](shared/README.md) |
-| 各遊戲的玩法與實作 | 各遊戲資料夾的 README；賽道攔截另有 [`DCCS/SPEC.md`](DCCS/SPEC.md) |
+| 各遊戲的玩法、成績欄位與實作 | 各遊戲資料夾的 README；賽道攔截的遊戲規則另寫在 [`DCCS/SPEC.md`](DCCS/SPEC.md) |
 | 怎麼跑測試 | 下面的「測試」與各測試資料夾的 README |
 
 `unity-integration-guide.md` 是給 repo 以外的人看的，所以保留他們用得到的端點，並註明以哪份為準。
 
-ADR 的本文是寫下當時的紀錄，不跟著程式更新；被推翻的部分寫在各 ADR 文末的補記。已完成的計畫與規格（原本的 `backend/docs/superpowers/`、`docs/superpowers/`）和過期的進度快照（`backend/docs/next-steps.md`、`backend/docs/progress-2026-09-08.md`、`tests/EVALUATION.md`）在 #199 刪掉了，要查就看 git 歷史，例如 commit `6da0836`。
+ADR 的本文是寫下當時的紀錄，不跟著程式更新；被推翻的部分寫在各 ADR 文末的補記。已完成的計畫與規格（原本的 `backend/docs/superpowers/`、`docs/superpowers/`）和過期的進度快照（`backend/docs/next-steps.md`、`backend/docs/progress-2026-09-08.md`、`tests/EVALUATION.md`）在 #199 刪掉了，要查就看 git 歷史，例如 commit `6da0836`。`DCCS/SPEC.md` 也在 #199 只留下遊戲規則，原本的模組 API、`manifest.json` 格式與驗收條件刪掉了（程式、`DCCS/README.md` 與測試都已寫了），舊版見 commit `14a4a1b`。
 
 ## 本機啟動
 

@@ -1,4 +1,4 @@
-// 遊戲常數（SPEC 4.1）。
+// 遊戲常數。投影、閥門位置與速度的數值和由來見 SPEC 第 2 節。
 export const CONFIG = Object.freeze({
   // 投影設定只影響畫面，不影響成績。
   VANISHING_Y: 0.385,
@@ -9,7 +9,7 @@ export const CONFIG = Object.freeze({
   SPRITE_BASE: 0.205,
   // 僅供目標物使用。閥門選項維持線性透視。
   TARGET_PERSPECTIVE: 0.6,
-  // 賽道
+  // 賽道。Z_SPAWN、TARGET_SPEED 決定每題長度（38 ÷ 7 ≈ 5.4 秒），會改變每關題數與成績。
   Z_SPAWN: 38.0,
   Z_VALVE_SHAPE: 12.0,
   Z_VALVE_OBJECT: 4.0,

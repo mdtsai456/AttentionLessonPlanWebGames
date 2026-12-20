@@ -4,6 +4,7 @@ import { expect } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 
 export const FULL_LENGTH = process.env.DCCS_FULL_LENGTH === '1';
+// 每題約 5.4 秒（Z_SPAWN 38 ÷ TARGET_SPEED 7），每關要比這長才打得完最後一題；別再縮短。
 export const LEVEL_SECONDS = FULL_LENGTH ? 60 : 10;
 export const QUERY = FULL_LENGTH ? '' : '?sessionSeconds=60';
 // 成績送到同源的 /api/sessions，由 setup() 的 route 回應（和登入驗證、拿票一樣）。
@@ -110,7 +111,7 @@ export async function setup(page, mode, submitOptions = {}) {
   return { posts, pageErrors, releaseSubmit, tickets };
 }
 
-// 六關都可出題，整場打完最高到第 6 關（SPEC 4.11）。
+// 六關都可出題，整場打完最高到第 6 關。
 export const FULL_SESSION_STAGE = 6;
 export const FULL_SESSION_LEVELS = '1,2,3,4,5,6';
 
