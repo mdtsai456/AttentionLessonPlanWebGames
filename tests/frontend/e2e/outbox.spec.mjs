@@ -1,3 +1,4 @@
+/* global outbox -- 測試自己掛在頁面 window 上的模組，在 page.evaluate 裡讀 */
 import { test, expect } from '@playwright/test';
 import { STUDENT, loginAs, recordWrites, HOME_URL } from './helpers.mjs';
 import { fakeTicket } from '../fake-ticket.mjs';

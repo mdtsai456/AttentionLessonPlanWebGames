@@ -130,7 +130,7 @@ async function unlockSelectedStudent() {
       const body = await res.json();
       message = body.wasLocked ? "已解除，學生現在可以登入。" : "這個帳號目前沒有被鎖定。";
     }
-  } catch (_err) {
+  } catch {
     // 連不上後端時顯示上面的失敗訊息。
   }
   unlockLogin.disabled = false;
@@ -158,7 +158,7 @@ async function selectStudent(studentId) {
   let sessions = null;
   try {
     sessions = await fetchStudentReport(studentId);
-  } catch (_err) {
+  } catch {
     sessions = null;
   }
   if (requestId !== reportRequestId) return; // 期間已換成別的學生
@@ -352,7 +352,6 @@ function gameLabel(gameType) {
 }
 
 function renderLevelDetail(detail, gameId) {
-  const accuracy = formatAccuracy(detail.accuracy);
   const levels = Array.isArray(detail.levelAccuracy) ? detail.levelAccuracy : null;
   const reached = detail.reached;
   const rows = Array.from({ length: 6 }, (_, index) => {
@@ -459,7 +458,7 @@ async function fetchTeacherStudents() {
       sessionCount: student.sessionCount || 0,
       lastPlayedAt: student.lastPlayedAt || "",
     }));
-  } catch (_err) {
+  } catch {
     return null;
   }
 }

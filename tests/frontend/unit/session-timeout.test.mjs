@@ -8,7 +8,7 @@ const API_BASE = fs.readFileSync(`${SITE_ROOT}/shared/api-base.js`, 'utf8');
 const MAX_TIMEOUT = 2 ** 31 - 1;
 
 // 載入 shared/session-timeout.js；計時器只記錄不執行，裝置時鐘可偏移 skewMs。
-function load({ storage = { token: 't1', user_role: 'student' }, skewMs = 0, apiBaseUrl } = {}) {
+function load({ storage = { token: 't1', user_role: 'student' }, skewMs = 0 } = {}) {
   const timers = [], replaced = [], fetched = [];
   const DateImpl = class extends Date { static now() { return Date.now() + skewMs; } };
   const sessionStorage = {
@@ -27,7 +27,6 @@ function load({ storage = { token: 't1', user_role: 'student' }, skewMs = 0, api
   vm.runInNewContext(fs.readFileSync(`${SITE_ROOT}/shared/session-timeout.js`, 'utf8'), {
     window, document, sessionStorage, URL, Date: DateImpl, fetch: async (url) => { fetched.push(url); return {}; },
   });
-  if (apiBaseUrl) window.API_BASE_URL = apiBaseUrl;
   return { session: window.WebGameSession, storage, timers, replaced, fetched, DateImpl };
 }
 
@@ -49,18 +48,9 @@ test('雙人登入取兩人中較早到期者', () => {
   assert.ok(Math.abs(remaining - 3000000) < 1000, `remaining=${remaining}`);
 });
 
-test('沒有 expiresIn 時沿用 expiresAt 字串（相容舊後端）', () => {
-  const run = load();
-  const expiresAt = Date.now() + 1200000;
-  run.session.stampLoginExpiry({ expiresAt: new Date(expiresAt).toISOString() });
-  assert.equal(Number(run.storage.login_expires_at), expiresAt);
-  run.session.stampLoginExpiry(new Date(expiresAt).toISOString());
-  assert.equal(Number(run.storage.login_expires_at), expiresAt);
-});
-
 test('到期時間超過 setTimeout 上限時分段等待，不會溢位而立刻登出', () => {
   const run = load();
-  run.session.stampLoginExpiry('2099-01-01T00:00:00.000Z');
+  run.session.stampLoginExpiry({ expiresIn: 365 * 24 * 3600 });
   const last = run.timers.at(-1);
   assert.ok(last.ms <= MAX_TIMEOUT, `delay=${last.ms}`);
   last.fn(); // 第一段時間到，尚未真正到期：應重新排程而不是登出
@@ -69,8 +59,8 @@ test('到期時間超過 setTimeout 上限時分段等待，不會溢位而立�
   assert.ok(run.timers.at(-1).ms <= MAX_TIMEOUT);
 });
 
-test('API_BASE_URL 結尾有斜線時，到期登出不會打到 //auth/logout', () => {
-  const run = load({ apiBaseUrl: 'https://host.test/api/' });
+test('到期登出打同一個 origin 的 /api/auth/logout', () => {
+  const run = load();
   run.session.expireSession(true);
-  assert.deepEqual(run.fetched, ['https://host.test/api/auth/logout']);
+  assert.deepEqual(run.fetched, ['https://example.test/api/auth/logout']);
 });

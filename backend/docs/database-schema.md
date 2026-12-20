@@ -3,18 +3,20 @@
 MariaDB。12 張表：3 張「參照 / 名冊」+ 1 張「登入憑證」+ 1 張「遊戲鎖」+
 1 張「場次索引」+ 5 張「各遊戲細部成績」+ 1 張「被退回成績的回報」。
 
-- 精確 DDL：[`tests/schema.sql`](../tests/schema.sql)（正式庫與測試庫都照這份建）
+- 精確 DDL：[`schema.sql`](../schema.sql)，結構的唯一定義。正式庫不是照它重建，是執行
+  [`migrations/`](../migrations/) 的 SQL 改的；兩邊是否一致用 [`schema_diff.py`](../schema_diff.py) 查。
+  見下方「改資料表結構」。
 - 2026-11-13：新增 `game_lock`（同帳號兩個分頁不能同時玩同一款遊戲），**已在測試庫與正式庫建立**。
-  SQL 見下方「2026-11-13：新增 `game_lock`」；決策脈絡見 [`adr/0006`](adr/0006-game-lock.md)。
+  見下方「2026-11-13：新增 `game_lock`」；決策脈絡見 [`adr/0006`](adr/0006-game-lock.md)。
 - API 層的濃縮總覽（含端點）：[`backend-reference.md`](backend-reference.md)
 - 2026-12-19：`assessment_result` 加 `received_at`、`clock_correction_seconds`、`ticket_issued_at`
   （後端收件時記下的時間，#140）；新增 `rejected_score`（被退回成績的回報，#139）。
-  SQL 與上線順序見下方「2026-12-19：收件時間與被退回成績」。
+  上線順序見下方「2026-12-19：收件時間與被退回成績」。
 - 2026-12-19：`dat_result`、`eft_result` 各加 `assets_used`（每局看到的素材圖，#154）。
-  SQL 與上線順序見下方「2026-12-19：`assets_used`」。
+  上線順序見下方「2026-12-19：`assets_used`」。
 - 2026-09-29：五張 `*_result` 各加 5 個共同欄位（`level_accuracy`、`avg_reaction_ms`、
   `question_count`、`aim_ratio`、`focus_ms`）。Railway 的庫到 2026-12-16 才補上。
-  SQL 見下方「2026-09-29：五張 `*_result` 各加 5 欄」。
+  見下方「2026-09-29：五張 `*_result` 各加 5 欄」。
 - 2026-09-11：`teacher`/`student` 各加 `account`（全域唯一登入帳號）/
   `password_hash`；`student` 另加代理鍵 `student_id`；新增 `login_session`
   （登入 token）。決策脈絡見 [`adr/0004`](adr/0004-teacher-student-password-login.md)。
@@ -175,6 +177,60 @@ erDiagram
 
 ---
 
+## 改資料表結構
+
+[`schema.sql`](../schema.sql) 是唯一的定義：測試庫、CI、`seed.py` 都照它建表。Railway 上的
+`AttentionLessonPlan` 與 `AttentionLessonPlan_test` 早就建好了，`CREATE TABLE IF NOT EXISTS` 不會改已存在的表，
+所以改結構要這樣做：
+
+1. 改 `schema.sql`。
+2. 在 [`migrations/`](../migrations/) 新增一個 SQL 檔，檔名以日期開頭（例如
+   `20261219_received_at_rejected_score.sql`），把已上線的庫改成新的樣子。要可以重複執行
+   （`ADD COLUMN IF NOT EXISTS`、`CREATE TABLE IF NOT EXISTS`）。
+   - PR 改了 `schema.sql` 的語句卻沒有新增遷移時，CI 的「改了 schema.sql 就要附遷移」會失敗；
+     只改註解或空白不算。
+   - `tests/test_migrations.py` 檢查遷移加的欄位與表和 `schema.sql` 寫的相同。
+   - 新表有外鍵指向既有的表時，兩邊欄位的排序規則要相同。兩個庫的預設排序規則是 `utf8mb4_unicode_ci`，
+     既有的表是 `utf8mb4_uca1400_ai_ci`；2026-11-13 建 `game_lock` 時因此明確寫了
+     `COLLATE=utf8mb4_uca1400_ai_ci`。
+3. 合併前（Railway 一更新 `main` 就部署）：在 Railway 的 mariadb 服務手動建一份磁碟區備份
+   （見 `README.md`「備份與還原」），再用 `root` 對兩個庫各執行一次遷移。在 repo 根目錄用 Git Bash
+   （終端機有啟用 conda 時先 `unset SSL_CERT_FILE SSL_CERT_DIR`，見 `README.md`）：
+
+   ```bash
+   for db in AttentionLessonPlan AttentionLessonPlan_test; do
+     railway ssh --project 4dd5ada5-d73e-4e52-ad1c-02b04945a52a --environment production --service mariadb -- \
+       sh -c "mariadb -uroot -p\"\$MARIADB_ROOT_PASSWORD\" $db" < backend/migrations/檔名.sql
+   done
+   ```
+
+4. 用 `schema_diff.py` 確認兩個庫都和新的 `schema.sql` 一致（見下一段），再合併。
+
+本機的測試庫也是舊的表不會自己更新：`pytest` 建完表會先用 `schema_diff.py` 比對，不一致就停下並列出差異。
+對它執行還沒跑過的遷移，或刪掉重建。
+
+### 核對 Railway 的庫：`schema_diff.py`
+
+[`schema_diff.py`](../schema_diff.py) 讀資料庫的 `information_schema`，和 `schema.sql` 比對資料表、
+欄位（型別、可否 NULL、預設值、`AUTO_INCREMENT`）、主鍵與索引、外鍵，逐條印出不同的地方。
+它只讀（`information_schema` 的 `SELECT` 與 `SHOW CREATE TABLE`），在唯讀交易裡執行，連線用讀取帳號 `DB_USER`。
+外鍵讀 `SHOW CREATE TABLE`，因為只有 `SELECT` 權限的 `app_ro` 在 `information_schema` 的外鍵表裡什麼都看不到。
+不比對欄位順序、字元集與排序規則（`schema.sql` 沒寫）和權限。每次套用遷移後對兩個庫各跑一次：
+
+```bash
+# 正式庫 AttentionLessonPlan：webgames 服務的讀取帳號 app_ro
+railway ssh --project 4dd5ada5-d73e-4e52-ad1c-02b04945a52a --environment production --service webgames -- \
+  sh -c 'cd /app/backend && PYTHONPATH=/app/webdeps python3 schema_diff.py'
+# 測試庫 AttentionLessonPlan_test：webgames-test 服務的讀取帳號 wg_stage_reader
+railway ssh --project 4dd5ada5-d73e-4e52-ad1c-02b04945a52a --environment production --service webgames-test -- \
+  sh -c 'cd /app/backend && PYTHONPATH=/app/webdeps python3 schema_diff.py'
+```
+
+`app_ro` 只能讀正式庫，所以測試庫要從 `webgames-test` 服務跑。一致時印「一致」，不一致時列出每一處並以
+狀態碼 1 結束。
+
+---
+
 ## 2026-12-19：收件時間與被退回成績（#140、#139）
 
 **`assessment_result` 加 3 欄（#140）**：後端寫入成績時填，不收前端傳來的值。這之前寫入的場次都是 NULL。
@@ -191,25 +247,15 @@ erDiagram
 
 **新表 `rejected_score`（#139）**：被後端退回（400、409、422 等）的成績只留在學生那台電腦。學生在那台電腦
 登入時，前端回報「誰、哪一款、第幾天、關卡、退回的狀態碼與原因」，老師平台列出來，處理完標記已處理。
-不存成績內容。精確欄位見 [`tests/schema.sql`](../tests/schema.sql)，端點見 [`backend-reference.md`](backend-reference.md) §1.3、§1.6。
+不存成績內容。精確欄位見 [`schema.sql`](../schema.sql)，端點見 [`backend-reference.md`](backend-reference.md) §1.3、§1.6。
 
 上線順序（Railway 會在 `main` 一更新就部署，新版後端寫成績時就要有這三欄，所以先改資料庫再合併）：
 
 1. 在 Railway 的 mariadb 服務手動建一份磁碟區備份（見 `README.md`「備份與還原」）。
 2. 用 `root` 對 `AttentionLessonPlan` 與 `AttentionLessonPlan_test` 各執行一次
    [`migrations/20261219_received_at_rejected_score.sql`](../migrations/20261219_received_at_rejected_score.sql)
-   （`assessment_result` 加三欄、建 `rejected_score`；可以重複執行）。在 repo 根目錄用 Git Bash
-   （終端機有啟用 conda 時先 `unset SSL_CERT_FILE SSL_CERT_DIR`，見 `README.md`）：
-
-   ```bash
-   for db in AttentionLessonPlan AttentionLessonPlan_test; do
-     railway ssh --project 4dd5ada5-d73e-4e52-ad1c-02b04945a52a --environment production --service mariadb -- \
-       sh -c "mariadb -uroot -p\"\$MARIADB_ROOT_PASSWORD\" $db" < backend/migrations/20261219_received_at_rejected_score.sql
-   done
-   ```
-
-   檔案的定義和 `tests/schema.sql` 相同，`tests/test_migrations.py` 會比對，CI 也會在測試庫上從舊的樣子
-   跑兩次確認結果一樣。
+   （`assessment_result` 加三欄、建 `rejected_score`；可以重複執行；指令見上方「改資料表結構」）。
+   CI 會在測試庫上從舊的樣子跑兩次，確認結果和 `schema.sql` 一樣。
 
    `ALTER` 只在表尾加可為 NULL 的欄位，既有資料不變，舊版後端照常運作（它不寫這三欄）。
    `app_ro`／`game_writer` 的權限是整個資料庫（`railway_db_accounts.sh`），新表不用另外授權。
@@ -229,14 +275,9 @@ erDiagram
 上線順序（Railway 會在 `main` 一更新就部署，新版後端寫入時就要有這個欄位，所以先加欄位再合併）：
 
 1. 在 Railway 的 mariadb 服務手動建一份磁碟區備份（見 `README.md`「備份與還原」）。
-2. 用 `root` 對 `AttentionLessonPlan` 與 `AttentionLessonPlan_test` 各執行一次：
-
-   ```sql
-   ALTER TABLE dat_result ADD COLUMN IF NOT EXISTS assets_used text DEFAULT NULL;
-   ALTER TABLE eft_result ADD COLUMN IF NOT EXISTS assets_used text DEFAULT NULL;
-   ```
-
-   兩句都只在表尾加一個可為 NULL 的欄位，既有資料不變，舊版後端照常運作（它不寫這一欄）。
+2. 用 `root` 對 `AttentionLessonPlan` 與 `AttentionLessonPlan_test` 的 `dat_result`、`eft_result`
+   各加 `assets_used`（定義見 [`schema.sql`](../schema.sql)；當時還沒有 `migrations/`，是手動執行的
+   `ADD COLUMN IF NOT EXISTS`）。只在表尾加一個可為 NULL 的欄位，既有資料不變，舊版後端照常運作（它不寫這一欄）。
 3. 確認兩個庫都有這一欄後再合併。
 
 ## 2026-09-29：五張 `*_result` 各加 5 欄
@@ -253,19 +294,8 @@ erDiagram
 | `aim_ratio` | double | 動物追擊令：準心瞄準時間 ÷ 有效遊戲時間 |
 | `focus_ms` | double | 動物追擊令：準心與目標重疊的累計時間（毫秒） |
 
-`tests/schema.sql` 用 `CREATE TABLE IF NOT EXISTS`，不會幫已存在的表補欄位。舊庫要對五張表
-各執行一次（把表名換掉）：
-
-```sql
-ALTER TABLE dccs_result
-  ADD COLUMN IF NOT EXISTS level_accuracy  varchar(64) DEFAULT NULL AFTER stage,
-  ADD COLUMN IF NOT EXISTS avg_reaction_ms double      DEFAULT NULL AFTER level_accuracy,
-  ADD COLUMN IF NOT EXISTS question_count  int(11)     DEFAULT NULL AFTER avg_reaction_ms,
-  ADD COLUMN IF NOT EXISTS aim_ratio       double      DEFAULT NULL AFTER question_count,
-  ADD COLUMN IF NOT EXISTS focus_ms        double      DEFAULT NULL AFTER aim_ratio;
-```
-
-Railway 的 `AttentionLessonPlan` 在 2026-12-16 用上面的 SQL 補齊，既有資料不受影響。
+定義見 [`schema.sql`](../schema.sql)。Railway 的 `AttentionLessonPlan` 在 2026-12-16 才用
+`ADD COLUMN IF NOT EXISTS ... AFTER stage` 對五張表補齊（當時還沒有 `migrations/`），既有資料不受影響。
 
 ## 2026-11-13：新增 `game_lock`
 
@@ -274,26 +304,10 @@ Railway 的 `AttentionLessonPlan` 在 2026-12-16 用上面的 SQL 補齊，既�
 最多一列；`lock_id` 是持有中分頁的隨機代碼，`heartbeat_at` 超過 30 秒沒更新就可被別的分頁接手。
 學生被刪除時一併刪除（`ON DELETE CASCADE`）。
 
-後端不會自己建表。2026-11-13 已在 `AttentionLessonPlan_test` 與 `AttentionLessonPlan` 執行下面的 SQL。
-之後新開的資料庫要再執行一次；沒建表時遊戲鎖的 API 回 500，前端會略過、遊戲照常，但同帳號雙分頁不會被擋。
-
-兩個資料庫的預設排序規則是 `utf8mb4_unicode_ci`，`student` 的欄位是 `utf8mb4_uca1400_ai_ci`。
-外鍵兩邊的排序規則要一致，所以這裡明確寫出 `COLLATE`，結果和 `tests/schema.sql` 建出來的相同：
-
-```sql
-CREATE TABLE IF NOT EXISTS `game_lock` (
-  `grade` varchar(20) NOT NULL,
-  `case_id` varchar(50) NOT NULL,
-  `school` varchar(100) NOT NULL,
-  `game_id` varchar(20) NOT NULL,
-  `lock_id` varchar(64) NOT NULL,
-  `acquired_at` datetime NOT NULL,
-  `heartbeat_at` datetime NOT NULL,
-  PRIMARY KEY (`grade`, `case_id`, `school`, `game_id`),
-  CONSTRAINT `fk_game_lock_student` FOREIGN KEY (`grade`, `case_id`, `school`)
-    REFERENCES `student` (`grade`, `case_id`, `school`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;
-```
+2026-11-13 已用 `root` 在 `AttentionLessonPlan_test` 與 `AttentionLessonPlan` 建表（定義見
+[`schema.sql`](../schema.sql)；當時還沒有 `migrations/`）。兩個資料庫的預設排序規則是 `utf8mb4_unicode_ci`，
+`student` 的欄位是 `utf8mb4_uca1400_ai_ci`，外鍵兩邊要一致，所以當時明確寫了
+`COLLATE=utf8mb4_uca1400_ai_ci`。
 
 ---
 
@@ -351,13 +365,8 @@ ER 圖，關係見「關係說明」表。
 
 原本 `student.school` 只是一段自由字串，跟 `school` 表沒有資料庫層級的關聯，
 所以 ER 圖上 `school` 與 `student` 之間沒有連線、打錯場域字串也不會報錯（那位學生
-會從所有老師的清單裡消失）。2026-09-09 補上（決策見 [`adr/0003`](adr/0003-student-school-foreign-key.md)）：
-
-```sql
-ALTER TABLE student
-  ADD CONSTRAINT fk_student_school FOREIGN KEY (school)
-  REFERENCES school (school) ON UPDATE CASCADE;
-```
+會從所有老師的清單裡消失）。2026-09-09 補上外鍵 `fk_student_school`（`ON UPDATE CASCADE`，定義見
+[`schema.sql`](../schema.sql)；決策見 [`adr/0003`](adr/0003-student-school-foreign-key.md)）。
 
 影響：
 
