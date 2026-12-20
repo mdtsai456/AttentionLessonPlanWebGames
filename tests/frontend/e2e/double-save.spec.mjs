@@ -1,3 +1,4 @@
+/* global saveBoth -- 雙人遊戲頁的頂層函式，在 page.evaluate 裡讀 */
 import { test, expect } from '@playwright/test';
 import { DOUBLE, loginAs, recordWrites } from './helpers.mjs';
 for (const name of ['DAT', 'EFT', 'TGame', 'DCCS']) {
@@ -12,8 +13,8 @@ for (const name of ['DAT', 'EFT', 'TGame', 'DCCS']) {
       // 兩位玩家的 submissionId 在 startGame() 才產生，要等素材預載完、兩邊都進正式模式。
       await page.waitForFunction(() => document.querySelectorAll('[data-ui="field"][data-mode="game"]').length === 2);
       await page.evaluate(async () => {
-        // 用頁面實際載入的 main.js 網址（含 ?v= 版本），才會拿到同一個模組實例；
-        // 版本號不同會另外載入一份從未開局的 players。
+        // 用頁面實際載入的 main.js 網址，才會拿到同一個模組實例；
+        // 網址不同會另外載入一份從未開局的 players。
         const { players } = await import(document.querySelector('script[type="module"][src*="js/main.js"]').src);
         await Promise.all(players.map((player) => player.saveRun(3)));
       });

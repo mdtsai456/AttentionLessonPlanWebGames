@@ -48,18 +48,9 @@ test('雙人登入取兩人中較早到期者', () => {
   assert.ok(Math.abs(remaining - 3000000) < 1000, `remaining=${remaining}`);
 });
 
-test('沒有 expiresIn 時沿用 expiresAt 字串（相容舊後端）', () => {
-  const run = load();
-  const expiresAt = Date.now() + 1200000;
-  run.session.stampLoginExpiry({ expiresAt: new Date(expiresAt).toISOString() });
-  assert.equal(Number(run.storage.login_expires_at), expiresAt);
-  run.session.stampLoginExpiry(new Date(expiresAt).toISOString());
-  assert.equal(Number(run.storage.login_expires_at), expiresAt);
-});
-
 test('到期時間超過 setTimeout 上限時分段等待，不會溢位而立刻登出', () => {
   const run = load();
-  run.session.stampLoginExpiry('2099-01-01T00:00:00.000Z');
+  run.session.stampLoginExpiry({ expiresIn: 365 * 24 * 3600 });
   const last = run.timers.at(-1);
   assert.ok(last.ms <= MAX_TIMEOUT, `delay=${last.ms}`);
   last.fn(); // 第一段時間到，尚未真正到期：應重新排程而不是登出

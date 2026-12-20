@@ -57,7 +57,7 @@
       return value && typeof value.id === "string" && value.data && typeof value.data === "object"
         ? value
         : null;
-    } catch (_err) {
+    } catch {
       return null;
     }
   }
@@ -65,7 +65,7 @@
   function removeShared() {
     try {
       global.localStorage.removeItem(SHARED_KEY);
-    } catch (_err) {
+    } catch {
       // localStorage 無法使用時本來就沒有副本。
     }
   }
@@ -91,7 +91,7 @@
       return value && typeof value.id === "string" && value.tabs && typeof value.tabs === "object"
         ? value
         : null;
-    } catch (_err) {
+    } catch {
       return null;
     }
   }
@@ -99,7 +99,7 @@
   function writeAlive(value) {
     try {
       global.localStorage.setItem(ALIVE_KEY, JSON.stringify(value));
-    } catch (_err) {
+    } catch {
       // localStorage 無法使用時本來就沒有副本可共用。
     }
   }
@@ -162,7 +162,7 @@
       });
       // 登出失敗時副本仍已刪除；伺服器端的 token 閒置 30 分鐘後自己失效。
       if (request && typeof request.catch === "function") request.catch(() => {});
-    } catch (_err) {
+    } catch {
       // 同上。
     }
   }
@@ -180,7 +180,7 @@
     removeShared();
     try {
       global.localStorage.removeItem(ALIVE_KEY);
-    } catch (_err) {
+    } catch {
       // localStorage 無法使用時本來就沒有副本。
     }
     tokens.forEach(revoke);
@@ -200,7 +200,7 @@
       const now = Date.now();
       global.localStorage.setItem(ALIVE_KEY, JSON.stringify({ id, tabs: { [tabId()]: now }, last: now }));
       global.localStorage.setItem(SHARED_KEY, JSON.stringify({ id, data }));
-    } catch (_err) {
+    } catch {
       // 存不了副本時，這個分頁仍可正常使用，只是新分頁要重新登入。
       // 不記 ID_KEY：否則下一頁會因為「找不到副本」被當成已在別處登出，永遠進不去。
       sessionStorage.removeItem(ID_KEY);
@@ -303,7 +303,6 @@
 
   global.WebGameLogin = {
     save,
-    restore,
     adopt,
     sharedTokens,
     forget,

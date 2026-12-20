@@ -2,12 +2,12 @@
 
 import { CONFIG } from './config.js';
 import { createLoop } from './core/loop.js';
-import { createInput } from './core/input.js?v=2';
-import { AssetLoadError, loadManifest, preloadImages } from './core/assets.js?v=2';
-import { Track } from './game/track.js?v=2';
-import { createStats } from './game/stats.js?v=2';
-import { buildPayload } from './net/client.js?v=9';
-import { createOverlays } from './ui/overlays.js?v=4';
+import { createInput } from './core/input.js';
+import { AssetLoadError, loadManifest, preloadImages } from './core/assets.js';
+import { Track } from './game/track.js';
+import { createStats } from './game/stats.js';
+import { buildPayload } from './net/client.js';
+import { createOverlays } from './ui/overlays.js';
 
 /**
  * 單頁操作說明。依 SPEC 1.4，不顯示答題規則。
@@ -263,7 +263,7 @@ export function mountDCCS(options) {
 
     try {
       onPhase(phase);
-    } catch (_error) {
+    } catch {
       // 外部事件錯誤不影響遊戲。
     }
   }
@@ -569,7 +569,7 @@ export function mountDCCS(options) {
           summary,
           timing.endedAtMs
         );
-    } catch (_error) {
+    } catch {
       // 中止時如果資料不完整，就不建立 payload。
     }
 
@@ -1003,7 +1003,7 @@ export function mountDCCS(options) {
           }
         },
 
-        render(alpha) {
+        render() {
           if (transparentBackground) {
             ctx.clearRect(
               0,
@@ -1022,7 +1022,7 @@ export function mountDCCS(options) {
             );
           }
 
-          track.render(ctx, alpha);
+          track.render(ctx);
         },
       });
 

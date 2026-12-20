@@ -26,7 +26,7 @@
   async function readJson(res) {
     try {
       return await res.json();
-    } catch (_err) {
+    } catch {
       return null;
     }
   }
@@ -145,7 +145,7 @@
         headers,
         keepalive: true,
       });
-    } catch (_err) {
+    } catch {
       // 後端登出失敗時，仍清除本機登入狀態。
     }
   }
@@ -176,7 +176,7 @@
       if (!res.ok) return 0;
       const body = await res.json();
       return body && body.result === 1 ? 1 : 0;
-    } catch (_err) {
+    } catch {
       return 0;
     }
   }
@@ -191,7 +191,7 @@
       try {
         const url = new URL(file.trim());
         return ["http:", "https:"].includes(url.protocol) && url.host ? [url.href] : [];
-      } catch (_err) {
+      } catch {
         return [];
       }
     });
@@ -229,7 +229,7 @@
         const body = await res.json();
         if (!body || typeof body !== "object" || body.available === false) return unavailable;
         return { files: httpUrls(body[game] && body[game].assets && body[game].assets.files), fallback: null };
-      } catch (_err) {
+      } catch {
         return unavailable;
       }
     })();
@@ -238,11 +238,6 @@
     } finally {
       global.clearTimeout(timer);
     }
-  }
-
-  /** 只要清單、不管原因時用（同 fetchAssets 的 files）。 */
-  async function fetchAssetFiles(game, options) {
-    return (await fetchAssets(game, options)).files;
   }
 
   function mapGameId(gameType) {
@@ -408,7 +403,7 @@
         const ticket = body && typeof body.ticket === "string" && body.ticket ? body.ticket : null;
         if (ticket) entry.ticket = ticket;
         return ticket;
-      } catch (_err) {
+      } catch {
         // 連不上、逾時：存檔時 ensureTicket 會再拿一次。
         return null;
       }
@@ -629,8 +624,6 @@
     attachTicket,
     ensureTicket,
     lateTicket,
-    TICKET_WAIT_MS,
-    TICKET_LATE_MS,
     SAVE_TIMEOUT_MS,
     submitSession,
     sessionPlayer,
@@ -644,7 +637,6 @@
     storedTokens,
     fetchAttention,
     fetchAssets,
-    fetchAssetFiles,
     mapGameId,
     progressFromRecord,
     GAMES,

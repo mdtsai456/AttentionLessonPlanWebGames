@@ -1,5 +1,5 @@
 // js/main.js
-import { createPlayer } from './game.js?v=16';
+import { createPlayer } from './game.js';
 
 let playerPracticeFinished = [false, false];
 let currentGamePairId = "";
@@ -124,7 +124,7 @@ async function restartSession() {
 
 // 正式遊戲開始前看後端這個課次的成績：兩人都只完成前半才回 4，否則回 1。
 function secondHalfStartStage() {
-  return (window.WebGameSecondHalf ? window.WebGameSecondHalf.startStage('DAT', { mode: 'double', slots: [1, 2] }) : Promise.resolve(1));
+  return window.WebGameSecondHalf.startStage('DAT', { mode: 'double', slots: [1, 2] });
 }
 
 function beginSession(startStage = 1) {
@@ -186,7 +186,6 @@ window.addEventListener('beforeunload', preventLeaveHandler);
 // 已決定離開：先拿掉自己的 beforeunload，才不會再跳出瀏覽器的離開詢問。
 export function safeNavigateTo(url) {
   window.removeEventListener('beforeunload', preventLeaveHandler);
-  window.onbeforeunload = null;
   window.leaveTo(url);
 }
 
@@ -214,8 +213,6 @@ if (btnConfirmLeave) {
 
 
 // 雙人模式的動態素材與動物升級清單載入流程
-const DEFAULT_ANIMAL_PATH = 'assets/animals/rabbit.png';
-
 // 預設的動物升級備用圖片清單。未取得素材時，依序切換此清單的圖片。
 const DEFAULT_ANIMAL_POOL = [
   'assets/animals/rabbit.png',
