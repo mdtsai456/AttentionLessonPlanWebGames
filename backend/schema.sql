@@ -175,7 +175,7 @@ CREATE TABLE IF NOT EXISTS `teacher` (
   `school` varchar(100) NOT NULL,
   `password_hash` varchar(255) NOT NULL DEFAULT '',
   -- account 是全域唯一的登入帳號，見 student.account 說明。teacher.name 僅在同一場域內唯一，
-  -- 無法作為登入帳號。seed_directory.py 指派 T001 格式的帳號。
+  -- 無法作為登入帳號。import_roster.py 匯入時指派 T001 格式的帳號。
   `account` varchar(20) DEFAULT NULL,
   PRIMARY KEY (`teacher_id`),
   UNIQUE KEY `uq_teacher_school_name` (`school`, `name`),

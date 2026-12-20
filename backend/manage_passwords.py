@@ -1,6 +1,7 @@
 """供管理者設定或重設單一老師或學生的密碼。
 
-seed_directory.py 用於批次指派帳號。本腳本用於忘記密碼、人員變更或新增學生等單筆操作。
+新老師、新學生的帳號與第一組密碼由 import_roster.py 匯入名錄時產生。本腳本用於忘記密碼、
+人員變更等，重設既有帳號的密碼。
 
 預設使用 TEST_DB_NAME 指定的資料庫，名稱須以 _test 結尾。
 操作正式資料庫時，須加入 --prod，改讀 DB_NAME。
@@ -18,10 +19,12 @@ seed_directory.py 用於批次指派帳號。本腳本用於忘記密碼、人�
 from __future__ import annotations
 
 import getpass
-import os
 import sys
 
 from dotenv import load_dotenv
+
+from cli_db import select_database
+from converters import split_student_key
 
 load_dotenv()
 
@@ -29,32 +32,6 @@ load_dotenv()
 # 4 位數字密碼一班幾小時內就可能被猜中；預設的隨機密碼是 12 個字。
 MIN_PASSWORD_LENGTH = 8
 _FLAGS = ("--prod", "--ask")
-
-
-def _assert_test_database(name: str) -> None:
-    if not name.endswith("_test"):
-        raise SystemExit(f"拒絕在非測試資料庫上執行：{name}")
-
-
-def _resolve_target(argv: list[str]) -> str:
-    if "--prod" in argv:
-        name = os.getenv("DB_NAME")
-        if not name:
-            raise SystemExit("未設定 DB_NAME，無法定位正式庫。")
-        return name
-
-    name = os.getenv("TEST_DB_NAME")
-    if not name:
-        raise SystemExit("未設定 TEST_DB_NAME，拒絕執行（不會去猜正式庫）。")
-    _assert_test_database(name)
-    return name
-
-
-def _parse_student_key(student_key: str) -> tuple[str, str]:
-    parts = student_key.strip().split("_", 1)
-    if len(parts) != 2 or not parts[0] or not parts[1]:
-        raise SystemExit(f"studentKey 格式應為 G1_S03（grade_caseId），收到：{student_key}")
-    return parts[0], parts[1]
 
 
 def set_teacher_password(connection, school: str, name: str, new_password: str) -> str | None:
@@ -92,7 +69,10 @@ def set_student_password(
     """使用與 set_teacher_password 相同的流程更新學生密碼。查無學生時，回傳 None。"""
     from auth import hash_password, student_account
 
-    grade, case_id = _parse_student_key(student_key)
+    try:
+        grade, case_id = split_student_key(student_key)
+    except ValueError as exc:
+        raise SystemExit(f"{exc}，收到：{student_key}") from exc
     with connection.cursor() as cursor:
         cursor.execute(
             "SELECT student_id, account FROM student "
@@ -147,8 +127,7 @@ def main() -> None:
     asked = "--ask" in sys.argv[1:]
     new_password = _ask_password() if asked else generate_password()
 
-    target_db = _resolve_target(sys.argv[1:])
-    os.environ["DB_NAME"] = target_db
+    target_db = select_database(sys.argv[1:], allow_prod=True)
     from db import get_connection
 
     with get_connection(write=True) as connection:
