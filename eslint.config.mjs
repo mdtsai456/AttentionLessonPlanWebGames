@@ -71,9 +71,6 @@ const tgameCommon = Object.fromEntries(
     .map(([, kind, name]) => [name, kind === 'let' ? 'writable' : 'readonly']),
 );
 
-// 各測試資料夾（Node 執行，.js 也是 ES module）。
-const testDirs = ['tests', 'DCCS/tests', 'tools/tgame-tests'];
-
 // 用 import/export 的瀏覽器檔案：頁面用 data-type="module" 載入的入口，與它們 import 的檔案。
 const browserModules = [
   'DAT/double.js',
@@ -92,7 +89,7 @@ export default [
   { linterOptions: { reportUnusedDisableDirectives: 'error' } },
   {
     files: ['**/*.js'],
-    ignores: [...testDirs.map((dir) => `${dir}/**`), ...browserModules],
+    ignores: ['tests/**', ...browserModules],
     languageOptions: { ecmaVersion: 'latest', sourceType: 'script', globals: browser },
     rules,
   },
@@ -105,8 +102,9 @@ export default [
     languageOptions: { ecmaVersion: 'latest', sourceType: 'module', globals: browser },
     rules,
   },
+  // 測試（tests/）：Node 執行的 ES module，副檔名一律 .mjs（根目錄的 package.json 不是 type: module）。
   {
-    files: testDirs.map((dir) => `${dir}/**/*.{js,mjs}`),
+    files: ['tests/**/*.mjs'],
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'module',
