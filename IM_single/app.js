@@ -257,7 +257,7 @@ async function init() {
   document.getElementById("leave-btn").addEventListener("click", leaveGame);
   const imagesReady = preloadImages();
   renderBackpack();
-  const startStageReady = (window.WebGameSecondHalf ? window.WebGameSecondHalf.startStage("InstructionGame", { mode: "single", slots: [1] }) : Promise.resolve(1));
+  const startStageReady = (window.WebGameSecondHalf ? window.WebGameSecondHalf.startStage("IM", { mode: "single", slots: [1] }) : Promise.resolve(1));
   const data = await fetchQuestions();
   state.questions = data.questions;
   try {
@@ -1165,7 +1165,7 @@ function averageReaction(stages) {
 function buildPayload(reason, progress) {
   const summary = summarize(state.stageResults);
   return {
-    gameId: "InstructionGame",
+    gameId: "IM",
     score: state.score,
     total: state.questions.length,
     durationSec: Math.round((window.WebGameRuntime.now() - state.startedAt) / 1000),
@@ -1332,7 +1332,7 @@ async function fetchQuestions() {
   // -------------------------------------------------------------------------
   // 預留的題目讀取介面。連接 API 時，修改此處。
   //
-  // 建議：GET /api/games/InstructionGame/questions
+  // 建議：GET /api/games/IM/questions
   //
   // 回傳範例：
   // {
@@ -1348,7 +1348,7 @@ async function fetchQuestions() {
   //   ]
   // }
   //
-  // const response = await fetch("/api/games/InstructionGame/questions");
+  // const response = await fetch("/api/games/IM/questions");
   // if (!response.ok) return { questions: LOCAL_QUESTIONS };
   // return await response.json();
   // -------------------------------------------------------------------------

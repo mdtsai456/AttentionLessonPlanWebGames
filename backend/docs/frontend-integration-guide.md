@@ -601,9 +601,9 @@ const url = `${BASE}/api/schools/${encodeURIComponent(school)}/teachers`;
 - 依 `gameType` 字母序排列，固定 5 項。
 - `doubleCapable: false` 的遊戲（`IM`）在雙人模式下**不要顯示**卡片
   （目前沒有雙人版）。
-- 現行前端沒有呼叫這支：遊戲清單寫在 `shared/api.js` 的 `GAMES`，雙人選單在
-  `Select/app.js` 排除指令出擊。新增或下架遊戲時，後端（`KNOWN_GAME_NAMES`／
-  `DOUBLE_CAPABLE_GAMES`）和 `shared/api.js` 要一起改。
+- 現行前端沒有呼叫這支：遊戲清單寫在 `shared/games.js`（`double: false` 的指令出擊不列在
+  雙人選單）。新增或下架遊戲時，後端（`KNOWN_GAME_NAMES`／`DOUBLE_CAPABLE_GAMES`）和
+  `shared/games.js` 要一起改。
 
 ---
 
@@ -916,7 +916,7 @@ const url = `${BASE}/api/schools/${encodeURIComponent(school)}/teachers`;
   填帳號+密碼 → POST /api/auth/student/login {account, password}
             → sessionStorage：token、student1_token / student1_key / student1_school …
   進 Select/ → GET /api/auth/me → GET /report（各遊戲進度）、GET /api/attention/me
-  選遊戲 → Tutorial/ 說明頁 → 遊戲頁：GET /api/auth/me → 取遊戲鎖（§2.10）
+  選遊戲 → 說明頁 → 遊戲頁：GET /api/auth/me → 取遊戲鎖（§2.10）
             → DAT／EFT 另查 GET /api/assets/me → 開局拿票、送成績（見 Unity 串接指南）
 學生（雙人）：
   選模式=雙人
@@ -986,7 +986,7 @@ Windows PowerShell 環境用 curl 傳中文/JSON body 容易被殼層引號吃�
 
 ## 功能頁與成績寫入授權
 
-功能頁（遊戲頁、`Tutorial/`、`Select/`、`Teacher_platform/`）由 `shared/require-student.js` 先呼叫
+功能頁（遊戲頁、說明頁、`Select/`、`Teacher_platform/`）由 `shared/require-student.js` 先呼叫
 `GET /api/auth/me`（§2.0）驗證，成功後才載入原有腳本；雙人驗證兩個學生，老師頁僅接受老師。
 模式不符回 Select（DCCS 單人入口保留雙人轉址）。
 5 秒內無法驗證回 Home 提示重試；401 清除本機登入。bfcache 返回時重新驗證並暫停遊戲排程及輸入。

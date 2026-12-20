@@ -4,7 +4,8 @@
 // 名單與場次來自後端。五款遊戲都是完成前 3 關為 50%，打完後段為 100%。
 // =============================================================================
 
-const { GAMES, dayProgress, normalizeProgress } = WebGameApi;
+const GAMES = WebGameGames;
+const { dayProgress, normalizeProgress } = WebGameApi;
 
 const studentSelect = document.getElementById("student-select");
 const studentSearch = document.getElementById("student-search");
@@ -187,7 +188,7 @@ async function selectStudent(studentId) {
 function selectDay(day) {
   if (!state.selectedStudentId || state.reportStatus !== "ready") return;
   state.selectedDay = day;
-  state.progressByGame = dayProgress(state.sessions, day);
+  state.progressByGame = dayProgress(state.sessions, day, GAMES);
   state.detailByGame = detailFromSessions(state.sessions, day);
   markSelectedDay(day);
   renderProgress();
@@ -360,8 +361,7 @@ function sessionMode(session) {
 }
 
 function gameLabel(gameType) {
-  const id = WebGameApi.mapGameId(gameType);
-  const game = GAMES.find((item) => item.id === id);
+  const game = GAMES.find((item) => item.id === gameType);
   return game ? game.name : gameType;
 }
 
@@ -404,7 +404,7 @@ function renderMetrics(detail, gameId) {
     ["正確率", formatAccuracy(detail.accuracy)],
     ["錯誤率", formatAccuracy(error)],
   ];
-  if (gameId !== "InstructionGame") {
+  if (gameId !== "IM") {
     rows.push(["總題數", total == null ? "—" : String(total)]);
   }
   if (gameId === "DAT") {
@@ -521,7 +521,7 @@ function detailFromSessions(sessions, day) {
   const rowsByGame = {};
   sessions.forEach((session) => {
     if (Number(session.currentDay) !== Number(day)) return;
-    const gameId = WebGameApi.mapGameId(session.gameType);
+    const gameId = session.gameType;
     if (!GAMES.some((game) => game.id === gameId)) return;
     (rowsByGame[gameId] = rowsByGame[gameId] || []).push(session);
   });

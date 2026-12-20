@@ -87,9 +87,9 @@ test('只有別的課次、別的模式、別的遊戲的 stage 3 → 從第 1 �
   }
 });
 
-test('IM 的 gameType 是 IM 時也算 InstructionGame', async () => {
+test('指令出擊的代號是 IM', async () => {
   const { SecondHalf } = load({ reports: { G9_S99: [firstHalf({ gameType: 'IM' })] } });
-  assert.equal(await SecondHalf.startStage('InstructionGame', single), 4);
+  assert.equal(await SecondHalf.startStage('IM', single), 4);
 });
 
 test('雙人兩位都只完成前半 → 從第 4 關開始，各用自己的 token', async () => {

@@ -26,7 +26,7 @@
   function onlyFirstHalf(records, gameId, day, mode) {
     let firstHalf = false;
     for (const record of records) {
-      if (global.WebGameApi.mapGameId(record.gameType) !== gameId) continue;
+      if (record.gameType !== gameId) continue;
       if (Number(record.currentDay) !== Number(day) || record.mode !== mode) continue;
       const stage = record.stats ? Number(record.stats.stage) : NaN;
       if (!Number.isFinite(stage) || stage >= 4) return false;

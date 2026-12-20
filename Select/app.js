@@ -5,35 +5,22 @@
 // 進度使用後端的當日場次。五款遊戲都是完成前 3 關為 50%，打完後段為 100%。
 // =============================================================================
 
-const { GAMES, emptyProgress, dayProgress, normalizeProgress } = WebGameApi;
+const GAMES = WebGameGames;
+const { emptyProgress, dayProgress, normalizeProgress } = WebGameApi;
 
-/** 雙人模式不包含指令出擊。 */
-const DUO_GAMES = GAMES.filter((game) => game.id !== "InstructionGame");
+/** 雙人模式只列有雙人版的遊戲（沒有指令出擊）。 */
+const DUO_GAMES = GAMES.filter((game) => game.double);
 
 /** 等待遮罩上稱呼另一位玩家。 */
 const PARTNER_NAME = { 1: "玩家二", 2: "玩家一" };
 
-const ROUTES = {
-  DCCS: {
-    single: "../Tutorial/DCCS_tutorial.html",
-    double: "../Tutorial/DCCS_double_tutorial.html",
-  },
-  DAT: {
-    single: "../Tutorial/DAT_tutorial.html",
-    double: "../Tutorial/DAT_double_tutorial.html",
-  },
-  EFT: {
-    single: "../EFT/tutorial.html",
-    double: "../EFT/tutorial.html",
-  },
-  TGame: {
-    single: "../Tutorial/TGame_tutorial.html",
-    double: "../Tutorial/TGame_double_tutorial.html",
-  },
-  InstructionGame: {
-    single: "../Tutorial/InstructionGame_tutorial.html",
-    double: "../Tutorial/InstructionGame_tutorial.html",
-  },
+// 選完遊戲先到該遊戲資料夾的說明頁 <代號>/tutorial.html，兩種模式共用（#189）。
+// 還沒搬進 <代號>/ 的遊戲先用 Tutorial/ 的舊說明頁，搬完一款刪一行。
+const OLD_TUTORIALS = {
+  DCCS: { single: "../Tutorial/DCCS_tutorial.html", double: "../Tutorial/DCCS_double_tutorial.html" },
+  DAT: { single: "../Tutorial/DAT_tutorial.html", double: "../Tutorial/DAT_double_tutorial.html" },
+  TGame: { single: "../Tutorial/TGame_tutorial.html", double: "../Tutorial/TGame_double_tutorial.html" },
+  IM: { single: "../Tutorial/InstructionGame_tutorial.html" },
 };
 
 const isDouble = ["double", "dual"].includes(sessionStorage.getItem("game_mode") || "single");
@@ -289,18 +276,8 @@ function enterSelectedGame() {
 }
 
 function goToGame(gameId, doubleMode) {
-  const pages = ROUTES[gameId];
-  if (!pages) {
-    const message = "這個遊戲尚未開放";
-    if (doubleMode) {
-      playerError(1).textContent = message;
-      playerError(2).textContent = message;
-    } else {
-      errorMsg.textContent = message;
-    }
-    return;
-  }
-  location.href = doubleMode ? pages.double : pages.single;
+  const old = OLD_TUTORIALS[gameId];
+  location.href = old ? old[doubleMode ? "double" : "single"] : `../${gameId}/tutorial.html`;
 }
 
 /** 讀取學生當日的進度。slot 1 使用 student1_*，slot 2 使用 student2_*。 */
@@ -389,7 +366,7 @@ function unsentScores() {
 function unsentLabel({ status, payload }) {
   const data = payload.data;
   const code = String(payload.lessonId || "").split("_").pop();
-  const game = GAMES.find((item) => item.id === WebGameApi.mapGameId(code));
+  const game = GAMES.find((item) => item.id === code);
   const played = Number.isFinite(Number(data.endTime)) ? new Date(Number(data.endTime)).toLocaleString("zh-TW", { hour12: false }) : "時間不明";
   const mode = data.mode === "double" ? "雙人" : "單人";
   return `${UNSENT_STATUS[status]}：${game ? game.name : payload.lessonId || "未知遊戲"}（${mode}）・${data.school || "--"} ${data.grade || "--"} ${data.caseId || "--"}・第 ${data.currentDay ?? "--"} 天・${played}`;
