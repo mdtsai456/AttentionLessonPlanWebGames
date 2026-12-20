@@ -123,7 +123,7 @@ uv run uvicorn main:app --reload --host 127.0.0.1 --port 5001
 
 Windows PowerShell 同樣使用上面的指令；複製環境檔可改成 `Copy-Item .env.example .env`。
 
-`/app/` 底下掛的是白名單裡的頁面目錄（`Home`、`Select`、各遊戲、`shared`、`Tutorial` 等），例如賽道攔截是 <http://127.0.0.1:5001/app/DCCS_single/index.html>。
+`/app/` 底下掛的是白名單裡的頁面目錄（`Home`、`Select`、各遊戲、`shared`、`Tutorial` 等），例如賽道攔截是 <http://127.0.0.1:5001/app/DCCS/single.html>。
 
 `/app/` 的檔案都帶 `Cache-Control: no-cache`：瀏覽器每次載入都先問伺服器，沒變回 `304`、改過就拿新版。所以各頁與各 import 的網址都不帶 `?v=` 版號（#174、#184）。
 

@@ -70,7 +70,6 @@ const testDirs = ['tests', 'DCCS/tests', 'tools/tgame-tests'];
 const browserModules = [
   'DAT_double/js/**/*.js',
   'DCCS/js/**/*.js',
-  'DCCS/js/**/*.js',
   'EFT/single.js',
   'EFT/double.js',
   'shared/eft-*.js',
