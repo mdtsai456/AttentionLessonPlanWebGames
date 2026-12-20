@@ -35,7 +35,7 @@
 ├── TGame_double/              勇闖迷宮・雙人
 ├── IM_single/                 指令出擊（只有單人）
 ├── backend/                   FastAPI，讀寫 MariaDB
-├── docs/                      設計與計畫的歷史紀錄（superpowers/）、審查截圖
+├── docs/                      審查截圖
 ├── tools/                     產生 DCCS 關卡清單、勇闖迷宮測試
 └── tests/                     前端單元測試與瀏覽器測試
 ```
@@ -98,7 +98,7 @@
 
 `dms-integration-notes.md` 和 `unity-integration-guide.md` 是給 repo 以外的人看的，所以保留他們用得到的端點，並註明以哪份為準。
 
-下面這些是某個時間點的紀錄，不跟著程式更新：ADR 的本文（被推翻的部分寫在各 ADR 文末的補記）、`backend/docs/next-steps.md`、`backend/docs/progress-2026-09-08.md`、`tests/EVALUATION.md`、`backend/docs/superpowers/`、`docs/superpowers/`。
+ADR 的本文是寫下當時的紀錄，不跟著程式更新；被推翻的部分寫在各 ADR 文末的補記。已完成的計畫與規格（原本的 `backend/docs/superpowers/`、`docs/superpowers/`）和過期的進度快照（`backend/docs/next-steps.md`、`backend/docs/progress-2026-09-08.md`、`tests/EVALUATION.md`）在 #199 刪掉了，要查就看 git 歷史，例如 commit `6da0836`。
 
 ## 本機啟動
 
