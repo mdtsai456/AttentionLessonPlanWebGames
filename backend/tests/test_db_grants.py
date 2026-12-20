@@ -1,7 +1,7 @@
 """db_grants.sql：寫入帳號刪不了成績（#195）。
 
 照 db_grants.sql 在測試庫建一組讀取與寫入帳號，用它們連線，看每張表哪些語句會被拒絕（1142）。
-DELETE／UPDATE 都帶 WHERE 1 = 0、INSERT 用不會選出任何列的 SELECT：有權限也不會動到資料，沒權限就被拒絕。
+DELETE／UPDATE 都帶 WHERE 1 = 0、INSERT 用不會選出任何列的 SELECT *：有權限也不會動到資料，沒權限就被拒絕。
 需要建帳號的權限，CI 用 root；本機用 seeder 跑時這幾個測試會跳過。
 """
 
@@ -101,19 +101,18 @@ def test_writer_can_delete_only_from_login_session_and_game_lock(db, password):
 
 
 def test_writer_can_still_insert_and_update_every_table(db, password):
-    # 每張表都有 school 欄位。
+    # 每張表都有 school 欄位。INSERT 要列出全部欄位：嚴格模式下少了沒有預設值的欄位，沒有列也會被拒絕。
     with _connect(WRITE_USER, password) as connection:
         for table in _tables(db):
             assert _allowed(connection, f"SELECT 1 FROM `{table}` LIMIT 0"), table
             assert _allowed(connection, f"UPDATE `{table}` SET school = school WHERE 1 = 0"), table
-            assert _allowed(
-                connection, f"INSERT INTO `{table}` (school) SELECT school FROM `{table}` WHERE 1 = 0"
-            ), table
+            assert _allowed(connection, f"INSERT INTO `{table}` SELECT * FROM `{table}` WHERE 1 = 0"), table
 
 
 def test_reader_can_only_select(db, password):
     with _connect(READ_USER, password) as connection:
         for table in _tables(db):
             assert _allowed(connection, f"SELECT 1 FROM `{table}` LIMIT 0"), table
+            assert not _allowed(connection, f"INSERT INTO `{table}` SELECT * FROM `{table}` WHERE 1 = 0"), table
             assert not _allowed(connection, f"UPDATE `{table}` SET school = school WHERE 1 = 0"), table
             assert not _allowed(connection, f"DELETE FROM `{table}` WHERE 1 = 0"), table
