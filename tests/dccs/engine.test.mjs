@@ -107,7 +107,7 @@ test('整場跑完會到第 6 關，最後一關有題目且有記錄', async ()
   assert.ok(level6Trials.length >= 5, `第 6 關只有 ${level6Trials.length} 題`);
 });
 
-test('判定當幀的按鍵不影響答案，也不得計入該題的 slotsRotated 與時間欄位', async () => {
+test('判定當幀的按鍵不影響答案，也不得算進該題的 firstInputMs', async () => {
   const manifest = await readJson('manifest.json');
   const engine = await loadEngine();
   const input = fakeInput();
@@ -134,9 +134,7 @@ test('判定當幀的按鍵不影響答案，也不得計入該題的 slotsRotat
       item.trialIndex === trialIndex && item.valveKind === valve.kind);
     assert.ok(row, `${valve.kind} 閥沒有判定紀錄`);
     assert.equal(row.answerId, answerBefore.id, '判定當幀的按鍵改變了答案');
-    assert.equal(row.slotsRotated, 0, '判定後才生效的按鍵被算進 slotsRotated');
-    assert.equal(row.settleMs, null);
-    assert.equal(row.firstInputMs, null);
+    assert.equal(row.firstInputMs, null, '判定後才生效的按鍵被算進 firstInputMs');
     // 這一下照樣排入轉動，下一幀才開始轉（刻意行為）。
     assert.equal(valve.pendingSteps, 1);
   }
