@@ -1,5 +1,6 @@
 // 勇闖迷宮：支援寬度不遮擋、縮小暫停與恢復時的計時。
 // 測試名稱開頭的 round／images／viewport／flow／leave／second-half 可用 -g 篩選，例如 npx playwright test --project=tgame -g viewport。
+/* global players, state -- TGame 頁面的頂層變數與函式，在 page.evaluate 裡讀 */
 import assert from 'node:assert/strict';
 import { test } from './helpers.mjs';
 test('viewport TGame_double 所有支援寬度的 HUD／回饋／提示／進度條不遮擋', async ({ gamePage }) => {

@@ -1,6 +1,6 @@
 name: 前端測試
 
-# 每個 PR 與每次推到 main 都跑前端的單元測試與瀏覽器測試（issue #129）。
+# 每個 PR 與每次推到 main 都跑前端的 ESLint（#184）、單元測試與瀏覽器測試（issue #129）。
 # 瀏覽器測試都用假的 /api（tests/support/server.mjs，個別測試再攔截請求），不需要後端與資料庫。
 # 跑了哪些、沒跑哪些，見 tests/README.md 的「CI」。
 
@@ -20,6 +20,24 @@ env:
   NODE_VERSION: "22"
 
 jobs:
+  lint:
+    name: ESLint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      # 規則與全域名稱在根目錄的 eslint.config.mjs。
+      - run: npm ci
+
+      - run: npm run lint
+
   unit:
     name: 單元測試
     runs-on: ubuntu-latest

@@ -367,7 +367,7 @@ export class Track {
     }
   }
 
-  render(ctx, alpha) {
+  render(ctx) {
     this._ctx = ctx;
     const bg = this.images.get(this.backgroundKey);
     if (bg) {

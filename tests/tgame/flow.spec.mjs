@@ -1,5 +1,6 @@
 // 勇闖迷宮：暫停只換一題、PNG 404 文字卡、中場離開、六關存檔與重玩、雙人 pairId。
 // 測試名稱開頭的 round／images／viewport／flow／leave／second-half 可用 -g 篩選，例如 npx playwright test --project=tgame -g viewport。
+/* global session, stageRules, startGame -- TGame 頁面的頂層變數與函式，在 page.evaluate 裡讀 */
 import assert from 'node:assert/strict';
 import { test, until, UUID_V4 } from './helpers.mjs';
 for(const game of ['TGame_single','TGame_double']){

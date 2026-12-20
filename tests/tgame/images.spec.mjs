@@ -1,5 +1,6 @@
 // 勇闖迷宮：題目圖片解碼逾時、預載逾時、換題逾時都改用文字卡。
 // 測試名稱開頭的 round／images／viewport／flow／leave／second-half 可用 -g 篩選，例如 npx playwright test --project=tgame -g viewport。
+/* global stageRules -- TGame 頁面的頂層變數與函式，在 page.evaluate 裡讀 */
 import assert from 'node:assert/strict';
 import { expect } from '@playwright/test';
 import { test } from './helpers.mjs';

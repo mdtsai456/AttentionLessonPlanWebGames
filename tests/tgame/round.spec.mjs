@@ -1,5 +1,6 @@
 // 勇闖迷宮：作答與關卡時間（舊動畫、到期、裝置時鐘、長按、雙人開始計時前的等待）。
 // 測試名稱開頭的 round／images／viewport／flow／leave／second-half 可用 -g 篩選，例如 npx playwright test --project=tgame -g viewport。
+/* global endLevel, players, session, state -- TGame 頁面的頂層變數與函式，在 page.evaluate 裡讀 */
 import assert from 'node:assert/strict';
 import { test } from './helpers.mjs';
 for(const game of ['TGame_single','TGame_double']) {

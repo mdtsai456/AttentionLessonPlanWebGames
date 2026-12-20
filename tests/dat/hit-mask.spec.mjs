@@ -1,6 +1,7 @@
 // 命中判定遮罩要符合目前顯示的動物圖，不可永遠用兔子形狀（#23）
 // 測試自行用 canvas 讀 bird.png 透明度，找出「兔子遮罩有、鳥是透明」與「鳥不透明、兔子遮罩沒有」的點，
 // 且兩點都在中央圓形判定區之外，只取決於遮罩。
+/* global aim, isOnAnimal -- DAT_single.js 的頂層變數與函式，在 page.evaluate 裡讀 */
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test, ASSET_HOST } from './helpers.mjs';
@@ -28,7 +29,7 @@ async function findPoints(page, birdPath) {
     const alpha = ctx.getImageData(0, 0, 128, 128).data;
     const a = (x, y) => (x < 0 || y < 0 || x >= 128 || y >= 128 ? 0 : alpha[(y * 128 + x) * 4 + 3]);
     const around = (x, y, ok) => [-1, 0, 1].every((dy) => [-1, 0, 1].every((dx) => ok(a(x + dx, y + dy))));
-    const rabbit = (x, y) => RABBIT_HIT_MASK[y]?.[x] === '1'; // eslint-disable-line no-undef
+    const rabbit = (x, y) => RABBIT_HIT_MASK[y]?.[x] === '1';
     const rabbitAround = (x, y, value) => [-1, 0, 1].every((dy) => [-1, 0, 1].every((dx) => rabbit(x + dx, y + dy) === value));
     // 中央圓半徑為動物框的 0.36，加上 3 格緩衝
     const outside = (x, y) => Math.hypot(x + 0.5 - 64, y + 0.5 - 64) > 128 * 0.36 + 3;
@@ -100,11 +101,9 @@ test.describe('命中遮罩跟著目前的動物圖', () => {
           const clientY = rect.top + (rect.height - size) / 2 + (point.y + 0.5) / 128 * size;
           const target = { x: (clientX - field.left) / field.width * 100, y: (clientY - field.top) / field.height * 100 };
           if (game === 'single') {
-            /* eslint-disable no-undef */
             aim.x = target.x;
             aim.y = target.y;
             return isOnAnimal();
-            /* eslint-enable no-undef */
           }
           return window.DatAssets.isOnAnimal(q('field'), q('animal'), q('animal-image'), target);
         }, { game, point });

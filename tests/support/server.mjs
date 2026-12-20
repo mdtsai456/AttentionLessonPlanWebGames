@@ -18,7 +18,8 @@ export const FIXTURES = {
   'teacher-token': { role: 'teacher', teacherId: 1, teacherName: '測試', school: 'TEST' },
 };
 
-// 登入剩餘時間。同後端，回 expiresIn（剩餘秒數）也回 expiresAt；頁面以 expiresIn 為準，不受假時鐘的日期影響。
+// 登入剩餘時間：只回 expiresIn（剩餘秒數），不回 expiresAt（#184）。頁面只看 expiresIn，不受假時鐘的日期影響；
+// 後端雖然兩個都回，這裡不給 expiresAt，頁面又改回去讀它時測試才抓得到。
 const SESSION_SECONDS = 3600;
 
 const TYPES = {
@@ -39,7 +40,7 @@ async function readJson(req) {
 }
 
 function expiry(seconds = SESSION_SECONDS) {
-  return { expiresIn: seconds, expiresAt: new Date(Date.now() + seconds * 1000).toISOString() };
+  return { expiresIn: seconds };
 }
 
 /**
@@ -59,7 +60,7 @@ export async function startFakeBackend({ port = 0, root = SITE_ROOT } = {}) {
 
   async function handleApi(req, res, url, token) {
     if (url.pathname === '/api/auth/me') {
-      if (token.startsWith('expired')) return json(res, 200, { ...FIXTURES['student-token'], ...expiry(0), expiresAt: new Date(Date.now() - 1000).toISOString() });
+      if (token.startsWith('expired')) return json(res, 200, { ...FIXTURES['student-token'], ...expiry(0) });
       if (token.startsWith('offline')) return json(res, 503, {});
       if (token.startsWith('slow')) {
         const timer = setTimeout(() => json(res, 200, { ...FIXTURES['student-token'], ...expiry() }), 6500);

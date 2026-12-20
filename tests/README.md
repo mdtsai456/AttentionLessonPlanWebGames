@@ -10,10 +10,11 @@
 每個 PR 與每次推到 `main`，GitHub Actions 會跑兩個 workflow：
 
 - `.github/workflows/backend-tests.yml`：帶真的 MariaDB 跑 `backend/` 的 pytest。
-- `.github/workflows/frontend-tests.yml`：下表的前端測試。都用假的 `/api`，不需要後端與資料庫。
+- `.github/workflows/frontend-tests.yml`：下表的 ESLint 與前端測試。測試都用假的 `/api`，不需要後端與資料庫。
 
 | Job | 跑什麼 | 指令 |
 | --- | --- | --- |
+| ESLint | 根目錄 `eslint.config.mjs`：前端程式與測試（不含 `backend/`），只開 `no-unused-vars`、`no-undef`、`no-unreachable`（#184） | 根目錄的 `npm ci && npm run lint` |
 | 單元測試 | `tests/frontend/unit`、`tests/unit`（`*.test.js`）、`DCCS_single/tests` 的引擎單元測試 | 各資料夾的 `npm run test:unit`；在根目錄 `npm run test:unit` 一次跑三套 |
 | Playwright：全站流程 | `tests/frontend/e2e` | `npx playwright test --project=site` |
 | Playwright：賽道攔截 | `DCCS_single/tests` 的 `*.spec.mjs`（單人與雙人） | `npx playwright test --project=dccs` |
@@ -22,7 +23,7 @@
 
 四個 Playwright job 都在根目錄跑，用根目錄的 `package.json` 與 `playwright.config.mjs`（每個範圍一個 project），共用一個假後端 [`support/server.mjs`](support/server.mjs)。執行方式見下方「瀏覽器測試」。
 
-另外 `.github/workflows/dependency-audit.yml` 每週一對根目錄、`tests/`、`tests/frontend/`、`DCCS_single/tests/`、`tools/tgame-tests/` 跑 `npm audit`（只讀 `package-lock.json`），改到 `package.json` 或 `package-lock.json` 的 PR 也會跑（#142）。
+另外 `.github/workflows/dependency-audit.yml` 每週一對根目錄（ESLint 與瀏覽器測試）、`tests/`、`tests/frontend/`、`DCCS_single/tests/`、`tools/tgame-tests/` 跑 `npm audit`（只讀 `package-lock.json`），改到 `package.json` 或 `package-lock.json` 的 PR 也會跑（#142）。
 
 CI 沒跑的：
 

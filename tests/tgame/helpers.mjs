@@ -1,6 +1,7 @@
 // 勇闖迷宮瀏覽器測試共用工具。測試操作實際頁面；靜態檔、登入、成績票與成績由假後端（tests/support/server.mjs）回應。
 // 攔截：外部請求一律停止；可模擬讀不到 CSV、圖片請求停滯。圖片 404、解碼失敗等情況由各測試另外攔截。
 // 假時鐘用於重現截止時間、動畫競態、圖片逾時與畫面暫停；PNG 載入和 SVG 解碼仍使用瀏覽器。
+/* global players, startLevelTimer, state -- TGame 頁面的頂層變數與函式，在 page.evaluate 裡讀 */
 import assert from 'node:assert/strict';
 import { test as base } from '@playwright/test';
 import { STUDENT, DOUBLE, storeSession, mockReport, checkTicket } from '../support/helpers.mjs';

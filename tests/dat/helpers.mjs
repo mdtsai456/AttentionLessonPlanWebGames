@@ -3,6 +3,7 @@
 // 攔截：學生素材（有給 assetFiles 時）回傳指定清單，素材服務的圖片回測試圖，其他外部請求（例如 Google Fonts）回空內容；
 // 成績請求都記下來（sessionPosts），測試可用 routeOverride 改回應，沒改的交給假後端驗票。
 // 在頁面注入觀測函式，記錄回饋文字、動物圖片、data-result 與準心的瞄準狀態。
+/* global questions, index -- DAT_single.js 的頂層變數，在 page.evaluate 裡讀 */
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -137,7 +138,7 @@ async function openGame(browser, origin, { game, mode = 'game', assetFiles = nul
     const pathname = new URL(url).pathname;
     // sentAt 是每次送出當下的裝置時間（#124），重送時一定不同；這裡拿掉，測試才能比對「重送的是同一筆」。
     if (pathname === '/api/sessions' && req.method() === 'POST') {
-      const { sentAt, ...body } = req.postDataJSON(); // eslint-disable-line no-unused-vars
+      const { sentAt, ...body } = req.postDataJSON();
       checkTicket(body, badTickets);
       sessionPosts.push(body);
     }
@@ -240,7 +241,7 @@ export class GameDriver {
   async solve(p) {
     if (this.game === 'single') {
       // 單人版的題目是全域變數
-      return this.page.evaluate(() => questions[index].answer); // eslint-disable-line no-undef
+      return this.page.evaluate(() => questions[index].answer);
     }
     const snap = (await this.snapshot())[p];
     if (/顏色判斷/.test(snap.questionType)) {

@@ -1,4 +1,5 @@
 // 動物追擊令 單人版 E2E
+/* global consecutiveCorrect, currentAssetIndex, index, phase, score, timedOut -- DAT_single.js 的頂層變數，在 page.evaluate 裡讀 */
 import assert from 'node:assert/strict';
 import { test } from './helpers.mjs';
 import { AnimalModel, expectNoErrors } from './animal-model.mjs';
@@ -56,9 +57,9 @@ test.describe('DAT_single 單人版', () => {
       assert.equal(model.image, 'dog.png', '最後應升到第 3 級（狗）');
       // 內部狀態須與畫面一致。
       const internal = await session.page.evaluate(() => ({
-        currentAssetIndex, // eslint-disable-line no-undef
-        consecutiveCorrect, // eslint-disable-line no-undef
-        hasPrev: typeof switchToPrevAnimal !== 'undefined', // eslint-disable-line no-undef
+        currentAssetIndex,
+        consecutiveCorrect,
+        hasPrev: typeof switchToPrevAnimal !== 'undefined',
       }));
       assert.deepEqual(internal, { currentAssetIndex: 2, consecutiveCorrect: 5, hasPrev: false });
       // 14 題會跨越第 1、2 關，以驗證換關後保留動物等級。
