@@ -78,11 +78,9 @@ function assertPayloads(all, game) {
     assert.ok(post.data.stats.every(({ apiname }) => apiname.startsWith('DAT_')));
     assert.match(post.data.submissionId, V4, '每筆成績帶 UUID v4 的 submissionId（#42）');
   }
-  assert.equal(new Set(posts.map((post) => post.data.submissionId)).size, posts.length, '每位玩家各自一個 submissionId');
-  if (game === 'double') {
-    assert.ok(posts[0].data.pairId);
-    assert.equal(posts[0].data.pairId, posts[1].data.pairId);
-  }
+  // 雙人一局兩位共用一個 submissionId，後端用它推導 pair_id；前端不送 pairId（#196）。
+  assert.equal(new Set(posts.map((post) => post.data.submissionId)).size, 1, '同一局只有一個 submissionId');
+  assert.ok(posts.every((post) => !('pairId' in post.data)), '不送 pairId');
 }
 
 async function assertReset(session, game) {
@@ -150,7 +148,7 @@ test.describe('動物追擊令完整流程與存檔錯誤', () => {
         assert.equal(await leaveDialog(session.page).count(), 0, '六關已打完離開：不再確認');
         await session.page.unroute('**/Select/index.html');
         assert.equal(session.sessionPosts.length, game === 'double' ? 4 : 2, '已完成成績離開時不可重複寫入');
-        const firstPair = session.sessionPosts[0].data.pairId;
+        const firstRound = session.sessionPosts[0].data.submissionId;
         await resetDriver(session, game);
         await session.page.locator(selector(game, 'restart')).click();
         await assertReset(session, game);
@@ -164,8 +162,8 @@ test.describe('動物追擊令完整流程與存檔錯誤', () => {
           await completeSixStages(session, game, 35);
           await waitStatus(session, game, SAVED);
           assertPayloads(session.sessionPosts.slice(4), game);
-          assert.notEqual(session.sessionPosts[4].data.pairId, firstPair, '第二局建立新 pairId');
-          assert.equal(new Set(session.sessionPosts.map((post) => post.data.submissionId)).size, 4, '第二局是新的 submissionId');
+          assert.notEqual(session.sessionPosts[4].data.submissionId, firstRound, '第二局是新的 submissionId');
+          assert.equal(new Set(session.sessionPosts.map((post) => post.data.submissionId)).size, 2, '兩局各一個 submissionId');
           assert.ok(session.sessionPosts[4].data.startTime > session.sessionPosts[0].data.startTime, '第二局有新的開始時間');
           await session.page.locator(selector(game, 'restart', 1)).click();
           await assertReset(session, game);

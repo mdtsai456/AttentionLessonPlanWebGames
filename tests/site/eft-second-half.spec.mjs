@@ -221,15 +221,13 @@ test('EFT 雙人：兩位都只完成前半 → 兩人都從第 4 關開始，�
   await expect(page.locator('#mid-break')).toBeHidden();
 });
 
-test('EFT 雙人：打完第 6 關兩人各送一筆 stage 6，新的 submissionId 與 pairId，成績只含後半', async ({ page }) => {
+test('EFT 雙人：打完第 6 關兩人各送一筆 stage 6，共用新的 submissionId，成績只含後半', async ({ page }) => {
   const writes = await openDouble(page, { reports: bothHalf });
   await playDouble(page, 4, 6);
   await expect.poll(() => sessionsOf(writes).length).toBe(2);
   const sessions = sessionsOf(writes).map((request) => request.body);
   expect(sessions.map((body) => stat(body, 'EFT_stage'))).toEqual([6, 6]);
   expect(sessions.map((body) => body.data.caseId).sort()).toEqual(['S88', 'S99']);
-  expect(sessions[0].data.pairId).toMatch(V4);
-  expect(sessions[0].data.pairId).toBe(sessions[1].data.pairId);
   expect(sessions[0].data.submissionId).toMatch(V4);
   expect(sessions[0].data.submissionId).toBe(sessions[1].data.submissionId);
   for (const body of sessions) {
@@ -272,7 +270,7 @@ test('EFT 雙人：第 5 關中途離開什麼都不送', async ({ page }) => {
   expect(sessionsOf(writes)).toHaveLength(0);
 });
 
-test('EFT 雙人：後半打完按「再玩一次」→ 兩人第 1 關，換新的 pairId 與 submissionId', async ({ page }) => {
+test('EFT 雙人：後半打完按「再玩一次」→ 兩人第 1 關，換新的 submissionId', async ({ page }) => {
   const writes = await openDouble(page, { reports: bothHalf });
   await playDouble(page, 4, 6);
   await expect.poll(() => sessionsOf(writes).length).toBe(2);
@@ -290,6 +288,5 @@ test('EFT 雙人：後半打完按「再玩一次」→ 兩人第 1 關，換新
   await expect.poll(() => sessionsOf(writes).length).toBe(4);
   const second = sessionsOf(writes).slice(2).map((request) => request.body);
   expect(second.map((body) => stat(body, 'EFT_stage'))).toEqual([3, 3]);
-  expect(second[0].data.pairId).not.toBe(first.pairId);
   expect(second[0].data.submissionId).not.toBe(first.submissionId);
 });

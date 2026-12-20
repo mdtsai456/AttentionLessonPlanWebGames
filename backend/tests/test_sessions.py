@@ -33,7 +33,7 @@ def session_writer_login(request, monkeypatch):
     if "db" in request.fixturenames or "client" in request.fixturenames:
         login = request.getfixturevalue("login_as_student")
         _, owner = login(grade="G1", case_id="S03", school="測試場域")
-        _, partner = login(grade="G2", case_id="S04", school="其他場域")
+        _, partner = login(grade="G2", case_id="S04", school="測試場域")
         client = request.getfixturevalue("client")
         client.headers.update(owner)
         client.headers["X-Partner-Authorization"] = partner["Authorization"]
@@ -41,7 +41,8 @@ def session_writer_login(request, monkeypatch):
         expires_at = datetime.now(timezone.utc) + timedelta(hours=1)
         students = {
             "owner": ("G1", "S03", "測試場域"),
-            "partner": ("G2", "S04", "其他場域"),
+            "partner": ("G2", "S04", "測試場域"),
+            "stranger": ("G2", "S05", "其他場域"),
         }
         monkeypatch.setattr(queries, "fetch_login_session", lambda token: {
             "subject_type": "student", "grade": students[token][0],
@@ -227,26 +228,81 @@ def test_post_session_applies_reference_conversion_rules(write_calls):
     ]
 
 
-def _dat_double_payload(pair_id: str | None = "6f1c8e2a-3b7d-4e11-9a52-0c9d7f2b1e44") -> dict:
+def _dat_double_payload(grade: str = "G1", case_id: str = "S03", submission_id: str = DEFAULT_SUBMISSION_ID) -> dict:
     payload = dccs_payload()
     payload["lessonId"] = "lesson25_DAT"
     for stat in payload["data"]["stats"]:
         stat["apiname"] = stat["apiname"].replace("DCCS_", "DAT_")
-    payload["data"]["mode"] = "double"
-    if pair_id is None:
-        payload["data"].pop("pairId", None)
-    else:
-        payload["data"]["pairId"] = pair_id
+    payload["data"].update(mode="double", grade=grade, caseId=case_id, submissionId=submission_id)
     return payload
 
 
-def test_post_session_double_mode_passes_mode_and_pair_id_to_writer(write_calls):
+# owner（G1_S03）與 partner（G2_S04）在「測試場域」用 DEFAULT_SUBMISSION_ID 玩的那一局。
+# 寫死數值：PAIR_NAMESPACE 或推導方式被改掉時，已寫入的雙人場次會配不上之後的那一筆（#196）。
+EXPECTED_PAIR_ID = "f6b44a5d-49b4-552c-a48a-862e086a2271"
+
+
+def test_post_session_double_mode_derives_pair_id_on_the_server(write_calls):
     with TestClient(main.app) as client:
         response = client.post("/api/sessions", json=with_ticket(_dat_double_payload()))
 
     assert response.status_code == 201
     assert write_calls[0]["mode"] == "double"
-    assert write_calls[0]["pair_id"] == "6f1c8e2a-3b7d-4e11-9a52-0c9d7f2b1e44"
+    assert write_calls[0]["pair_id"] == EXPECTED_PAIR_ID
+
+
+def test_both_players_of_one_round_get_the_same_pair_id(write_calls):
+    """兩位玩家各用自己的 token 送、搭檔互為對方、submissionId 相同：pair_id 相同，誰先送都一樣。"""
+    with TestClient(main.app) as client:
+        first = client.post("/api/sessions", json=with_ticket(_dat_double_payload()))
+        second = client.post(
+            "/api/sessions",
+            json=with_ticket(_dat_double_payload("G2", "S04")),
+            headers={"Authorization": "Bearer partner", "X-Partner-Authorization": "Bearer owner"},
+        )
+
+    assert first.status_code == second.status_code == 201
+    assert first.json()["sessionId"] != second.json()["sessionId"]
+    assert write_calls[0]["pair_id"] == write_calls[1]["pair_id"] == EXPECTED_PAIR_ID
+
+
+def test_another_round_of_the_same_pair_gets_another_pair_id(write_calls):
+    """同一對學生再玩一局（新的 submissionId）不會併進上一局。"""
+    with TestClient(main.app) as client:
+        client.post("/api/sessions", json=with_ticket(_dat_double_payload()))
+        client.post(
+            "/api/sessions",
+            json=with_ticket(_dat_double_payload(submission_id="0b8a3f9e-5d2c-4e6b-9a1f-3c7d8e2b4a60")),
+        )
+
+    assert write_calls[0]["pair_id"] == EXPECTED_PAIR_ID
+    assert write_calls[1]["pair_id"] not in (None, EXPECTED_PAIR_ID)
+
+
+def test_post_session_double_mode_ignores_client_pair_id(write_calls):
+    """前端不再送 pairId（#196）；舊前端送了也不採用。"""
+    payload = _dat_double_payload()
+    payload["data"]["pairId"] = "client-chosen"
+
+    with TestClient(main.app) as client:
+        response = client.post("/api/sessions", json=with_ticket(payload))
+
+    assert response.status_code == 201
+    assert write_calls[0]["pair_id"] == EXPECTED_PAIR_ID
+
+
+def test_post_session_double_mode_rejects_partner_from_another_school(write_calls):
+    with TestClient(main.app) as client:
+        response = client.post(
+            "/api/sessions",
+            json=with_ticket(_dat_double_payload()),
+            headers={"X-Partner-Authorization": "Bearer stranger"},
+        )
+
+    # 400 而不是 403：前端會一直重送 403，擋住後面的成績。
+    assert response.status_code == 400
+    assert response.json() == {"detail": "搭檔必須是同一個場域的學生"}
+    assert write_calls == []
 
 
 def test_post_session_without_mode_defaults_to_single(write_calls):
@@ -264,7 +320,6 @@ def test_post_session_double_mode_accepts_tgame(write_calls):
     for stat in payload["data"]["stats"]:
         stat["apiname"] = stat["apiname"].replace("DCCS_", "TGame_")
     payload["data"]["mode"] = "double"
-    payload["data"]["pairId"] = "p1"
 
     with TestClient(main.app) as client:
         response = client.post("/api/sessions", json=with_ticket(payload))
@@ -280,7 +335,6 @@ def test_post_session_double_mode_rejects_non_capable_game(write_calls):
     for stat in payload["data"]["stats"]:
         stat["apiname"] = stat["apiname"].replace("DCCS_", "IM_")
     payload["data"]["mode"] = "double"
-    payload["data"]["pairId"] = "p1"
 
     with TestClient(main.app) as client:
         response = client.post("/api/sessions", json=with_ticket(payload))
@@ -288,15 +342,6 @@ def test_post_session_double_mode_rejects_non_capable_game(write_calls):
     assert response.status_code == 400
     assert "雙人版僅支援" in response.json()["detail"]
     assert write_calls == []
-
-
-def test_post_session_double_mode_without_pair_id_is_accepted(write_calls):
-    with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=with_ticket(_dat_double_payload(pair_id=None)))
-
-    assert response.status_code == 201
-    assert write_calls[0]["mode"] == "double"
-    assert write_calls[0]["pair_id"] is None
 
 
 def test_post_session_single_mode_ignores_stray_pair_id(write_calls):
@@ -308,16 +353,6 @@ def test_post_session_single_mode_ignores_stray_pair_id(write_calls):
 
     assert response.status_code == 201
     assert write_calls[0]["pair_id"] is None
-
-
-def test_post_session_rejects_overlong_pair_id(write_calls):
-    with TestClient(main.app) as client:
-        response = client.post(
-            "/api/sessions", json=with_ticket(_dat_double_payload(pair_id="x" * 37)))
-
-    assert response.status_code == 400
-    assert response.json() == {"detail": "pairId 格式錯誤"}
-    assert write_calls == []
 
 
 @pytest.mark.parametrize("bad_mode", ["x", "SOLO", "1"])
@@ -339,7 +374,7 @@ def test_post_session_double_mode_persisted_and_retrievable(client, db):
     session_id = response.json()["sessionId"]
     assert db.query(
         "SELECT mode, pair_id FROM assessment_result WHERE uuid = %s", [session_id]
-    ) == [{"mode": "double", "pair_id": "6f1c8e2a-3b7d-4e11-9a52-0c9d7f2b1e44"}]
+    ) == [{"mode": "double", "pair_id": EXPECTED_PAIR_ID}]
 
 
 @pytest.mark.parametrize("missing_field", ["currentDay", "endTime", "stats"])
@@ -633,8 +668,8 @@ def test_post_session_writes_session_retrievable_by_existing_api(
             "gameType": "DCCS",
             "mode": "single",
             "currentDay": 1,
-            "startTime": "2026-07-01 03:40:00",
-            "endTime": "2026-07-01 03:46:00",
+            "startTime": "2026-07-01T03:40:00Z",
+            "endTime": "2026-07-01T03:46:00Z",
         }
     ]
     assert records[0]["stats"]["correctCount"] == 10

@@ -98,11 +98,9 @@ function assertSecondHalfPosts(posts, game) {
     assert.match(post.data.submissionId, V4);
     assert.equal(post.data.mode, game);
   }
-  assert.equal(new Set(posts.map((post) => post.data.submissionId)).size, posts.length);
-  if (game === 'double') {
-    assert.ok(posts[0].data.pairId);
-    assert.equal(posts[0].data.pairId, posts[1].data.pairId);
-  }
+  // 雙人一局兩位共用一個 submissionId，後端用它推導 pair_id；前端不送 pairId（#196）。
+  assert.equal(new Set(posts.map((post) => post.data.submissionId)).size, 1);
+  assert.ok(posts.every((post) => !('pairId' in post.data)));
 }
 
 test.describe('動物追擊令後半那一局', () => {

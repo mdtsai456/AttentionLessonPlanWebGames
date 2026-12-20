@@ -101,7 +101,7 @@ try {
         await page.waitForFunction(() => document.querySelectorAll('[data-ui="field"][data-mode="game"]').length === 2);
         await page.evaluate(async () => { const { players } = await import(document.querySelector('script[type="module"][src="double.js"]').src); await Promise.all(players.map((player) => player.saveRun(3))); });
       } else if (id === 'EFT') {
-        // 泡泡出現代表 startSession() 已換好 pairId 並開局。用頁面實際載入的模組網址，
+        // 泡泡出現代表 startSession() 已換好 submissionId 並開局。用頁面實際載入的模組網址，
         // 才不會另外載入一份從未開局的 players。
         await page.waitForFunction(() => [...document.querySelectorAll('[data-ui="bubble-field"]')].filter((field) => field.querySelector('.bubble')).length === 2);
         await page.evaluate(async () => {
@@ -109,8 +109,8 @@ try {
           await Promise.all(players.map((player) => player.saveRun(3)));
         });
       } else {
-        // saveBoth 在腳本載入時就存在；pairId 與開局時間要等 startGame()。
-        await page.waitForFunction(() => typeof session !== 'undefined' && session.pairId && session.startedAt);
+        // saveBoth 在腳本載入時就存在；submissionId 與開局時間要等 startGame()。
+        await page.waitForFunction(() => typeof session !== 'undefined' && session.playId && session.startedAt);
         await page.evaluate(() => saveBoth(3));
       }
       await page.waitForFunction(() => true); // 等待回應本文的 Promise 完成。
@@ -121,9 +121,10 @@ try {
       assert.ok(mine.every((save) => save.status === 201), JSON.stringify(mine));
       assert.ok(mine.every((save) => save.request.data.startTime > 0), label);
       if (mode === 'double') {
-        const pairIds = mine.map((save) => save.request.data.pairId);
-        assert.ok(pairIds.every((id) => typeof id === 'string' && id.length > 0), label);
-        assert.equal(pairIds[0], pairIds[1], label);
+        // 兩位共用這一局的 submissionId，後端用它推導 pair_id（#196）。
+        const ids = mine.map((save) => save.request.data.submissionId);
+        assert.ok(ids.every((id) => typeof id === 'string' && id.length > 0), label);
+        assert.equal(ids[0], ids[1], label);
       }
       assert.deepEqual(mine.map((save) => save.request.data.caseId).sort(), [...caseIds].sort());
       result.flows.push({ mode, game: label, records: mine.length });

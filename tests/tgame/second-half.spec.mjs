@@ -39,7 +39,7 @@ import { test, until, UUID_V4, firstHalfRecord, PLAYER1, PLAYER2 } from './helpe
           assert.ok(duration >= 180000 && duration < 190000, `duration 只算後半約 180 秒：${duration}`);
         }
         assert.match(t.saves[0].data.submissionId, UUID_V4);
-        if (game === 'double') assert.equal(t.saves[0].data.pairId, t.saves[1].data.pairId);
+        if (game === 'double') assert.equal(t.saves[0].data.submissionId, t.saves[1].data.submissionId);
         // 再玩一次是新的一局，從第 1 關開始
         await t.page.click('#replay-btn'); await t.ready(); const s = await t.snapshot();
         assert.equal(s.level, 1); assert.ok(s.players.every(p => p.score === 0 && p.answers.length === 0));

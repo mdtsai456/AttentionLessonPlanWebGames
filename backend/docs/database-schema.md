@@ -25,6 +25,7 @@ MariaDB。12 張表：3 張「參照 / 名冊」+ 1 張「登入憑證」+ 1 張
 - 2026-09-09：`student.school` 加外鍵 `fk_student_school`（見 [`adr/0003`](adr/0003-student-school-foreign-key.md)）。
 - 2026-09-08：`assessment_result` 加 `mode` / `pair_id`（單雙人版）；新增 `school` / `teacher`（選單登入）。
   這三項的細節見最下方「較早的結構變更」。
+- 2026-12-20：`pair_id` 改由後端推導（#196），欄位不變、沒有遷移。見 [`CONTEXT.md`](../CONTEXT.md) 的 pair。
 
 ---
 
@@ -380,7 +381,7 @@ ER 圖，關係見「關係說明」表。
 | 欄位 | 型別 | 說明 |
 |---|---|---|
 | `mode` | `enum('single','double')` NOT NULL DEFAULT `'single'` | 這場是單人版還是雙人版。既有資料自動變 `single`，不用回填 |
-| `pair_id` | `varchar(36)` NULL | 雙人局的識別碼（前端產生）。同一局的兩位學生兩筆共用一個。`single` 時為 NULL。後端不拿它查詢，只在分析匯出回傳（`pairId`）；沒有索引，日後要用它查詢再加 |
+| `pair_id` | `varchar(36)` NULL | 雙人局的識別碼（當時由前端產生；2026-12-20 起由後端推導，#196）。同一局的兩位學生兩筆共用一個。`single` 時為 NULL。後端不拿它查詢，只在分析匯出回傳（`pairId`）；沒有索引，日後要用它查詢再加 |
 
 五張遊戲結果表**完全不動**（廠商定調雙人版欄位與單人版一樣）。
 

@@ -95,4 +95,4 @@ cd backend
 env -u TEST_DB_NAME uv run pytest tests/test_dat_webgame_contract.py -q
 ```
 
-兩個案例透過 FastAPI TestClient 執行真實路由，把資料寫入函式替換為記錄器，驗證六關 `DAT_*` 統計及雙人 pairId。動物追擊令的 `lessonId` 是 `1140908_DAT`。
+兩個案例透過 FastAPI TestClient 執行真實路由，把資料寫入函式替換為記錄器，驗證六關 `DAT_*` 統計，以及雙人兩位共用 submissionId 時後端推導出同一個 pair_id。動物追擊令的 `lessonId` 是 `1140908_DAT`。

@@ -74,7 +74,7 @@ test.describe('雙人版 離開：先確認，確定後才存檔', () => {
       S99: [3, FULL_SESSION_STAGE],
       S88: [3, FULL_SESSION_STAGE],
     });
-    expect(new Set(posts.map((payload) => payload.data.pairId)).size).toBe(1);
+    expect(new Set(posts.map((payload) => payload.data.submissionId)).size).toBe(1);
     expect(dialogs).toEqual([]);
     expect(pageErrors).toEqual([]);
   });
@@ -107,7 +107,7 @@ test.describe('雙人版 離開：先確認，確定後才存檔', () => {
     await page.waitForURL(/\/Select\/index\.html/);
 
     expect(stagesByCase(posts)).toEqual({ S99: [3], S88: [3] });
-    expect(new Set(posts.map((payload) => payload.data.pairId)).size).toBe(1);
+    expect(new Set(posts.map((payload) => payload.data.submissionId)).size).toBe(1);
     expect(dialogs).toEqual([]);
     expect(pageErrors).toEqual([]);
   });

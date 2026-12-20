@@ -10,10 +10,10 @@ const window = {};
 vm.runInNewContext(fs.readFileSync(path.join(SITE_ROOT, 'Teacher_platform', 'format.js'), 'utf8'), { window });
 const { escapeHtml, taipeiTime } = window.WebGameTeacherFormat;
 
-test('UTC 時間換成台灣時間（UTC+8），跨日也對', () => {
-  assert.equal(taipeiTime('2026-07-01 03:40:00'), '2026-07-01 11:40:00');
-  assert.equal(taipeiTime('2026-07-01 23:30:00'), '2026-07-02 07:30:00');
-  assert.equal(taipeiTime('2026-07-01 23:30:59', { seconds: false }), '2026-07-02 07:30');
+test('ISO 8601 UTC 時間（結尾帶 Z）換成台灣時間（UTC+8），跨日也對', () => {
+  assert.equal(taipeiTime('2026-07-01T03:40:00Z'), '2026-07-01 11:40:00');
+  assert.equal(taipeiTime('2026-07-01T23:30:00Z'), '2026-07-02 07:30:00');
+  assert.equal(taipeiTime('2026-07-01T23:30:59Z', { seconds: false }), '2026-07-02 07:30');
 });
 
 test('空值回空字串，由呼叫端決定顯示什麼；看不懂的字串原樣回傳', () => {

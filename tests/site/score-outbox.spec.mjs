@@ -60,7 +60,7 @@ test('被後端永久拒絕的成績移到 rejected，後面的照常補送', as
 
 test('雙人成績：單人登入不送，下次雙人登入才送並帶搭檔的 token', async ({ page }) => {
   const writes = await recordWrites(page);
-  const double = score(MINE, 'double-play', { mode: 'double', pairId: 'pair-1' });
+  const double = score(MINE, 'double-play', { mode: 'double' });
   await openSelectWith(page, STUDENT, [double]);
   expect(sessionsOf(writes)).toHaveLength(0);
   expect(await pending(page)).toEqual([double]);
