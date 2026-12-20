@@ -60,6 +60,7 @@ function api({
     addEventListener: events.addEventListener.bind(events),
     removeEventListener: events.removeEventListener.bind(events),
     dispatchEvent: events.dispatchEvent.bind(events),
+    Event,
   };
   vm.runInNewContext(API_BASE, { window });
   vm.runInNewContext(API, {

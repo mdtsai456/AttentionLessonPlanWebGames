@@ -559,8 +559,11 @@ test('拿不到票時記下來（missingTicket）：離開詢問不能說之後�
 });
 
 // #175：用真的 shared/api.js。斷線時拿票的 fetch 立刻失敗（不是卡住）。
-/** 同一個 window 載入 api-base.js、api.js 與 score-outbox.js；network.offline 時所有請求立刻失敗。 */
-function withRealApi({ storage = fakeStorage(), network = { offline: false } } = {}) {
+/**
+ * 同一個 window 載入 api-base.js、api.js 與 score-outbox.js；network.offline 時所有請求立刻失敗。
+ * outboxFirst 時 score-outbox.js 先載入（#187：兩支誰先載入都可以）。
+ */
+function withRealApi({ storage = fakeStorage(), network = { offline: false }, outboxFirst = false } = {}) {
   const posts = [];
   const events = new EventTarget();
   const fetch = async (url, opts) => {
@@ -581,10 +584,13 @@ function withRealApi({ storage = fakeStorage(), network = { offline: false } } =
     addEventListener: events.addEventListener.bind(events),
     removeEventListener: events.removeEventListener.bind(events),
     dispatchEvent: events.dispatchEvent.bind(events),
+    Event,
   };
+  const loadOutbox = () => vm.runInNewContext(SOURCE, { window, console: { error() {}, warn() {} } });
+  if (outboxFirst) loadOutbox();
   vm.runInNewContext(API_BASE_SOURCE, { window });
   vm.runInNewContext(API_SOURCE, { window, crypto: globalThis.crypto, fetch, AbortController });
-  vm.runInNewContext(SOURCE, { window, console: { error() {}, warn() {} } });
+  if (!outboxFirst) loadOutbox();
   const pending = () => Object.entries(storage.dump()).filter(([key]) => key.startsWith('webgame_pending_')).map(([, value]) => JSON.parse(value));
   return { instance: window.WebGameOutbox, window, storage, posts, pending };
 }
@@ -598,6 +604,16 @@ async function until(check, timeoutMs = 1000) {
   }
   return true;
 }
+
+// #187：score-outbox.js 和 api.js 誰先載入都可以。以前 score-outbox.js 先載入的話，載入時的補送找不到
+// WebGameApi，什麼都不送也不報錯；現在等 api.js 載完（它最後發出 webgame:api-ready）才補送。
+test('score-outbox.js 比 api.js 先載入：等 api.js 載完才補送，照樣送出待送的成績', async () => {
+  const storage = fakeStorage({ webgame_pending_1: JSON.stringify({ ...score(ME, 6, { submissionId: 'mine' }), ticket: 'T|Bearer token-0|mine' }) });
+  const tab = withRealApi({ storage, outboxFirst: true });
+  assert.equal(await until(() => tab.posts.length === 1), true, '載入時的補送要送出待送的成績');
+  assert.equal(tab.posts[0].data.submissionId, 'mine');
+  assert.equal(await until(() => tab.pending().length === 0), true);
+});
 
 test('拿票立刻失敗（斷線）、網路回來後：背景重拿到票補進留底，之後的補送送得進去', async () => {
   const network = { offline: true };

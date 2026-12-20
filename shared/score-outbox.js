@@ -1,5 +1,5 @@
 // 送不出去的成績先留在 localStorage，之後替同一位登入學生補送。五款遊戲都經過這裡送成績（#187）。
-// 要在 api.js 之後載入。
+// 用 api.js 的 WebGameApi 送出；兩支誰先載入都可以（api.js 載完會發出 webgame:api-ready，見檔尾）。
 //   const saved = await WebGameOutbox.submit(payload, { player });  // true：後端收下了；false：沒存好
 // 同一局（同一位學生、同一個 submissionId）的去重在這裡（#187）：已存好的關卡不再送，正在送的不另送。
 // 送出前就先留底，送成功才刪掉：請求還在路上時直接關掉分頁，成績也已經在這台電腦。
@@ -604,5 +604,11 @@
   }
 
   // 頁面載入（登入驗證通過後才會載入這支程式）時在背景補送，不擋住遊戲開始。
-  flush().catch(() => {});
+  // 補送要用 WebGameApi：api.js 已經載入就馬上送，還沒的話等它載完發出 webgame:api-ready（#187），
+  // 不靠 HTML 裡兩支 script 的先後。
+  if (global.WebGameApi) {
+    flush().catch(() => {});
+  } else if (typeof global.addEventListener === 'function') {
+    global.addEventListener('webgame:api-ready', () => { flush().catch(() => {}); }, { once: true });
+  }
 })(window);

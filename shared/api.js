@@ -652,4 +652,7 @@
     dayProgress,
     normalizeProgress,
   };
+
+  // 比這支先載入的 shared/score-outbox.js 等這個事件才做載入時的補送（#187）。
+  if (typeof global.dispatchEvent === 'function') global.dispatchEvent(new global.Event('webgame:api-ready'));
 })(window);
