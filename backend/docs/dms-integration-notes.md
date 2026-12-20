@@ -37,7 +37,7 @@
 
 ## ① DB Schema
 
-MariaDB，**12 張表**。完整 DDL：[`tests/schema.sql`](../tests/schema.sql)；ER 圖：[`docs/database-schema.md`](database-schema.md)。
+MariaDB，**12 張表**。完整 DDL：[`schema.sql`](../schema.sql)；ER 圖：[`docs/database-schema.md`](database-schema.md)。
 
 | 分類 | 表 | 重點欄位 |
 |---|---|---|

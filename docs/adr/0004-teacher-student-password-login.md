@@ -125,3 +125,7 @@ mockup 隱含的需求，所以改成另外發一組**全域唯一**的帳號。
   看得到學生自己的帳號，只回給本人。
 - **`/demo`**：後果段說 `/demo` 驗收頁會壞掉、這次不修。它後來整個拿掉了：`/demo`、`/demo/`、
   `/demo/index.html` 現在都轉到老師平台（`main.py` 的 `_LEGACY_REDIRECTS`）。
+- **遷移步驟裡的 SQL**：是當時的做法。現在資料庫結構只有一份定義
+  [`backend/schema.sql`](../../backend/schema.sql)（#194 從 `tests/` 搬出來），`account`、`password_hash`、`student_id`
+  與 `login_session` 都以它為準。之後改正式庫要在 `migrations/` 附遷移，步驟見
+  [`database-schema.md`](../../backend/docs/database-schema.md)「改資料表結構」。
