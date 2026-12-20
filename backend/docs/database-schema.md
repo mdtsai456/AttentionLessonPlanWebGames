@@ -213,16 +213,17 @@ erDiagram
 
 [`schema_diff.py`](../schema_diff.py) 讀資料庫的 `information_schema`，和 `schema.sql` 比對資料表、
 欄位（型別、可否 NULL、預設值、`AUTO_INCREMENT`）、主鍵與索引、外鍵，逐條印出不同的地方。
-它只下 `SELECT`，在唯讀交易裡執行，連線用讀取帳號 `DB_USER`。不比對欄位順序、字元集與排序規則
-（`schema.sql` 沒寫）和權限。每次套用遷移後對兩個庫各跑一次：
+它只讀（`information_schema` 的 `SELECT` 與 `SHOW CREATE TABLE`），在唯讀交易裡執行，連線用讀取帳號 `DB_USER`。
+外鍵讀 `SHOW CREATE TABLE`，因為只有 `SELECT` 權限的 `app_ro` 在 `information_schema` 的外鍵表裡什麼都看不到。
+不比對欄位順序、字元集與排序規則（`schema.sql` 沒寫）和權限。每次套用遷移後對兩個庫各跑一次：
 
 ```bash
 # 正式庫 AttentionLessonPlan：webgames 服務的讀取帳號 app_ro
 railway ssh --project 4dd5ada5-d73e-4e52-ad1c-02b04945a52a --environment production --service webgames -- \
-  "cd /app/backend && PYTHONPATH=/app/webdeps python3 schema_diff.py"
+  sh -c 'cd /app/backend && PYTHONPATH=/app/webdeps python3 schema_diff.py'
 # 測試庫 AttentionLessonPlan_test：webgames-test 服務的讀取帳號 wg_stage_reader
 railway ssh --project 4dd5ada5-d73e-4e52-ad1c-02b04945a52a --environment production --service webgames-test -- \
-  "cd /app/backend && PYTHONPATH=/app/webdeps python3 schema_diff.py"
+  sh -c 'cd /app/backend && PYTHONPATH=/app/webdeps python3 schema_diff.py'
 ```
 
 `app_ro` 只能讀正式庫，所以測試庫要從 `webgames-test` 服務跑。一致時印「一致」，不一致時列出每一處並以

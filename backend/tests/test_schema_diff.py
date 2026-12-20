@@ -123,6 +123,28 @@ def test_changes_to_the_database_are_reported(db):
     assert _check(db) == []
 
 
+def test_foreign_keys_are_read_from_show_create_table(db):
+    # 正式站的 app_ro 只有 SELECT，information_schema.REFERENTIAL_CONSTRAINTS 看不到外鍵，
+    # 所以外鍵改讀 SHOW CREATE TABLE。拿掉一個外鍵要被報出來。
+    db.execute("ALTER TABLE tgame_result DROP FOREIGN KEY fk_tgame_assessment")
+    try:
+        assert _check(db) == [
+            (
+                "tgame_result：少了外鍵 fk_tgame_assessment："
+                "(grade, case_id, school, uuid) → assessment_result (grade, case_id, school, uuid) "
+                "ON UPDATE CASCADE ON DELETE CASCADE"
+            )
+        ]
+    finally:
+        db.execute(
+            "ALTER TABLE tgame_result ADD CONSTRAINT fk_tgame_assessment "
+            "FOREIGN KEY (grade, case_id, school, uuid) "
+            "REFERENCES assessment_result (grade, case_id, school, uuid) "
+            "ON DELETE CASCADE ON UPDATE CASCADE"
+        )
+    assert _check(db) == []
+
+
 def test_main_prints_that_the_database_matches(db, capsys):
     assert schema_diff.main([os.environ["DB_NAME"]]) == 0
     assert capsys.readouterr().out == f"{os.environ['DB_NAME']} 和 schema.sql 一致。\n"
