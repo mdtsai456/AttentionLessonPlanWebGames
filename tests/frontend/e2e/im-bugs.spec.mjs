@@ -1,9 +1,9 @@
-// 指令出擊（IM_single）回歸測試：點門、側門自動走路、存檔次數、前往題計時、背包滿提示、長按空白鍵、中場存檔統計。
-/* global averageReaction, leaveGame, passStage, renderBackpack, renderRoom, startGame, startStage, state, timeOut, useDoor -- IM_single/app.js 的頂層變數與函式，在 page.evaluate 裡讀 */
+// 指令出擊（IM/）回歸測試：點門、側門自動走路、存檔次數、前往題計時、背包滿提示、長按空白鍵、中場存檔統計。
+/* global averageReaction, leaveGame, passStage, renderBackpack, renderRoom, startGame, startStage, state, timeOut, useDoor -- IM/app.js 的頂層變數與函式，在 page.evaluate 裡讀 */
 import { test, expect } from "@playwright/test";
 import { STUDENT, loginAs, recordWrites, waitForPageScripts } from "./helpers.mjs";
 
-const GAME = "IM_single/index.html";
+const GAME = "IM/single.html";
 
 /** 開遊戲並等第 1 關題目卡出現；回傳記錄寫入請求的陣列。 */
 async function openGame(page) {
