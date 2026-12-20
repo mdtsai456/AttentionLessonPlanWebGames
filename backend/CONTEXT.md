@@ -15,6 +15,7 @@
 - **五款遊戲** — 每一款在專屬明細表有一列,以 `(grade, case_id, school, uuid)` 外鍵掛在 Session 底下:
   - **DCCS** → `dccs_result`
     - `correct_count`/`wrong_count`/`accuracy` 以「題」為單位(一題兩道閥都對才算對);更早的版本以「判定次數」(逐閥)為單位。逐題計分的程式在 2026-10-07 13:30(台灣時間)合併進 main(PR #36),當時部署在 Zeabur,實際部署時間沒有紀錄。Railway 站 2026-12-16 才啟用,從一開始就是逐題計分,所以 Railway 上的 DCCS 資料都以「題」為單位,逐閥只出現在已退役的 Zeabur 資料。若要用到 Zeabur 時期的資料,以 `question_count` 判別:完整一場(2026-10-20 以前 `duration` 360000)逐閥時期是 112、逐題之後是 56;NULL 是 2026-09-29 以前還沒有這個欄位的逐閥資料;中斷的場次不適用。2026-12-20 查過:Railway 正式庫目前只有種子資料,無法從資料本身看出分界。
+    - 細項(`frameCorrectCount`、`categoryWrongCount`…,三種規則各自的對錯數)以「閥」為單位,另有 `levelsPlayed`(玩過的關卡);2026-12-20(#195)起寫入,之前的場次是 NULL。
   - **DAT** → `dat_result`
   - **EFT** → `eft_result`
   - **IM** → `im_result`

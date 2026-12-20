@@ -7,6 +7,8 @@ MariaDB。12 張表：3 張「參照 / 名冊」+ 1 張「登入憑證」+ 1 張
 - 2026-11-13：新增 `game_lock`（同帳號兩個分頁不能同時玩同一款遊戲），**已在測試庫與正式庫建立**。
   SQL 見下方「2026-11-13：新增 `game_lock`」；決策脈絡見 [`adr/0006`](adr/0006-game-lock.md)。
 - API 層的濃縮總覽（含端點）：[`backend-reference.md`](backend-reference.md)
+- 2026-12-20：`dccs_result` 的 7 個細項欄位開始寫入；其他四張 `*_result` 刪掉 35 個從來沒寫過的舊欄位（#195）。
+  SQL 與上線順序見下方「2026-12-20：存 DCCS 細項、刪掉沒在用的欄位」。
 - 2026-12-19：`assessment_result` 加 `received_at`、`clock_correction_seconds`、`ticket_issued_at`
   （後端收件時記下的時間，#140）；新增 `rejected_score`（被退回成績的回報，#139）。
   SQL 與上線順序見下方「2026-12-19：收件時間與被退回成績」。
@@ -121,29 +123,25 @@ erDiagram
         double accuracy "共同 5 欄"
         double duration "共同 5 欄（毫秒）"
         int stage "共同 5 欄"
-        int game_specific "另有 13 個 DAT 專屬欄位"
         text assets_used "這一局看到的素材圖 2026-12"
     }
     dccs_result {
         varchar pk_4cols PK "FK 到 assessment_result"
         int core_5 "correct wrong accuracy duration stage"
-        int game_specific "另有 7 個 DCCS 專屬欄位"
+        int dccs_detail "另有 7 個 DCCS 細項 2026-12 起寫入"
     }
     eft_result {
         varchar pk_4cols PK "FK 到 assessment_result"
         int core_5 "correct wrong accuracy duration stage"
-        int game_specific "另有 10 個 EFT 專屬欄位"
         text assets_used "這一局看到的素材圖 2026-12"
     }
     im_result {
         varchar pk_4cols PK "FK 到 assessment_result"
         int core_5 "correct wrong accuracy duration stage"
-        int game_specific "另有 11 個 IM 專屬欄位"
     }
     tgame_result {
         varchar pk_4cols PK "FK 到 assessment_result"
         int core_5 "correct wrong accuracy duration stage"
-        int game_specific "另有 TGame_obstacleHitCount"
     }
 ```
 
@@ -153,6 +151,7 @@ erDiagram
 > 圖上的「共同 5 欄」之後，五張表還各有 5 個可為 NULL 的共同欄位：`level_accuracy`、
 > `avg_reaction_ms`、`question_count`、`aim_ratio`、`focus_ms`（2026-09-29 加入，圖上沒畫）。
 > `dat_result`、`eft_result` 另有 `assets_used`（2026-12-19，#154）。
+> `dccs_result` 另有 7 個 DCCS 細項（2026-12-20 起寫入，#195），見下方「2026-12-20：存 DCCS 細項、刪掉沒在用的欄位」。
 
 ---
 
@@ -174,6 +173,40 @@ erDiagram
 > 若日後要「每位老師各帶一部分學生」，才需要 `student.teacher_id` 或 `teacher_student` 表。
 
 ---
+
+## 2026-12-20：存 DCCS 細項、刪掉沒在用的欄位（#195）
+
+**`dccs_result` 的細項開始寫入**：DCCS 前端一直有送，以前後端丟掉不存。不改表結構，欄位原本就在：
+
+| 欄位 | 型別 | 說明 |
+|---|---|---|
+| `frameCorrectCount`／`frameWrongCount` | int | 外框閥答對／答錯幾次 |
+| `categoryCorrectCount`／`categoryWrongCount` | int | 物件閥看類別的關卡（第 3、6 關）答對／答錯幾次 |
+| `modelCorrectCount`／`modelWrongCount` | int | 物件閥看型號的關卡答對／答錯幾次 |
+| `levelsPlayed` | varchar(255) | 玩過的關卡，由小到大逗號分隔，例如 `1,2,3` |
+
+細項以「閥」為單位（一題兩道閥），`correct_count`／`wrong_count` 以「題」為單位，兩者不能直接比。
+第 6 關覆寫第 3 關時細項換成第 6 關送的（整場累計）；第 6 關沒帶細項就保留第 3 關的。
+這之前寫入的場次與沒送細項的成績（例如 Unity）是 NULL。API 與分析匯出目前都不回傳。
+
+**刪掉 35 個舊欄位**：`dat_result` 13 個（`DAT_` 開頭的對錯分項、`DAT_avgReactionTime`、`levelsPlayed`）、
+`eft_result` 10 個（`EFT_` 開頭的對錯分項、`EFT_avgReactionTime`、`levelsPlayed`）、`im_result` 11 個
+（`take_`／`place_`／`goto_` 的 played／passed／failed、`IM_stages`、`levelsPlayed`）、`tgame_result` 1 個
+（`TGame_obstacleHitCount`）。完整清單就是遷移檔
+[`migrations/20261220_drop_unused_result_columns.sql`](../migrations/20261220_drop_unused_result_columns.sql)。
+`POST /api/sessions` 從來不寫這些欄位，沒有端點讀，分析匯出也不帶；只有 `seed.py` 的假資料填過
+`DAT_outOfTarget` 與 IM 的 `take_`／`place_`／`goto_`，所以示範資料和真實資料長得不一樣。
+
+上線順序（先改資料庫再合併）：
+
+1. 在 Railway 的 mariadb 服務手動建一份磁碟區備份（見 `README.md`「備份與還原」）。
+2. 用 `root` 對 `AttentionLessonPlan` 與 `AttentionLessonPlan_test` 各執行一次遷移檔（可以重複執行），
+   指令同下方「2026-12-19：收件時間與被退回成績」，把檔名換掉。同一次也改寫入帳號的權限，
+   見 `README.md`「資料庫帳號與權限」。
+3. 確認兩個庫都沒有這 35 欄，再合併。
+
+舊版後端不寫這些欄位，刪掉後照常運作；舊版 `seed.py` 會寫 `DAT_outOfTarget` 與 IM 的欄位，刪掉後要用新版。
+退回：程式可以直接退回舊版。被刪欄位裡的資料（只有假資料）要從第 1 步的備份還原才拿得回來。
 
 ## 2026-12-19：收件時間與被退回成績（#140、#139）
 
