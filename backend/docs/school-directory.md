@@ -29,16 +29,16 @@
 |---|---|
 | **Unity** | 每個場域的 build 把 `data.school` 送**上表第一欄的字串**（例 `"NTHU-03"`）。寫死前請逐字對照本表 |
 | **前端** | 不要寫死。呼叫 `GET /api/schools`（須老師 token）取得清單，顯示 `displayName`，把 `school` 原樣帶回後續 API |
-| **後端** | `seed_directory.py` 的 `SCHOOLS` 常數即為本表。改字串 = 改常數 + 重跑 |
+| **後端** | `school` 表由 `import_roster.py` 從 `schools.csv` 匯入（格式見 [`backend/README.md`](../README.md)「名錄匯入」），代碼要逐字照本表。測試庫用 [`backend/tests/roster/schools.csv`](../tests/roster/schools.csv) |
 
 ## 待廠商補（不影響開工）
 
-- **顯示名稱**：「（第一場）」等是暫定的。廠商知道 7 個清大場次實際怎麼區分（地點？梯次？）
-  後，改 `display_name` 即可 —— 這**不是** join key，`UPDATE school SET display_name=...`
-  一行就好，不影響任何既有資料。
-- **16 位老師的實際姓名**：目前是佔位（吳老師、林老師…）。廠商給實際名單後，清 `teacher`
-  表重灌。`teacher_id` 會變：登入帳號（`T001`…）跟著重編，既有的登入 token 會被清掉
-  （`login_session` 的外鍵），要重新發帳密。
+- **顯示名稱**：「（第一場）」等是暫定的。收案前清 DEMO 資料時場域會一起刪掉，再從 `schools.csv`
+  匯入正式的顯示名稱（[`backend/README.md`](../README.md)「收案前」）。之後要改，`display_name`
+  **不是** join key，用 root `UPDATE school SET display_name=...` 一行就好，不影響任何既有資料；
+  `import_roster.py` 只新增，不會改它。
+- **16 位老師的實際姓名**：目前是佔位（吳老師、林老師…）。廠商給實際名單後，收案前清 DEMO 資料時
+  一起換：`teacher` 表清空、編號歸零，再從 `teachers.csv` 匯入，帳號從 `T001` 重編、密碼重發。
 
 ## 為什麼用代碼不用中文
 
