@@ -9,7 +9,7 @@ MariaDB。12 張表：3 張「參照 / 名冊」+ 1 張「登入憑證」+ 1 張
 - API 層的濃縮總覽（含端點）：[`backend-reference.md`](backend-reference.md)
 - 2026-12-19：`assessment_result` 加 `received_at`、`clock_correction_seconds`、`ticket_issued_at`
   （後端收件時記下的時間，#140）；新增 `rejected_score`（被退回成績的回報，#139）。
-  SQL 與上線順序見下方「2026-12-19：收件時間與被退回成績」。上方 PNG 還沒畫 `rejected_score`，以 mermaid 為準。
+  SQL 與上線順序見下方「2026-12-19：收件時間與被退回成績」。
 - 2026-12-19：`dat_result`、`eft_result` 各加 `assets_used`（每局看到的素材圖，#154）。
   SQL 與上線順序見下方「2026-12-19：`assets_used`」。
 - 2026-09-29：五張 `*_result` 各加 5 個共同欄位（`level_accuracy`、`avg_reaction_ms`、
@@ -18,7 +18,9 @@ MariaDB。12 張表：3 張「參照 / 名冊」+ 1 張「登入憑證」+ 1 張
 - 2026-09-11：`teacher`/`student` 各加 `account`（全域唯一登入帳號）/
   `password_hash`；`student` 另加代理鍵 `student_id`；新增 `login_session`
   （登入 token）。決策脈絡見 [`adr/0004`](adr/0004-teacher-student-password-login.md)。
-- 更早：`assessment_result` 加 `mode` / `pair_id`（單雙人版）；新增 `school` / `teacher`（選單登入）
+- 2026-09-09：`student.school` 加外鍵 `fk_student_school`（見 [`adr/0003`](adr/0003-student-school-foreign-key.md)）。
+- 2026-09-08：`assessment_result` 加 `mode` / `pair_id`（單雙人版）；新增 `school` / `teacher`（選單登入）。
+  這三項的細節見最下方「較早的結構變更」。
 
 ---
 
@@ -26,7 +28,8 @@ MariaDB。12 張表：3 張「參照 / 名冊」+ 1 張「登入憑證」+ 1 張
 
 ![ER 圖](database-schema.png)
 
-（下方是同一張圖的原始碼，在 GitHub 上會自動渲染；上方 PNG 供 GitHub 以外的地方看。）
+（上方 PNG 是 2026-09-09 畫的，只有當時的 9 張表：沒有 `login_session`、`game_lock`、`rejected_score`，
+也沒有之後加的欄位。現行結構以下方 mermaid 為準，在 GitHub 上會自動渲染。）
 
 ```mermaid
 erDiagram
@@ -81,22 +84,38 @@ erDiagram
         datetime start_time "開始"
         datetime end_time "結束 未完成為 NULL"
         varchar game_type "DAT DCCS EFT IM TGAME"
-        enum mode "single 或 double  本輪新增"
-        varchar pair_id "雙人局連結 UUID  本輪新增"
+        enum mode "single 或 double 2026-09"
+        varchar pair_id "雙人局連結 UUID 2026-09"
         int current_day "第幾個施測日"
         datetime received_at "伺服器收件時間 2026-12"
         int clock_correction_seconds "起訖校正秒數 2026-12"
         datetime ticket_issued_at "開局票簽發時間 2026-12"
     }
+    game_lock {
+        varchar grade PK "三欄一組 FK 到 student"
+        varchar case_id PK "FK 到 student"
+        varchar school PK "FK 到 student"
+        varchar game_id PK "哪一款遊戲"
+        varchar lock_id "持有鎖的分頁"
+        datetime acquired_at "取得時間"
+        datetime heartbeat_at "最後一次心跳 超過 30 秒可被接手"
+    }
     rejected_score {
         int id PK "自動編號"
         varchar grade FK "三欄一組 FK 到 student"
+        varchar case_id FK "FK 到 student"
+        varchar school FK "FK 到 student"
         varchar game_type "遊戲"
+        enum mode "single 或 double"
         varchar submission_id "同一局只留一列"
+        int current_day "第幾個施測日"
+        int stage "關卡"
+        datetime played_at "結束時間 裝置時鐘"
         int status "退回的 HTTP 狀態碼"
         varchar reason "退回原因"
         datetime reported_at "第一次回報"
         datetime resolved_at "老師標記已處理"
+        int resolved_by "處理的 teacher_id"
     }
     dat_result {
         varchar pk_4cols PK "grade case_id school uuid  FK 到 assessment_result"
@@ -106,6 +125,7 @@ erDiagram
         double duration "共同 5 欄（毫秒）"
         int stage "共同 5 欄"
         int game_specific "另有 13 個 DAT 專屬欄位"
+        text assets_used "這一局看到的素材圖 2026-12"
     }
     dccs_result {
         varchar pk_4cols PK "FK 到 assessment_result"
@@ -116,6 +136,7 @@ erDiagram
         varchar pk_4cols PK "FK 到 assessment_result"
         int core_5 "correct wrong accuracy duration stage"
         int game_specific "另有 10 個 EFT 專屬欄位"
+        text assets_used "這一局看到的素材圖 2026-12"
     }
     im_result {
         varchar pk_4cols PK "FK 到 assessment_result"
@@ -134,6 +155,7 @@ erDiagram
 >
 > 圖上的「共同 5 欄」之後，五張表還各有 5 個可為 NULL 的共同欄位：`level_accuracy`、
 > `avg_reaction_ms`、`question_count`、`aim_ratio`、`focus_ms`（2026-09-29 加入，圖上沒畫）。
+> `dat_result`、`eft_result` 另有 `assets_used`（2026-12-19，#154）。
 
 ---
 
@@ -146,7 +168,8 @@ erDiagram
 | `student` → `assessment_result` | 一位學生有多場遊玩紀錄。學生唯一鍵是 `(grade, case_id, school)` 三欄複合 —— **不同場域的 `G1_S03` 是不同的學生** |
 | `assessment_result` → 五張 `*_result` | 一場 = 一列 `assessment_result`（索引 + 共同欄位）+ 一列對應遊戲的細部表。`game_type` 決定掛哪張。刪 `assessment_result` 會連帶刪細部列（`ON DELETE CASCADE`） |
 | `student` → `rejected_score` | 被後端退回的成績的回報（#139）：誰、哪一款、為什麼，不含成績內容。學生被刪會連帶刪掉（`ON DELETE CASCADE`） |
-| `teacher`／`student` → `login_session` | 帳密登入後發的 token（2026-09）。一筆 `login_session` 只填其中一組外鍵（`teacher_id` 或 `grade`+`case_id`+`school`），另一組全 NULL——MySQL/MariaDB 的複合外鍵只要有一欄 NULL 就不檢查該筆，所以兩種登入共用一張表不用拆開。登出或帳號被刪會連帶清掉 token（`ON DELETE CASCADE`） |
+| `student` → `game_lock` | 同一位學生每款遊戲最多一列，記下正在玩的分頁（2026-11-13，見 [`adr/0006`](adr/0006-game-lock.md)）。學生被刪會連帶刪掉（`ON DELETE CASCADE`） |
+| `teacher`／`student` → `login_session` | 帳密登入後發的 token（2026-09）。一筆 `login_session` 只填其中一組外鍵（`teacher_id` 或 `grade`+`case_id`+`school`），另一組全 NULL——MySQL/MariaDB 的複合外鍵只要有一欄 NULL 就不檢查該筆，所以兩種登入共用一張表不用拆開。登出時刪掉那一筆；帳號被刪會連帶清掉 token（`ON DELETE CASCADE`） |
 
 > `school → teacher → student` 是「大到小」的階層，三者靠 `school` 字串（`KMU`、`NTHU-01`…`07`）串起來。
 > 「某老師的學生」= 該老師 `teacher.school` 所對應的全部 `student`（同場域兩位老師看同一批）。
@@ -171,7 +194,7 @@ erDiagram
 
 **新表 `rejected_score`（#139）**：被後端退回（400、409、422 等）的成績只留在學生那台電腦。學生在那台電腦
 登入時，前端回報「誰、哪一款、第幾天、關卡、退回的狀態碼與原因」，老師平台列出來，處理完標記已處理。
-不存成績內容。精確欄位見 [`tests/schema.sql`](../tests/schema.sql)，端點見 [`backend-reference.md`](backend-reference.md)。
+不存成績內容。精確欄位見 [`tests/schema.sql`](../tests/schema.sql)，端點見 [`backend-reference.md`](backend-reference.md) §1.3、§1.6。
 
 上線順序（Railway 會在 `main` 一更新就部署，新版後端寫成績時就要有這三欄，所以先改資料庫再合併）：
 
@@ -204,7 +227,7 @@ erDiagram
 
 | 欄位 | 型別 | 說明 |
 |---|---|---|
-| `assets_used` | text | JSON 字串，例如 `{"shown":["貓-20261218.png","builtin:dog.png"],"fallback":null}`。格式見 [`backend-reference.md`](backend-reference.md) 2.3；舊資料、舊前端、格式不對都是 NULL |
+| `assets_used` | text | JSON 字串，例如 `{"shown":["貓-20261218.png","builtin:dog.png"],"fallback":null}`。格式見 [`backend-reference.md`](backend-reference.md) §2.3；舊資料、舊前端、格式不對都是 NULL |
 
 上線順序（Railway 會在 `main` 一更新就部署，新版後端寫入時就要有這個欄位，所以先加欄位再合併）：
 
@@ -309,28 +332,29 @@ ER 圖，關係見「關係說明」表。
 
 ## 較早的結構變更
 
-### `assessment_result` 加兩欄
+### 2026-09-08：`assessment_result` 加兩欄
 
 | 欄位 | 型別 | 說明 |
 |---|---|---|
 | `mode` | `enum('single','double')` NOT NULL DEFAULT `'single'` | 這場是單人版還是雙人版。既有資料自動變 `single`，不用回填 |
-| `pair_id` | `varchar(36)` NULL | 雙人局的識別碼（前端產生）。同一局的兩位學生兩筆共用一個。`single` 時為 NULL。目前只存不查，日後做「搭檔對照」再加索引 |
+| `pair_id` | `varchar(36)` NULL | 雙人局的識別碼（前端產生）。同一局的兩位學生兩筆共用一個。`single` 時為 NULL。後端不拿它查詢，只在分析匯出回傳（`pairId`）；沒有索引，日後要用它查詢再加 |
 
 五張遊戲結果表**完全不動**（廠商定調雙人版欄位與單人版一樣）。
 
-### 新增 `school`、`teacher`
+### 2026-09-08：新增 `school`、`teacher`
 
 做「場域 → 老師 → 學生 → 進度」的選單式登入（無密碼，廠商定調下拉選人）。
 兩張都是「人工維護、量少、變動極慢」的參照資料，由 `seed_directory.py` 冪等灌注。
 
 - `school.school` = 與 `student.school` 完全相同的字串。目前定案為 `KMU`、`NTHU-01`…`NTHU-07`
-- `teacher` 沒有密碼欄位（不驗證）；`UNIQUE(school, name)` 防同場域重名
+- 當時 `teacher` 沒有密碼欄位（不驗證）；2026-09-11 改成帳密登入，加了 `password_hash`、`account`（見上方）。
+  `UNIQUE(school, name)` 防同場域重名
 
-### `student.school` 加外鍵 `fk_student_school`
+### 2026-09-09：`student.school` 加外鍵 `fk_student_school`
 
 原本 `student.school` 只是一段自由字串，跟 `school` 表沒有資料庫層級的關聯，
 所以 ER 圖上 `school` 與 `student` 之間沒有連線、打錯場域字串也不會報錯（那位學生
-會從所有老師的清單裡消失）。本輪補上：
+會從所有老師的清單裡消失）。2026-09-09 補上（決策見 [`adr/0003`](adr/0003-student-school-foreign-key.md)）：
 
 ```sql
 ALTER TABLE student

@@ -16,8 +16,9 @@ curl -H "X-Analysis-Key: $ANALYSIS_API_KEY" \
   （`T001`、`T002`…），統編是公開資訊，所以**這串不是密碼**。
 - 通關碼才是憑證，只能放在 `X-Analysis-Key` 標頭。放在網址上不會被接受（網址會留在各種紀錄裡）。
 - 目前是一組通關碼，可以取任何一位老師的資料。
-- 上面的網址是 Railway 站，**資料庫目前全部是 demo 用的假資料**，只適合串接測試。
-  正式收案的資料不在這個站。
+- 上面的網址是 Railway 站。**資料庫目前全部是 demo 用的假資料**，現在只適合串接測試。
+  demo 資料清掉後，這個站會放正式收案的資料，只有代號、不含姓名（2026-12-18 決定，見 #121）；
+  到時候這個端點匯出的就是真資料，通關碼要照下面「開啟、更換、關閉」保管。
 
 ## 取到的範圍
 
@@ -82,9 +83,11 @@ curl -H "X-Analysis-Key: $ANALYSIS_API_KEY" \
     `startTime` 的校正量可能不一樣。
   - `ticketIssuedAt`：開局票的簽發時間，也就是開局時的伺服器時間。裝置說斷線時開的局用頁面載入時預拿的票（#175），這個時間會早於真正開局，只能當下限。
   - 這一局真正的起訖大致落在 `ticketIssuedAt` 與 `receivedAt` 之間；離線玩、晚好幾天才送出的成績，`receivedAt`
-    會比 `endTime` 晚很多。2026-12-19 之前寫入的場次這三欄都是 `null`。
+    會比 `endTime` 晚很多。2026-12-19 之前寫入的場次，和 `seed.py` 灌的假資料，這三欄都是 `null`。
 - `stats` 的欄位和 `/report` 的 `records[].stats` 相同（定義見
-  [`backend-reference.md`](backend-reference.md)）。沒有明細的舊場次是 `null`。
+  [`frontend-integration-guide.md`](frontend-integration-guide.md) §2.6）。沒有明細的舊場次是 `null`。
+  這個站的 DCCS `correctCount`／`wrongCount`／`accuracy` 都以「題」為單位（一題兩道閥都對才算對，
+  見 [`CONTEXT.md`](../CONTEXT.md)）。
 - 同一個課次分兩次玩完時會有兩場：`stage` 3（第 1–3 關）與 `stage` 6 且 `levelAccuracy`
   只有 3 個值（第 4–6 關）。
 

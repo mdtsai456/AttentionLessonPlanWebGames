@@ -14,11 +14,15 @@
 - **pair(雙人局)** — 一台裝置上兩個小孩一起玩的一場雙人遊戲,產生**兩筆** Session(各一位學生),兩筆共用同一個 **`pair_id`**(UUID 字串,由前端開局時產生(`shared/api.js` 的 `uuid()`),後端只存不生;`single` 時為 `NULL`)。
 - **五款遊戲** — 每一款在專屬明細表有一列,以 `(grade, case_id, school, uuid)` 外鍵掛在 Session 底下:
   - **DCCS** → `dccs_result`
-    - `correct_count`/`wrong_count`/`accuracy` 在新版本正式部署生效後以「題」為單位(一題兩道閥都對才算對),生效前以「判定次數」為單位。實際生效時間待正式部署時確認並補上,再以 `start_time` 區分。`question_count` 可輔助判別:完整一場(`duration` 360000)逐閥時期是 112、逐題之後是 56;NULL 是 2026-09-29 以前還沒有這個欄位的逐閥資料;中斷的場次不適用。部署初期瀏覽器可能仍快取舊版計分程式,分界附近以 `question_count` 為準。
+    - `correct_count`/`wrong_count`/`accuracy` 以「題」為單位(一題兩道閥都對才算對);更早的版本以「判定次數」(逐閥)為單位。逐題計分的程式在 2026-10-07 13:30(台灣時間)合併進 main(PR #36),當時部署在 Zeabur,實際部署時間沒有紀錄。Railway 站 2026-12-16 才啟用,從一開始就是逐題計分,所以 Railway 上的 DCCS 資料都以「題」為單位,逐閥只出現在已退役的 Zeabur 資料。若要用到 Zeabur 時期的資料,以 `question_count` 判別:完整一場(2026-10-20 以前 `duration` 360000)逐閥時期是 112、逐題之後是 56;NULL 是 2026-09-29 以前還沒有這個欄位的逐閥資料;中斷的場次不適用。2026-12-20 查過:Railway 正式庫目前只有種子資料,無法從資料本身看出分界。
   - **DAT** → `dat_result`
   - **EFT** → `eft_result`
   - **IM** → `im_result`
   - **TGame** → `tgame_result`
+- **成績票(score ticket)** — 學生開一局時後端簽發的票(`POST /api/sessions/ticket`),綁這位學生、這款遊戲與這一局的 `submissionId`;送成績(`POST /api/sessions`)時要帶著,沒有、不符或超過 30 天就退回(`400`),不寫入。證明「這一局是這位學生在遊戲頁開的」,不保證成績內容沒被改。後端用環境變數 `SCORE_TICKET_KEY` 簽章:沒設或少於 32 個字元後端不啟動,換金鑰會讓還沒送出的成績被退回。票裡的 `iat` 是簽發當下的伺服器時間(Unix 秒),寫成績時存成 `ticket_issued_at`。平常開局時才拿票;裝置說斷線時,改用頁面載入時預拿的票(#175)。見 [ADR-0008](docs/adr/0008-score-ticket.md)。
+- **被退回的成績(rejected score)** — `POST /api/sessions` 回 400、409、422 等重送也不會成功的 4xx 的成績。成績本身只留在那台電腦;那台電腦在這位學生登入時回報摘要(`POST /api/sessions/rejections`),存進 **`rejected_score`** 表:誰、哪一款、第幾天、關卡、退回的狀態碼與原因,不存成績內容。同一位學生、同一款遊戲、同一個 `submissionId` 只留一列。老師在老師平台看自己場域還沒處理的回報,處理完標記已處理(`resolved_at`/`resolved_by`)。要補登成績,仍要在那台電腦下載 JSON。
+- **`received_at`(收件時間)、`clock_correction_seconds`(時鐘校正)、`ticket_issued_at`(開局票時間)** — `assessment_result` 的三欄,後端寫成績時自己填,不收前端的值;2026-12-19(#140)之前寫入的場次是 NULL。`received_at` 是伺服器收到這筆成績的時間(UTC),第 6 關覆寫第 3 關時換成第 6 關的。`clock_correction_seconds` 是後端把裝置送來的起訖時間校正了幾秒(主要依成績裡裝置送出當下的時間 `sentAt` 算出裝置時鐘的偏差):正值往後移(裝置時鐘慢),負值往前移(裝置時鐘快),0 是沒校正;存的 `start_time`/`end_time` 已是校正後的值。`ticket_issued_at` 是成績票的 `iat`(UTC),也就是開局時的伺服器時間;用預拿的票開的局,這個時間早於真正開局,只能當下限。這一局真正的起訖大致落在 `ticket_issued_at` 與 `received_at` 之間。三欄只在分析匯出回傳。
+- **`assets_used`(素材紀錄)** — `dat_result`、`eft_result` 的一欄(2026-12-19,#154):動物追擊令與漂浮泡泡這一局學生實際看到的圖,JSON 字串。`shown` 是依出現順序、不重複的檔名(上傳的圖記檔名,內建圖片記 `builtin:` 加檔名),`fallback` 是整局改用內建圖片的原因,`failed` 是載不到而換成內建的上傳圖。只是分析用的附註:格式不對存 NULL,成績照收;API 與分析匯出目前都不回傳。格式見 `docs/backend-reference.md` §2.3。
 
 ## 施測設計術語(mock data 用)
 
@@ -27,7 +31,7 @@
 
 ## 環境術語
 
-- **正式庫(production)** — `AttentionLessonPlan`,Railway `WebGames` 專案的 `mariadb` 服務。**現況:全部是 DEMO 假資料**(48 位學生、16 位老師的帳號,成績由 `seed.py --prod --scores-only` 產生),之後會放真實收案資料,收案前要清掉 DEMO 資料(見 issue #121)。不要跑不帶 `--scores-only` 的 `seed.py --prod`:它會清空全部學生帳號。真資料進來後 `--prod` 一律不能再用,#121 會把它拿掉。細節見 `README.md`「Railway 站登入帳號」。
+- **正式庫(production)** — `AttentionLessonPlan`,Railway `WebGames` 專案的 `mariadb` 服務。**現況:全部是 DEMO 假資料**(48 位學生、16 位老師的帳號,成績由 `seed.py --prod --scores-only` 產生),之後會放真實收案資料(只有代號,不含姓名;2026-12-18 決定),收案前要清掉 DEMO 資料(見 issue #121)。不要跑不帶 `--scores-only` 的 `seed.py --prod`:它會清空全部學生帳號。真資料進來後 `--prod` 一律不能再用,#121 會把它拿掉。細節見 `README.md`「Railway 站登入帳號」。
 - **測試庫(test DB)** — `AttentionLessonPlan_test`,名稱以 `_test` 結尾。測試套件每次跑會清空它;`tests/conftest.py` 拒絕在非 `_test` 庫上執行。
 
 ## 存取帳號(最小權限,見 [ADR-0001](docs/adr/0001-least-privilege-db-accounts.md))
@@ -35,4 +39,4 @@
 - **`app_ro`** — 只 `SELECT`,綁正式庫。部署的 GET API 用它,也用它查 `login_session` 驗證 token。
 - **`seeder`** — `SELECT/INSERT/UPDATE/DELETE/CREATE/ALTER`,**只**綁測試庫 `_test`。`seed.py`(預設)與測試套件用它。刻意不給正式庫,擋掉「測試帳號毀掉真資料」。
 - **`root`** — 全權,只留人工維運:改表結構、建帳號。
-- **`game_writer`** — 後端所有寫入用的帳號,正式庫整庫 `SELECT/INSERT/UPDATE/DELETE`,不能改表結構:成績(第 6 關會覆寫第 3 關的中途存檔)、登入與 heartbeat(`login_session`)、遊戲鎖(`game_lock`)。`manage_passwords.py`、`seed_directory.py` 也用它。完整權限表見 `README.md`「資料庫帳號與權限」。DB 帳密只放伺服器端,不上受試者機器。
+- **`game_writer`** — 後端所有寫入用的帳號,正式庫整庫 `SELECT/INSERT/UPDATE/DELETE`,不能改表結構:成績(第 6 關會覆寫第 3 關的中途存檔)、登入與 heartbeat(`login_session`)、遊戲鎖(`game_lock`)、被退回成績的回報(`rejected_score`)。`manage_passwords.py`、`seed_directory.py` 也用它。完整權限表見 `README.md`「資料庫帳號與權限」。DB 帳密只放伺服器端,不上受試者機器。

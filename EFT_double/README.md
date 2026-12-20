@@ -4,7 +4,7 @@
 
 ## 和單人的差別
 
-兩人各有一個 `shared/eft-player.js` 的玩家，連擊、箭頭階數與素材互不影響。素材各帶自己的 token 向後端 `GET /api/assets/me` 要 `EFT.assets.files`，後端用各自的登入帳號向素材平台查。
+兩人各有一個 `shared/eft-player.js` 的玩家，連擊、箭頭階數與素材互不影響。素材各帶自己的 token 向後端 `GET /api/assets/me` 要 `EFT.assets.files`，後端用各自的登入帳號向素材平台查。兩人的成績各帶 `data.assets`，記自己看到的箭頭與有沒有改用內建箭頭（`shared/assets-used.js`，#154；格式見單人 README 的「成績」）。
 
 | 玩家 | 按鍵 |
 | --- | --- |

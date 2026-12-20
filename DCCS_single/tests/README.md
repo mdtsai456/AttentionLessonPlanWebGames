@@ -9,9 +9,9 @@ npx playwright install chromium
 npm test
 ```
 
-測試會自動啟動本機靜態伺服器，使用假的登入資料、攔截登入驗證（`/api/auth/me`）與成績 POST。測試不會寫入正式後端或資料庫。共用的登入設定與關卡推進工具在 `helpers.mjs`。
+測試會自動啟動本機靜態伺服器，使用假的登入資料、攔截登入驗證（`/api/auth/me`）、成績開局票（`/api/sessions/ticket`）與成績 POST。測試不會寫入正式後端或資料庫。共用的登入設定與關卡推進工具在 `helpers.mjs`。
 
-引擎單元測試（出題、整場關卡推進、按鍵計數）不需要瀏覽器，單人與雙人兩份引擎都會驗：
+引擎單元測試（出題、整場關卡推進、按鍵計數）不需要瀏覽器，單人與雙人兩份引擎都會驗。同一個指令也跑 HUD 進度條左右位置（`hud.test.mjs`）與 `resolveCurrentDay` 用台灣時間判斷「今天」（`lobby.test.mjs`）：
 
 ```bash
 npm run test:unit
@@ -42,7 +42,9 @@ npm run test:full -- --grep '共用遮罩關閉|打完全場'
 - 中場「返回遊戲大廳」不詢問，也不跳瀏覽器的離開詢問。
 - 雙人左右面板各自顯示該側玩家的個案編號。
 - 延遲送出、返回大廳連點、斷線與後端一直無回應；15 秒逾時後暫存成績。
-- 成績本文讀取逾時、暫存重送成功後刪除、暫時性錯誤保留及永久拒絕保留供人工處理；遊戲暫停中送出仍會逾時；`submissionId` 來自 `WebGameApi.uuid()`（`client.spec.mjs` 先載入 `shared/api.js`）。#145：送出前就先暫存（請求還在路上時已在待送，成功才刪、失敗只留一筆）；送出期間的 `webgame_sending_` 標記讓補送跳過那一筆，過期的標記不算；送出期間交給 `trackSave`。單／雙人中場第 3 關還在送時已在本機待送、關分頁會先問，送完就清掉（`midway-save.spec.mjs`）。
+- 成績本文讀取逾時、暫存重送成功後刪除、暫時性錯誤保留及永久拒絕保留供人工處理；遊戲暫停中送出仍會逾時；遊戲的 `submissionId` 是 `mountDCCS` 開局時用 `WebGameApi.newSubmissionId(student)` 產生的（`js/dccs.js`），`client.spec.mjs` 測的是 `submitResult` 收到沒有 `submissionId` 的成績時才自己補，用 `WebGameApi.uuid()`（測試頁先載入 `shared/api.js`）。#145：送出前就先暫存（請求還在路上時已在待送，成功才刪、失敗只留一筆）；送出期間的 `webgame_sending_` 標記讓補送跳過那一筆，過期的標記不算；送出期間交給 `trackSave`。單／雙人中場第 3 關還在送時已在本機待送、關分頁會先問，送完就清掉（`midway-save.spec.mjs`）。
+- 成績開局票（#147，`ticket.spec.mjs`）：單人開局就用本人的登入拿這一局的票，雙人各用自己的登入拿；送出的成績與送失敗留在這台電腦的暫存都帶自己這一局的票；頁面載入時預拿的幾局（#175）也都是本人、這款遊戲的票。`client.spec.mjs` 另測拿不到票時不送、回傳連不上，票晚到就補進暫存；斷線時背景重拿到網路回來，等票期間每次重試前把送出中標記重新計時；失敗訊息不說下次登入時補送（#175）。
+- 單人結算畫面：成績送出中「返回遊戲大廳」停用，送完才能按，一按就回大廳（`result-lobby.spec.mjs`）。
 - 瀏覽器禁止本機儲存時，送出模組仍能回傳失敗結果。
 - `DCCS_duration`（2026-10-20 起為遊戲時鐘的實際遊玩時間）：單／雙人沒中斷時 `endTime − startTime` 與 `duration` 相差不到 1 秒，中場檢查點算到第 3 關結束當下（`midway-save.spec.mjs`、`double-leave.spec.mjs`）。
 - 同一個課次已完成前半（`second-half.spec.mjs`，模擬學生報表 `/api/students/{key}/report`）：單／雙人一進場就是第 4 關、沒有中場，打完只送 stage 6（新的 `submissionId`、`levelsPlayed` 為 `4,5,6`、`levelAccuracy` 3 個值、題數與 `duration` 只算後半）；第 4、5 關離開什麼都不送；全場成績送出中離開照樣等送完；報表還沒回來時先顯示載入畫面（單人的「離開」照樣能用、什麼都不送），報表晚 2 秒才回來照樣從第 4 關開始；報表沒有紀錄、已有 stage 6、只有別的模式／課次／遊戲、雙人只有一位符合，都從第 1 關開始。本機還有第 3 關暫存（`dccs_pending_*`）時，先補送完才查報表、從第 4 關開始（#150）。`engine.test.mjs` 另測 Track 的 `startLevelIdx` 與 `levelAccuracy` 從第一個有玩的關卡起算。`helpers.mjs` 沒設 `student{n}_key`，其他測試不讀報表，照舊從第 1 關開始。

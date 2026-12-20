@@ -114,3 +114,14 @@ mockup 隱含的需求，所以改成另外發一組**全域唯一**的帳號。
 決策第 4 點的「1 小時過期」已改：token 閒置 30 分鐘過期，有操作時靠 `/api/auth/heartbeat` 延長，
 最多到登入後 8 小時（`auth.py` 的 `SESSION_IDLE_TIMEOUT`／`SESSION_MAX_LIFETIME`）。同帳號再次登入的
 處理見 [ADR-0005](0005-block-duplicate-login.md)。
+
+## 補註（2026-12-20）
+
+- **帳號出現在回應裡的例外**：除了上面提到的 `GET /api/attention/me`，素材平台用的
+  `POST /api/service/asset-login`（[ADR-0007](0007-asset-platform-teacher-login.md)）會回傳老師帳號和
+  該校學生的帳號。它只回給在 `X-Asset-Service-Key` 帶對金鑰的素材平台伺服器，不經過瀏覽器。
+  老師平台的「被退回的成績」清單（#139）一度回傳學生帳號，#178 已拿掉，老師用 `studentKey` 認學生。
+  另外，`GET /api/assets/me` 回的圖片網址由素材平台決定；素材平台用學生帳號當資料夾名稱，所以網址路徑裡
+  看得到學生自己的帳號，只回給本人。
+- **`/demo`**：後果段說 `/demo` 驗收頁會壞掉、這次不修。它後來整個拿掉了：`/demo`、`/demo/`、
+  `/demo/index.html` 現在都轉到老師平台（`main.py` 的 `_LEGACY_REDIRECTS`）。
