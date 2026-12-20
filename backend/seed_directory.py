@@ -179,9 +179,9 @@ def seed(connection) -> tuple[int, int, list[tuple[str, str, str, str]]]:
 def main() -> None:
     target_db = _resolve_target()
     os.environ["DB_NAME"] = target_db
-    from db import get_write_connection
+    from db import get_connection
 
-    with get_write_connection() as connection:
+    with get_connection(write=True) as connection:
         school_count, teacher_count, new_credentials = seed(connection)
 
     print(f"已補齊 {target_db}：school {school_count} 筆、teacher {teacher_count} 筆。")

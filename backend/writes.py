@@ -9,7 +9,7 @@ from uuid import uuid4
 import pymysql
 
 from auth import token_digest
-from db import get_write_connection
+from db import get_connection
 from games import GAME_RESULT_TABLES
 from queries import CORE_STAT_COLUMNS, RESULT_EXTRA_COLUMNS
 
@@ -88,7 +88,7 @@ def insert_session_with_stats(
         *[stats.get(column) for column in result_columns],
     ]
 
-    with get_write_connection() as connection:
+    with get_connection(write=True) as connection:
         try:
             with connection.cursor() as cursor:
                 cursor.execute(assessment_sql, assessment_params)
@@ -163,7 +163,7 @@ def upgrade_session_stats(
         new_stage,
     ]
 
-    with get_write_connection() as connection:
+    with get_connection(write=True) as connection:
         try:
             with connection.cursor() as cursor:
                 updated = cursor.execute(sql, params)
@@ -198,7 +198,7 @@ def insert_login_session(
     token 欄位存 token_digest(token)，不存原本的 token；這一節的函式都一樣。
     """
     created_at = datetime.now(timezone.utc)
-    with get_write_connection() as connection:
+    with get_connection(write=True) as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 "INSERT INTO login_session "
@@ -230,7 +230,7 @@ def replace_login_session(
     created_at 和 insert_login_session 一樣存 Python 算的 UTC 時間（8 小時上限要用）。
     """
     created_at = datetime.now(timezone.utc)
-    with get_write_connection() as connection:
+    with get_connection(write=True) as connection:
         with connection.cursor() as cursor:
             _take_over(
                 cursor, token, subject_type, created_at, expires_at,
@@ -248,7 +248,7 @@ def replace_student_login_sessions(
     連線關閉時整個交易撤銷，每位原本的登入都還在，不會只接手到一位。
     """
     created_at = datetime.now(timezone.utc)
-    with get_write_connection() as connection:
+    with get_connection(write=True) as connection:
         with connection.cursor() as cursor:
             for token, grade, case_id, school in grants:
                 _take_over(
@@ -313,7 +313,7 @@ def extend_login_session(
     原本的到期時間比 now + idle_timeout 晚）會回 0，有效的登入會被誤判成失效。
     """
     digest = token_digest(token)
-    with get_write_connection() as connection:
+    with get_connection(write=True) as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 "UPDATE login_session "
@@ -333,7 +333,7 @@ def extend_login_session(
 
 def delete_login_session(token: str) -> None:
     """登出時，刪除登入憑證。token 不存在時，也視為成功，符合冪等行為。"""
-    with get_write_connection() as connection:
+    with get_connection(write=True) as connection:
         with connection.cursor() as cursor:
             cursor.execute("DELETE FROM login_session WHERE token = %s", [token_digest(token)])
         connection.commit()
@@ -371,7 +371,7 @@ def acquire_game_lock(
         grade, case_id, school, game_id, lock_id, now, now,
         stale_before, stale_before, stale_before,
     ]
-    with get_write_connection() as connection:
+    with get_connection(write=True) as connection:
         with connection.cursor() as cursor:
             cursor.execute(sql, params)
             cursor.execute(
@@ -392,7 +392,7 @@ def heartbeat_game_lock(
         UPDATE game_lock SET heartbeat_at = %s
         WHERE grade = %s AND case_id = %s AND school = %s AND game_id = %s AND lock_id = %s
     """
-    with get_write_connection() as connection:
+    with get_connection(write=True) as connection:
         with connection.cursor() as cursor:
             cursor.execute(sql, [now, grade, case_id, school, game_id, lock_id])
             # 不看 UPDATE 的影響列數：pymysql 預設回傳「值有改變」的列數，
@@ -411,7 +411,7 @@ def release_game_lock(
     grade: str, case_id: str, school: str, game_id: str, lock_id: str
 ) -> None:
     """離開或結算成功時釋放鎖。lock_id 不符（鎖已被別人取走）時不動，也視為成功。"""
-    with get_write_connection() as connection:
+    with get_connection(write=True) as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 "DELETE FROM game_lock "
@@ -448,7 +448,7 @@ def record_rejected_score(
     沒有 submissionId 的各算一列。
     學生不在 student 表時由外鍵擋下（errno 1452）。
     """
-    with get_write_connection() as connection:
+    with get_connection(write=True) as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 "INSERT INTO rejected_score "
@@ -471,7 +471,7 @@ def resolve_rejected_score(
     rejection_id: int, school: str, teacher_id: int | None, resolved_at: datetime
 ) -> bool | None:
     """老師標記已處理。回傳 True（這次才標記）、False（之前已處理），查無（或別的場域）回傳 None。"""
-    with get_write_connection() as connection:
+    with get_connection(write=True) as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 "SELECT resolved_at FROM rejected_score WHERE id = %s AND school = %s FOR UPDATE",

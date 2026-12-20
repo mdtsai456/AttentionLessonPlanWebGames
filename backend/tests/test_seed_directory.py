@@ -119,14 +119,11 @@ def test_main_uses_write_connection(monkeypatch):
     connection = _Connection({"school", "teacher"})
 
     @contextmanager
-    def write_connection():
+    def write_connection(*, write=False):
+        assert write, "補名錄不可使用 DB_USER 的連線"
         yield connection
 
-    def read_only_connection():
-        raise AssertionError("補名錄不可使用 DB_USER 的連線")
-
-    monkeypatch.setattr(db, "get_write_connection", write_connection)
-    monkeypatch.setattr(db, "get_connection", read_only_connection)
+    monkeypatch.setattr(db, "get_connection", write_connection)
     monkeypatch.setenv("TEST_DB_NAME", "AttentionLessonPlan_test")
     monkeypatch.setattr(seed_directory.sys, "argv", ["seed_directory.py"])
 

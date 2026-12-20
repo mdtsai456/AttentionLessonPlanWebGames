@@ -309,10 +309,10 @@ def install_connection(monkeypatch, rowcount, alive=True):
     connection = RecordingConnection(cursor)
 
     @contextmanager
-    def fake_connection():
+    def fake_connection(**_):
         yield connection
 
-    monkeypatch.setattr(writes, "get_write_connection", fake_connection)
+    monkeypatch.setattr(writes, "get_connection", fake_connection)
     return cursor, connection
 
 

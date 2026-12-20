@@ -208,10 +208,10 @@ def test_insert_session_with_stats_accepts_unfinished_session(db):
 
 
 def test_insert_session_with_stats_rejects_unknown_game_before_connecting(monkeypatch):
-    def unexpected_connection():
+    def unexpected_connection(**_):
         raise AssertionError("未知 game_type 不應連線資料庫")
 
-    monkeypatch.setattr(writes, "get_write_connection", unexpected_connection)
+    monkeypatch.setattr(writes, "get_connection", unexpected_connection)
 
     with pytest.raises(ValueError, match="不支援的遊戲類型：UNKNOWN"):
         writes.insert_session_with_stats(
@@ -255,10 +255,10 @@ def test_insert_session_with_stats_rolls_back_and_preserves_write_error(monkeypa
     connection = FailingConnection()
 
     @contextmanager
-    def failing_connection():
+    def failing_connection(**_):
         yield connection
 
-    monkeypatch.setattr(writes, "get_write_connection", failing_connection)
+    monkeypatch.setattr(writes, "get_connection", failing_connection)
 
     with pytest.raises(RuntimeError, match="result insert failed"):
         writes.insert_session_with_stats(
@@ -303,10 +303,10 @@ def test_insert_session_with_stats_preserves_write_error_when_rollback_fails(
     connection = FailingConnection(RuntimeError("rollback failed"))
 
     @contextmanager
-    def failing_connection():
+    def failing_connection(**_):
         yield connection
 
-    monkeypatch.setattr(writes, "get_write_connection", failing_connection)
+    monkeypatch.setattr(writes, "get_connection", failing_connection)
 
     with pytest.raises(RuntimeError, match="result insert failed"):
         writes.insert_session_with_stats(
@@ -349,10 +349,10 @@ def recording_connection(monkeypatch):
     connection = RecordingConnection()
 
     @contextmanager
-    def connect():
+    def connect(**_):
         yield connection
 
-    monkeypatch.setattr(writes, "get_write_connection", connect)
+    monkeypatch.setattr(writes, "get_connection", connect)
     return connection
 
 

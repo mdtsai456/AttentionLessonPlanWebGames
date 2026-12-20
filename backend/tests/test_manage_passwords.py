@@ -78,15 +78,12 @@ def install_cli(monkeypatch, *args, row=None):
     connection.opened = False
 
     @contextmanager
-    def write_connection():
+    def write_connection(*, write=False):
+        assert write, "重設密碼不可使用 DB_USER 的連線"
         connection.opened = True
         yield connection
 
-    def read_only_connection():
-        raise AssertionError("重設密碼不可使用 DB_USER 的連線")
-
-    monkeypatch.setattr(db, "get_write_connection", write_connection)
-    monkeypatch.setattr(db, "get_connection", read_only_connection)
+    monkeypatch.setattr(db, "get_connection", write_connection)
     monkeypatch.setenv("TEST_DB_NAME", "AttentionLessonPlan_test")
     monkeypatch.setattr(manage_passwords.sys, "argv", ["manage_passwords.py", *args])
     return connection

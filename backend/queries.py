@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from auth import token_digest
-from db import get_read_connection
+from db import get_connection
 from games import GAME_RESULT_TABLES, GAMES
 
 # /report 回傳的核心統計欄位（duration 單位為毫秒）
@@ -58,7 +58,7 @@ def fetch_assessment_rows(
 
     sql += " ORDER BY start_time DESC"
 
-    with get_read_connection() as connection:
+    with get_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(sql, params)
             return list(cursor.fetchall())
@@ -81,7 +81,7 @@ def count_day_game_sessions(
           AND current_day = %s AND game_type = %s
     """
     params = [session_id, grade, case_id, school, current_day, game_type]
-    with get_read_connection() as connection:
+    with get_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(sql, params)
             row = cursor.fetchone()
@@ -102,7 +102,7 @@ def fetch_school_session_rows(school: str) -> list[dict[str, Any]]:
         WHERE school = %s
         ORDER BY grade, case_id, start_time DESC
     """
-    with get_read_connection() as connection:
+    with get_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(sql, [school])
             return list(cursor.fetchall())
@@ -127,7 +127,7 @@ def fetch_game_stats_by_uuids(
         WHERE uuid IN ({placeholders})
     """
 
-    with get_read_connection() as connection:
+    with get_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(sql, uuids)
             rows = cursor.fetchall()
@@ -190,7 +190,7 @@ def fetch_students(school: str | None = None) -> list[dict[str, Any]]:
         ORDER BY s.school, s.grade, s.case_id
     """
 
-    with get_read_connection() as connection:
+    with get_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(sql, params)
             return list(cursor.fetchall())
@@ -201,7 +201,7 @@ def fetch_students(school: str | None = None) -> list[dict[str, Any]]:
 
 def fetch_schools() -> list[dict[str, Any]]:
     """場域清單，依 sort_order、再依 school 排序。"""
-    with get_read_connection() as connection:
+    with get_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 """
@@ -215,7 +215,7 @@ def fetch_schools() -> list[dict[str, Any]]:
 
 def fetch_teachers(school: str) -> list[dict[str, Any]]:
     """某場域的老師清單，依 teacher_id（建立順序）排序。"""
-    with get_read_connection() as connection:
+    with get_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 """
@@ -231,7 +231,7 @@ def fetch_teachers(school: str) -> list[dict[str, Any]]:
 
 def fetch_teacher(teacher_id: int) -> dict[str, Any] | None:
     """查詢單一老師。查無資料時，回傳 None，由 router 轉為 404。"""
-    with get_read_connection() as connection:
+    with get_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 "SELECT teacher_id, name, school FROM teacher WHERE teacher_id = %s",
@@ -249,7 +249,7 @@ def fetch_teacher_by_account(account: str) -> dict[str, Any] | None:
     teacher.name 僅在 school 內唯一，受 uq_teacher_school_name 約束，不用於登入。
     登入使用全域唯一的 account，見 ADR 0004。
     """
-    with get_read_connection() as connection:
+    with get_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 "SELECT teacher_id, account, name, school, password_hash FROM teacher "
@@ -265,7 +265,7 @@ def fetch_student_by_account(account: str) -> dict[str, Any] | None:
     grade_caseId，也就是 studentKey，可能在不同場域重複，不用於登入。
     登入使用全域唯一的 account，見 ADR 0004。
     """
-    with get_read_connection() as connection:
+    with get_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 "SELECT grade, case_id, school, password_hash FROM student "
@@ -277,7 +277,7 @@ def fetch_student_by_account(account: str) -> dict[str, Any] | None:
 
 def fetch_student_account(grade: str, case_id: str, school: str) -> str | None:
     """某場域某位學生的登入帳號。查無此學生或尚未設定帳號時，回傳 None。"""
-    with get_read_connection() as connection:
+    with get_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 "SELECT account FROM student WHERE grade = %s AND case_id = %s AND school = %s",
@@ -292,7 +292,7 @@ def fetch_student_accounts(school: str) -> list[dict[str, Any]]:
 
     只給素材平台核對老師帳號時用（routers/asset_service.py）：老師只能替自己場域的學生上傳素材。
     """
-    with get_read_connection() as connection:
+    with get_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 "SELECT account, grade, case_id FROM student "
@@ -308,7 +308,7 @@ def fetch_login_session(token: str) -> dict[str, Any] | None:
 
     用 token_digest(token) 查（表裡只存雜湊）；回傳的欄位不含 token。
     """
-    with get_read_connection() as connection:
+    with get_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 "SELECT subject_type, teacher_id, grade, case_id, school, "
@@ -325,7 +325,7 @@ def fetch_login_session(token: str) -> dict[str, Any] | None:
 
 def count_open_rejected_scores(grade: str, case_id: str, school: str) -> int:
     """這位學生還沒處理的被退回回報筆數。"""
-    with get_read_connection() as connection:
+    with get_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 "SELECT COUNT(*) AS n FROM rejected_score "
@@ -337,7 +337,7 @@ def count_open_rejected_scores(grade: str, case_id: str, school: str) -> int:
 
 def fetch_open_rejected_scores(school: str, limit: int) -> tuple[list[dict[str, Any]], int]:
     """某場域還沒處理的被退回回報（新到舊，最多 limit 筆）與總筆數。不帶學生的登入帳號（ADR-0004）。"""
-    with get_read_connection() as connection:
+    with get_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 "SELECT r.id, r.grade, r.case_id, r.game_type, r.mode, r.current_day, "

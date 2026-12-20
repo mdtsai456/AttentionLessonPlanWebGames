@@ -149,9 +149,9 @@ def main() -> None:
 
     target_db = _resolve_target(sys.argv[1:])
     os.environ["DB_NAME"] = target_db
-    from db import get_write_connection
+    from db import get_connection
 
-    with get_write_connection() as connection:
+    with get_connection(write=True) as connection:
         if role == "teacher":
             account = set_teacher_password(connection, school, identifier, new_password)
         else:

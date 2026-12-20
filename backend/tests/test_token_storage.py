@@ -54,11 +54,11 @@ def cursor(monkeypatch):
     recording = RecordingCursor()
 
     @contextmanager
-    def fake_connection():
+    def fake_connection(**_):
         yield RecordingConnection(recording)
 
-    monkeypatch.setattr(writes, "get_write_connection", fake_connection)
-    monkeypatch.setattr(queries, "get_read_connection", fake_connection)
+    monkeypatch.setattr(writes, "get_connection", fake_connection)
+    monkeypatch.setattr(queries, "get_connection", fake_connection)
     return recording
 
 
