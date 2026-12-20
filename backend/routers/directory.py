@@ -1,9 +1,8 @@
-"""場域與老師名錄的 API。
+"""老師看自己場域學生的 API。
 
-所有端點都需要老師的登入 token。GET /api/schools 回傳場域清單；
-GET /api/schools/{school}/teachers 只能查自己的場域（老師編號就是登入帳號，不對外公開）。
-老師只能查詢自己的場域，見 docs/adr/0004-teacher-student-password-login.md。
+兩支端點都需要老師的登入 token，場域只取自 token：GET /api/me/students 回傳場域的全部學生，
 POST /api/me/students/{studentKey}/unlock-login 讓老師解除自己場域學生的登入鎖定。
+見 docs/adr/0004-teacher-student-password-login.md。
 """
 
 from __future__ import annotations
@@ -14,49 +13,14 @@ from fastapi import APIRouter, Depends, HTTPException
 
 import login_throttle
 import queries
-from models import (
-    SchoolItem,
-    SchoolListResponse,
-    TeacherItem,
-    TeacherListResponse,
-    TeacherStudentsResponse,
-    UnlockLoginResponse,
-)
+from models import TeacherStudentsResponse, UnlockLoginResponse
 from games import build_student_list_items, parse_student_key
-from deps import Identity, require_same_school, require_teacher
+from deps import Identity, require_teacher
 
 router = APIRouter(tags=["directory"])
 
 # 誰替誰解除了鎖定要留得下來（INFO），輸出由 main.py 統一設定。
 unlock_log = logging.getLogger("auth.unlock")
-
-
-@router.get("/api/schools", response_model=SchoolListResponse)
-def list_schools(_: Identity = Depends(require_teacher)) -> SchoolListResponse:
-    """回傳場域清單。需要老師登入；沒有場域時回傳 200 與空陣列。"""
-    rows = queries.fetch_schools()
-    return SchoolListResponse(
-        schools=[
-            SchoolItem(school=row["school"], displayName=row["display_name"])
-            for row in rows
-        ]
-    )
-
-
-@router.get("/api/schools/{school}/teachers", response_model=TeacherListResponse)
-def list_teachers(
-    school: str, identity: Identity = Depends(require_teacher)
-) -> TeacherListResponse:
-    """回傳自己場域的老師清單。別的場域（包含不存在的場域）一律 403。"""
-    school = school.strip()
-    require_same_school(identity, school)
-    rows = queries.fetch_teachers(school)
-    return TeacherListResponse(
-        school=school,
-        teachers=[
-            TeacherItem(teacherId=row["teacher_id"], name=row["name"]) for row in rows
-        ],
-    )
 
 
 @router.get("/api/me/students", response_model=TeacherStudentsResponse)
@@ -66,7 +30,6 @@ def list_my_students(
     """回傳登入老師所屬場域的全部學生。
 
     身分僅由 token 決定，不接受路徑或查詢參數指定其他身分。
-    前端登入後使用此端點，取代需提供 teacherId 的 /api/teachers/{teacherId}/students。
     """
     rows = queries.fetch_students(identity.school)
     students = build_student_list_items(rows)
@@ -102,29 +65,3 @@ def unlock_student_login(
         identity.teacher_id, identity.school, grade, case_id, account, was_locked,
     )
     return UnlockLoginResponse(wasLocked=was_locked)
-
-
-@router.get("/api/teachers/{teacher_id}/students", response_model=TeacherStudentsResponse)
-def list_teacher_students(
-    teacher_id: int, identity: Identity = Depends(require_teacher)
-) -> TeacherStudentsResponse:
-    """回傳指定老師所屬場域的全部學生，供既有呼叫端使用。
-
-    新前端使用 /api/me/students。token 的 teacherId 須等於路徑參數，否則回傳 403
-    （不存在的 teacherId 也是 403）。下面的 404 只在老師於請求途中被刪除時才會發生。
-    """
-    if identity.teacher_id != teacher_id:
-        raise HTTPException(status_code=403, detail="無權查看其他場域資料")
-
-    teacher = queries.fetch_teacher(teacher_id)
-    if teacher is None:
-        raise HTTPException(status_code=404, detail="查無此老師")
-    rows = queries.fetch_students(teacher["school"])
-    students = build_student_list_items(rows)
-    return TeacherStudentsResponse(
-        teacherId=teacher["teacher_id"],
-        teacherName=teacher["name"],
-        school=teacher["school"],
-        studentCount=len(students),
-        students=students,
-    )
