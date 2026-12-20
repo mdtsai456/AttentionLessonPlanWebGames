@@ -11,7 +11,7 @@ from datetime import datetime
 import pymysql
 import pytest
 
-from models import SchoolListResponse, TeacherListResponse, TeacherStudentsResponse
+from models import SchoolListResponse, TeacherStudentsResponse
 
 
 # 不存取資料庫

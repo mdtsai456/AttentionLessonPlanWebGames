@@ -23,16 +23,23 @@ def test_invalid_session_never_writes(client, db, login_as_student, login_as_tea
     _, teacher = login_as_teacher(school='測試場域')
     body = payload(mode='double' if reason.startswith('partner_') else 'single')
     headers = {**owner, 'X-Partner-Authorization': partner['Authorization']}
-    if reason == 'missing': headers.pop('Authorization')
-    if reason == 'fake': headers['Authorization'] = 'Bearer fake'
+    if reason == 'missing':
+        headers.pop('Authorization')
+    if reason == 'fake':
+        headers['Authorization'] = 'Bearer fake'
     if reason == 'teacher':
         headers.update(teacher)
         body['data']['role'] = 'student'  # 偽造 payload 角色不能覆蓋 token 身分。
-    if reason in ('grade', 'caseId', 'school'): body['data'][reason] = 'OTHER'
-    if reason == 'partner_missing': headers.pop('X-Partner-Authorization')
-    if reason == 'partner_invalid': headers['X-Partner-Authorization'] = 'Bearer fake'
-    if reason == 'partner_teacher': headers['X-Partner-Authorization'] = teacher['Authorization']
-    if reason == 'partner_self': headers['X-Partner-Authorization'] = owner['Authorization']
+    if reason in ('grade', 'caseId', 'school'):
+        body['data'][reason] = 'OTHER'
+    if reason == 'partner_missing':
+        headers.pop('X-Partner-Authorization')
+    if reason == 'partner_invalid':
+        headers['X-Partner-Authorization'] = 'Bearer fake'
+    if reason == 'partner_teacher':
+        headers['X-Partner-Authorization'] = teacher['Authorization']
+    if reason == 'partner_self':
+        headers['X-Partner-Authorization'] = owner['Authorization']
     target = partner if reason.startswith('partner_') else owner
     if reason.endswith('expired'):
         db.execute("UPDATE login_session SET expires_at = '2000-01-01' WHERE token = %s", [token_digest(target['Authorization'][7:])])

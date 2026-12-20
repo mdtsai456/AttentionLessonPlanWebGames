@@ -114,7 +114,7 @@ def test_main_generates_random_password_by_default(monkeypatch, capsys):
     manage_passwords.main()
 
     printed = capsys.readouterr().out
-    line = next(l for l in printed.splitlines() if l.startswith("新密碼："))
+    line = next(text for text in printed.splitlines() if text.startswith("新密碼："))
     password = line.removeprefix("新密碼：").split("（")[0]
     assert len(password) >= 12
     assert verify_password(password, stored_hash(connection))
@@ -124,7 +124,7 @@ def test_generated_passwords_differ(monkeypatch, capsys):
     for _ in range(2):
         install_cli(monkeypatch, "teacher", "A", "王老師")
         manage_passwords.main()
-    passwords = [l for l in capsys.readouterr().out.splitlines() if l.startswith("新密碼：")]
+    passwords = [text for text in capsys.readouterr().out.splitlines() if text.startswith("新密碼：")]
     assert len(set(passwords)) == 2
 
 

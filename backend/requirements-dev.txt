@@ -26,5 +26,6 @@ pluggy==1.6.0
 pygments==2.21.0
     # via pytest
 pytest==9.1.1
+ruff==0.17.8
 typing-extensions==4.16.0 ; python_full_version < '3.15'
     # via anyio

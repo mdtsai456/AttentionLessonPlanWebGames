@@ -72,6 +72,7 @@ CI 會重新匯出並比對，檔案和 `uv.lock` 不一致就失敗。相依寫
 
 ```bash
 uv run pytest -q
+uv run ruff check        # lint，不改格式；規則見 pyproject.toml 的 [tool.ruff]
 ```
 
 **不要並行執行測試。** 所有測試共用同一個測試資料庫，每個測試前後都會清空它。
@@ -100,7 +101,8 @@ docker run -d --name alp-test-db -p 3306:3306 \
 
 [`.github/workflows/backend-tests.yml`](../.github/workflows/backend-tests.yml) 在每個 PR 與每次推到
 `main` 時執行：起一個 `mariadb:13.0.2` service container，用 Python 3.13 依 `uv.lock`
-安裝相依套件，然後跑整套 `pytest`（單一 job，不並行）。
+安裝相依套件，然後跑整套 `pytest`（單一 job，不並行）。同一個 workflow 另有 `ruff` job 跑
+`uv run ruff check`（只做 lint，不檢查格式），有任何問題就失敗。
 
 - CI 有資料庫，所以**只要有測試被跳過，這個 job 就會失敗**，並列出被跳過的測試與原因。
 - 通過、失敗、跳過的數量寫在該次執行的 Summary。
