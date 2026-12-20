@@ -1,5 +1,6 @@
 // 開著注音輸入法時，按 A／D 的 event.key 是注音符號（例如「ㄇ」「ㄎ」），event.code 才是 KeyA／KeyD。
 // 勇闖迷宮與指令出擊要用 event.code 判斷，否則開注音的學生按 A／D 沒反應（雙人勇闖迷宮的玩家 1 整局不能玩）。
+/* global keys, players, session, state -- 遊戲頁的頂層變數，在 page.evaluate 裡讀 */
 import { test, expect } from '@playwright/test';
 import { STUDENT, DOUBLE, loginAs, recordWrites } from './helpers.mjs';
 

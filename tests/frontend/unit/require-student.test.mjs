@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import { SITE_ROOT } from '../site.mjs';
 const API_BASE = fs.readFileSync(`${SITE_ROOT}/shared/api-base.js`, 'utf8');
 const student = { user_role: 'student', game_mode: 'single', token: 't1', grade: 'G1', caseId: 'S01', school: 'A' };
-const body = { role: 'student', grade: 'G1', caseId: 'S01', school: 'A', studentKey: 'G1_S01', expiresAt: new Date(Date.now() + 3600000).toISOString() };
+const body = { role: 'student', grade: 'G1', caseId: 'S01', school: 'A', studentKey: 'G1_S01', expiresIn: 3600 };
 async function guard({ storage = { ...student }, mode = 'single', role = 'student', response = body, status = 200, offline = false, storageThrows = false, DateImpl = Date } = {}) {
   const replaced = [], listeners = {}, style = {}, requests = [], delays = [], urls = [];
   const net = { offline, status: 0 };
@@ -71,7 +71,7 @@ test('從 bfcache 返回時斷線：仍導回 Home，不顯示沒驗證過的頁
   assert.equal(result.document.documentElement.inert, true);
 });
 
-// 模擬裝置時鐘比伺服器快 skewMs；expiresAt 是伺服器時鐘的絕對時間。
+// 模擬裝置時鐘比伺服器快 skewMs。回應裡的 expiresAt 是伺服器時鐘的絕對時間，前端只用 expiresIn。
 function skewedDate(skewMs) {
   return class extends Date { static now() { return Date.now() + skewMs; } };
 }
@@ -96,12 +96,6 @@ test('expiresIn 為 0 視同已過期', async () => {
   const result = await guard({ response: { ...body, expiresIn: 0 } });
   assert.match(result.replaced[0], /auth=expired/);
 });
-test('舊後端沒有 expiresIn 時沿用 expiresAt', async () => {
-  const expiresAt = Date.now() + 1800000;
-  const result = await guard({ response: { ...body, expiresAt: new Date(expiresAt).toISOString() } });
-  assert.equal(result.window.WebGameAuth.active, true);
-  assert.equal(Number(result.storage.login_expires_at), expiresAt);
-});
 test('expiresIn 每次 /auth/me 都不同，不算身分改變', async () => {
   let remaining = 3600;
   const response = { ...body };
@@ -112,7 +106,7 @@ test('expiresIn 每次 /auth/me 都不同，不算身分改變', async () => {
   assert.equal(result.window.WebGameAuth.active, true);
 });
 test('到期時間超過 setTimeout 上限（約 24.8 天）時不會溢位而立刻登出', async () => {
-  const response = { ...body, expiresAt: '2099-01-01T00:00:00.000Z' };
+  const response = { ...body, expiresIn: 365 * 24 * 3600 };
   const result = await guard({ response });
   await new Promise((resolve) => setTimeout(resolve, 30));
   assert.deepEqual(result.replaced, []);

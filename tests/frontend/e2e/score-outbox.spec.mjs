@@ -1,5 +1,6 @@
 // #125 第 3 項：動物追擊令、漂浮泡泡、指令出擊、勇闖迷宮送不出去的成績留在 localStorage，
 // 下次載入頁面時替同一位登入學生補送（shared/score-outbox.js）。
+/* global saveBoth -- TGame_double/app.js 的頂層函式，在 page.evaluate 裡讀 */
 import { test, expect } from '@playwright/test';
 import { DOUBLE, STUDENT, loginAs, recordWrites } from './helpers.mjs';
 import { fakeTicket } from '../fake-ticket.mjs';
@@ -7,7 +8,6 @@ import { fakeTicket } from '../fake-ticket.mjs';
 const sessionsOf = (writes) => writes.filter((request) => /\/api\/sessions$/.test(request.url));
 const stat = (body, name) => body.data.stats.find((item) => item.apiname.endsWith(`_${name}`))?.value;
 const failedDialog = (page) => page.getByRole('alertdialog', { name: '成績還沒存好' });
-const leaveDialog = (page) => page.getByRole('dialog', { name: '確定要離開嗎？' });
 
 const MINE = { grade: 'G9', caseId: 'S99', school: 'TEST' };
 // 代表真玩過的暫存：帶本人這一局的成績開局票（#147），補送時後端才收。

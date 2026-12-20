@@ -1,5 +1,6 @@
 // 指令出擊（IM）後半：這個課次只完成前 3 關時，下次進遊戲從第 4 關開始。
 // 看後端這個課次的成績（/report）決定；第 4、5 關離開什麼都不送，打完第 6 關只送一筆 stage 6。
+/* global passStage, state, timeOut -- IM/app.js 的頂層變數與函式，在 page.evaluate 裡讀 */
 import { test, expect } from '@playwright/test';
 import { STUDENT, loginAs, recordWrites, mockReport, firstHalfRecord } from './helpers.mjs';
 
