@@ -10,27 +10,40 @@ request／response 欄位見 [`docs/frontend-integration-guide.md`](docs/fronten
 寫成績（`POST /api/sessions`、成績票、被退回成績的回報）見 [`docs/unity-integration-guide.md`](docs/unity-integration-guide.md)。
 學生的唯一鍵 `(grade, case_id, school)`、單人版／雙人版（`mode`、`pair_id`）等詞彙見 [`CONTEXT.md`](CONTEXT.md)。
 
-## 場域與老師名錄（參照資料）
+## 名錄匯入（場域、老師、學生）
 
-`school`、`teacher` 兩張表是**由人工維護、量少、變動極慢**的參照資料，用
-`seed_directory.py` 冪等灌注（不像 `seed.py` 是「先清空再灌的假成績」），順便
-幫還沒帳號的老師指派 `account` + 密碼並印出一次：
+`school`、`teacher`、`student` 三張表的名錄用 `import_roster.py` 匯入（#197）。它**只新增**：
+
+- 一次匯入一種名錄，讀一個 UTF-8 CSV（Excel 選「CSV UTF-8（逗號分隔）」），沒給檔案時讀標準輸入。
+  照順序匯入 `schools` → `teachers` → `students`，老師和學生的場域要先在資料庫裡。
+- 資料庫裡已經有一模一樣的列就略過，所以可以重跑。
+- 和資料庫或同一個檔案裡的其他列衝突時（例如同一個場域代碼、不同的顯示名稱；同一個老師名字出現在
+  兩個場域），全部列出來，**這一次什麼都不寫**：一次執行是一個交易。它不更新、不刪除；
+  要改既有的資料，用 root 手動改。
+- `--dry-run` 只列出會新增哪些列，不寫入。
+- 新老師、新學生的登入帳號由資料庫編號產生（`T001`、`S001`……），不用填。密碼隨機產生，資料庫只存雜湊。
+  寫入成功後，`account,password,…` 以 CSV 印到標準輸出，只印這一次；新增幾筆、略過幾筆等訊息印到標準錯誤。
+  腳本不把密碼寫進任何檔案或日誌。
+- 用寫入帳號 `DB_WRITE_USER` 連線，只用到 `SELECT`、`INSERT`、`UPDATE`。預設寫 `TEST_DB_NAME`
+  （名稱須以 `_test` 結尾），加 `--prod` 才寫 `DB_NAME`。
+
+| 名錄 | 欄位（第一列是欄名，順序不拘） | 說明 |
+|---|---|---|
+| `schools` | `school`、`display_name`、`sort_order` | `school` 是場域代碼，Unity 與素材平台用同一組字串（[`docs/school-directory.md`](docs/school-directory.md)） |
+| `teachers` | `school`、`name` | 同一個名字只能出現在一個場域 |
+| `students` | `school`、`grade`、`case_id` | 只有代號，不放姓名。`grade` 不能有底線（`studentKey` 用第一個底線分開年級和個案編號） |
+
+範例是 [`tests/roster/schools.csv`](tests/roster/schools.csv)、[`tests/roster/teachers.csv`](tests/roster/teachers.csv)，
+也是測試庫灌回時用的名錄（8 個場域、16 位佔位老師）。對測試庫匯入：
 
 ```bash
-uv run python seed_directory.py          # → TEST_DB_NAME 的 _test 庫
-uv run python seed_directory.py --prod   # → DB_NAME 的正式庫
+uv run python import_roster.py schools tests/roster/schools.csv --dry-run
+uv run python import_roster.py schools tests/roster/schools.csv
+uv run python import_roster.py teachers tests/roster/teachers.csv
 ```
 
-它用寫入帳號（`DB_WRITE_USER`）連線。兩張表已存在時只寫資料，寫入帳號就夠；表不存在時要建表，
-寫入帳號沒有 `CREATE` 權限，要把 `DB_WRITE_USER`／`DB_WRITE_PASSWORD` 換成 root 再跑。
-
-單一老師/學生要重設密碼用 `manage_passwords.py`（見 `docs/backend-reference.md` §3.4）。
-
-8 個場域字串（`school` 表主鍵）已定案（`KMU`、`NTHU-01`…`NTHU-07`，見
-[`docs/school-directory.md`](docs/school-directory.md)）；顯示名稱與老師姓名仍是佔位，廠商給正式資料後
-改 `seed_directory.py` 的常數、重跑即可。設計見
-[`docs/superpowers/specs/2026-09-08-teacher-directory-login-design.md`](docs/superpowers/specs/2026-09-08-teacher-directory-login-design.md)
-（**注意**：該文件的「無密碼」章節已被 ADR-0004 推翻，場域字串定案等其餘內容仍有效）。
+正式庫的匯入只在收案前做一次，步驟見下面「收案前：清掉 DEMO 資料、匯入真實名錄」。
+既有帳號要重設密碼用 `manage_passwords.py`（見 `docs/backend-reference.md` §3.4）。
 
 ## 開發
 
@@ -77,8 +90,8 @@ uv run pytest -q
 ```
 
 **不要並行執行測試。** 所有測試共用同一個測試資料庫，每個測試前後都會清空它。
-整份測試結束後，若過程中有清空過，會自動再跑 `seed_directory.py` 與 `seed.py`，
-把場域、老師與假成績灌回 `TEST_DB_NAME`。KMU 吳老師的密碼會重設為 `test1234`。
+整份測試結束後，若過程中有清空過，會自動用 `import_roster.py` 從 `tests/roster/` 匯入場域與老師、
+再跑 `seed.py`，把假成績灌回 `TEST_DB_NAME`。KMU 吳老師的密碼會重設為 `test1234`。
 沒有碰到資料庫的測試不會清空，也不會灌回。
 
 未設定 `TEST_DB_NAME` 時，需要資料庫的測試會被跳過，純函式測試照常執行。
@@ -115,7 +128,7 @@ docker run -d --name alp-test-db -p 3306:3306 \
 
 ## 假資料（seed）
 
-`seed.py` 灌一批可重現的假資料，供本機開發／demo 看 API 與老師平台：3 校 × 6 生共 18 位學生，
+`seed.py` 灌一批可重現的假資料到測試庫，供本機開發／demo 看 API 與老師平台：3 校 × 6 生共 18 位學生，
 約 2,350 場。資料照療程規則產生：
 
 - **日程**：做一個月、休一個月、做一個月。做的月份每週一、三、五各一次，共 24 次
@@ -135,20 +148,12 @@ docker run -d --name alp-test-db -p 3306:3306 \
 
 ```bash
 uv run python seed.py --preview        # 不連資料庫，只印出每個訓練週的平均
-uv run python seed.py                  # 灌 TEST_DB_NAME 的 _test 庫（需名字結尾 _test）：清空學生與成績後重灌
+uv run python seed.py                  # 灌 TEST_DB_NAME：清空學生與成績後重灌
 uv run python seed.py --scores-only    # 只清成績，替資料庫裡現有的學生重灌；帳號、密碼不動
 ```
 
-`--prod` 才會改灌正式庫，且正式庫走 root 閘門（`seeder` 帳號無正式庫權限）：
-
-```bash
-DB_USER=root DB_PASSWORD='<root密碼>' uv run python seed.py --prod                 # 清空學生與成績後重灌
-DB_USER=root DB_PASSWORD='<root密碼>' uv run python seed.py --prod --scores-only   # 保留帳號，只換成績
-```
-
-刪除與插入在同一個交易裡，中途失敗會整批退回。
-
-**注意：一旦正式庫存有真實受試者資料，`--prod`（不論有沒有 `--scores-only`）都會刪掉真成績，應停用。**
+`seed.py` 只能用在測試庫：`TEST_DB_NAME` 不以 `_test` 結尾就拒絕執行，不讀 `DB_NAME`，
+也不接受 `--prod`（#197 拿掉）。刪除與插入在同一個交易裡，中途失敗會整批退回。
 
 ## 測試庫登入帳號（`AttentionLessonPlan_test`）
 
@@ -181,8 +186,8 @@ DB_USER=root DB_PASSWORD='<root密碼>' uv run python seed.py --prod --scores-on
 | S017 | test1234 | NTHU-02 | G2 | S05 | G2_S05 |
 | S018 | test1234 | NTHU-02 | G2 | S06 | G2_S06 |
 
-老師帳號由 `seed_directory.py` 依 `teacher_id` 編成 `T001`…`T016`。
-本機已把 **KMU 吳老師** 重設為 `test1234`；其他老師若沒重設，密碼是灌資料時印出的隨機字串。
+老師由測試結束灌回時從 `tests/roster/teachers.csv` 匯入，帳號依 `teacher_id` 編成 `T001`…`T016`。
+**KMU 吳老師** 重設為 `test1234`；其他老師若沒重設，密碼是匯入時產生的隨機字串（灌回時沒有印出來）。
 
 | 登入帳號 | 密碼 | 場域 | 老師 |
 |---|---|---|---|
@@ -237,15 +242,8 @@ Railway 專案 `WebGames` 的 `webgames` 服務同時提供前端與 API：
 | NTHU-06 | S037–S042 | T013 謝老師、T014 郭老師 |
 | NTHU-07 | S043–S048 | T015 洪老師、T016 曾老師 |
 
-假成績由 `seed.py --prod --scores-only` 產生，規則見上方「假資料（seed）」。
-學生與老師帳號是先前建立的，重灌成績時不動：
-
-- 要換一批成績，在這個庫執行
-  `DB_USER="$DB_WRITE_USER" DB_PASSWORD="$DB_WRITE_PASSWORD" python3 seed.py --prod --scores-only`。
-  `seed.py` 用 `DB_USER` 連線，這個服務的 `DB_USER` 只能讀，所以要在前面換成寫入帳號。
-  它替庫裡現有的 48 位學生重新產生成績，帳號、密碼、`student_id` 都保留。
-- **不要**在這個庫跑不帶 `--scores-only` 的 `seed.py --prod`：它會清空全部學生，只留下預設的 18 位，
-  學生帳號也不會從 `S001` 重新編號，因為 `student_id` 是 `AUTO_INCREMENT`。
+假成績是以前用 `seed.py --prod --scores-only` 產生的，規則見上方「假資料（seed）」。
+`seed.py` 已經拿掉 `--prod`（#197），不能再對這個庫灌假資料；收案前照下一節清掉 DEMO 資料。
 
 要在這個庫執行腳本，用 Railway CLI 連進服務。容器裡的指令是 `python3`，程式在 `/app/backend`。
 `railway ssh` 的 `--project` 只接受專案 ID，不接受名稱 `WebGames`：
@@ -258,7 +256,7 @@ python3 manage_passwords.py teacher KMU 林老師 --prod
 
 這樣會產生一組隨機密碼並印出一次，抄下來交給本人。要自己指定密碼時加 `--ask`。
 
-`manage_passwords.py` 與 `seed_directory.py` 用寫入帳號（`DB_WRITE_USER`）連線，不用另外設定。
+`manage_passwords.py` 與 `import_roster.py` 用寫入帳號（`DB_WRITE_USER`）連線，不用另外設定。
 
 密碼只存 PBKDF2 雜湊，從資料庫或 Railway 後台都讀不回明碼，忘記只能重設。
 
@@ -281,6 +279,74 @@ python3 manage_passwords.py teacher KMU 林老師 --prod
 之後改正式庫的結構，都在 `migrations/` 放一個可重複執行的 SQL 檔，`tests/test_migrations.py` 會比對它和
 `tests/schema.sql`。
 
+## 收案前：清掉 DEMO 資料、匯入真實名錄
+
+正式庫 `AttentionLessonPlan` 現在全是 DEMO 假資料。收案前由維護者照下面的順序做一次（#121、#197）：
+備份 → 清 DEMO → 編號歸零 → 匯入名錄 → 發密碼。這不是腳本，每一步看過結果再做下一步。
+指令都在自己電腦的 Git Bash 執行；啟用 conda 時先 `unset SSL_CERT_FILE SSL_CERT_DIR`（理由見「備份與還原」）。
+
+1. **準備名錄。** 照上面「名錄匯入」的格式準備 `schools.csv`、`teachers.csv`、`students.csv`，
+   放在 repo 以外的資料夾：repo 是公開的，名錄和之後的密碼檔都不能進來。
+2. **手動備份。** 後台 `mariadb` → Backups 做一份，名稱例如 `before-121-clear-demo-YYYY-MM-DD`；
+   再照「匯出到 Railway 以外」匯出一份。
+3. **清 DEMO、編號歸零（root）。** 刪掉全部 12 張表的資料。場域也刪，真實的場域由名錄匯入，
+   顯示名稱不會被 DEMO 的佔位名稱卡住。再把學生和老師的編號歸零，新帳號才會從 `S001`、`T001` 開始。
+   刪除在同一個交易裡：任何一句失敗，`mariadb` 就停下來，交易沒有提交，什麼都不刪。
+
+   ```bash
+   railway ssh --project 4dd5ada5-d73e-4e52-ad1c-02b04945a52a --environment production --service mariadb -- \
+     sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" AttentionLessonPlan' <<'SQL'
+   START TRANSACTION;
+   DELETE FROM dat_result;
+   DELETE FROM dccs_result;
+   DELETE FROM eft_result;
+   DELETE FROM im_result;
+   DELETE FROM tgame_result;
+   DELETE FROM assessment_result;
+   DELETE FROM login_session;
+   DELETE FROM game_lock;
+   DELETE FROM rejected_score;
+   DELETE FROM student;
+   DELETE FROM teacher;
+   DELETE FROM school;
+   COMMIT;
+   ALTER TABLE student AUTO_INCREMENT = 1;
+   ALTER TABLE teacher AUTO_INCREMENT = 1;
+   SQL
+   ```
+
+   `AUTO_INCREMENT = 1` 會被 InnoDB 改成 `MAX(編號) + 1`，空表就從 1 開始。`game_writer` 沒有 `ALTER` 權限，
+   所以這一步要用 root。跑完用「還原磁碟區」第 2 步的指令看筆數：`AttentionLessonPlan` 每張表都是 0，
+   `AttentionLessonPlan_test` 不變。
+4. **清掉素材平台上 DEMO 學生的素材。** 素材平台用學生帳號（`S001`……）查素材。編號歸零後，新的 `S001`
+   會拿到 DEMO 那位 `S001` 的素材，所以匯入學生之前，先在素材平台（mdtsai456/AttentionLessonPlan）刪掉。
+5. **匯入名錄（`webgames` 服務，`game_writer`）。** 每個檔案先 `--dry-run` 看會新增什麼，再正式匯入。
+   每次執行各自是一個交易：老師名錄有衝突時，已經匯入的場域會留著，改好老師名錄再跑即可，場域會被略過。
+
+   ```bash
+   cd ~/roster   # 放名錄的資料夾，不要在 repo 裡
+   import_roster() {
+     railway ssh --project 4dd5ada5-d73e-4e52-ad1c-02b04945a52a --environment production --service webgames -- \
+       sh -c "cd /app/backend && python3 import_roster.py $* --prod"
+   }
+   import_roster schools --dry-run < schools.csv
+   import_roster schools < schools.csv
+   import_roster teachers --dry-run < teachers.csv
+   import_roster teachers < teachers.csv > "teachers-passwords-$(date +%Y%m%d-%H%M%S).csv"
+   import_roster students --dry-run < students.csv
+   import_roster students < students.csv > "students-passwords-$(date +%Y%m%d-%H%M%S).csv"
+   ```
+
+   - 新增幾筆、略過幾筆和衝突印在畫面上；帳密只進密碼檔。`railway ssh` 接著標準輸入時用 `ssh -T`，
+     兩種輸出不會混在一起。打開密碼檔確認第一行是 `account,password,…`，筆數和畫面上的「新增 N 筆」一樣。
+   - 檔名帶時間，重跑不會蓋掉上一次的密碼檔。失敗或沒有新帳號時檔案是空的，可以刪掉。
+   - 密碼檔是明碼：只留在自己電腦，不要放進 repo、issue 或聊天訊息，發完就刪。`.gitignore` 已擋下
+     `*passwords*.csv`，但還是不要存在 repo 裡。
+   - 用 Excel 開要從「資料 → 從文字/CSV」選 UTF-8，直接點兩下開，老師姓名會變亂碼。
+6. **發密碼。** 把帳號和密碼交給老師，學生的由老師轉交。匯入後每個帳號都是新建的、密碼是隨機的，
+   沒有帳號還在用預設密碼。之後有人忘記密碼，用上面的 `manage_passwords.py` 重設；
+   名錄有新增的人，照第 5 步再匯入一次，已有的列會略過，只印新帳號的密碼。
+
 ## 資料庫帳號與權限
 
 依最小權限拆分帳號，不再到處用 root（決策與取捨見
@@ -289,8 +355,8 @@ python3 manage_passwords.py teacher KMU 林老師 --prod
 | 帳號 | 權限 | 綁定庫 | 用途 |
 |---|---|---|---|
 | `app_ro` | `SELECT`（含 `login_session`：每次驗證 token 都要查） | 正式庫 | 部署的讀取 API。`.env`／部署平台的環境變數設它 |
-| `game_writer` | `SELECT, INSERT, UPDATE, DELETE`（整庫） | 正式庫 | 部署的寫入：成績、登入、心跳、遊戲鎖、被退回成績的回報。`manage_passwords.py`、`seed_directory.py` 也用它 |
-| `seeder` | `SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER` | **只** `_test` | 本機 `seed.py`（預設）與測試套件 |
+| `game_writer` | `SELECT, INSERT, UPDATE, DELETE`（整庫） | 正式庫 | 部署的寫入：成績、登入、心跳、遊戲鎖、被退回成績的回報。`manage_passwords.py`、`import_roster.py` 也用它 |
+| `seeder` | `SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER` | **只** `_test` | 本機 `seed.py` 與測試套件 |
 | `root` | 全權 | 全域 | 只人工維運：改表結構、建帳號 |
 
 - `game_writer` 用整庫授權（`ON AttentionLessonPlan.*`），新增資料表不必補授權。它沒有
@@ -305,8 +371,8 @@ python3 manage_passwords.py teacher KMU 林老師 --prod
   | `game_lock` | `SELECT, INSERT, UPDATE, DELETE` | 遊戲鎖取得、心跳、釋放；登入時清掉舊鎖 |
   | `rejected_score` | `SELECT, INSERT, UPDATE` | 學生電腦回報被退回的成績；老師標記已處理 |
 
-  命令列工具也用寫入帳號：`seed_directory.py` 寫 `school`、`teacher`；`manage_passwords.py` 改
-  `teacher`／`student` 的密碼與帳號，並刪掉該帳號的 `login_session`。
+  命令列工具也用寫入帳號：`import_roster.py` 新增 `school`、`teacher`、`student`（`SELECT, INSERT, UPDATE`）；
+  `manage_passwords.py` 改 `teacher`／`student` 的密碼與帳號，並刪掉該帳號的 `login_session`。
 
 - 線上 GET 使用 `DB_USER=app_ro`；寫入使用
   `DB_WRITE_USER=game_writer`。兩組密碼分開設定。

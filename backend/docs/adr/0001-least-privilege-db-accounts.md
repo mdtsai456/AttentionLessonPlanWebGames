@@ -66,3 +66,6 @@ root 手動執行。理由:`seeder` 是每天跑測試、且會被編進測試�
     新增資料表不必補授權。
   - `manage_passwords.py`、`seed_directory.py` 改用寫入連線，因為 `DB_USER` 只能讀了。
     改表結構照舊由 root 在 `mariadb` 容器裡執行。
+- 2026-12-20（#197）：`seed.py` 拿掉 `--prod`，資料庫名稱不以 `_test` 結尾就拒絕執行，上面「應退役或加閘門」
+  那一項到此完成。`seed_directory.py` 換成只新增的 `import_roster.py`，用寫入帳號，只用到
+  `SELECT, INSERT, UPDATE`。清掉正式庫 DEMO 資料是一次性的 root SQL，步驟寫在 `backend/README.md`「收案前」。

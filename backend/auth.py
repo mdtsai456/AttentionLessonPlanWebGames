@@ -103,7 +103,7 @@ def generate_token() -> str:
 def generate_password() -> str:
     """產生給人抄寫的隨機密碼（12 個 URL 安全字元，約 72 位元）。
 
-    seed_directory.py 批次指派、manage_passwords.py 重設時都用它。
+    import_roster.py 匯入新帳號、manage_passwords.py 重設時都用它。
     """
     return secrets.token_urlsafe(9)
 
