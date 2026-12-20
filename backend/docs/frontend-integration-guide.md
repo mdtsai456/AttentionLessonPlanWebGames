@@ -232,7 +232,7 @@ GET  /api/me/rejected-scores （帶 Authorization，§2.9）
 
 **Response 401**：token 無效或已過期，`{"detail":"請重新登入"}`。
 
-雙人模式兩個 token 都要各送一次。`shared/session-timeout.js` 在使用者有操作時最多每分鐘送一次。
+雙人模式兩個 token 都要各送一次。`shared/require-student.js` 在使用者有操作時最多每分鐘送一次。
 
 #### 之後怎麼用 `token`
 
@@ -741,7 +741,7 @@ fetch(url, { headers: { Authorization: `Bearer ${token}` } })
 選身分（Home/） → "student" | "teacher"
 老師：
   填帳號+密碼 → POST /api/auth/teacher/login {account, password}
-            → sessionStorage：token / teacher_id / teacher_name / teacher_school
+            → sessionStorage：登入身分（token）
   進 Teacher_platform/ → GET /api/auth/me（只收老師）
             → GET /api/me/students 與 GET /api/me/rejected-scores（各自讀，誰慢都不拖住誰）
             → 場域總覽：對名冊上每位學生各發一次 GET /report（同時最多 6 個）
@@ -749,21 +749,23 @@ fetch(url, { headers: { Authorization: `Bearer ${token}` } })
 學生（單人）：
   選模式=單人
   填帳號+密碼 → POST /api/auth/student/login {account, password}
-            → sessionStorage：token、student1_token / student1_key / student1_school …
+            → sessionStorage：登入身分（token、帳號、第幾天）
   進 Select/ → GET /api/auth/me → GET /report（各遊戲進度）、GET /api/attention/me
   選遊戲 → Tutorial/ 說明頁 → 遊戲頁：GET /api/auth/me → 取遊戲鎖（§2.10）
             → DAT／EFT 另查 GET /api/assets/me → 開局拿票、送成績（見 Unity 串接指南）
 學生（雙人）：
   選模式=雙人
   兩組帳號+密碼，一起 POST /api/auth/student/pair-login（兩位都通過才登入）
-            → student1_token / student2_token（各自的 token/身份）
+            → 登入身分裡兩位各自的 token、帳號、第幾天
   進 Select/ → 只顯示有雙人版的遊戲；上面每一步兩位各用自己的 token
 ```
 
-- `token` 是之後每支受保護 API 都要帶的東西，存在各分頁的 `sessionStorage`。另有一份副本在
+- `token` 是之後每支受保護 API 都要帶的東西，跟帳號、第幾天一起存成一筆登入身分，放在各分頁的 `sessionStorage`
+  （格式見 `Home/README.md`）。年級、學生代號、學校、老師名字不存，各頁用 `GET /api/auth/me` 拿。另有一份副本在
   `localStorage`（`webgame_login`，`shared/login-share.js`），讓同一個瀏覽器的新分頁沿用登入：
   最後一個分頁關掉 30 秒後不再沿用；超過 3 分鐘沒有分頁回報時，下次載入頁面會刪除副本並向後端登出。
-- 收到 `401` → 清掉 `sessionStorage` 裡的登入狀態、導回 `Home/`（token 過期了）。
+- 收到 `401` → 向後端登出這組登入（雙人兩個 token）、清掉 `sessionStorage` 裡的登入狀態、導回 `Home/?auth=expired`（token 過期了）。
+  網頁版每支 API 都交給 `shared/require-student.js` 的 `WebGameAuth.invalidate()` 處理。
 - 「登出」＝呼叫 `POST /api/auth/logout`（best-effort，失敗也沒關係）＋清掉
   `sessionStorage`＋導回登入頁。
 - `Teacher_platform/` 不需要「選場域→選老師」兩層下拉——登入那一刻身份就確定了。
@@ -823,7 +825,7 @@ Windows PowerShell 環境用 curl 傳中文/JSON body 容易被殼層引號吃�
 `GET /api/auth/me`（§2.0）驗證，成功後才載入原有腳本；雙人驗證兩個學生，老師頁僅接受老師。
 模式不符回 Select（DCCS 單人入口保留雙人轉址）。
 5 秒內無法驗證回 Home 提示重試；401 清除本機登入。bfcache 返回時重新驗證並暫停遊戲排程及輸入。
-使用者還在操作時，`shared/session-timeout.js` 用 `POST /api/auth/heartbeat`（§2.0）延長登入。
+使用者還在操作時，`shared/require-student.js` 用 `POST /api/auth/heartbeat`（§2.0）延長登入。
 
 成績寫入的三支端點——開局拿票 `POST /api/sessions/ticket`、送成績 `POST /api/sessions`、回報被退回的成績
 `POST /api/sessions/rejections`——的欄位、狀態碼與規則都在 [Unity 串接指南](unity-integration-guide.md)，

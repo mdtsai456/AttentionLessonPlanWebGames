@@ -378,13 +378,10 @@
 
   /** 在 ms 毫秒內讀完 promise 的結果，讀不完回 null。用不受遊戲暫停影響的計時器（確定離開後遊戲時鐘會停）。 */
   function within(promise, ms) {
-    const runtime = global.WebGameRuntime;
-    const set = runtime && runtime.nativeSetTimeout ? runtime.nativeSetTimeout : global.setTimeout;
-    const clear = runtime && runtime.nativeClearTimeout ? runtime.nativeClearTimeout : global.clearTimeout;
-    if (typeof set !== 'function') return promise;
+    const timers = global.WebGameTimers;
     let timer;
-    const expired = new Promise((resolve) => { timer = set(() => resolve(null), ms); });
-    return Promise.race([promise, expired]).finally(() => { if (typeof clear === 'function') clear(timer); });
+    const expired = new Promise((resolve) => { timer = timers.setTimeout(() => resolve(null), ms); });
+    return Promise.race([promise, expired]).finally(() => timers.clearTimeout(timer));
   }
 
   /** 後端退回時給的原因：detail 字串，或 422 的欄位錯誤清單。讀不到（或 REASON_WAIT_MS 內讀不完）回 null。 */
@@ -466,14 +463,10 @@
     return flushing;
   }
 
-  /** 目前登入的學生（雙人登入是兩位）的身分與 token。不是學生登入時是空陣列。 */
+  /** 目前登入的學生（雙人登入是兩位）的身分與 token（WebGameAuth.players()）。不是學生登入時是空陣列。 */
   function loggedInStudents() {
     const auth = global.WebGameAuth;
-    const session = auth && auth.active ? auth.session : null;
-    if (!session || !Array.isArray(session.bodies) || !Array.isArray(session.tokens)) return [];
-    return session.bodies
-      .map((body, index) => ({ body, token: session.tokens[index] }))
-      .filter(({ body, token }) => body && body.role === 'student' && token);
+    return auth && auth.active ? auth.players() : [];
   }
 
   function allRejected() {
@@ -483,7 +476,7 @@
   /** 目前登入的學生自己被退回的成績。別人的不列：共用電腦上看不到上一位的（#139）。 */
   function listOwnRejected() {
     const students = loggedInStudents();
-    return allRejected().filter(({ payload }) => students.some(({ body }) => sameStudent(body, payload.data)));
+    return allRejected().filter(({ payload }) => students.some((student) => sameStudent(student, payload.data)));
   }
 
   /** 刪掉目前登入的學生自己被退回的成績，回傳刪了幾筆。老師下載、處理完之後用（選遊戲頁的「清除」）。 */
@@ -518,7 +511,7 @@
     for (const { key, payload } of allRejected()) {
       const rejection = payload.rejection && typeof payload.rejection === 'object' ? payload.rejection : {};
       if (rejection.reported) continue;
-      const owner = students.find(({ body }) => sameStudent(body, payload.data));
+      const owner = students.find((student) => sameStudent(student, payload.data));
       if (!owner) continue;
       const data = payload.data;
       let res;
@@ -540,9 +533,7 @@
       } catch {
         break;
       }
-      if (res.status === 401 && global.WebGameAuth && typeof global.WebGameAuth.invalidate === 'function') {
-        global.WebGameAuth.invalidate();
-      }
+      global.WebGameApi.checkLogin(res);
       if (!res.ok) break;
       let body = null;
       try { body = await res.json(); } catch { body = null; }

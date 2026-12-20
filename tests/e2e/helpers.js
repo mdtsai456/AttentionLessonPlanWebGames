@@ -329,24 +329,9 @@ export async function openGame(browser, origin, { game, mode = 'game', assetFile
     const players = mode === 'double'
       ? [{ slot: 1, caseId: 'S01' }, { slot: 2, caseId: 'S02' }]
       : [{ slot: 1, caseId: 'S03' }];
-    sessionStorage.setItem('user_role', 'student');
-    sessionStorage.setItem('game_mode', mode);
-    for (const player of players) {
-      sessionStorage.setItem(`student${player.slot}_token`, `student-${player.caseId}`);
-      sessionStorage.setItem(`student${player.slot}_key`, `G1_${player.caseId}`);
-      sessionStorage.setItem(`student${player.slot}_case`, player.caseId);
-      sessionStorage.setItem(`student${player.slot}_grade`, 'G1');
-      sessionStorage.setItem(`student${player.slot}_school`, 'KMU');
-      sessionStorage.setItem(`student${player.slot}_day`, '1');
-    }
-    if (mode === 'single') {
-      sessionStorage.setItem('token', 'student-S03');
-      sessionStorage.setItem('grade', 'G1');
-      sessionStorage.setItem('caseId', 'S03');
-      sessionStorage.setItem('school', 'KMU');
-      sessionStorage.setItem('currentDay', '1');
-      sessionStorage.setItem('current_day', '1');
-    }
+    // Home 登入時存的身分（shared/login-share.js）；年級、代號、學校由 /auth/me 依 token 回應。
+    const logins = players.map((player) => ({ token: `student-${player.caseId}`, account: player.caseId, currentDay: 1 }));
+    sessionStorage.setItem('webgame_identity', JSON.stringify({ role: 'student', mode, logins }));
   }, game);
   const file = game === 'double' ? 'DAT_double/DAT_double.html' : 'DAT_single/DAT_single.html';
   await page.goto(`${origin}/${file}?mode=${mode}`, { waitUntil: 'domcontentloaded' });

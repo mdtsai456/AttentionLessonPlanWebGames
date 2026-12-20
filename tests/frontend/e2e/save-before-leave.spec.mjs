@@ -20,7 +20,9 @@ async function openPage(page, { status, stored = {} }) {
     localStorage.clear();
     Object.entries(stored).forEach(([key, value]) => localStorage.setItem(key, value));
     const same = (a, b) => a.grade === b.grade && a.caseId === b.caseId && a.school === b.school;
-    window.WebGameAuth = { active: true, session: { mode: 'single', bodies: [{ role: 'student', ...me }], tokens: ['t'] } };
+    window.WebGameAuth = { active: true, mode: 'single', players: () => [{ slot: 1, ...me, token: 't' }] };
+    // require-student.js 給的原生計時器（讀退回原因限時用）。
+    window.WebGameTimers = { setTimeout: setTimeout.bind(window), clearTimeout: clearTimeout.bind(window) };
     window.WebGameApi = {
       SAVE_TIMEOUT_MS: 10000,
       sessionPlayer: (payload) => (payload && payload.data && same(payload.data, me) ? 0 : -1),

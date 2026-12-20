@@ -26,8 +26,6 @@ const pageGlobals = {
   WebGameOutbox: 'readonly',
   // shared/second-half.js
   WebGameSecondHalf: 'readonly',
-  // shared/session-timeout.js
-  WebGameSession: 'readonly',
   // shared/image-wait.js
   WebGameImageWait: 'readonly',
   // shared/audio.js

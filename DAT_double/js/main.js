@@ -174,9 +174,9 @@ if (btnCancelLeave) {
 }
 
 // 登入逾時、別的分頁登出或換人時，sessionStorage 已先清空才導回 Home（shared/login-share.js、
-// session-timeout.js、require-student.js）。這時不問，免得「確定離開嗎」擋住登出、遊戲留在畫面上。
+// require-student.js）。這時不問，免得「確定離開嗎」擋住登出、遊戲留在畫面上。
 function preventLeaveHandler(event) {
-  if (!sessionStorage.getItem('user_role')) return;
+  if (!window.WebGameAuth.signedIn) return;
   event.preventDefault();
   event.returnValue = '';
 }

@@ -34,23 +34,10 @@ export async function setup(page, mode, submitOptions = {}) {
   page.on('pageerror', (error) => pageErrors.push(error.message));
 
   await page.addInitScript(({ mode }) => {
-    const s = window.sessionStorage;
-    s.setItem('user_role', 'student');
-    s.setItem('game_mode', mode);
-    s.setItem('school', 'TEST');
-    s.setItem('student1_case', 'T01');
-    s.setItem('student1_grade', 'G1');
-    s.setItem('student1_school', 'TEST');
-    s.setItem('student1_day', '1');
-    s.setItem('student1_token', 'token-1');
-    if (mode === 'double') {
-      s.setItem('student2_case', 'T02');
-      s.setItem('student2_grade', 'G1');
-      s.setItem('student2_school', 'TEST');
-      s.setItem('student2_day', '1');
-      s.setItem('student2_token', 'token-2');
-    }
-    s.setItem('login_expires_at', String(Date.now() + 3600e3));
+    // Home 登入時存的身分（shared/login-share.js）；學生的年級、代號、學校由下面的 /auth/me 回應。
+    const logins = [{ token: 'token-1', account: 'T0001', currentDay: 1 }];
+    if (mode === 'double') logins.push({ token: 'token-2', account: 'T0002', currentDay: 1 });
+    window.sessionStorage.setItem('webgame_identity', JSON.stringify({ role: 'student', mode, logins }));
   }, { mode });
 
   await page.route('**/api/auth/me', async (route) => {

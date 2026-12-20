@@ -6,12 +6,7 @@ import { fakeTicket } from '../fake-ticket.mjs';
 
 const MINE = { grade: 'G9', caseId: 'S99', school: 'TEST' };
 // 另一位學生（server.mjs 的 alternate-token：G8／S77／T2）。
-const ALTERNATE = {
-  user_role: 'student', login_role: 'student', game_mode: 'single',
-  token: 'alternate-token', student1_token: 'alternate-token', student1_key: 'G8_S77',
-  student1_case: 'S77', student1_grade: 'G8', student1_school: 'T2', student1_day: '2',
-  grade: 'G8', caseId: 'S77', school: 'T2', current_day: '2', currentDay: '2',
-};
+const ALTERNATE = { role: 'student', mode: 'single', logins: [{ token: 'alternate-token', account: 'S0077', currentDay: 2 }] };
 
 const sessionsOf = (writes) => writes.filter((request) => /\/api\/sessions$/.test(request.url));
 const stored = (page, prefix) => page.evaluate((keyPrefix) => Object.keys(localStorage)

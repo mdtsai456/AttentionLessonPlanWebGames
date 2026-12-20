@@ -333,7 +333,6 @@ test('單人版 第 3 關成績還在這台電腦：先補送完才查報表，�
     await route.fulfill({ status: 201, contentType: 'application/json', body: '{"sessionId":1}' });
   });
   await page.addInitScript(() => {
-    window.sessionStorage.setItem('student1_key', 'G1_T01');
     if (window.sessionStorage.getItem('seeded')) return;
     window.sessionStorage.setItem('seeded', '1');
     window.localStorage.setItem('webgame_pending_1_seed', JSON.stringify({

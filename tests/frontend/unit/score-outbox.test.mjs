@@ -37,9 +37,15 @@ function outbox({ stored = {}, storage = fakeStorage(stored), bodies = [ME], mod
   const same = (a, b) => a.grade === b.grade && a.caseId === b.caseId && a.school === b.school;
   const window = {
     localStorage: storage,
-    WebGameAuth: { active: true, session: { mode, bodies: bodies.map((body) => ({ role: 'student', ...body })), tokens: bodies.map((_, i) => `token-${i}`) } },
+    WebGameAuth: { active: true, mode, players: () => bodies.map((body, i) => ({ ...body, token: `token-${i}` })), invalidate() {} },
+    // require-student.js 給的原生計時器（讀退回原因限時用）。
+    WebGameTimers: { setTimeout, clearTimeout },
     WebGameApi: {
       SAVE_TIMEOUT_MS: 10000,
+      checkLogin(res) {
+        if (res.status === 401) window.WebGameAuth.invalidate();
+        return res;
+      },
       sessionPlayer(payload) {
         const data = payload && payload.data;
         if (!data) return -1;
@@ -585,7 +591,8 @@ function withRealApi({ storage = fakeStorage(), network = { offline: false }, ou
   const window = {
     location: { hostname: 'localhost', protocol: 'http:', pathname: '/app/EFT_single/EFT_single.html', origin: 'http://localhost:5001' },
     localStorage: storage,
-    WebGameAuth: { active: true, session: { mode: 'single', bodies: [{ role: 'student', ...ME }], tokens: ['token-0'] }, invalidate() {} },
+    WebGameAuth: { active: true, mode: 'single', players: () => [{ ...ME, token: 'token-0' }], invalidate() {} },
+    WebGameTimers: { setTimeout, clearTimeout },
     setTimeout,
     clearTimeout,
     addEventListener: events.addEventListener.bind(events),
@@ -718,7 +725,7 @@ test('被退回的回應本文一直讀不完：限時放棄讀原因，照樣�
   const stuck = { status: 422, ok: false, clone: () => ({ json: () => new Promise(() => {}) }), json: () => new Promise(() => {}) };
   const { instance, rejected, pending } = outbox({
     api: { submitSession: async () => stuck },
-    extra: { WebGameRuntime: { nativeSetTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, nativeClearTimeout() {} } },
+    extra: { WebGameTimers: { setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimeout() {} } },
   });
   let settled = null;
   const saving = instance.submit(score(ME, 3)).then((saved) => { settled = saved; });

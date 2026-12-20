@@ -20,7 +20,7 @@ test('本機也打同一個 origin，不再轉到 5001（#198）', () => {
 });
 
 test('後端位址只在 api-base.js 判斷，其他檔案不再各寫一份', () => {
-  for (const file of ['shared/api.js', 'shared/require-student.js', 'shared/session-timeout.js']) {
+  for (const file of ['shared/api.js', 'shared/require-student.js']) {
     const text = fs.readFileSync(`${SITE_ROOT}/${file}`, 'utf8');
     assert.doesNotMatch(text, /zeabur\.app|:5001/, file);
   }

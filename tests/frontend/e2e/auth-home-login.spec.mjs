@@ -83,7 +83,9 @@ test("新登入成功後，才登出這台瀏覽器已存的舊 token", async ({
     });
   });
   await openSingleStudentForm(page);
-  await page.evaluate(() => sessionStorage.setItem("token", "stale-token"));
+  await page.evaluate(() => sessionStorage.setItem("webgame_identity", JSON.stringify({
+    role: "student", mode: "single", logins: [{ token: "stale-token", account: "S0001", currentDay: 1 }],
+  })));
 
   await page.locator('#login-form [type="submit"]').click();
   await page.waitForURL(/\/Select\/index\.html/);
@@ -107,11 +109,8 @@ for (const [label, change] of [
     login.release();
 
     await page.waitForURL(/\/Select\/index\.html/);
-    const stored = await page.evaluate(() => ({
-      role: sessionStorage.getItem("user_role"),
-      mode: sessionStorage.getItem("game_mode"),
-    }));
-    expect(stored).toEqual({ role: "student", mode: "single" });
+    const { role, mode } = await page.evaluate(() => JSON.parse(sessionStorage.getItem("webgame_identity")));
+    expect({ role, mode }).toEqual({ role: "student", mode: "single" });
     // 守門驗證通過後頁面可見，沒有被踢回 Home。
     await expect(page.locator("html")).not.toHaveAttribute("style", /visibility: hidden/);
     await expect(page).toHaveURL(/\/Select\/index\.html/);
@@ -156,7 +155,7 @@ test("裝置時鐘快 2 小時：登入後仍留在 Select，到期時間以 exp
 
   await page.waitForURL(/\/Select\/index\.html/);
   await expect(page.locator("html")).not.toHaveAttribute("style", /visibility: hidden/);
-  const remaining = await page.evaluate(() => Number(sessionStorage.getItem("login_expires_at")) - Date.now());
+  const remaining = await page.evaluate(() => window.WebGameAuth.expiresAt - Date.now());
   expect(remaining).toBeGreaterThan(3500000);
   await expect(page).toHaveURL(/\/Select\/index\.html/);
 });
