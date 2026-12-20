@@ -1,6 +1,6 @@
 """帳號與密碼登入、登出端點。
 
-登入表單只包含帳號與密碼，不選擇場域，見 docs/adr/0004-teacher-student-password-login.md。
+登入表單只包含帳號與密碼，不選擇場域，見 ../docs/adr/0004-teacher-student-password-login.md。
 teacher.name 僅在 school 內唯一，studentKey（grade_caseId）也可能在不同場域重複。
 teacher／student 表各有全域唯一的 account，登入使用此欄位查詢，見 schema.sql。
 
@@ -53,7 +53,7 @@ def teacher_login(payload: LoginRequest) -> TeacherLoginResponse:
 
     token = generate_token()
     expires_at = datetime.now(timezone.utc) + TOKEN_TTL
-    # 新登入接手：同帳號原本的登入失效（見 docs/adr/0005-block-duplicate-login.md）。
+    # 新登入接手：同帳號原本的登入失效（見 ../docs/adr/0005-block-duplicate-login.md）。
     writes.replace_login_session(
         token, "teacher", expires_at, teacher_id=teacher["teacher_id"]
     )
@@ -74,7 +74,7 @@ def student_login(payload: LoginRequest) -> StudentLoginResponse:
 
     token = generate_token()
     expires_at = datetime.now(timezone.utc) + TOKEN_TTL
-    # 新登入接手：同帳號原本的登入失效（見 docs/adr/0005-block-duplicate-login.md）。
+    # 新登入接手：同帳號原本的登入失效（見 ../docs/adr/0005-block-duplicate-login.md）。
     writes.replace_login_session(
         token, "student", expires_at,
         grade=student["grade"], case_id=student["case_id"], school=student["school"],
@@ -130,7 +130,7 @@ def student_pair_login(payload: StudentPairLoginRequest) -> StudentPairLoginResp
 
     expires_at = datetime.now(timezone.utc) + TOKEN_TTL
     tokens = [generate_token() for _ in students]
-    # 新登入接手兩位，在同一個交易內完成（見 docs/adr/0005-block-duplicate-login.md）。
+    # 新登入接手兩位，在同一個交易內完成（見 ../docs/adr/0005-block-duplicate-login.md）。
     writes.replace_student_login_sessions(
         [(token, *key) for token, key in zip(tokens, keys)], expires_at
     )

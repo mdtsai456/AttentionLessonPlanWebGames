@@ -3,7 +3,7 @@
 // 頁面先載入這個檔，再載入 single.js 或 double.js；這裡的頂層名稱兩邊直接用（#189）。
 // =============================================================================
 /* exported ARRIVE_MS, CSV_URL, ITEM_SWAP_MAX_WAIT_MS, MID_STAGE, NEAR_MS, PRELOAD_TIMEOUT_MS, SCENE_TURN,
-   TIME_LIMIT_SEC, TURN_MS, TURN_WALK_FRAME_MS, WALK_FRAME_MS, buildStageRules, buildThemesFromRows, parseCSV,
+   TIME_LIMIT_SEC, TURN_MS, TURN_WALK_FRAME_MS, WALK_FRAME_MS, buildStageRules, loadCsvFromUrl,
    pick, preloadLevelItems, recordStageSnapshot, setItemImage, showToast, wait -- single.js、double.js 直接用 */
 /* global takeSnapshot -- single.js、double.js 各自定義：單人存一份成績，雙人存兩位玩家各一份 */
 
@@ -371,4 +371,33 @@ function wait(ms) {
   return new Promise((resolve) => {
     setTimeout(resolve, ms);
   });
+}
+
+// =============================================================================
+// CSV 匯入題目
+// 欄位：主題, 主題描述, 類型, 項目1 ~ 項目N（可再加一欄「年級」）
+// 「類型」填 正確 / 錯誤；同一個主題可以分成多列。
+// 項目名稱若有對應的 img/items/名稱.png 就顯示圖片，沒有就自動產生文字卡。
+// =============================================================================
+
+// 讀到並解析成功時回 true，題目放進 customThemes；失敗回 false，沿用預設題目。
+async function loadCsvFromUrl(url) {
+  try {
+    const res = await fetch(encodeURI(url), { cache: "no-store" });
+    if (!res.ok) return false;
+    const buffer = await res.arrayBuffer();
+    let text;
+    try {
+      text = new TextDecoder("utf-8", { fatal: true }).decode(buffer);
+    } catch {
+      text = new TextDecoder("big5").decode(buffer);
+    }
+    const { themes, warnings } = buildThemesFromRows(parseCSV(text));
+    if (warnings.length) console.warn("CSV 提醒：\n" + warnings.join("\n"));
+    customThemes = themes;
+    return true;
+  } catch (err) {
+    console.warn("讀取 CSV 失敗，改用預設或先前匯入的題目：", err);
+    return false;
+  }
 }

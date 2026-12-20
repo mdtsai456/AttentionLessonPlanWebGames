@@ -24,7 +24,7 @@
 | 老師 | `{ role: "teacher", mode: "teacher", logins: [{ token }] }` |
 | 學生 | `{ role: "student", mode: "single" 或 "double", logins: [...] }`：每位學生一筆 `{ token, account, currentDay }`，也就是 token、登入帳號、登入時填的第幾天。雙人依表單順序是第 1、2 位。 |
 
-年級、學生代號、學校、老師名字這些身分不存：每個功能頁由 `shared/require-student.js` 向 `/auth/me` 拿，頁面一律從 `WebGameAuth` 讀（見 [shared/README.md](../shared/README.md)）。登入到期時間也不存，由 `require-student.js` 依 `/auth/me` 的回應計算。
+年級、學生代號、學校、老師名字這些身分不存：每個功能頁由 `shared/require-student.js` 向 `/api/auth/me` 拿，頁面一律從 `WebGameAuth` 讀（見 [shared/README.md](../shared/README.md)）。登入到期時間也不存，由 `require-student.js` 依 `/api/auth/me` 的回應計算。
 
 ## 檔案
 

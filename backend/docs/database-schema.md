@@ -158,6 +158,123 @@ erDiagram
 
 ---
 
+## 欄位
+
+每張表現在的完整欄位（定義以 [`schema.sql`](../schema.sql) 為準）。
+
+### 參照資料（人工維護，量少）
+
+**`school`** — 場域清單
+
+| 欄位 | 型別 | 說明 |
+|---|---|---|
+| `school` PK | varchar(100) | 場域代碼，如 `KMU`、`NTHU-01` |
+| `display_name` | varchar(100) | 顯示名稱 |
+| `sort_order` | int | 下拉排序 |
+
+**`teacher`** — 老師名錄
+
+| 欄位 | 型別 | 說明 |
+|---|---|---|
+| `teacher_id` PK | int AUTO_INCREMENT | |
+| `name` | varchar(50) | 老師姓名，`UNIQUE(school, name)`——只在場域內唯一 |
+| `school` FK→`school` | varchar(100) | 所屬場域 |
+| `password_hash` | varchar(255) | pbkdf2 雜湊，預設空字串（尚未指派） |
+| `account` | varchar(20) NULL, UNIQUE | 登入帳號，全域唯一，格式 `T001`（見 §1.2） |
+
+**`student`** — 學生名冊
+
+| 欄位 | 型別 | 說明 |
+|---|---|---|
+| `grade`,`case_id`,`school` PK | varchar | 複合主鍵；`(grade, case_id)` 每場域都會重複，故不能單獨當帳號 |
+| `school` FK→`school` | varchar(100) | |
+| `password_hash` | varchar(255) | 同上 |
+| `student_id` | int AUTO_INCREMENT, UNIQUE | 純粹為登入帳號加的代理鍵，不影響原本複合主鍵/外鍵 |
+| `account` | varchar(20) NULL, UNIQUE | 登入帳號，全域唯一，格式 `S001` |
+
+### 登入憑證
+
+**`login_session`** — 帳密登入後發的 token（故意不叫 `session`，避免跟下面的「遊戲場次」搞混）
+
+| 欄位 | 型別 | 說明 |
+|---|---|---|
+| `token` PK | varchar(64) | `Authorization: Bearer` 帶的 token 的 SHA-256（hex 64 字元，`auth.token_digest`）。不存原本的 token |
+| `subject_type` | enum('teacher','student') | |
+| `teacher_id` FK→`teacher` | int NULL | 老師登入才填 |
+| `grade`,`case_id`,`school` FK→`student` | varchar NULL | 學生登入才填 |
+| `created_at`／`expires_at` | datetime | 閒置 30 分鐘過期（heartbeat 延長，最多到 `created_at` + 8 小時） |
+
+**`game_lock`** — 同一位學生的同一款遊戲，同時只讓一個分頁玩（見 [ADR-0006](../../docs/adr/0006-game-lock.md)）
+
+| 欄位 | 型別 | 說明 |
+|---|---|---|
+| `grade`,`case_id`,`school`,`game_id` PK | varchar | 前三欄 FK→`student`，`ON DELETE CASCADE` |
+| `lock_id` | varchar(64) | 持有鎖的分頁 |
+| `acquired_at`／`heartbeat_at` | datetime | 取得時間／最後一次心跳 |
+
+### 遊戲資料
+
+**`assessment_result`** — 場次索引（一場 = 一列）
+
+| 欄位 | 型別 | 說明 |
+|---|---|---|
+| `grade`,`case_id`,`school`,`uuid` PK | varchar | 前三欄 FK→`student` |
+| `start_time`／`end_time` | datetime | UTC；未結束時 `end_time` 為 NULL（API 回應是 `null`）。API 回傳的時間一律是 ISO 8601 UTC、結尾帶 `Z`（`converters.format_datetime`，#196） |
+| `game_type` | varchar(20) | `DAT`／`DCCS`／`EFT`／`IM`／`TGAME` |
+| `mode` | enum('single','double') | 預設 `single` |
+| `pair_id` | varchar(36) NULL | 雙人局的兩筆共用；後端由「場域＋兩位學生＋`submissionId`」推導（`routers/sessions.py` 的 `derive_pair_id`，#196），僅分析匯出會回傳 |
+| `current_day` | int | 第幾個施測日 |
+| `received_at` | datetime NULL | 伺服器收到這筆成績的時間（UTC，#140）；第 6 關覆寫時更新。僅分析匯出回傳 |
+| `clock_correction_seconds` | int NULL | 起訖時間校正了幾秒（正值往後移＝裝置時鐘慢）。和 `received_at` 一起更新；第 6 關覆寫時是第 6 關那次的校正，`start_time` 沿用第 3 關的 |
+| `ticket_issued_at` | datetime NULL | 成績票的簽發時間（UTC），即開局時的伺服器時間。裝置說斷線時開的局用頁面載入時預拿的票（#175），這個時間會早於真正開局，只能當下限 |
+
+**`dat_result`／`dccs_result`／`eft_result`／`im_result`／`tgame_result`** — 各遊戲細部成績
+
+五張表結構相同：核心 5 欄 + 5 個可為 NULL 的共同欄位。另外 `dccs_result` 有 DCCS 細項，`dat_result`／`eft_result` 有 `assets_used`：
+
+| 共同欄位 | 型別 | 說明 |
+|---|---|---|
+| `grade`,`case_id`,`school`,`uuid` PK | varchar | FK→`assessment_result`，`ON DELETE CASCADE` |
+| `correct_count`／`wrong_count` | int | |
+| `accuracy` | double | 0–1 |
+| `duration` | double | 毫秒 |
+| `stage` | int | 打到第幾關（0–6） |
+| `level_accuracy` | varchar(64) NULL | 每一關的正確率，逗號分隔；API 回成 `levelAccuracy` 陣列 |
+| `avg_reaction_ms` | double NULL | 平均反應時間（毫秒）→ `avgReactionMs` |
+| `question_count` | int NULL | 題數 → `questionCount`；指令出擊不送 |
+| `aim_ratio` | double NULL | 動物追擊令的瞄準比例 → `aimRatio` |
+| `focus_ms` | double NULL | 動物追擊令的準心重疊時間（毫秒）→ `focusMs` |
+
+`dccs_result` 另有 7 個 DCCS 細項（2026-12-20 起寫入，#195）：`frameCorrectCount`、`frameWrongCount`、
+`categoryCorrectCount`、`categoryWrongCount`、`modelCorrectCount`、`modelWrongCount`（外框、類別、型號三種規則
+各自答對與答錯的閥數），以及 `levelsPlayed`（玩過的關卡，例如 `1,2,3`）。由 `POST /api/sessions` 裡加 `DCCS_`
+前綴的同名 stat 寫入（`routers/sessions.py` 的 `dccs_detail_stats`）。目前 API 不回傳這些細項，只回上表的
+核心 5 欄與 5 個共同欄位（見 `models.GameStats`）。其他遊戲原本的專屬欄位從來沒寫過，2026-12-20 刪掉了
+（見 [`database-schema.md`](database-schema.md)）。
+
+`dat_result`、`eft_result` 另有 `assets_used`（text NULL，2026-12-19 加入，#154）：這一局看到的素材圖，
+JSON 字串，例如 `{"shown":["貓-20261218.png","builtin:dog.png"],"fallback":null}`。`shown` 依出現順序、
+不重複，上傳的圖記檔名，內建圖片記 `builtin:` 加檔名；`fallback` 是改用內建圖片的原因
+（`asset-timeout`、`asset-unavailable`、`image-failed` 或 `null`）；`failed` 是載不到的上傳圖，空的不存。
+由 `POST /api/sessions` 的 `data.assets` 驗證後寫入（`assets_used.py`），格式不對存 NULL：`shown`、`failed` 各最多 50 個、
+每個最多 255 字，檔名編不出 UTF-8（半個 emoji）或整筆超過 text 欄位的 65,535 bytes 也算格式不對。API 與匯出目前都不回傳。
+
+**`rejected_score`** — 被後端退回的成績的回報（2026-12-19 加入，#139）。不存成績內容
+
+| 欄位 | 型別 | 說明 |
+|---|---|---|
+| `id` PK | int AUTO_INCREMENT | 老師標記已處理時用 |
+| `grade`,`case_id`,`school` FK→`student` | varchar | 回報的學生（取自 token），`ON DELETE CASCADE` |
+| `game_type` | varchar(20) | 存法同 `assessment_result.game_type`；認不得的照原字串，沒帶存 `未知` |
+| `mode` | enum('single','double') | |
+| `submission_id` | varchar(36) NULL | 和前三欄、`game_type` 一起 `UNIQUE`：同一局只留一列 |
+| `current_day`／`stage`／`played_at` | int／int／datetime NULL | 被退回那筆的施測日、關卡、結束時間（`played_at` 是裝置時鐘，沒校正） |
+| `status`／`reason` | int／varchar(255) NULL | 退回的 HTTP 狀態碼與原因（後端回的 `detail`） |
+| `reported_at` | datetime | 第一次回報的伺服器時間；再回報不動 |
+| `resolved_at`／`resolved_by` | datetime／int NULL | 老師標記已處理的時間與 `teacher_id` |
+
+---
+
 ## 關係說明
 
 | 關係 | 意義 |
@@ -303,7 +420,7 @@ railway ssh --project 4dd5ada5-d73e-4e52-ad1c-02b04945a52a --environment product
 
 | 欄位 | 型別 | 說明 |
 |---|---|---|
-| `assets_used` | text | JSON 字串，例如 `{"shown":["貓-20261218.png","builtin:dog.png"],"fallback":null}`。格式見 [`backend-reference.md`](backend-reference.md) §2.3；舊資料、舊前端、格式不對都是 NULL |
+| `assets_used` | text | JSON 字串，例如 `{"shown":["貓-20261218.png","builtin:dog.png"],"fallback":null}`。格式見上方「欄位」的 `dat_result`／`eft_result`；舊資料、舊前端、格式不對都是 NULL |
 
 上線順序（Railway 會在 `main` 一更新就部署，新版後端寫入時就要有這個欄位，所以先加欄位再合併）：
 

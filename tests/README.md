@@ -4,7 +4,7 @@
 
 | 資料夾 | 測什麼 | 指令（在根目錄） |
 | --- | --- | --- |
-| `unit/` | 共用程式（登入、成績送出與補送、遊戲排程、老師平台的計算）與動物追擊令的出題、素材、存檔。用 `node:test`，不開瀏覽器 | `npm run test:unit` |
+| `unit/` | 共用程式（登入、成績送出與補送、遊戲排程、老師平台的計算）與動物追擊令的出題、素材。用 `node:test`，不開瀏覽器 | `npm run test:unit` |
 | `site/` | 全站流程：登入守門、選遊戲、存檔、離開確認、bfcache、老師平台，以及漂浮泡泡、指令出擊 | `npx playwright test --project=site` |
 | `dccs/` | 賽道攔截單人與雙人，另有引擎單元測試（`*.test.mjs`，`npm run test:unit` 一起跑）。說明見 [`dccs/README.md`](dccs/README.md) | `npx playwright test --project=dccs` |
 | `dat/` | 動物追擊令 | `npx playwright test --project=dat` |
@@ -37,7 +37,7 @@ npx playwright test --project=tgame -g viewport   # 只跑名稱含 viewport 的
 
 ## 假後端與共用 helpers
 
-- [`support/server.mjs`](support/server.mjs) 是唯一的假後端，Playwright 開跑時自動啟動。它提供整個 repo 的靜態頁，回應登入驗證、照 ADR 0008 發成績票並驗票，其他 `/api` 回最少的內容。`/auth/me` 依 token 的第一段（`.` 之前）回身分：`student-token` 是 G9_S99、`student2-token` 是 G8_S88、`alternate-token` 是另一個場域的 G8_S77、`teacher-token` 是老師。
+- [`support/server.mjs`](support/server.mjs) 是唯一的假後端，Playwright 開跑時自動啟動。它提供整個 repo 的靜態頁，回應登入驗證、照 ADR 0008 發成績票並驗票，其他 `/api` 回最少的內容。`/api/auth/me` 依 token 的第一段（`.` 之前）回身分：`student-token` 是 G9_S99、`student2-token` 是 G8_S88、`alternate-token` 是另一個場域的 G8_S77、`teacher-token` 是老師。
 - [`support/helpers.mjs`](support/helpers.mjs) 是所有範圍共用的 helpers：
   - 登入資料 `STUDENT`、`DOUBLE`、`TEACHER`（`sessionStorage` 的 `webgame_identity`），兩位學生的編號與課次在 `PLAYER1`、`PLAYER2`。
   - `loginAs` 先開 Home 再寫入登入身分，每個 token 加上這次的亂數，登出只撤銷這一個；`storeSession` 在頁面腳本執行前寫入，要先裝假時鐘或一載入就要控制頁面時用它。

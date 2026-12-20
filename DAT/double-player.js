@@ -595,11 +595,9 @@ export function createPlayer(element, bindings, answerCodes, answerLabel, player
     completedStages,
     saveRun,
     finished: () => phase === 'finished',
-    // main.js 呼叫此函式時，若玩家仍在瞄準階段，則同步開始出題。
+    // double.js 的 syncStart 呼叫此函式時，若玩家仍在瞄準階段，則同步開始出題。
     forceStart: () => { if (phase === 'aiming' && !paused) showQuestion(); },
     setAnimalAssets,
     assetsTracker,
-    pauseGame: () => { paused = true; },
-    resumeGame: () => { paused = false; lastTime = undefined; },
   };
 }

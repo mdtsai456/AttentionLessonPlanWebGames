@@ -214,10 +214,7 @@ def fetch_students(school: str | None = None, connection: Any = None) -> list[di
         return list(cursor.fetchall())
 
 
-# 參照資料：場域與老師名錄。
-
-
-# 帳號與密碼登入，見 docs/adr/0004-teacher-student-password-login.md。
+# 帳號與密碼登入，見 ../docs/adr/0004-teacher-student-password-login.md。
 
 
 def fetch_teacher_by_account(account: str, connection: Any = None) -> dict[str, Any] | None:
@@ -280,7 +277,7 @@ def fetch_student_accounts(school: str) -> list[dict[str, Any]]:
 
 
 def fetch_login_session(token: str) -> dict[str, Any] | None:
-    """查詢登入 token。不存在時，回傳 None，由 router 轉為 401，不區分過期狀態。
+    """查詢登入 token。不存在時，回傳 None，由 deps.get_current_identity 轉為 401，不區分過期狀態。
 
     用 token_digest(token) 查（表裡只存雜湊）；回傳的欄位不含 token。
     老師的登入一起帶出 teacher_name、teacher_school，每次請求不必再查一次 teacher 表（#192）；
