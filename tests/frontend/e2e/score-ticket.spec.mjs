@@ -40,13 +40,11 @@ test('替別的學生埋沒有票的待送成績：那位學生登入後補送�
   const writes = await recordWrites(page);
   await openSelectWith(page, STUDENT, {
     webgame_pending_1: score('1140908_EFT', crypto.randomUUID()),
-    dccs_pending_1: score('lesson_DCCS', crypto.randomUUID()),
+    webgame_pending_2: score('lesson_DCCS', crypto.randomUUID()),
   });
   await expect.poll(() => sessionsOf(writes).length).toBe(2);
-  await expect.poll(() => stored(page, 'webgame_rejected_')).toHaveLength(1);
-  await expect.poll(() => stored(page, 'dccs_rejected_')).toHaveLength(1);
+  await expect.poll(() => stored(page, 'webgame_rejected_')).toHaveLength(2);
   expect(await stored(page, 'webgame_pending_')).toEqual([]);
-  expect(await stored(page, 'dccs_pending_')).toEqual([]);
   await expect(page.locator('#unsent-notice')).toContainText('這台電腦有 2 筆成績沒有存進系統，請告訴老師。');
   expect(sessionsOf(writes)).toHaveLength(2);
 });

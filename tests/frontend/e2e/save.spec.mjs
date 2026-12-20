@@ -5,9 +5,9 @@ import { STUDENT, loginAs, recordWrites } from "./helpers.mjs";
 const RESULT = { score: 3, wrong: 1, accuracy: 75, duration: 1000, stage: 3, levelAccuracy: "", avgReactionMs: 500, questionCount: 4, aimRatio: 0.5, focusMs: 500 };
 
 // 直接呼叫各遊戲的存檔函式。中場與全部完成時，皆使用此函式存檔。
-// DAT_single 的存檔器在 startGame() 才建立，且須等素材預載完成。測試也等到開局後再呼叫。
+// DAT_single 的 submissionId 在 startGame() 才產生，且須等素材預載完成。測試也等到開局後再呼叫。
 const GAMES = [
-  { name: "DAT_single", page: "DAT/single.html", save: "window.saveGameDataToBackend", started: "typeof saver !== 'undefined' && !!saver" },
+  { name: "DAT_single", page: "DAT/single.html", save: "window.saveGameDataToBackend", started: "typeof playId !== 'undefined' && playId !== ''" },
   { name: "EFT_single", page: "EFT/single.html", save: "window.EFTSingle?.saveGameDataToBackend" },
   { name: "TGame_single", page: "TGame/single.html", save: "window.submitResult" },
   { name: "IM_single", page: "IM/single.html", save: "window.submitResult" },
@@ -36,15 +36,16 @@ async function openGameAndSave(page, game, session) {
 for (const game of GAMES) {
   test(`${game.name}：學生登入時照常送出，payload 是登入學生`, async ({ page }) => {
     const { writes } = await openGameAndSave(page, game, STUDENT);
-    expect(writes).toHaveLength(1);
-    expect(writes[0].method).toBe("POST");
-    expect(writes[0].headers.authorization).toMatch(/^Bearer student-token\./);
-    expect(writes[0].url).toMatch(/\/api\/sessions$/);
-    expect(writes[0].body.data).toMatchObject({ grade: "G9", caseId: "S99", school: "TEST", currentDay: 3, mode: "single" });
+    // 只看送出的成績：沒有這一局的成績票時後端退回，頁面接著回報被退回的成績（/api/sessions/rejections，#139）。
+    const sessions = writes.filter((write) => /\/api\/sessions$/.test(write.url));
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0].method).toBe("POST");
+    expect(sessions[0].headers.authorization).toMatch(/^Bearer student-token\./);
+    expect(sessions[0].body.data).toMatchObject({ grade: "G9", caseId: "S99", school: "TEST", currentDay: 3, mode: "single" });
     // 後端要求整數毫秒；null 或缺漏會回 422（測試的假伺服器一律回 201，這裡要自己檢查）。
-    expect(Number.isInteger(writes[0].body.data.startTime)).toBe(true);
-    expect(Number.isInteger(writes[0].body.data.endTime)).toBe(true);
-    expect(writes[0].body.data.endTime).toBeGreaterThanOrEqual(writes[0].body.data.startTime);
+    expect(Number.isInteger(sessions[0].body.data.startTime)).toBe(true);
+    expect(Number.isInteger(sessions[0].body.data.endTime)).toBe(true);
+    expect(sessions[0].body.data.endTime).toBeGreaterThanOrEqual(sessions[0].body.data.startTime);
   });
 
   test(`${game.name}：換一位學生登入時用那位的身分與第幾天`, async ({ page }) => {
@@ -53,7 +54,9 @@ for (const game of GAMES) {
       mode: "single",
       logins: [{ token: "alternate-token", account: "S0077", currentDay: 2 }],
     });
-    expect(writes).toHaveLength(1);
-    expect(writes[0].body.data).toMatchObject({ grade: "G8", caseId: "S77", school: "T2", currentDay: 2 });
+    // 只看送出的成績：沒有這一局的成績票時後端退回，頁面接著回報被退回的成績（/api/sessions/rejections，#139）。
+    const sessions = writes.filter((write) => /\/api\/sessions$/.test(write.url));
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0].body.data).toMatchObject({ grade: "G8", caseId: "S77", school: "T2", currentDay: 2 });
   });
 }

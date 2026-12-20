@@ -2,11 +2,9 @@
 // 用 routeOverride 模擬後端報表（/api/students/{key}/report）。openGame 登入的課次是 1。
 import { describe, test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { GameDriver, RESULT_RE, startStaticServer, launchBrowser, openGame, leaveDialog } from './helpers.js';
+import { GameDriver, RESULT_RE, startStaticServer, launchBrowser, openGame, leaveDialog, pendingScores, waitPosts, waitSaved } from './helpers.js';
 import { expectNoErrors } from './expect.js';
 
-const SAVED = '成績已儲存';
-const FAILED = '成績儲存失敗，請重試';
 const V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const KEYS = { single: ['G1_S03'], double: ['G1_S01', 'G1_S02'] };
 const TOKENS = { G1_S01: 'student-S01', G1_S02: 'student-S02', G1_S03: 'student-S03' };
@@ -61,15 +59,6 @@ async function assertStage(session, game, stage, label) {
   for (const round of await rounds(session, game)) assert.match(round, new RegExp(`第 ${stage} / 6 關`), label);
 }
 
-async function waitStatus(session, game, text) {
-  const selectors = (game === 'double' ? [0, 1] : [0]).map((p) => selector(game, 'save-status', p));
-  await session.driver.waitFor(
-    ({ selectors, text }) => selectors.every((s) => document.querySelector(s)?.textContent === text),
-    text,
-    { arg: { selectors, text }, maxMs: 30000 },
-  );
-}
-
 // 從第 4 關打到第 6 關結束：每關 6 題，共 18 題全部答對。
 async function playSecondHalf(session, game) {
   for (let i = 0; i < 18; i++) await session.driver.playQuestion('correct', 'correct');
@@ -121,7 +110,7 @@ describe('動物追擊令後半那一局', () => {
         assert.equal(progress, '50', '進度條從 50% 開始');
 
         await playSecondHalf(session, game);
-        await waitStatus(session, game, SAVED);
+        await waitSaved(session, KEYS[game].length);
         assertSecondHalfPosts(session.sessionPosts, game);
         if (game === 'double') {
           const midBreakShown = await session.page.evaluate(() => window.__qa.feedback.flat().some((t) => t.startsWith('第 3 關已結束')));
@@ -160,11 +149,9 @@ describe('動物追擊令後半那一局', () => {
       const session = await openGame(browser, server.origin, { game, routeOverride });
       try {
         await playSecondHalf(session, game);
-        await session.driver.waitFor(
-          ({ s, text }) => document.querySelector(s)?.textContent === text,
-          FAILED,
-          { arg: { s: selector(game, 'save-status'), text: FAILED }, maxMs: 30000 },
-        );
+        await waitPosts(session, KEYS[game].length);
+        await session.driver.waitFor(() => Object.keys(localStorage).filter((key) => key.startsWith('webgame_pending_')).length === 1, '沒存好的 stage 6 留在這台電腦');
+        assert.equal((await pendingScores(session.page))[0].data.caseId, failing);
         const count = session.sessionPosts.length;
         assert.equal(count, KEYS[game].length);
         // 打完六關按「離開」不再確認
@@ -250,7 +237,7 @@ describe('動物追擊令後半那一局', () => {
       assert.deepEqual([...reportRequests].sort(), ['G1_S01', 'G1_S02']);
       await assertStage(session, 'double', 4);
       await playSecondHalf(session, 'double');
-      await waitStatus(session, 'double', SAVED);
+      await waitSaved(session, 2);
       assertSecondHalfPosts(session.sessionPosts, 'double');
       expectNoErrors(session);
     } finally { await session.context.close(); }

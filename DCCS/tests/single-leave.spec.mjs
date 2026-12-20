@@ -13,6 +13,7 @@ import {
   leaveDialog,
   pendingResults,
   reachBreak,
+  saveFailedDialog,
   recordNativeDialogs,
   pressAllValveKeys,
   recordLobbyNavigations,
@@ -123,7 +124,7 @@ test.describe('單人版 離開：先確認，確定後才存檔', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('第 3 關後確定離開但後端不回應：遊戲暫停中送出仍會在 15 秒後逾時，暫存成績並回大廳', async ({ page }) => {
+  test('第 3 關後確定離開但後端不回應：遊戲暫停中送出仍會在 10 秒後逾時，提示成績還沒存好，先離開時暫存成績', async ({ page }) => {
     const { posts, pageErrors } = await setup(page, 'single', { hang: true });
     await reachBreak(page, 'single');
     await continueAfterBreak(page);
@@ -132,9 +133,13 @@ test.describe('單人版 離開：先確認，確定後才存檔', () => {
     await page.locator('#leave-btn').click();
     await answerLeave(page, 'leave');
     // 逾時計時器若用遊戲時鐘（確定離開後暫停），就永遠等不到逾時、卡在這頁。
-    await expect(page).toHaveURL(/\/Select\/index\.html/, { timeout: 25_000 });
-
+    // 中場送的第 3 關還在等：同一關正在送就等那一次，不另送。
+    await expect(saveFailedDialog(page)).toBeVisible({ timeout: 25_000 });
+    // 選遊戲頁載入時會替登入的學生補送，要在離開這頁之前數。
     expect(posts).toHaveLength(1);
+    await saveFailedDialog(page).getByRole('button', { name: '先離開，之後補送', exact: true }).click();
+    await expect(page).toHaveURL(/\/Select\/index\.html/, { timeout: 15_000 });
+
     const pending = await pendingResults(page);
     expect(pending).toHaveLength(1);
     expect(stat(pending[0], 'stage')).toBe(3);

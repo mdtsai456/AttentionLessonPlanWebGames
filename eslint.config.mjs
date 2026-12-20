@@ -48,10 +48,9 @@ const pageGlobals = {
   showStageClear: 'readonly',
   // shared/fireworks.js
   showFireworks: 'readonly',
-  // shared/dat-assets.js、shared/dat-questions.js、shared/dat-save.js
+  // shared/dat-assets.js、shared/dat-questions.js
   DatAssets: 'readonly',
   DatQuestions: 'readonly',
-  DatSave: 'readonly',
   // DAT/assets/animals/rabbit-hit-mask.js（頂層 const，不在 window 上）
   RABBIT_HIT_MASK: 'readonly',
   // shared/tgame-support.js

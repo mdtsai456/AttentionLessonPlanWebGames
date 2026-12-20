@@ -46,8 +46,9 @@ function api({
   const auth = {
     active,
     mode,
-    players: () => bodies.map((body, index) => ({ ...body, token: ['one', 'two'][index] })),
-    // 真的 invalidate 會清掉登入、導回登入頁：之後不再是驗證過的登入。
+    // 真的 players() 在 invalidate 之後是空陣列（登入清掉了）。
+    players: () => (invalidated ? [] : bodies.map((body, index) => ({ ...body, token: ['one', 'two'][index] }))),
+    // 真的 invalidate 會清掉登入、導回登入頁：之後不再是驗證過的登入，也不是重新驗證中。
     invalidate() { invalidated = true; auth.active = false; },
   };
   const events = new EventTarget();
@@ -61,6 +62,7 @@ function api({
     addEventListener: events.addEventListener.bind(events),
     removeEventListener: events.removeEventListener.bind(events),
     dispatchEvent: events.dispatchEvent.bind(events),
+    Event,
   };
   vm.runInNewContext(API_BASE, { window });
   vm.runInNewContext(API, {

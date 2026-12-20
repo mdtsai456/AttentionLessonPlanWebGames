@@ -103,7 +103,8 @@ export async function setup(page, mode, submitOptions = {}) {
       await route.abort();
       return;
     }
-    await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+    // 後端收下成績一律回 201（WebGameOutbox.submit 只把 201 當成存好）。
+    await route.fulfill({ status: 201, contentType: 'application/json', body: '{"sessionId":1}' });
   });
 
   return { posts, pageErrors, releaseSubmit, tickets };
@@ -193,6 +194,11 @@ export async function reachBreak(page, mode) {
 }
 
 /** 頁面內的離開確認框（shared/leave-confirm.js）。 */
+/** 存檔失敗時的「成績還沒存好」（shared/leave-confirm.js 的 saveBeforeLeave）。 */
+export function saveFailedDialog(page) {
+  return page.getByRole('alertdialog', { name: '成績還沒存好' });
+}
+
 export function leaveDialog(page) {
   return page.getByRole('dialog', { name: '確定要離開嗎？' });
 }
@@ -293,9 +299,9 @@ export async function pressAllValveKeys(page) {
   }
 }
 
-/** localStorage 裡等著重送的 DCCS 成績。 */
+/** localStorage 裡等著重送的成績（shared/score-outbox.js 的 webgame_pending_*）。 */
 export function pendingResults(page) {
   return page.evaluate(() => Object.keys(localStorage)
-    .filter((key) => key.startsWith('dccs_pending_'))
+    .filter((key) => key.startsWith('webgame_pending_'))
     .map((key) => JSON.parse(localStorage.getItem(key))));
 }

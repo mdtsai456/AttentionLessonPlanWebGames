@@ -89,7 +89,7 @@ test('EFT 單人：離開時存檔失敗會提示，再試一次成功才回選�
 
 // #125 第 1 項：後端明確拒絕（422）和網路問題要顯示不同的訊息。
 test('EFT 單人：後端回 422 時說系統沒有收下、請告訴老師，不說網路不穩；500 才說網路不穩', async ({ page }) => {
-  const { control } = await openEft(page, 'reject');
+  const { control } = await openEft(page, 'fail');
   await eftRunStages(page, 1, 3);
   await expect(page.locator('#mid-break-modal')).toBeVisible();
   await expect.poll(() => control.attempts.length).toBe(1);
@@ -98,21 +98,25 @@ test('EFT 單人：後端回 422 時說系統沒有收下、請告訴老師，�
 
   await confirmLeave(page);
   await expect(failedDialog(page)).toBeVisible();
+  await expect(failedDialog(page)).toContainText('可能是網路不穩');
+  await expect(failedDialog(page).getByRole('button', { name: '先離開，之後補送', exact: true })).toBeVisible();
+
+  // 換成 422 再試：訊息跟著這一次的原因走。
+  control.mode = 'reject';
+  await retryButton(page).click();
   await expect(failedDialog(page)).toContainText('系統沒有收下這筆成績');
   await expect(failedDialog(page)).toContainText('請告訴老師');
   await expect(failedDialog(page)).not.toContainText('網路不穩');
   await expect(failedDialog(page).getByRole('button', { name: '先離開', exact: true })).toBeVisible();
 
-  // 換成 500 再試：訊息跟著這一次的原因走。
-  control.mode = 'fail';
+  // 被拒的關卡再試一次也不會成功，所以不再送（#187）：訊息不變，也沒有多一次請求。
+  const attempts = control.attempts.length;
   await retryButton(page).click();
-  await expect(failedDialog(page)).toContainText('可能是網路不穩');
-  await expect(failedDialog(page).getByRole('button', { name: '先離開，之後補送', exact: true })).toBeVisible();
+  await expect(retryButton(page)).toBeEnabled();
+  await expect(failedDialog(page)).toContainText('系統沒有收下這筆成績');
+  expect(control.attempts).toHaveLength(attempts);
 
   // 被拒的成績有留底，離開後不會丟。
-  control.mode = 'reject';
-  await retryButton(page).click();
-  await expect(failedDialog(page)).toContainText('系統沒有收下這筆成績');
   await failedDialog(page).getByRole('button', { name: '先離開', exact: true }).click();
   await page.waitForURL('**/Select/index.html');
   await expect(page.locator('#unsent-notice')).toContainText('這台電腦有 1 筆成績');

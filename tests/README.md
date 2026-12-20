@@ -53,7 +53,7 @@ npm test
 - `unit/score-ticket.test.mjs`、`e2e/score-ticket.spec.mjs`：開局預取票、存檔時附票或限時補拿（`shared/api.js`）；別人埋的沒票暫存、抄來別局的票都被退回，同一位學生改天在同一台電腦登入照樣補送成功，開局拿票失敗時存檔再拿一次。
 - `e2e/unload-guard.spec.mjs`：遊戲進行中關分頁先跳瀏覽器的離開詢問；頁面內確認離開、打完六關、登入被清掉（逾時、別的分頁登出）時不問。動物追擊令、賽道攔截自己的離開詢問也一樣。成績還在送時（選遊戲頁、漂浮泡泡單人與指令出擊打完第 6 關、動物追擊令單人結束後）關分頁照樣會問，送完才不問（#145）。
 - `e2e/leave-save-retry.spec.mjs`：漂浮泡泡、指令出擊離開時存檔失敗或後端 10 秒沒回應，會提示並可再試一次，或先離開、之後補送。
-- `unit/score-outbox.test.mjs`、`e2e/score-outbox.spec.mjs`：送不出去的成績留在 localStorage 之後補送（`shared/score-outbox.js`）：失敗後重新載入補送同一個 `submissionId`、別的學生的不送、雙人成績等雙人登入、永久拒絕移到 rejected 不擋後面、四款單人遊戲與漂浮泡泡雙人送失敗時有留底。#145：送出前就先留底、請求還在路上時已在 localStorage；送出期間有 `webgame_sending_` 標記，補送（這一頁、別的分頁）不會同時送同一筆，標記過期或頁面關掉（`pagehide`）就不算數；補送途中同一局換成較高關卡時不會把它刪掉；送出期間交給 `trackSave`。
+- `unit/score-outbox.test.mjs`、`e2e/score-outbox.spec.mjs`：送不出去的成績留在 localStorage 之後補送（`shared/score-outbox.js`）：失敗後重新載入補送同一個 `submissionId`、別的學生的不送、雙人成績等雙人登入、永久拒絕移到 rejected 不擋後面、四款單人遊戲與漂浮泡泡雙人送失敗時有留底。#145：送出前就先留底、請求還在路上時已在 localStorage；送出期間有 `webgame_sending_` 標記，補送（這一頁、別的分頁）不會同時送同一筆，標記過期或頁面關掉（`pagehide`）就不算數；補送途中同一局換成較高關卡時不會把它刪掉；送出期間交給 `trackSave`。#187：賽道攔截也改走這裡，它原本自己的 `DCCS_single/tests/client.spec.mjs` 刪掉，值得留的（被退回的回應本文讀不完時限時放棄）移到 `unit/score-outbox.test.mjs`；`e2e/outbox.spec.mjs`（選遊戲頁替賽道攔截補送 `dccs_pending_*`）一起刪掉。`score-outbox.js` 比 `api.js` 先載入時，等 `api.js` 發出 `webgame:api-ready` 才做載入時的補送（#187）。
 - `e2e/unsent-scores.spec.mjs`：選遊戲頁列出被後端退回（只列登入學生自己的）與待補送的成績（含賽道攔截、別的學生、雙人的），可查看並下載；#139：被退回的成績回報給後端（只報自己的、報過不再報），「清除被退回的成績」先確認、只刪自己的；補送被 422 退回後提醒會出現；別的分頁正在送的、載入時補送還沒結束的不列；別的分頁改動時提醒跟著更新。`e2e/leave-save-retry.spec.mjs` 另有一則確認 422 與 500 顯示不同的訊息。
 - `e2e/teacher-rejected-scores.spec.mjs`：老師平台的「被退回的成績」（#139）：列出學生、遊戲、天數與原因，沒有時整區不顯示、後端沒有這支 API（404）時也不顯示，其他失敗顯示錯誤可重新整理；「已處理」後那一列消失；這一筆已不存在（404）也當成完成；重新整理還在讀時按「已處理」，等那次讀完再重讀，不會又畫出剛處理的那一列。
 - `unit/second-half.test.mjs`、`e2e/*-second-half.spec.mjs`：同一個課次已完成前半時從第 4 關開始（`shared/second-half.js`）。#150：先等載入時的補送結束（最多 3 秒）才查報表，第 3 關成績還在這台電腦時不會又從第 1 關開始；補送失敗或太久照常查，查報表的 5 秒從這時才算。
@@ -67,7 +67,7 @@ npm test
 
 ## 動物追擊令
 
-`unit/` 與 `e2e/` 涵蓋彩蛋規則、完整六關、桌面鍵鼠、素材容錯與存檔狀態。
+`unit/` 與 `e2e/` 涵蓋彩蛋規則、完整六關、桌面鍵鼠、素材容錯與存檔。
 
 ```bash
 cd tests
@@ -137,19 +137,18 @@ npm run test:e2e
 ### 完整流程與穩定性
 
 - `unit/dat-assets.test.js`：素材 URL 篩選、API/body/圖片逾時回退及取消舊圖片請求；跨來源圖片先設 `crossOrigin` 再設 `src`、畫面元素用同樣的 CORS 模式、CORS 失敗改用一般載入；查不到素材的原因交給素材紀錄器，`trackImage` 的元素只記真的換上的圖（#154）。
-- `unit/dat-save.test.js`：同關卡去重、成功才標記、人工重試保留原始成績；成績帶 UUID v4 的 `data.submissionId`，重送沿用同一個 body，不同紀錄、新的一局是新的 id；有 submissionId 時未知結果可由重試或再存一次（離開）重送，沒有時維持不重送；剛等到逾時結果的排隊存檔不立刻重送；中場紀錄未知時六關成績仍送出、可重試；較高關卡已送過時不再送較低的檢查點（已儲存視為完成，未知或失敗改重送較高那筆）；逾時用原生計時器 `WebGameTimers`；有 `WebGameOutbox` 時經過它送出；後端明確拒絕（422、409）的不重送、不給重試，再存一次（離開、回大廳）直接放行、可以再玩一次，一般的 500 仍要重試。
-- `e2e/dat-lifecycle.test.js`：單／雙人練習轉正式、完整六關及第二局、雙人共同編號更新、已存成績離開不重送、HTTP 500 人工重試、網路中斷與逾時（不自動重送；可按重試或打完後按離開，用同一個 submissionId 重送後回選遊戲頁）；每筆成績帶 UUID v4 的 submissionId，第二局換新的。
-- `e2e/dat-checkpoint.test.js`：第三關回大廳存檔失敗時保留中場；重試成功後離開不重送已存成績。
+- `e2e/dat-lifecycle.test.js`：單／雙人練習轉正式、完整六關及第二局、雙人共同編號更新、已存成績離開不重送；第 6 關 500 時按「再玩一次」先重送、沒存好就提示「成績還沒存好」，再試一次只重送沒存好的那一筆、存好才開新局；網路中斷與逾時不自動重送，成績留在這台電腦（同一局一筆），打完按離開用同一個 submissionId 重送後回選遊戲頁；每筆成績帶 UUID v4 的 submissionId，第二局換新的。存檔走 `WebGameOutbox.submit`（#187），同一局去重、逾時用原生計時器、被拒不重送的細節在 `tests/frontend/unit/score-outbox.test.mjs`。
+- `e2e/dat-checkpoint.test.js`：中場自動送的第 3 關失敗時留在這台電腦、不提示；按返回大廳用同一筆重送，已存好的伙伴不重送。
 - `e2e/dat-assets.test.js`：素材 API 懸置／錯誤／壞 JSON、首張及變身圖片 404、圖片懸置、重玩取消舊動畫。確認備援圖片可見且有實際尺寸。成績的 `data.assets`：打到中場帶看過的上傳圖、雙人各記各的、素材 API 逾時記 `asset-timeout`、首張 404 記 `image-failed`（#154）。
 - `e2e/dat-double-image-retention.test.js`：兔子升級為貓後，下一張圖片404／逾時與之後誤按紅光都保留貓；使用實際貓圖片並確認可見及自然尺寸。
 - `e2e/dat-single-image-retention.test.js`：單人版同上情境，升級圖片失敗保留貓。
 - `e2e/dat-stats.test.js`：平均反應時間只算有按鍵的題目；第 4 關離開時第 3 關檢查點只含前三關 18 題、時長停在第 3 關結束。
 - `e2e/dat-second-half.test.js`：用 `routeOverride` 模擬報表。這個課次只完成前半時從第 4 關開始、進度 50%、不出現中場，打完每人只送一筆 stage 6（`levelAccuracy` 3 個值、18 題、新的 submissionId，雙人兩位共用）；第 4、5 關離開什麼都不送；stage 6 送失敗後離開照舊重送；「再玩一次」從第 1 關、不再查報表；已有 stage 6、沒有紀錄、雙人只有一人完成前半都從第 1 關；練習不查報表，雙人練習完按「進入正式遊戲」才查。
-- `e2e/dat-double-save-retry.test.js`：雙人六關成績第一次 500、重試成功後，「離開」與「返回遊戲大廳」都能回選遊戲頁。
+- `e2e/dat-double-save-retry.test.js`：雙人六關成績只有一位第一次 500 時，「離開」與「返回遊戲大廳」都先重送那一位（已存好的不重送），存好才回選遊戲頁。
 - `e2e/dat-leave-confirm.test.js`：按「離開」先出現頁面內確認框；按「繼續遊戲」或 Esc 不送成績、遊戲繼續、焦點離開「離開」鈕；確定後才送第 3 關檢查點並回選遊戲頁。
 - 所有 E2E 都記錄瀏覽器原生對話框（`session.dialogs`）並一律取消；離開、回大廳的測試要求沒有任何原生的離開詢問。
 - `e2e/dat-hit-mask.test.js`：命中遮罩跟著目前的動物圖（鳥圖透明處不算命中），本機兔子維持原遮罩；跨來源有 `Access-Control-Allow-Origin: *` 的上傳圖照遮罩判定；沒有 CORS 的跨來源圖（另一個埠號的本機伺服器，因為 `route.fulfill` 會自動補 CORS 標頭）仍顯示原圖、只算中央圓。
-- `e2e/dat-leave-save.test.js`：確定離開後遊戲維持暫停：存檔慢（1.5 秒）時不往下打、不多送，存好才導頁；存檔沒回應時暫停中仍會在 10 秒逾時、顯示未確認並恢復遊戲；逾時後再按離開用同一個 submissionId 重送、重送 500 留在頁面、再按一次成功才導頁；存檔期間按作答鍵、點作答鈕、方向鍵都不改變分數與準心；存檔失敗留在頁面並恢復遊戲。
+- `e2e/dat-leave-save.test.js`：確定離開後遊戲維持暫停：存檔慢（1.5 秒）時不往下打、不多送，存好才導頁；存檔沒回應時暫停中仍會在 10 秒逾時，提示「成績還沒存好」（遊戲維持暫停），先離開時成績留在這台電腦；逾時後再試一次用同一個 submissionId 重送、重送 500 再提示、再試一次成功才導頁；存檔 500 時提示、先離開成績留著；存檔期間按作答鍵、點作答鈕、方向鍵都不改變分數與狀態。
 - `e2e/dat-slow-network.test.js`：每個請求晚 100 毫秒（真實時間）時，單／雙人照常載入、用學生上傳的圖、照報表從第 4 關開始、可以作答；直接存一次檔成績照樣送到、不記 `asset-timeout`。
 - `e2e/dat-controls.test.js`：**不修改命中幾何**，驗證實際鍵盤瞄準、滑鼠方向鈕按住／放開、失焦清鍵與同題連按只判定一次；另有單人真實時鐘與 requestAnimationFrame 測試。
 

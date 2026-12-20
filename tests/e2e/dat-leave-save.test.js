@@ -1,9 +1,10 @@
 // 確定離開後遊戲時鐘維持暫停（review R3）：存檢查點期間遊戲不能往下打、不能多送一筆；
-// 存檔的逾時要用原生計時器，否則暫停中的請求永遠等不到逾時；
-// 存檔沒成功、學生留在頁面時要解除暫停，遊戲照常繼續。
+// 存檔的逾時要用原生計時器，否則暫停中的請求永遠等不到逾時。
+// 存檔沒成功時和另外四款遊戲一樣提示「成績還沒存好」（shared/leave-confirm.js 的 saveBeforeLeave，#187）：
+// 可再試一次（同一筆重送），或先離開（成績已留在這台電腦，之後補送）。提示期間遊戲維持暫停。
 import { describe, test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startStaticServer, launchBrowser, openGame, leaveDialog } from './helpers.js';
+import { startStaticServer, launchBrowser, openGame, leaveDialog, failedDialog, pendingScores, waitPosts } from './helpers.js';
 
 const stageOf = (post) => post.data.stats.find((stat) => stat.apiname === 'DAT_stage').value;
 const isSessionPost = (request) => /\/api\/sessions$/.test(new URL(request.url()).pathname) && request.method() === 'POST';
@@ -93,7 +94,7 @@ describe('確定離開後的存檔與暫停', () => {
       } finally { await session.context.close(); }
     });
 
-    test(`${game}：存檔沒回應時，暫停中仍會逾時，顯示未確認並恢復遊戲`, async () => {
+    test(`${game}：存檔沒回應時，暫停中仍會逾時，提示成績還沒存好；先離開時成績留在這台電腦`, async () => {
       const session = await openGame(browser, server.origin, { game, routeOverride: sessionRoute('hang') });
       session.page.setDefaultTimeout(8000);
       try {
@@ -104,11 +105,21 @@ describe('確定離開後的存檔與暫停', () => {
         assert.equal(await session.page.evaluate(() => window.WebGameRuntime.paused), true);
         // 存檔逾時 10 秒；用的是原生計時器，遊戲暫停時照樣會到
         await session.page.clock.runFor(2000);
-        await session.page.locator('#checkpoint-save-status').filter({ hasText: '存檔結果未確認' }).waitFor();
-        assert.ok(session.page.url().includes(`DAT/${game}.html`), '結果不明時留在遊戲頁');
-        assert.equal(await session.page.evaluate(() => window.WebGameRuntime.paused), false, '留在頁面時遊戲恢復');
-        await session.driver.playQuestion('correct', 'correct');
+        const dialog = failedDialog(session.page);
+        await dialog.waitFor();
+        assert.match(await dialog.textContent(), /可能是網路不穩/);
+        assert.ok(session.page.url().includes(`DAT/${game}.html`), '提示時留在遊戲頁');
+        assert.equal(await session.page.evaluate(() => window.WebGameRuntime.paused), true, '提示時遊戲維持暫停');
         assert.equal(session.sessionPosts.length, players * 2, '不自動重送檢查點');
+
+        await dialog.getByRole('button', { name: '先離開，之後補送', exact: true }).click();
+        await session.page.waitForURL('**/Select/index.html');
+        const kept = await pendingScores(session.page);
+        assert.equal(kept.length, players, '每位玩家的第 3 關都留在這台電腦');
+        for (const payload of kept) {
+          assert.equal(stageOf(payload), 3);
+          assert.match(payload.data.submissionId, V4);
+        }
         assert.deepEqual(session.dialogs, []);
         assert.deepEqual(session.pageErrors, []);
       } finally { await session.context.close(); }
@@ -143,39 +154,34 @@ describe('確定離開後的存檔與暫停', () => {
       } finally { await session.context.close(); }
     });
 
-    test(`${game}：檢查點逾時後再按離開，用同一個 submissionId 重送；重送失敗留在頁面，再按一次成功才回選遊戲頁（#42）`, async () => {
+    test(`${game}：檢查點逾時後提示成績還沒存好，再試一次用同一個 submissionId 重送；又失敗再提示，存好才回選遊戲頁（#42）`, async () => {
       const session = await openGame(browser, server.origin, { game, routeOverride: sequenceRoute([MIDWAY_FAILS, 'hang', 500, 201]) });
       session.page.setDefaultTimeout(8000);
-      const dialog = leaveDialog(session.page);
-      const leave = async () => {
-        await session.page.locator('#leave-btn').click();
-        await dialog.getByRole('button', { name: '離開', exact: true }).click();
-        await dialog.waitFor({ state: 'detached' });
-      };
+      const dialog = failedDialog(session.page);
+      const retry = () => dialog.getByRole('button', { name: '再試一次', exact: true }).click();
       try {
         await confirmLeaveAtStage4(session, game);
-        // 第一次：逾時，結果不明，留在頁面；重試鈕可按（重送不會多一筆）
+        // 第一次：逾時，提示成績還沒存好，留在頁面、遊戲維持暫停
         await session.page.clock.runFor(11000);
-        await session.page.locator('#checkpoint-save-status').filter({ hasText: '存檔結果未確認' }).waitFor();
-        await session.page.locator('#checkpoint-retry-save').waitFor({ state: 'visible' });
+        await dialog.waitFor();
         assert.equal(session.sessionPosts.length, players * 2);
-        assert.equal(await session.page.evaluate(() => window.WebGameRuntime.paused), false);
+        assert.equal(await session.page.evaluate(() => window.WebGameRuntime.paused), true);
 
-        // 第二次：按離開→確定，自動重送同一筆，伺服器回 500 → 留在頁面、遊戲恢復
-        await leave();
-        await session.page.locator('#checkpoint-save-status').filter({ hasText: '成績儲存失敗' }).waitFor();
+        // 第二次：再試一次，重送同一筆，伺服器回 500 → 再提示
+        await retry();
+        await waitPosts(session, players * 3);
+        await dialog.waitFor();
         assert.equal(session.sessionPosts.length, players * 3);
         assert.ok(session.page.url().includes(`DAT/${game}.html`), '重送失敗留在遊戲頁');
-        assert.equal(await session.page.evaluate(() => window.WebGameRuntime.paused), false, '重送失敗後遊戲恢復');
-        await session.driver.playQuestion('correct', 'correct');
+        assert.equal(await session.page.evaluate(() => window.WebGameRuntime.paused), true, '提示時遊戲維持暫停');
 
-        // 第三次：再按離開→確定，重送成功才回選遊戲頁
-        await leave();
+        // 第三次：再試一次，重送成功才回選遊戲頁
+        await retry();
         await session.page.waitForURL('**/Select/index.html');
         assert.equal(session.sessionPosts.length, players * 4);
         for (const caseId of new Set(session.sessionPosts.map((post) => post.data.caseId))) {
           const posts = session.sessionPosts.filter((post) => post.data.caseId === caseId);
-          // 中場那一筆加上離開時的三次重送，都是同一筆。
+          // 中場那一筆加上離開時的三次送出，都是同一筆。
           assert.equal(posts.length, 4);
           assert.match(posts[0].data.submissionId, V4);
           for (const post of posts) {
@@ -192,17 +198,19 @@ describe('確定離開後的存檔與暫停', () => {
       } finally { await session.context.close(); }
     });
 
-    test(`${game}：確定離開後存檔失敗，留在頁面並恢復遊戲`, async () => {
+    test(`${game}：確定離開後存檔失敗，提示成績還沒存好；先離開時成績留在這台電腦`, async () => {
       const session = await openGame(browser, server.origin, { game, routeOverride: sessionRoute('fail') });
       session.page.setDefaultTimeout(8000);
       try {
         await confirmLeaveAtStage4(session, game);
-        await session.page.locator('#checkpoint-retry-save').waitFor({ state: 'visible' });
-        assert.ok(session.page.url().includes(`DAT/${game}.html`), '存檔失敗留在遊戲頁');
-        assert.equal(await session.page.evaluate(() => window.WebGameRuntime.paused), false, '存檔失敗後遊戲恢復');
-        assert.equal(await session.page.locator('#leave-btn').isEnabled(), true);
-        await session.driver.playQuestion('correct', 'correct');
+        const dialog = failedDialog(session.page);
+        await dialog.waitFor();
+        assert.ok(session.page.url().includes(`DAT/${game}.html`), '提示時留在遊戲頁');
+        assert.equal(await session.page.evaluate(() => window.WebGameRuntime.paused), true, '提示時遊戲維持暫停');
         assert.equal(session.sessionPosts.length, players * 2);
+        await dialog.getByRole('button', { name: '先離開，之後補送', exact: true }).click();
+        await session.page.waitForURL('**/Select/index.html');
+        assert.deepEqual((await pendingScores(session.page)).map(stageOf), Array(players).fill(3));
         assert.deepEqual(session.dialogs, []);
         assert.deepEqual(session.pageErrors, []);
       } finally { await session.context.close(); }

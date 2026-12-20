@@ -1,13 +1,12 @@
 // 完整生命週期與存檔契約測試。openGame 攔截所有外部流量。
+// 存檔走 shared/score-outbox.js 的 WebGameOutbox.submit，離開與再玩一次前用 saveBeforeLeave（#187）。
 import { describe, test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { GameDriver, RESULT_RE, startStaticServer, launchBrowser, openGame, leaveDialog } from './helpers.js';
+import {
+  GameDriver, RESULT_RE, startStaticServer, launchBrowser, openGame, leaveDialog, failedDialog, pendingScores, waitPosts, waitSaved,
+} from './helpers.js';
 import { expectNoErrors } from './expect.js';
 
-const SAVED = '成績已儲存';
-const FAILED = '成績儲存失敗，請重試';
-const SAVING = '儲存中…';
-const UNKNOWN = '存檔結果未確認，請按重試（不會重複記錄）';
 const V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const selector = (game, id, p = 0) => game === 'single' ? `#${id}` : `.player-${p + 1} [data-ui="${id}"]`;
 const isSessionPost = (request, url) => request.method() === 'POST' && new URL(url).pathname.endsWith('/api/sessions');
@@ -20,15 +19,6 @@ async function fulfillSession(route, status = 201) {
     headers: { 'Access-Control-Allow-Origin': '*' },
     body: JSON.stringify(status === 201 ? { sessionId: 'lifecycle-test' } : { detail: '測試存檔失敗' }),
   });
-}
-
-async function waitStatus(session, game, text, players = game === 'double' ? [0, 1] : [0]) {
-  await session.driver.waitFor(
-    ({ selectors, text }) => selectors.every((s) => document.querySelector(s)?.textContent === text),
-    text,
-    { arg: { selectors: players.map((p) => selector(game, 'save-status', p)), text }, maxMs: 30000 },
-  );
-  for (const p of players) assert.equal(await session.page.locator(selector(game, 'save-status', p)).isVisible(), true, `P${p + 1} 存檔提示必須實際可見`);
 }
 
 async function resetDriver(session, game) {
@@ -109,12 +99,6 @@ async function assertReset(session, game) {
   }
 }
 
-async function assertReplayRetainsResult(session, game) {
-  await session.page.evaluate((s) => document.querySelector(s).click(), selector(game, 'restart'));
-  const resultVisible = await session.page.evaluate((s) => !document.querySelector(s).hidden, selector(game, 'results'));
-  assert.equal(resultVisible, true, '未存成績尚未解決前重玩必須保留結果');
-}
-
 describe('動物追擊令完整流程與存檔錯誤', () => {
   let server;
   let browser;
@@ -141,7 +125,7 @@ describe('動物追擊令完整流程與存檔錯誤', () => {
         }
         if (game === 'single') session.driver = new GameDriver(session.page, game, [0]);
         await completeSixStages(session, game);
-        await waitStatus(session, game, SAVED);
+        await waitSaved(session, game === 'double' ? 4 : 2);
         assertPayloads(session.sessionPosts, game);
 
         // 六關成績已儲存後，離開直接返回選單，不再詢問。導覽回傳 204，讓頁面留在原地，接著測試重玩。
@@ -166,7 +150,7 @@ describe('動物追擊令完整流程與存檔錯誤', () => {
           await session.page.evaluate((s) => document.querySelector(s).dispatchEvent(new MouseEvent('click', { bubbles: true })), selector(game, 'restart', 1));
           assert.deepEqual(await session.page.locator('[data-ui="score"]').allTextContents(), scoresBeforeStaleClick);
           await completeSixStages(session, game, 35);
-          await waitStatus(session, game, SAVED);
+          await waitSaved(session, 8);
           assertPayloads(session.sessionPosts.slice(4), game);
           assert.notEqual(session.sessionPosts[4].data.submissionId, firstRound, '第二局是新的 submissionId');
           assert.equal(new Set(session.sessionPosts.map((post) => post.data.submissionId)).size, 2, '兩局各一個 submissionId');
@@ -175,7 +159,7 @@ describe('動物追擊令完整流程與存檔錯誤', () => {
           await assertReset(session, game);
         } else {
           await completeSixStages(session, game);
-          await waitStatus(session, game, SAVED);
+          await waitSaved(session, 4);
           assertPayloads(session.sessionPosts.slice(2), game);
           assert.ok(session.sessionPosts[2].data.startTime > session.sessionPosts[0].data.startTime, '第二局有新的開始時間');
           assert.notEqual(session.sessionPosts[2].data.submissionId, session.sessionPosts[0].data.submissionId, '第二局是新的 submissionId');
@@ -184,59 +168,55 @@ describe('動物追擊令完整流程與存檔錯誤', () => {
       } finally { await session.context.close(); }
     });
 
-    test(`${game}：HTTP 500 可人工重試、連按只送一次、成功後重玩`, async () => {
-      let retryRoute;
-      let notifyRetry;
-      const retryArrived = new Promise((resolve) => { notifyRetry = resolve; });
+    // 打完時第 6 關存檔失敗：成績留在這台電腦；按「再玩一次」先重送，沒存好就提示「成績還沒存好」，
+    // 和另外四款遊戲一樣可以再試一次（只重送沒存好的那位，用同一筆），存好才開新局。
+    test(`${game}：第 6 關存檔 500，按再玩一次時提示成績還沒存好；再試一次只重送沒存好的那一筆，存好才開新局`, async () => {
+      const failing = game === 'single' ? 'S03' : 'S01';
+      // 打完時送的那次與按「再玩一次」時重送的那次都回 500，再試一次才成功。
+      let failures = 2;
       const session = await openGame(browser, server.origin, {
         game,
-        routeOverride: async ({ route, request, url, sessionPosts }) => {
+        routeOverride: async ({ route, request, url }) => {
           if (!isSessionPost(request, url)) return false;
           const body = request.postDataJSON();
-          // 中場先送的第 3 關照常成功；第一次送的第 6 關回 500，之後 P1 的重試卡住由測試放行。
-          if (stageOf(body) === 3) { await fulfillSession(route); return true; }
-          const count = sessionPosts.filter((post) => post.data.caseId === body.data.caseId && stageOf(post) === 6).length;
-          if (count === 1) await fulfillSession(route, 500);
-          else if (request.postDataJSON().data.caseId === (game === 'single' ? 'S03' : 'S01')) { retryRoute = route; notifyRetry(); }
-          else await fulfillSession(route);
+          if (stageOf(body) === 6 && body.data.caseId === failing && failures > 0) {
+            failures -= 1;
+            await fulfillSession(route, 500);
+          } else {
+            await fulfillSession(route);
+          }
           return true;
         },
       });
       try {
+        const players = game === 'double' ? 2 : 1;
         await completeSixStages(session, game);
-        await waitStatus(session, game, FAILED);
-        const original = structuredClone(session.sessionPosts.find((post) => post.data.caseId === (game === 'single' ? 'S03' : 'S01') && stageOf(post) === 6));
-        await assertReplayRetainsResult(session, game);
-        assert.equal(session.sessionPosts.length, game === 'double' ? 4 : 2);
-        await session.page.evaluate((s) => { const button = document.querySelector(s); button.click(); button.click(); button.click(); }, selector(game, 'retry-save'));
-        let retryDeadline;
-        try {
-          await Promise.race([
-            retryArrived,
-            new Promise((_, reject) => { retryDeadline = setTimeout(() => reject(new Error('人工重試未送出 API 請求')), 5000); }),
-          ]);
-        } finally { clearTimeout(retryDeadline); }
-        await waitStatus(session, game, SAVING, [0]);
-        await assertReplayRetainsResult(session, game);
-        assert.equal(session.sessionPosts.length, game === 'double' ? 5 : 3, '連按重試不得產生並行寫入');
-        assert.deepEqual(session.sessionPosts.at(-1), original, '重試保留原成績與時間戳');
-        await fulfillSession(retryRoute);
-        await waitStatus(session, game, SAVED, [0]);
-        if (game === 'double') {
-          await assertReplayRetainsResult(session, game);
-          await session.page.locator(selector(game, 'retry-save', 1)).click();
-          await waitStatus(session, game, SAVED);
-        }
+        await waitPosts(session, players * 2);
+        await session.driver.waitFor(() => Object.keys(localStorage).filter((key) => key.startsWith('webgame_pending_')).length === 1, '沒存好的第 6 關留在這台電腦');
+        const original = structuredClone(session.sessionPosts.find((post) => post.data.caseId === failing && stageOf(post) === 6));
+
         await session.page.locator(selector(game, 'restart')).click();
+        const dialog = failedDialog(session.page);
+        await dialog.waitFor();
+        assert.match(await dialog.textContent(), /可能是網路不穩/);
+        assert.equal(session.sessionPosts.length, players * 2 + 1, '只重送沒存好的那一筆');
+        assert.equal(await session.page.locator(selector(game, 'results')).isVisible(), true, '還沒存好前不開新局');
+
+        await dialog.getByRole('button', { name: '再試一次', exact: true }).click();
         await assertReset(session, game);
+        assert.equal(session.sessionPosts.length, players * 2 + 2);
+        for (const post of session.sessionPosts.slice(players * 2)) {
+          assert.deepEqual(post, original, '重送同一筆（同一個 submissionId、同樣內容）');
+        }
+        assert.deepEqual(await pendingScores(session.page), []);
         assert.deepEqual(session.pageErrors, [], '預期 HTTP 錯誤不應造成未處理例外');
       } finally { await session.context.close(); }
     });
 
-    // #42：結果不明不會自己重送；成績帶 submissionId，重送不會多一筆，所以可以重試，
-    // 打完六關按「離開」也會用同一個 submissionId 再送一次，成功才回選遊戲頁。
+    // #42：連不上或沒回應時不自動重送；成績留在這台電腦、帶 submissionId，重送不會多一筆。
+    // 打完六關按「離開」用同一個 submissionId 再送一次，存好才回選遊戲頁。
     for (const failure of ['abort', 'timeout']) {
-      test(`${game}：${failure} 結果未確認，不自動重送；${failure === 'abort' ? '按重試' : '按離開'}用同一個 submissionId 重送後可以離開`, async () => {
+      test(`${game}：${failure} 時不自動重送；打完按離開用同一個 submissionId 重送，存好才回選遊戲頁`, async () => {
         let serverBack = false;
         const session = await openGame(browser, server.origin, {
           game,
@@ -244,35 +224,26 @@ describe('動物追擊令完整流程與存檔錯誤', () => {
             if (!isSessionPost(request, url)) return false;
             if (serverBack) await fulfillSession(route);
             else if (failure === 'abort') await route.abort('failed');
-            // timeout 情況不完成路由回應，讓 fetch 的逾時處理應對未知的寫入結果。
+            // timeout 情況不回應，讓存檔逾時（WebGameApi.SAVE_TIMEOUT_MS，原生計時器）。
             return true;
           },
         });
         try {
-          await completeSixStages(session, game);
-          await waitStatus(session, game, UNKNOWN);
-          // 中場的第 3 關與打完的第 6 關都結果不明。
           const players = game === 'double' ? 2 : 1;
+          await completeSixStages(session, game);
+          // 中場的第 3 關與打完的第 6 關都沒存好。
+          await waitPosts(session, players * 2);
+          // 時間推進一分鐘後仍無自動重送。
+          await session.page.clock.runFor(60000);
           const count = session.sessionPosts.length;
           assert.equal(count, players * 2);
-          const retryAvailable = await session.page.evaluate((selectors) => selectors.every((s) => {
-            const button = document.querySelector(s);
-            return button && !button.hidden && !button.disabled;
-          }), (game === 'double' ? [0, 1] : [0]).map((p) => selector(game, 'retry-save', p)));
-          assert.equal(retryAvailable, true, '結果未知時可以重試（同一個 submissionId 不會重複寫入）');
-          await assertReplayRetainsResult(session, game);
-          // 時間推進一分鐘後仍無自動重送，並持續顯示可供確認的成績。
-          await session.page.clock.runFor(60000);
-          assert.equal(session.sessionPosts.length, count);
-          await waitStatus(session, game, UNKNOWN);
+          // 同一局只留一筆（關卡較高的第 6 關），帶這一局的 submissionId。
+          const kept = await pendingScores(session.page);
+          assert.deepEqual(kept.map(stageOf), Array(players).fill(6));
+          for (const payload of kept) assert.match(payload.data.submissionId, V4);
 
           serverBack = true;
-          if (failure === 'abort') {
-            for (const p of game === 'double' ? [0, 1] : [0]) await session.page.locator(selector(game, 'retry-save', p)).click();
-            await waitStatus(session, game, SAVED);
-            assert.equal(session.sessionPosts.length, count + players);
-          }
-          // 打完六關按離開：不再確認；未存好的成績用同一個 submissionId 再送一次，成功才導頁
+          // 打完六關按離開：不再確認；沒存好的成績用同一個 submissionId 再送一次，存好才導頁
           await session.page.locator('#leave-btn').click();
           await session.page.waitForURL('**/Select/index.html', { timeout: 5000 });
           // 只重送第 6 關：它和中場的第 3 關是同一個 submissionId，後端會以第 6 關為準。
@@ -283,6 +254,7 @@ describe('動物追擊令完整流程與存檔錯誤', () => {
             assert.match(posts[0].data.submissionId, V4);
             assert.deepEqual(posts[1], posts[0], `${caseId} 重送同一筆（同一個 submissionId、同樣內容）`);
           }
+          assert.equal(await leaveDialog(session.page).count(), 0);
           assert.deepEqual(session.dialogs, []);
           assert.deepEqual(session.pageErrors, []);
         } finally { await session.context.close(); }

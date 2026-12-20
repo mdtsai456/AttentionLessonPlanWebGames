@@ -524,14 +524,3 @@ button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
-
-.save-notice {
-  position: fixed;
-  bottom: 1rem;
-  left: 1rem;
-  max-width: calc(100vw - 2rem);
-  padding: 1rem;
-  border: 2px solid #65462f;
-  background: #fff8e8;
-  z-index: 10000;
-}
