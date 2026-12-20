@@ -1,7 +1,7 @@
 -- 2026-12-20：刪掉真實遊玩從來不寫的舊欄位（#195）。
 --
 -- 用 root 對 AttentionLessonPlan 與 AttentionLessonPlan_test 各執行一次，先建備份。
--- 上線順序見 backend/docs/database-schema.md「2026-12-20：刪掉沒在用的欄位」。
+-- 上線順序見 backend/docs/database-schema.md「2026-12-20：存 DCCS 細項、刪掉沒在用的欄位」。
 -- 可以重複執行：欄位已經不在時不會出錯。
 -- 刪掉的欄位不能再出現在 backend/tests/schema.sql（tests/test_migrations.py 會檢查）。
 --
