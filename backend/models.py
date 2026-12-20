@@ -88,7 +88,7 @@ class StudentListItem(BaseModel):
 
 
 class StudentListResponse(BaseModel):
-    school: str | None = None  # 回顯查詢參數；未指定時為 None
+    school: str | None = None  # 一律是登入老師的場域；查詢沒帶 school 時也會填上
     studentCount: int
     students: list[StudentListItem] = Field(default_factory=list)
 
@@ -233,7 +233,7 @@ class GameAssets(BaseModel):
 
 
 class StudentAssetsResponse(BaseModel):
-    """結構同素材服務的回應，但不含 studentId（登入帳號不放進 GET 回應）。"""
+    """結構同素材服務的回應，但沒有帳號欄位（不轉 studentId）。網址路徑是素材服務給的，裡面有學生自己的帳號。"""
 
     # 這次有沒有向素材服務查成功。False：沒設定、連不上、回錯誤或學生沒有登入帳號。
     # 前端靠它分辨「老師沒上傳」和「素材服務出錯而改用內建圖片」，記進成績（#154）。

@@ -28,9 +28,7 @@ uv run python seed_directory.py --prod   # → DB_NAME 的正式庫
 
 8 個場域字串（`school` 表主鍵）已定案（`KMU`、`NTHU-01`…`NTHU-07`，見
 [`docs/school-directory.md`](docs/school-directory.md)）；顯示名稱與老師姓名仍是佔位，廠商給正式資料後
-改 `seed_directory.py` 的常數、重跑即可。設計見
-[`docs/superpowers/specs/2026-09-08-teacher-directory-login-design.md`](docs/superpowers/specs/2026-09-08-teacher-directory-login-design.md)
-（**注意**：該文件的「無密碼」章節已被 ADR-0004 推翻，場域字串定案等其餘內容仍有效）。
+改 `seed_directory.py` 的常數、重跑即可。
 
 ## 開發
 

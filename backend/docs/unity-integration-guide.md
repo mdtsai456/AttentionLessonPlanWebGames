@@ -7,8 +7,7 @@ API（`POST /api/sessions`）送回中介平台。
   回報被退回的成績（`POST /api/sessions/rejections`）的欄位、狀態碼與規則以這份為準，本專案的網頁版遊戲也照這份送。
   登入等其他端點的欄位以 [`frontend-integration-guide.md`](frontend-integration-guide.md) 為準；
   完整端點清單以 [`backend-reference.md`](backend-reference.md) §1 為準。
-- 對應設計：[`specs/2026-09-08-single-vs-double-player-mode-design.md`](superpowers/specs/2026-09-08-single-vs-double-player-mode-design.md)、
-  [ADR-0008 成績開局票](adr/0008-score-ticket.md)
+- 對應設計：[ADR-0008 成績開局票](adr/0008-score-ticket.md)
 - 契約狀態：**已在正式站生效**。Railway 的 `webgames` 服務在 `main` 合併後自動部署，學生 token、`submissionId`、
   成績開局票的規則都已在 `main`。還沒升級的 Unity build 送來的成績會被拒、不寫入（見 §4），Unity 要先升級再送。
 
