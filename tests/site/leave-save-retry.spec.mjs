@@ -3,12 +3,11 @@
 // 勇闖迷宮的同一組情境在 tests/tgame/leave.spec.mjs。
 /* global passStage, state -- IM/app.js 的頂層變數與函式，在 page.evaluate 裡讀 */
 import { test, expect } from '@playwright/test';
-import { DOUBLE, STUDENT, loginAs, recordWrites } from '../support/helpers.mjs';
+import { DOUBLE, STUDENT, loginAs, recordWrites, saveFailedDialog as failedDialog } from '../support/helpers.mjs';
 
 const STAGE_RUN_MS = 65_000;
 
 const leaveDialog = (page) => page.getByRole('dialog', { name: '確定要離開嗎？' });
-const failedDialog = (page) => page.getByRole('alertdialog', { name: '成績還沒存好' });
 const retryButton = (page) => failedDialog(page).getByRole('button', { name: '再試一次', exact: true });
 const sessionsOf = (writes) => writes.filter((request) => /\/api\/sessions$/.test(request.url));
 const stat = (body, name) => body.data.stats.find((item) => item.apiname.endsWith(`_${name}`))?.value;

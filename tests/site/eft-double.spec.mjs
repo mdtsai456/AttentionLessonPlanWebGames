@@ -1,7 +1,7 @@
 // 漂浮泡泡雙人：存檔時機、重複送出、中場離開、startTime。
 // 用 page.clock 快轉關卡時間；兩位玩家都不作答，每關固定 5 題逾時算錯。
 import { test, expect } from '@playwright/test';
-import { DOUBLE, loginAs, recordWrites, waitForPageScripts } from '../support/helpers.mjs';
+import { DOUBLE, loginAs, recordWrites, saveFailedDialog, waitForPageScripts } from '../support/helpers.mjs';
 
 // 一關 60 秒，最後一題回饋最晚 60.5 秒結束；多留幾秒確保兩人都停在過關畫面。
 const STAGE_RUN_MS = 65_000;
@@ -268,7 +268,7 @@ test('伺服器明確拒絕（400）的檢查點，下次存檔不再重送，�
   await page.click('#mid-continue');
   await page.click('#leave-btn');
   await leaveDialog(page).getByRole('button', { name: '離開', exact: true }).click();
-  const failed = page.getByRole('alertdialog', { name: '成績還沒存好' });
+  const failed = saveFailedDialog(page);
   await expect(failed).toContainText('系統沒有收下這筆成績');
   await failed.getByRole('button', { name: '先離開', exact: true }).click();
   await page.waitForURL('**/Select/index.html');

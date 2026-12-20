@@ -3,6 +3,7 @@
 /* global DEFAULT_STAGE_RULES, levelItemIds, makeQuestion, session, stageRules, state -- TGame 頁面的頂層變數與函式，在 page.evaluate 裡讀 */
 import assert from 'node:assert/strict';
 import { test, until } from './helpers.mjs';
+import { saveFailedDialog } from '../support/helpers.mjs';
 for(const game of ['single','double']){
   const lobby=game==='single'?'#btn-lobby':'#mid-lobby';
   const next=game==='single'?'#btn-next-stage':'#mid-continue';
@@ -197,7 +198,7 @@ for(const game of ['single','double']){
       await t.toMidBreak();await until(t,()=>failed.length===saveCount,'中場應自動送第 3 關');
       await t.page.click(next);await t.ready();
       await t.page.click('#leave-btn');await confirmBox(t).waitFor({state:'visible',timeout:2000});await go(t).click();
-      const box=t.page.getByRole('alertdialog',{name:'成績還沒存好'});
+      const box=saveFailedDialog(t.page);
       await box.waitFor({state:'visible',timeout:5000});
       assert.ok(t.page.url().includes(`/TGame/${game}.html`),'存檔失敗時應留在遊戲頁');
       assert.equal(t.saves.length,0,'還沒有存好的成績');
@@ -225,7 +226,7 @@ for(const game of ['single','double']){
       });
       await t.toMidBreak();await until(t,()=>sent.length===saveCount,'中場應自動送第 3 關');
       await t.page.click(lobby);await t.advance(5000);
-      const box=t.page.getByRole('alertdialog',{name:'成績還沒存好'});
+      const box=saveFailedDialog(t.page);
       assert.equal(await box.isVisible(),false,'10 秒內還在等後端');
       assert.ok(t.page.url().includes(`/TGame/${game}.html`));
       await t.advance(5200);await box.waitFor({state:'visible',timeout:5000});
@@ -248,7 +249,7 @@ for(const game of ['single','double']){
       await t.page.locator('#result').waitFor({state:'visible',timeout:5000});
       await until(t,()=>failed.length===saveCount,'打完應自動送第 6 關');
       await t.page.click('#replay-btn');
-      const box=t.page.getByRole('alertdialog',{name:'成績還沒存好'});
+      const box=saveFailedDialog(t.page);
       await box.waitFor({state:'visible',timeout:5000});
       assert.equal(await t.page.locator('#result').isVisible(),true,'還沒存好不得開新局');
       allow=true;

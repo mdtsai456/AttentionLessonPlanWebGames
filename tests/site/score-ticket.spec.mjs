@@ -1,7 +1,7 @@
 // 成績開局票（#147）：別人在這台電腦埋的待送成績送不進去；同一位學生改天在這台電腦登入，補送照常。
 // 假後端（server.mjs、recordWrites）只收本人這一局的票（tests/support/ticket.mjs）。
 import { test, expect } from '@playwright/test';
-import { STUDENT, loginAs, recordWrites, waitForPageScripts } from '../support/helpers.mjs';
+import { STUDENT, loginAs, recordWrites, saveFailedDialog, waitForPageScripts } from '../support/helpers.mjs';
 import { fakeTicket } from '../support/ticket.mjs';
 
 const MINE = { grade: 'G9', caseId: 'S99', school: 'TEST' };
@@ -11,7 +11,6 @@ const ALTERNATE = { role: 'student', mode: 'single', logins: [{ token: 'alternat
 const sessionsOf = (writes) => writes.filter((request) => /\/api\/sessions$/.test(request.url));
 const stored = (page, prefix) => page.evaluate((keyPrefix) => Object.keys(localStorage)
   .filter((key) => key.startsWith(keyPrefix)).sort().map((key) => JSON.parse(localStorage.getItem(key))), prefix);
-const failedDialog = (page) => page.getByRole('alertdialog', { name: '成績還沒存好' });
 
 function score(lessonId, submissionId, extra = {}) {
   return {
@@ -107,7 +106,7 @@ test('漂浮泡泡：存檔時網路斷掉，別人登入不送，本人再登�
   expect(attempts[0].ticket).toBe(kept.ticket);
 
   await page.click('#btn-lobby');
-  await failedDialog(page).getByRole('button', { name: '先離開，之後補送', exact: true }).click();
+  await saveFailedDialog(page).getByRole('button', { name: '先離開，之後補送', exact: true }).click();
   await page.waitForURL('**/Select/index.html');
   expect(sessionsOf(writes)).toHaveLength(0);
 
@@ -209,7 +208,7 @@ test('斷線後才開的局（再玩一次）：用頁面載入時預拿的票�
   expect(kept.ticket).toBe(fakeTicket(MINE, 'EFT', submissionId));
 
   await page.click('#btn-lobby');
-  await failedDialog(page).getByRole('button', { name: '先離開，之後補送', exact: true }).click();
+  await saveFailedDialog(page).getByRole('button', { name: '先離開，之後補送', exact: true }).click();
   await page.waitForURL('**/Select/index.html');
 
   // 網路回來，學生再進選遊戲頁：補送帶的是預拿的那張票，後端收下。
@@ -237,7 +236,7 @@ test('拿不到票時：離開詢問不說之後補送；網路回來後背景�
   expect(kept.ticket).toBeUndefined();
 
   await page.click('#btn-lobby');
-  const dialog = failedDialog(page);
+  const dialog = saveFailedDialog(page);
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('button', { name: '先離開，之後補送', exact: true })).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: '先離開', exact: true })).toBeVisible();

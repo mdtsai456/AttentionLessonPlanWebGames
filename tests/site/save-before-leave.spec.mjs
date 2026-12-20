@@ -1,9 +1,9 @@
 // shared/leave-confirm.js 的 saveBeforeLeave 搭配真的 shared/score-outbox.js：
 // 「成績已經先留在這台電腦」要看的是這一次存檔的成績，不是這位學生的任何一筆待送（#187 錯誤 3）。
 import { test, expect } from '@playwright/test';
+import { saveFailedDialog as failedDialog } from '../support/helpers.mjs';
 
 const ME = { grade: 'G1', caseId: 'S01', school: 'A' };
-const failedDialog = (page) => page.getByRole('alertdialog', { name: '成績還沒存好' });
 
 function score(submissionId, stage) {
   return { lessonId: '1140908_EFT', data: { ...ME, mode: 'single', submissionId, stats: [{ apiname: 'EFT_stage', value: stage }] } };
