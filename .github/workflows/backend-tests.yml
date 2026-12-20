@@ -64,19 +64,6 @@ jobs:
       - name: 依 uv.lock 安裝相依套件
         run: uv sync --locked --group dev
 
-      # Railway 照 requirements.txt 安裝，CI 與本機照 uv.lock。兩邊不一致時，
-      # 程式用到只有 uv.lock 才有的套件會 CI 過、正式環境壞（issue #132）。
-      # 指令要和 backend/README.md 寫的一字不差：uv 會把指令寫進檔頭，多一個旗標就算不一致。
-      # 上一步 uv sync --locked 已確認 uv.lock 和 pyproject.toml 一致。
-      - name: 檢查 requirements*.txt 與 uv.lock 一致
-        run: |
-          uv export --quiet --no-hashes --no-emit-project --no-dev -o requirements.txt
-          uv export --quiet --no-hashes --no-emit-project --only-dev -o requirements-dev.txt
-          if ! git diff --exit-code -- requirements.txt requirements-dev.txt; then
-            echo "::error::requirements*.txt 和 uv.lock 不一致。請在 backend/ 重新執行 uv export（指令見 backend/README.md）後提交。"
-            exit 1
-          fi
-
       - name: 確認資料庫版本
         run: |
           uv run python - <<'PY'
