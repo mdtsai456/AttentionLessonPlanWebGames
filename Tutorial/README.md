@@ -10,8 +10,8 @@
 
 | 檔案 | 遊戲 | 接著前往 |
 | --- | --- | --- |
-| `DCCS_tutorial.html` | 賽道攔截・單人 | `DCCS_single/index.html` |
-| `DCCS_double_tutorial.html` | 賽道攔截・雙人 | `DCCS_double/index.html` |
+| `DCCS_tutorial.html` | 賽道攔截・單人 | `DCCS/single.html` |
+| `DCCS_double_tutorial.html` | 賽道攔截・雙人 | `DCCS/double.html` |
 | `DAT_tutorial.html` | 動物追擊令・單人 | `DAT_single/DAT_single.html` |
 | `DAT_double_tutorial.html` | 動物追擊令・雙人 | `DAT_double/DAT_double.html` |
 

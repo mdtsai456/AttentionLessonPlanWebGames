@@ -120,7 +120,7 @@ test('雙人登入兩位學生都會帶入', () => {
   const b = browser();
   loginIn(b.open({ page: 'Home' }), duo('s2-token'));
 
-  const tab = b.open({ page: 'DCCS_double' });
+  const tab = b.open({ page: 'DCCS' });
 
   assert.deepEqual(identityOf(tab), duo('s2-token'));
 });

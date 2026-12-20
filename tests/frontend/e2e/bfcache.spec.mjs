@@ -79,7 +79,7 @@ for (const loggedOut of [true, false]) {
     if (loggedOut) {
       await expect(page).toHaveURL(HOME_URL);
     } else {
-      await expect(page).toHaveURL(/\/DCCS_single\/index\.html$/);
+      await expect(page).toHaveURL(/\/DCCS\/single\.html$/);
       await expect(page.locator("#game-root canvas")).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.style.visibility)).not.toBe("hidden");
     }

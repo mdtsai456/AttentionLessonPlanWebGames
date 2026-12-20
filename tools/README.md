@@ -4,9 +4,9 @@
 
 ## build_manifest.py
 
-分別讀 `DCCS_single/` 與 `DCCS_double/` 的 `levels.json`，掃描各自的 `assets/`，寫出各自的 `manifest.json`。賽道攔截實際載入的是這份 manifest。
+讀 `DCCS/levels.json`，掃描 `DCCS/assets/`，寫出 `DCCS/manifest.json`。賽道攔截的單人頁與雙人頁實際載入的都是這份 manifest。
 
-單人與雙人各有自己的關卡表與素材，改了哪一邊都要重跑。
+改了關卡表或素材都要重跑，並把產生的 `manifest.json` 一起 commit。同樣的輸入每次產生的內容都相同；CI 會重跑一次，結果和 commit 裡的不同就失敗。
 
 在專案根目錄執行：
 

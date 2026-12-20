@@ -147,11 +147,11 @@ test('指令出擊：打完六關後關分頁不問', async ({ page }) => {
 const OWN_GUARD_GAMES = [
   { name: '動物追擊令單人', session: STUDENT, url: 'DAT_single/DAT_single.html?mode=game' },
   { name: '動物追擊令雙人', session: DOUBLE, url: 'DAT_double/DAT_double.html?mode=game' },
-  { name: '賽道攔截單人', session: STUDENT, url: 'DCCS_single/index.html' },
-  { name: '賽道攔截雙人', session: DOUBLE, url: 'DCCS_double/index.html' },
+  { name: '賽道攔截單人', session: STUDENT, url: 'DCCS/single.html' },
+  { name: '賽道攔截雙人', session: DOUBLE, url: 'DCCS/double.html' },
 ];
 
-/** 送一個 beforeunload：被 preventDefault 代表離開保護會跳詢問（同 DCCS_single/tests/helpers.mjs）。 */
+/** 送一個 beforeunload：被 preventDefault 代表離開保護會跳詢問（同 DCCS/tests/helpers.mjs）。 */
 const unloadBlocked = (page) => page.evaluate(() => {
   const event = new Event('beforeunload', { cancelable: true });
   window.dispatchEvent(event);

@@ -13,9 +13,8 @@ const MESSAGE = '已完成一半的遊玩進度';
 const MIDWAY_SOURCES = [
   'DAT_single/DAT_single.js',
   'DAT_double/DAT_double.html',
-  'DCCS_single/js/ui/overlays.js',
-  'DCCS_double/js/ui/overlays.js',
-  'DCCS_double/index.html',
+  'DCCS/js/ui/overlays.js',
+  'DCCS/double.html',
   'EFT/single.html',
   'EFT/double.html',
   'IM/single.html',
@@ -46,9 +45,7 @@ for (const file of MIDWAY_SOURCES.filter((f) => f !== 'IM/app.js')) {
 }
 
 test('整場結束的結算標題仍是「挑戰完成！」', () => {
-  for (const file of ['DCCS_single/js/ui/overlays.js', 'DCCS_double/js/ui/overlays.js']) {
-    assert.match(read(file), /dccs-overlay-result',\s*'<div class="dccs-level-badge">挑戰完成！<\/div>'/);
-  }
+  assert.match(read('DCCS/js/ui/overlays.js'), /dccs-overlay-result',\s*'<div class="dccs-level-badge">挑戰完成！<\/div>'/);
   assert.match(read('TGame/single.js'), /resultTitle\.textContent = "挑戰完成！"/);
   assert.match(read('IM/app.js'), /resultTitle\.textContent = "挑戰完成！"/);
 });
