@@ -115,3 +115,35 @@ jobs:
           name: ${{ matrix.project }}-test-results
           path: test-results
           retention-days: 7
+
+  # 暫時（#229）：在 CI 上把 bfcache 等待驗證的測試連跑 20 次，確認改用假時鐘後穩定；確認後拿掉這個工作。
+  bfcache-repeat:
+    name: 暫時：bfcache 等待驗證 ×20
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - run: npm ci
+
+      - name: 安裝 Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Playwright ×20
+        run: npx playwright test --project=site tests/site/bfcache.spec.mjs -g "等待後端驗證" --repeat-each=20
+
+      - name: 上傳失敗時的 trace
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bfcache-repeat-test-results
+          path: test-results
+          retention-days: 7
