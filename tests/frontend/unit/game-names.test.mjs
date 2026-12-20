@@ -10,11 +10,6 @@ const window = {};
 vm.runInNewContext(fs.readFileSync(`${SITE_ROOT}/shared/games.js`, 'utf8'), { window });
 const GAMES = window.WebGameGames;
 
-// 還沒搬進 <代號>/ 的遊戲（#189 一款一款搬，搬完一款刪一行）。
-const OLD_TUTORIALS = {
-  DCCS: 'Tutorial/DCCS_tutorial.html',
-};
-
 /** 讀出 HTML 的 <title>，去掉共同的前綴與「・遊戲說明」等後綴，只留遊戲名稱。 */
 function gameNameInTitle(path) {
   const html = fs.readFileSync(`${SITE_ROOT}/${path}`, 'utf8');
@@ -24,7 +19,7 @@ function gameNameInTitle(path) {
 
 for (const game of GAMES) {
   test(`${game.id} 的選單名稱和說明頁標題一致`, () => {
-    assert.equal(gameNameInTitle(OLD_TUTORIALS[game.id] || `${game.id}/tutorial.html`), game.name);
+    assert.equal(gameNameInTitle(`${game.id}/tutorial.html`), game.name);
   });
 }
 
