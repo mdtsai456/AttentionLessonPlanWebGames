@@ -34,6 +34,7 @@ CI 沒跑的：
 - 全站流程（#167）：測試在功能腳本還沒載完時就操作。`require-student.js` 驗證通過就先顯示頁面，之後才依序載入功能腳本；CI 上 `/auth/me` 比 `load` 事件晚回時，`page.goto` 返回時腳本還沒載完，按鍵沒人接，用預設原因的 `pause()` 也會被開局的 `resume()` 解除。開守門頁之後要先 `waitForPageScripts`（`e2e/helpers.mjs`），不要只等頁面可見、前面某支腳本的函式或固定秒數。同時修了 `require-student.js`：腳本還沒載完就離開、從 bfcache 回來時，前一次載入不會在重新驗證完成前讓遊戲繼續跑。
 - 賽道攔截：`asset-loading` 雙人版兩位玩家載同一張圖，瀏覽器有時合成一個請求、有時分開送，改成依「第幾次嘗試」判斷，不數請求總數；`single-leave`、`double-leave` 的 `watchedTracks is not iterable` 是延遲送出的成績送完、頁面已回大廳才檢查，改成先擋住送出。
 - 動物追擊令：`Execution context was destroyed` 是登入驗證的 5 秒逾時被假時鐘推到，頁面被導回登入頁；`helpers.js` 改成先等驗證通過才推進假時鐘。
+- 動物追擊令：`等待逾時：遊戲載入完成`、`等待 S03 的成績逾時`、後半局沒查到報表，都是假時鐘推得比網路快。頁面上等網路的逾時（素材清單、報表、圖片、成績）用假時鐘，`waitFor` 以前不管請求回來了沒照推，240 步在約 1 秒的真實時間就用完。現在推時鐘前先等頁面的請求回來（`GameDriver.tick`；`routeOverride` 處理了卻沒回應的請求算故意懸置，換頁前的請求和超過 3 秒沒結果的也不等），`e2e/dat-slow-network.test.js` 讓每個請求晚 100 毫秒來驗證。自己寫等待迴圈用 `session.driver.tick(ms)`；只有刻意快轉一段遊戲時間（例如存檔中快轉 9 秒）才直接 `page.clock.runFor`。
 
 再看到時好時壞的測試，要查原因修測試或遊戲，不要加回重試。賽道攔截失敗時 trace 會上傳成 `dccs-test-results`。
 
@@ -61,7 +62,7 @@ npm test
 - bfcache 的測試要用完整版 Chromium（`channel: chromium`）。電腦不准執行 Playwright 下載的 `chrome.exe`（啟動時出現 `spawn UNKNOWN`）時，設 `E2E_BFCACHE_CHANNEL=chrome` 改用已安裝的 Google Chrome。
 - 真實後端與 MariaDB 的瀏覽器檢查是 `LIVE_BASE_URL=http://127.0.0.1:19368 node live-check.mjs`。腳本只接受本機網址，會在資料庫寫入成績，只能接名稱結尾 `_test` 的測試庫。先備好測試帳號再啟動後端，做法見專案根目錄 README 的測試表，以及 [`../backend/README.md`](../backend/README.md) 的「測試庫登入帳號」：
   - 帳號是後端指派的 `S###`／`T###`，只收英數字（2026-12-18 起含其他字元的帳號一律當成不存在、回 401）。預設學生 `S001`、`S002`（雙人時兩位一起登入），老師 `T001`；老師要和兩位學生同一個場域，老師平台才看得到他們。
-  - 在 `backend/` 對測試庫跑 `uv run python seed_directory.py`（場域與老師）與 `uv run python seed.py`（清空後灌 18 位假學生，密碼都是 seed 的測試密碼 `test1234`，在剛建好的測試庫上 `S001`～`S006` 和 `T001` 都是 KMU；`seed.py` 清空用 `DELETE`，不會把編號歸零，重灌後學生帳號會接著上次的號碼，這時用下面的環境變數指定）。老師的密碼是 `seed_directory.py` 隨機產生的，用 `uv run python manage_passwords.py teacher KMU 吳老師 --ask` 重設（至少 8 個字）。
+  - 在 `backend/` 對測試庫跑 `uv run python import_roster.py schools tests/roster/schools.csv`、`uv run python import_roster.py teachers tests/roster/teachers.csv`（場域與老師）與 `uv run python seed.py`（清空後灌 18 位假學生，密碼都是 seed 的測試密碼 `test1234`，在剛建好的測試庫上 `S001`～`S006` 和 `T001` 都是 KMU；`seed.py` 清空用 `DELETE`，不會把編號歸零，重灌後學生帳號會接著上次的號碼，這時用下面的環境變數指定）。老師的密碼是 `import_roster.py` 隨機產生、匯入時印出的，也可以用 `uv run python manage_passwords.py teacher KMU 吳老師 --ask` 重設（至少 8 個字）。
   - 帳號編號或密碼不同時用環境變數指定：`LIVE_STUDENT1`、`LIVE_STUDENT2`、`LIVE_TEACHER`、`LIVE_STUDENT_PASSWORD`、`LIVE_TEACHER_PASSWORD`（密碼預設都是 `test1234`）。自己設的密碼不要寫進檔案，也不要直接打在指令上留在 shell 歷史，例如先 `read -rs LIVE_TEACHER_PASSWORD && export LIVE_TEACHER_PASSWORD`。
 
 ## 動物追擊令
@@ -124,7 +125,7 @@ npm run test:e2e
 測試環境的做法：
 
 - 內建靜態伺服器，不需要另外開 `python3 -m http.server`。
-- 使用 Playwright 假時鐘快轉時間，每題 10 秒的流程不必真的等待。
+- 使用 Playwright 假時鐘快轉時間，每題 10 秒的流程不必真的等待。推時鐘前先等頁面的請求回來，網路不佔遊戲時間。
 - 攔截所有對外請求：素材 API 回傳測試指定的清單，成績 API 只記錄、不會送出，報表 API 預設沒有紀錄（照舊從第 1 關開始），Google Fonts 回傳空內容。
 - 準心判定改為永遠對準動物（「沒瞄準」情境則改為永遠沒對準），讓結果只取決於作答。
 
@@ -144,6 +145,7 @@ npm run test:e2e
 - 所有 E2E 都記錄瀏覽器原生對話框（`session.dialogs`）並一律取消；離開、回大廳的測試要求沒有任何原生的離開詢問。
 - `e2e/dat-hit-mask.test.js`：命中遮罩跟著目前的動物圖（鳥圖透明處不算命中），本機兔子維持原遮罩；跨來源有 `Access-Control-Allow-Origin: *` 的上傳圖照遮罩判定；沒有 CORS 的跨來源圖（另一個埠號的本機伺服器，因為 `route.fulfill` 會自動補 CORS 標頭）仍顯示原圖、只算中央圓。
 - `e2e/dat-leave-save.test.js`：確定離開後遊戲維持暫停：存檔慢（1.5 秒）時不往下打、不多送，存好才導頁；存檔沒回應時暫停中仍會在 10 秒逾時，提示「成績還沒存好」（遊戲維持暫停），先離開時成績留在這台電腦；逾時後再試一次用同一個 submissionId 重送、重送 500 再提示、再試一次成功才導頁；存檔 500 時提示、先離開成績留著；存檔期間按作答鍵、點作答鈕、方向鍵都不改變分數與狀態。
+- `e2e/dat-slow-network.test.js`：每個請求晚 100 毫秒（真實時間）時，單／雙人照常載入、用學生上傳的圖、照報表從第 4 關開始、可以作答；直接存一次檔成績照樣送到、不記 `asset-timeout`。
 - `e2e/dat-controls.test.js`：**不修改命中幾何**，驗證實際鍵盤瞄準、滑鼠方向鈕按住／放開、失焦清鍵與同題連按只判定一次；另有單人真實時鐘與 requestAnimationFrame 測試。
 
 完整流程為可重現性使用假時鐘與固定命中；實際鍵鼠測試保留真實命中幾何。所有外部請求被攔截，不會把測試成績寫到正式庫。這些測試不代表已完成正式 API 或實體手柄驗收。
