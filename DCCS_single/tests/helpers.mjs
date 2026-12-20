@@ -51,8 +51,6 @@ export async function setup(page, mode, submitOptions = {}) {
       s.setItem('student2_token', 'token-2');
     }
     s.setItem('login_expires_at', String(Date.now() + 3600e3));
-    // 登入驗證改打同源，由下面的 route 回應，不需要真的後端。
-    window.API_BASE_URL = `${location.origin}/api`;
     window.DCCS_SUBMIT_URL = submitPath;
   }, { mode, submitPath: SUBMIT_PATH });
 
@@ -246,12 +244,12 @@ export function unloadGuardActive(page) {
 }
 
 /**
- * 頁面上 dccs.js 載入的 track.js 網址。版號要和 dccs.js 的 import 一致，
+ * 頁面上 dccs.js 載入的 track.js 網址。要和 dccs.js 的 import 完全一致，
  * 不然瀏覽器會載入另一份模組，改它的 prototype 觀察不到遊戲裡的 Track。
  * @param {'single' | 'double'} mode
  */
 export function trackModuleUrl(mode) {
-  return `/DCCS_${mode}/js/game/track.js?v=2`;
+  return `/DCCS_${mode}/js/game/track.js`;
 }
 
 /**

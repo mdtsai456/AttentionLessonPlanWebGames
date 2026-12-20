@@ -37,6 +37,9 @@ class RecordingCursor:
     def fetchone(self):
         return None
 
+    def fetchall(self):
+        return []
+
 
 class RecordingConnection:
     def __init__(self, cursor):
@@ -54,11 +57,11 @@ def cursor(monkeypatch):
     recording = RecordingCursor()
 
     @contextmanager
-    def fake_connection():
+    def fake_connection(**_):
         yield RecordingConnection(recording)
 
-    monkeypatch.setattr(writes, "get_write_connection", fake_connection)
-    monkeypatch.setattr(queries, "get_read_connection", fake_connection)
+    monkeypatch.setattr(writes, "get_connection", fake_connection)
+    monkeypatch.setattr(queries, "get_connection", fake_connection)
     return recording
 
 
@@ -79,16 +82,6 @@ def test_token_digest_is_sha256_hex_that_fits_the_column():
     assert len(digest) == 64  # login_session.token 是 varchar(64)，不用改 schema
     assert digest != token
     assert token_digest(token) == digest  # 同一個 token 每次算出一樣的值，才查得到
-
-
-def test_insert_stores_digest(cursor):
-    expires_at = datetime.now(timezone.utc) + timedelta(minutes=30)
-    writes.insert_login_session(TOKEN, "teacher", expires_at, teacher_id=1)
-
-    [(sql, params)] = token_calls(cursor)
-    assert sql.startswith("INSERT INTO login_session")
-    assert params[0] == DIGEST
-    assert_raw_token_never_sent(cursor)
 
 
 @pytest.mark.parametrize(
@@ -115,7 +108,7 @@ def test_extend_looks_up_digest(cursor):
     (update_sql, update_params), (select_sql, select_params) = token_calls(cursor)
     assert update_sql.startswith("UPDATE login_session")
     assert update_params[2] == DIGEST
-    assert select_sql.startswith("SELECT 1 FROM login_session")
+    assert select_sql.startswith("SELECT expires_at FROM login_session")
     assert select_params[0] == DIGEST
     assert_raw_token_never_sent(cursor)
 
@@ -132,4 +125,4 @@ def test_fetch_looks_up_digest_and_does_not_return_it(cursor):
     [(sql, params)] = token_calls(cursor)
     assert params == [DIGEST]
     # 回傳欄位不含 token：存的是雜湊，叫 token 會被誤當成能用的憑證。
-    assert sql.startswith("SELECT subject_type,")
+    assert sql.startswith("SELECT s.subject_type,")

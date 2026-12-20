@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 
+import pymysql
 import pytest
 from fastapi.testclient import TestClient
 
@@ -204,7 +205,7 @@ def test_too_many_logins_in_progress_is_503_and_not_a_password_failure(api, db, 
 
 def test_database_failure_is_a_generic_500(api, monkeypatch):
     def boom(school):
-        raise RuntimeError("Access denied for user 'app_ro'@'10.0.0.1'")
+        raise pymysql.OperationalError(1045, "Access denied for user 'app_ro'@'10.0.0.1'")
 
     monkeypatch.setattr(queries, "fetch_student_accounts", boom)
     response = call(api)

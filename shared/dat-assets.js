@@ -171,7 +171,7 @@
     const y = Math.floor((aimY - top) / size * MASK_SIZE);
     if (x < 0 || y < 0 || x >= MASK_SIZE || y >= MASK_SIZE) return false;
     if (isBundledRabbit(image)) {
-      return typeof RABBIT_HIT_MASK !== 'undefined' && RABBIT_HIT_MASK[y][x] === '1'; // eslint-disable-line no-undef
+      return typeof RABBIT_HIT_MASK !== 'undefined' && RABBIT_HIT_MASK[y][x] === '1';
     }
     const mask = imageHitMask(image);
     return Boolean(mask && mask[y * MASK_SIZE + x]);

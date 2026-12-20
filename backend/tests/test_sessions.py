@@ -218,9 +218,11 @@ def test_post_session_applies_reference_conversion_rules(write_calls):
                 "accuracy": 0.83,
                 "duration": 1.0,
                 "stage": 5,
+                "frameWrongCount": 99,
             },
             "mode": "single",
             "pair_id": None,
+            "day_limit": sessions.MAX_SESSIONS_PER_DAY_GAME,
         }
     ]
 
@@ -436,6 +438,96 @@ def test_post_session_rejects_non_finite_or_non_numeric_core_value(write_calls, 
     assert write_calls == []
 
 
+# DCCS 另送的細項（#195，DCCS_single/js/net/client.js）存進 dccs_result 的同名欄位。
+DCCS_DETAILS = {
+    "frameCorrectCount": 8,
+    "frameWrongCount": 1,
+    "categoryCorrectCount": 7,
+    "categoryWrongCount": 2,
+    "modelCorrectCount": 5,
+    "modelWrongCount": 0,
+    "levelsPlayed": "1,2,3",
+}
+
+
+def _with_dccs_details(payload: dict, **overrides) -> dict:
+    values = {**DCCS_DETAILS, **overrides}
+    payload["data"]["stats"] = [
+        stat for stat in payload["data"]["stats"] if stat["apiname"] != "DCCS_frameWrongCount"
+    ] + [{"apiname": f"DCCS_{name}", "value": value} for name, value in values.items()]
+    return payload
+
+
+def test_post_session_passes_dccs_details_to_writer(write_calls):
+    with TestClient(main.app) as client:
+        response = client.post("/api/sessions", json=with_ticket(_with_dccs_details(dccs_payload())))
+
+    assert response.status_code == 201
+    assert {name: write_calls[0]["stats"][name] for name in DCCS_DETAILS} == DCCS_DETAILS
+
+
+@pytest.mark.parametrize(
+    ("sent", "stored"),
+    [("3, 1,2", "1,2,3"), ([4, 5, 6], "4,5,6"), ("2,2", "2"), ("", None), (None, None)],
+)
+def test_post_session_normalizes_levels_played(write_calls, sent, stored):
+    payload = _with_dccs_details(dccs_payload(), levelsPlayed=sent)
+
+    with TestClient(main.app) as client:
+        response = client.post("/api/sessions", json=with_ticket(payload))
+
+    assert response.status_code == 201
+    assert write_calls[0]["stats"]["levelsPlayed"] == stored
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("frameWrongCount", -1),
+        ("modelCorrectCount", 1.5),
+        ("categoryWrongCount", "many"),
+        ("levelsPlayed", "0,1"),
+        ("levelsPlayed", "1,7"),
+        ("levelsPlayed", "1;2"),
+    ],
+)
+def test_post_session_rejects_malformed_dccs_detail(write_calls, name, value):
+    payload = _with_dccs_details(dccs_payload(), **{name: value})
+
+    with TestClient(main.app) as client:
+        response = client.post("/api/sessions", json=with_ticket(payload))
+
+    assert response.status_code == 400, response.text
+    assert f"DCCS_{name}" in response.json()["detail"]
+    assert write_calls == []
+
+
+def test_post_session_without_dccs_details_leaves_them_out(write_calls):
+    """沒送細項的 DCCS 成績（例如 Unity）照收，細項存 NULL。"""
+    payload = dccs_payload()
+    payload["data"]["stats"] = payload["data"]["stats"][:5]
+
+    with TestClient(main.app) as client:
+        response = client.post("/api/sessions", json=with_ticket(payload))
+
+    assert response.status_code == 201
+    assert not set(DCCS_DETAILS) & set(write_calls[0]["stats"])
+
+
+@pytest.mark.parametrize("game_name", ["DAT", "EFT", "IM", "TGame"])
+def test_post_session_ignores_dccs_details_for_other_games(write_calls, game_name):
+    payload = _with_dccs_details(dccs_payload())
+    payload["lessonId"] = f"lesson25_{game_name}"
+    for stat in payload["data"]["stats"]:
+        stat["apiname"] = stat["apiname"].replace("DCCS_", f"{game_name}_")
+
+    with TestClient(main.app) as client:
+        response = client.post("/api/sessions", json=with_ticket(payload))
+
+    assert response.status_code == 201
+    assert not set(DCCS_DETAILS) & set(write_calls[0]["stats"])
+
+
 @pytest.mark.parametrize("suffix", ["avgReactionMs", "aimRatio", "focusMs", "questionCount"])
 def test_post_session_rejects_infinite_optional_stat(write_calls, suffix):
     payload = dccs_payload()
@@ -515,7 +607,7 @@ def test_post_session_maps_write_errors_without_leaking_details(
 def test_post_session_writes_session_retrievable_by_existing_api(
     client, db, login_as_teacher
 ):
-    payload = dccs_payload()
+    payload = _with_dccs_details(dccs_payload())
     payload["data"]["startTime"] += 123
     payload["data"]["endTime"] += 456
 
@@ -524,21 +616,18 @@ def test_post_session_writes_session_retrievable_by_existing_api(
     assert post_response.status_code == 201
     session_id = post_response.json()["sessionId"]
     assert db.query(
-        """
-        SELECT correct_count, frameWrongCount
-        FROM dccs_result
-        WHERE uuid = %s
-        """,
+        f"SELECT correct_count, {', '.join(queries.DCCS_DETAIL_COLUMNS)} FROM dccs_result WHERE uuid = %s",
         [session_id],
-    ) == [{"correct_count": 10, "frameWrongCount": None}]
+    ) == [{"correct_count": 10, **DCCS_DETAILS}]
 
     # 成績由登入學生寫入，再登入同場域老師查詢。
     _, headers = login_as_teacher(school="測試場域")
     get_response = client.get(
-        "/api/students/G1_S03/sessions", params={"school": "測試場域"}, headers=headers
+        "/api/students/G1_S03/report", params={"school": "測試場域"}, headers=headers
     )
     assert get_response.status_code == 200
-    assert get_response.json()["sessions"] == [
+    records = get_response.json()["records"]
+    assert [{k: v for k, v in r.items() if k != "stats"} for r in records] == [
         {
             "sessionId": session_id,
             "gameType": "DCCS",
@@ -548,6 +637,7 @@ def test_post_session_writes_session_retrievable_by_existing_api(
             "endTime": "2026-07-01 03:46:00",
         }
     ]
+    assert records[0]["stats"]["correctCount"] == 10
 
 
 # 前端逾時後重送同一筆成績時帶同一個 submissionId。後端用「學生身分 + submissionId」
@@ -1038,44 +1128,22 @@ def test_post_session_double_mode_rejects_self_as_partner(write_calls):
     assert write_calls == []
 
 
-def test_post_session_rejects_new_play_once_day_game_limit_is_reached(write_calls, monkeypatch):
-    counted = []
+def test_post_session_rejects_new_play_once_day_game_limit_is_reached(monkeypatch):
+    limits = []
 
-    def full(*args):
-        counted.append(args)
-        return sessions.MAX_SESSIONS_PER_DAY_GAME, False
+    def full(**kwargs):
+        limits.append(kwargs["day_limit"])
+        raise sessions.writes.DayLimitReached
 
-    monkeypatch.setattr(queries, "count_day_game_sessions", full)
+    monkeypatch.setattr(sessions.writes, "insert_session_with_stats", full)
 
     with TestClient(main.app) as client:
         response = client.post("/api/sessions", json=with_ticket(dccs_payload()))
 
     # 409 而不是 429：DCCS 的補送佇列會一直重送 429，卡住後面的成績。
     assert response.status_code == 409
-    assert write_calls == []
-    assert counted[0][:5] == ("G1", "S03", "測試場域", 1, "DCCS")
-
-
-def test_post_session_at_limit_still_accepts_resend_of_stored_play(write_calls, monkeypatch):
-    monkeypatch.setattr(
-        queries, "count_day_game_sessions", lambda *args: (sessions.MAX_SESSIONS_PER_DAY_GAME, True)
-    )
-
-    with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=with_ticket(dccs_payload()))
-
-    assert response.status_code == 201
-
-
-def test_post_session_below_limit_is_accepted(write_calls, monkeypatch):
-    monkeypatch.setattr(
-        queries, "count_day_game_sessions", lambda *args: (sessions.MAX_SESSIONS_PER_DAY_GAME - 1, False)
-    )
-
-    with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=with_ticket(dccs_payload()))
-
-    assert response.status_code == 201
+    assert response.json() == {"detail": "這一天這款遊戲的場次已達上限"}
+    assert limits == [sessions.MAX_SESSIONS_PER_DAY_GAME]
 
 
 def test_day_game_limit_counts_only_that_day_and_game(client, db):
@@ -1096,6 +1164,29 @@ def test_day_game_limit_counts_only_that_day_and_game(client, db):
     assert post(1) == 409
     assert post(2) == 201
     assert post(1, "EFT") == 201
+
+
+def test_day_game_limit_still_accepts_resend_and_final_of_a_stored_play(client, db):
+    """已寫入的那一場重送、或由第 3 關更新為第 6 關，不算新的一場，額滿時也收。"""
+    first = dccs_payload()
+    first["data"]["stats"] = [
+        {**item, "value": 3} if item["apiname"] == "DCCS_stage" else item for item in first["data"]["stats"]
+    ]
+    assert client.post("/api/sessions", json=with_ticket(first)).status_code == 201
+    for _ in range(sessions.MAX_SESSIONS_PER_DAY_GAME - 1):
+        other = dccs_payload()
+        other["data"]["submissionId"] = str(uuid4())
+        assert client.post("/api/sessions", json=with_ticket(other)).status_code == 201
+
+    final = dccs_payload()  # 同一個 submissionId，第 5 關
+    assert client.post("/api/sessions", json=with_ticket(first)).status_code == 201
+    assert client.post("/api/sessions", json=with_ticket(final)).status_code == 201
+
+    assert db.query("SELECT COUNT(*) AS n FROM assessment_result") == [{"n": sessions.MAX_SESSIONS_PER_DAY_GAME}]
+    stages = db.query("SELECT stage FROM dccs_result WHERE uuid = %s", [sessions.submission_session_id(
+        sessions.UnityGamePayload.model_validate(final["data"])
+    )])
+    assert stages == [{"stage": 5}]
 
 
 # 素材紀錄（#154）：DAT／EFT 成績的 data.assets 驗證後放進 stats["assets_used"]。

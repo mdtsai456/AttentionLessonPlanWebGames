@@ -1,5 +1,6 @@
 // 執行：npm --prefix tools/tgame-tests test -- [round|images|viewport|flow]
 // 測試操作實際頁面，並攔截遠端服務請求及圖片載入、解碼失敗的情況。
+/* global DEFAULT_STAGE_RULES, endLevel, levelItemIds, makeQuestion, players, session, stageRules, startGame, state -- TGame 頁面的頂層變數與函式，在 page.evaluate 裡讀 */
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -40,7 +41,7 @@ async function gamePage(game, { stall = false, width = 1440, height = 810, noCsv
     if (url.pathname.includes('/auth/me')) {
       const second = (route.request().headers().authorization || '').includes('t2');
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
-        role: 'student', expiresAt: new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString(), grade: 'G1', school: 'KMU',
+        role: 'student', expiresIn: 6 * 60 * 60, grade: 'G1', school: 'KMU',
         caseId: second ? 'S02' : 'S01', studentKey: second ? 'G1_S02' : 'G1_S01',
       }) });
     }
@@ -99,7 +100,7 @@ async function gamePage(game, { stall = false, width = 1440, height = 810, noCsv
     ? typeof state !== 'undefined' : typeof players !== 'undefined'), game);
   const snapshot = () => page.evaluate(g => {
     const s = g === 'TGame_single' ? state : session;const ps=g==='TGame_single'?[state]:[players.p1,players.p2];
-    return { level:s.level,playing:s.playing,paused:!!s.paused,timerStarted:s.timerStarted,remaining:g==='TGame_single'?s.remaining:Math.max(0,Math.ceil(((s.paused?s.pausedRemainingMs:s.levelDeadline-Date.now()))/1000)),players:ps.map(p=>({busy:p.busy,seq:p.questionSeq,score:p.score,answers:p.answers.map(a=>({...a}))})) };
+    return { level:s.level,playing:s.playing,paused:!!s.paused,remaining:g==='TGame_single'?s.remaining:Math.max(0,Math.ceil(((s.paused?s.pausedRemainingMs:s.levelDeadline-Date.now()))/1000)),players:ps.map(p=>({busy:p.busy,seq:p.questionSeq,score:p.score,answers:p.answers.map(a=>({...a}))})) };
   }, game);
   const advance = async ms => { await page.clock.runFor(ms);await new Promise(r=>setTimeout(r,20)); };
   const ready = async () => {
@@ -124,9 +125,7 @@ async function gamePage(game, { stall = false, width = 1440, height = 810, noCsv
   const toMidBreak = async () => {
     await ready();for(let level=1;level<=3;level++){await answer();await advance(60100);if(level<3){await page.click('.shared-stage-clear-btn');await ready();}}
   };
-  // 雙人要有人按鍵才開始倒數，按鍵前的等待不算反應時間；量暫停扣除時先開始計時
-  const startTimer = async () => { if (game === 'TGame_double') await page.evaluate(() => startLevelTimer()); };
-  return { page,context,saves,errors,dialogs,ready,answer,snapshot,advance,resize,close,toMidBreak,startTimer };
+  return { page,context,saves,errors,dialogs,ready,answer,snapshot,advance,resize,close,toMidBreak };
 }
 for(const game of ['TGame_single','TGame_double']) {
   await test(`round ${game} 舊動畫不能跳題或解除新關作答鎖`, async()=>{
@@ -202,7 +201,7 @@ await test('viewport TGame_double 所有支援寬度的 HUD／回饋／提示／
 for(const game of ['TGame_single','TGame_double']){
   await test(`viewport ${game} 恢復準備中再次縮小必須重新按繼續`,async()=>{
     const t=await gamePage(game);try{
-      await t.ready();await t.startTimer();await t.advance(5000);await t.resize({width:320,height:400});await t.advance(1000);
+      await t.ready();await t.advance(5000);await t.resize({width:320,height:400});await t.advance(1000);
       const before=await t.snapshot();await t.resize({width:900,height:620});
       await t.page.evaluate(()=>{
         const decode=HTMLImageElement.prototype.decode;
@@ -224,7 +223,7 @@ for(const game of ['TGame_single','TGame_double']){
   });
   await test(`viewport ${game} 錯答重試保留思考時間，多次暫停仍累計有效時間`,async()=>{
     const t=await gamePage(game);try{
-      await t.ready();await t.startTimer();await t.page.evaluate(g=>{
+      await t.ready();await t.page.evaluate(g=>{
         const ps=g==='TGame_single'?[state]:[players.p1,players.p2];
         ps.forEach((p,i)=>{
           const left=p.currentQuestion.correct!=='left';
@@ -242,7 +241,7 @@ for(const game of ['TGame_single','TGame_double']){
   });
   await test(`viewport ${game} 同題保留暫停前思考時間並排除暫停時間`,async()=>{
     const t=await gamePage(game);try{
-      await t.ready();await t.startTimer();await t.advance(5000);await t.resize({width:320,height:400});await t.advance(20000);
+      await t.ready();await t.advance(5000);await t.resize({width:320,height:400});await t.advance(20000);
       await t.resize({width:900,height:620});await t.advance(5000);await t.page.getByRole('button',{name:'繼續',exact:true}).click();
       await t.advance(1000);await t.answer();
       const samples=await t.page.evaluate(g=>(g==='TGame_single'?[state]:[players.p1,players.p2]).map(p=>p.reactionSamples[0]),game);
@@ -259,12 +258,18 @@ for(const game of ['TGame_single','TGame_double']){
     }finally{await t.close();}
   });
 }
-await test('viewport TGame_double 未按鍵開局且直向時暫停，恢復後仍須首次作答才倒數',async()=>{
-  const t=await gamePage('TGame_double',{width:768,height:1024});try{
-    await t.ready();assert.equal((await t.snapshot()).paused,true);await t.advance(20000);await t.resize({width:1024,height:768});await t.page.getByRole('button',{name:'繼續',exact:true}).click();
-    assert.equal((await t.snapshot()).timerStarted,false);await t.answer();assert.equal((await t.snapshot()).timerStarted,true);
-  }finally{await t.close();}
-});
+// #188：雙人和單人一樣，每關一開始就倒數。開局就太窄時停在 60 秒，按「繼續」後照常倒數，不用等誰先按鍵。
+for(const game of ['TGame_single','TGame_double']){
+  await test(`viewport ${game} 開局就太窄時倒數停在 60 秒，繼續後不按鍵也照常倒數`,async()=>{
+    const t=await gamePage(game,{width:500,height:400});try{
+      await t.ready();assert.equal((await t.snapshot()).paused,true);await t.advance(20000);assert.equal((await t.snapshot()).remaining,60);
+      await t.resize({width:1024,height:768});await t.page.getByRole('button',{name:'繼續',exact:true}).click();
+      for(let i=0;i<20&&(await t.snapshot()).paused;i++)await t.advance(50);
+      await t.advance(5000);const {remaining}=await t.snapshot();
+      assert.ok(remaining>=54&&remaining<=55,`繼續後 5 秒應剩約 55 秒：${remaining}`);
+    }finally{await t.close();}
+  });
+}
 for(const game of ['TGame_single','TGame_double']){
   await test(`viewport ${game} near／turn／decode／arrive 暫停均只換一題`,async()=>{
     for(const at of [200,1200,1750,1900]){
@@ -334,7 +339,7 @@ for(const game of ['TGame_single','TGame_double']){
     const t=await gamePage(game);try{
       // 中場送第 3 關是非同步的（請求經過攔截），先等它送到，下面「取消離開不得多送」才比得準。
       await t.toMidBreak();await until(t,()=>t.saves.length===saveCount,'到中場應先送第 3 關');
-      await t.page.click(next);await t.ready();await t.startTimer();
+      await t.page.click(next);await t.ready();
       await t.page.click('#leave-btn');await confirmBox(t).waitFor({state:'visible',timeout:2000});
       assert.equal(await t.page.evaluate(()=>window.WebGameRuntime.paused),true,'確認框開著時遊戲應暫停');
       await t.answer();assert.ok((await t.snapshot()).players.every(p=>p.score===3),'確認框開著時按鍵不得作答');
@@ -388,7 +393,7 @@ for(const game of ['TGame_single','TGame_double']){
       });
       await t.toMidBreak();await t.page.click(next);await t.ready();
       for(let level=4;level<=5;level++){await t.answer();await t.advance(60100);await t.page.click('.shared-stage-clear-btn');await t.ready();}
-      await t.startTimer();await t.answer();await t.advance(2600);
+      await t.answer();await t.advance(2600);
       const base=sent.length;assert.equal(base,saveCount,'中場應已自動送過第 3 關（卡住後逾時）');
       const clock=()=>t.page.evaluate(g=>{const s=g==='TGame_single'?state:session;return {level:s.level,playing:s.playing,leftMs:s.levelDeadline-window.WebGameRuntime.now()};},game);
       const before=await clock();const scores=(await t.snapshot()).players.map(p=>p.score);
@@ -420,7 +425,7 @@ for(const game of ['TGame_single','TGame_double']){
       });
       await t.toMidBreak();await until(t,()=>failed.length===saveCount,'中場應自動送第 3 關');
       assert.equal(t.saves.length,0,'中場那次失敗了，還沒有存好的成績');
-      await t.page.click(next);await t.ready();await t.startTimer();
+      await t.page.click(next);await t.ready();
       await t.page.click('#leave-btn');await confirmBox(t).waitFor({state:'visible',timeout:2000});
       await Promise.all([t.page.waitForURL('**/Select/index.html',{timeout:5000}),go(t).click()]);
       assert.deepEqual(stages(t),Array(saveCount).fill(3),'離開時重送第 3 關');
@@ -498,7 +503,7 @@ for(const game of ['TGame_single','TGame_double']){
         return route.fulfill({status:500,contentType:'application/json',body:'{}'});
       });
       await t.toMidBreak();await until(t,()=>failed.length===saveCount,'中場應自動送第 3 關');
-      await t.page.click(next);await t.ready();await t.startTimer();
+      await t.page.click(next);await t.ready();
       await t.page.click('#leave-btn');await confirmBox(t).waitFor({state:'visible',timeout:2000});await go(t).click();
       const box=t.page.getByRole('alertdialog',{name:'成績還沒存好'});
       await box.waitFor({state:'visible',timeout:5000});
@@ -564,7 +569,7 @@ for(const game of ['TGame_single','TGame_double']){
   });
   await test(`leave ${game} 確定離開後流程出錯留在頁面時遊戲恢復`,async()=>{
     const t=await gamePage(game);try{
-      await t.toMidBreak();await t.page.click(next);await t.ready();await t.startTimer();
+      await t.toMidBreak();await t.page.click(next);await t.ready();
       await t.page.evaluate(()=>{window.leaveTo=()=>{throw new Error('導頁失敗');};});
       await t.page.click('#leave-btn');await confirmBox(t).waitFor({state:'visible',timeout:2000});await go(t).click();
       await until(t,()=>t.saves.length===saveCount,'確定離開應送出第 3 關檢查點');await t.advance(200);
@@ -591,19 +596,38 @@ for(const game of ['TGame_single','TGame_double']){
     }finally{await t.close();}
   });
 }
-await test('round TGame_double 按鍵開始前的等待不計入反應時間',async()=>{
+// #188：雙人和單人一樣，每關一開始就倒數；每一題（含第一題）都記反應時間，從題目出現起算。
+for(const game of ['TGame_single','TGame_double']){
+  await test(`round ${game} 每關一開始就倒數，沒人按鍵 60 秒到也結束這關`,async()=>{
+    const t=await gamePage(game);try{
+      await t.ready();await t.advance(30000);const half=await t.snapshot();
+      assert.equal(half.playing,true);assert.ok(half.remaining>=29&&half.remaining<=30,`開局 30 秒後應剩約 30 秒：${half.remaining}`);
+      await t.advance(30100);const end=await t.snapshot();
+      assert.equal(end.level,1);assert.equal(end.playing,false,'第 1 關 60 秒到就結束');
+      assert.ok(end.players.every(p=>p.answers.length===0),'沒有人按鍵');
+    }finally{await t.close();}
+  });
+  await test(`round ${game} 第一題也記反應時間，從題目出現起算`,async()=>{
+    const t=await gamePage(game);try{
+      await t.ready();await t.advance(3000);await t.answer();
+      const samples=await t.page.evaluate(g=>(g==='TGame_single'?[state]:[players.p1,players.p2]).map(p=>p.reactionSamples.slice()),game);
+      assert.ok(samples.every(list=>list.length===1&&list[0]>=2900&&list[0]<=3100),`每位玩家第一題都要有約 3000 ms 的反應時間：${JSON.stringify(samples)}`);
+    }finally{await t.close();}
+  });
+}
+await test('round TGame_double 兩人各自從題目出現起算，先按的人不影響另一人',async()=>{
   const t=await gamePage('TGame_double');try{
-    await t.ready();await t.advance(30000);
+    await t.ready();await t.advance(3000);
     await t.page.evaluate(()=>document.dispatchEvent(new KeyboardEvent('keydown',{code:players.p1.currentQuestion.correct==='left'?'KeyA':'KeyD',bubbles:true})));
-    await t.advance(3000);
+    await t.advance(2000);
     await t.page.evaluate(()=>document.dispatchEvent(new KeyboardEvent('keydown',{code:players.p2.currentQuestion.correct==='left'?'ArrowLeft':'ArrowRight',bubbles:true})));
     const [p1,p2]=await t.page.evaluate(()=>[players.p1.reactionSamples.slice(),players.p2.reactionSamples.slice()]);
-    assert.ok([...p1,...p2].every(ms=>ms<30000),`開始前的等待被算進反應時間：${p1} / ${p2}`);
-    assert.equal(p2.length,1);assert.ok(p2[0]>=2900&&p2[0]<=3100,`玩家二應從開始計時起算約 3000 ms：${p2}`);
-    assert.deepEqual(p1,[],'按鍵開始的那一下沒有可量的反應時間，不列入平均');
+    assert.equal(p1.length,1);assert.ok(p1[0]>=2900&&p1[0]<=3100,`玩家一約 3000 ms：${p1}`);
+    assert.equal(p2.length,1);assert.ok(p2[0]>=4900&&p2[0]<=5100,`玩家二約 5000 ms：${p2}`);
     await t.advance(2600);await t.advance(1000);await t.answer();
     const after=await t.page.evaluate(()=>[players.p1.reactionSamples.slice(),players.p2.reactionSamples.slice()]);
-    assert.equal(after[0].length,1);assert.ok(after.flat().every(ms=>ms<5000),`之後的題目照常計時：${after}`);
+    assert.ok(after.every(list=>list.length===2),`第二題兩人都記到：${JSON.stringify(after)}`);
+    assert.ok(after.every(list=>list[1]<5000),`之後的題目照常計時：${JSON.stringify(after)}`);
   }finally{await t.close();}
 });
 await test('flow TGame_double 兩位玩家成績共用同一個 pairId，重玩換新',async()=>{

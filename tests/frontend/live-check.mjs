@@ -1,11 +1,12 @@
 // HTTP 與 MariaDB 整合驗收。先依 README 準備獨立的 _test 資料庫，並啟動本機後端。
+/* global EFTSingle, saveBoth, saveGameDataToBackend, session, startGame, submitResult -- 遊戲頁的頂層名稱，在 page.evaluate 裡讀 */
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 const base = process.env.LIVE_BASE_URL || 'http://127.0.0.1:19368';
 assert.ok(['localhost', '127.0.0.1'].includes(new URL(base).hostname), '只允許本機測試服務');
 // 登入帳號：後端指派的 S###／T###，只收 ASCII 英數字（62dd04b 起其他寫法一律當成不存在）。
 // 預設是 seed.py 灌進剛建好的 _test 庫的學生 S001、S002（同場域，密碼是 seed 的測試密碼）與老師 T001
-// （密碼是 seed_directory.py 隨機產生的，要先用 manage_passwords.py 重設）。帳號編號不同或密碼不是
+// （密碼是 import_roster.py 匯入時隨機產生、印出的，也可以用 manage_passwords.py 重設）。帳號編號不同或密碼不是
 // test1234 時，用環境變數指定。做法見 tests/README.md 的「全站流程」。
 const accounts = {
   students: [process.env.LIVE_STUDENT1 || 'S001', process.env.LIVE_STUDENT2 || 'S002'],
@@ -94,8 +95,8 @@ try {
           else { startGame(); await submitResult(data); }
         }, id);
       } else if (id === 'DAT') {
-        // 存檔器在兩位玩家都進正式模式後才建立；用頁面實際載入的 main.js 網址（含 ?v= 版本），
-        // 寫死舊版號會另外載入一份從未開局的 players。
+        // 存檔器在兩位玩家都進正式模式後才建立；用頁面實際載入的 main.js 網址，
+        // 網址不同會另外載入一份從未開局的 players。
         await page.waitForFunction(() => document.querySelectorAll('[data-ui="field"][data-mode="game"]').length === 2);
         await page.evaluate(async () => { const { players } = await import(document.querySelector('script[type="module"][src*="js/main.js"]').src); await Promise.all(players.map((player) => player.saveRun(3))); });
       } else if (id === 'EFT') {

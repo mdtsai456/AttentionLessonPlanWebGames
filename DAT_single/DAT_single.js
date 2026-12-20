@@ -71,7 +71,8 @@ function startGame(startStage = 1) {
   stageQuestionNo = 0;
   levelOutcomes = [[]];
   midStageStats = null;
-  questions = isPractice ? generatePracticeQuestions(QUESTIONS_PER_STAGE) : [];
+  // 出題規則在 shared/dat-questions.js，雙人用同一份（#188）。
+  questions = isPractice ? window.DatQuestions.practiceQuestions(QUESTIONS_PER_STAGE) : [];
 
   index = score = wrong = offTarget = timedOut = elapsed = 0;
   consecutiveCorrect = 0; // 重置動物升級的連擊數。
@@ -113,72 +114,6 @@ function startGame(startStage = 1) {
   enableAnswers(false);
   updateProgress(); 
   renderPositions();
-}
-
-// 顏色與數學題目產生器
-const COLOR_OPTIONS = [
-  { name: '紅色', code: '#c52c35' },
-  { name: '藍色', code: '#1e88e5' },
-  { name: '綠色', code: '#168047' },
-  { name: '黃色', code: '#f5e500' },
-  { name: '黑色', code: '#212121' },
-  { name: '紫色', code: '#8e24aa' }
-];
-
-function generateColorQuestion() {
-  const isTrue = Math.random() < 0.5;
-  const textObj = COLOR_OPTIONS[Math.floor(Math.random() * COLOR_OPTIONS.length)];
-  let colorObj = textObj;
-
-  if (!isTrue) {
-    const otherColors = COLOR_OPTIONS.filter(c => c.name !== textObj.name);
-    colorObj = otherColors[Math.floor(Math.random() * otherColors.length)];
-  }
-
-  return {
-    type: '顏色判斷：色名與字色是否相同？',
-    text: textObj.name,
-    color: colorObj.code,
-    answer: isTrue
-  };
-}
-
-function generateMathQuestion() {
-  const isTrue = Math.random() < 0.5;
-  const isAddition = Math.random() < 0.5;
-  let num1, num2, actualResult, displayResult;
-
-  if (isAddition) {
-    num1 = Math.floor(Math.random() * 10) + 1;
-    num2 = Math.floor(Math.random() * 10) + 1;
-    actualResult = num1 + num2;
-  } else {
-    num1 = Math.floor(Math.random() * 15) + 5;
-    num2 = Math.floor(Math.random() * num1) + 1;
-    actualResult = num1 - num2;
-  }
-
-  if (isTrue) {
-    displayResult = actualResult;
-  } else {
-    const offset = (Math.random() < 0.5 ? 1 : -1) * (Math.floor(Math.random() * 2) + 1);
-    displayResult = actualResult + offset;
-    if (displayResult <= 0) displayResult = actualResult + 3;
-  }
-
-  const operator = isAddition ? '+' : '−';
-  return {
-    type: '數學判斷：算式答案是否正確？',
-    text: `${num1} ${operator} ${num2} = ${displayResult}`,
-    color: '#65462f',
-    answer: isTrue
-  };
-}
-
-// 練習固定顏色、數學輪流出題（2 題即各 1 題）；正式模式才每題隨機
-function generatePracticeQuestions(count) {
-  const generators = [generateColorQuestion, generateMathQuestion];
-  return Array.from({ length: count }, (_, i) => generators[i % generators.length]());
 }
 
 function enableAnswers(enabled) {
@@ -233,7 +168,7 @@ function showQuestion(previousFeedback = '') {
       stageQuestionNo = 0;
     }
     if (!questions[index]) {
-      questions[index] = Math.random() < 0.5 ? generateColorQuestion() : generateMathQuestion();
+      questions[index] = window.DatQuestions.randomQuestion();
     }
     stageQuestionNo += 1;
   }
@@ -436,10 +371,6 @@ function endQuestion() {
     return;
   }
   showQuestion(previousFeedback);
-}
-
-function answeredCount() {
-  return Math.max(index, 1);
 }
 
 
@@ -740,7 +671,7 @@ async function initGameWorkflow() {
   // 正式模式看後端這個課次的成績決定起始關，和素材載入一起等；練習模式不查。
   const startStageReady = isPractice
     ? Promise.resolve(1)
-    : (window.WebGameSecondHalf ? window.WebGameSecondHalf.startStage('DAT', { mode: 'single', slots: [1] }) : Promise.resolve(1));
+    : window.WebGameSecondHalf.startStage('DAT', { mode: 'single', slots: [1] });
 
   // 1. 載入前隱藏動物與準心，避免顯示預設圖片。
   const animalElem = $('animal');

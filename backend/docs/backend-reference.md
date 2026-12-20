@@ -2,7 +2,7 @@
 
 一站式參考文件：現在有哪些 API、每支要不要登入、資料庫長什麼樣子。給自己、前端、
 Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 `routers/*.py`，
-資料庫是 [`tests/schema.sql`](../tests/schema.sql)（正式庫與測試庫都照這份建）；
+資料庫是 [`schema.sql`](../schema.sql)（正式庫靠 `migrations/` 跟上它，見 [`database-schema.md`](database-schema.md)「改資料表結構」）；
 這份文件是兩者的濃縮整理，程式改了這份可能會晚一步更新。
 
 每個主題只寫在一個地方，其他地方連過去：
@@ -41,19 +41,11 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 | 方法 | 路徑 | 驗證 | 說明 |
 |---|---|---|---|
 | GET | `/health` | 公開 | 存活檢查，回 `{"status":"ok"}` |
-| GET | `/` | 公開 | 根路徑，回基本資訊 |
+| GET | `/` | 公開 | `307` 轉到登入頁 `/app/Home/index.html` |
 | GET | `/docs`、`/redoc`、`/openapi.json` | 預設關閉 | 互動式文件。環境變數 `API_DOCS=1` 才開，正式站不設 |
 | GET | `/app/<資料夾>/…` | 公開 | 網站頁面：首頁、選遊戲頁、老師平台、各款遊戲。只掛白名單裡的 14 個資料夾，見 §3.1 的 `main.py` |
-| GET | 舊網址（見下表） | 公開 | `307` 轉到現行頁，帶 `Cache-Control: no-store` |
 
-| 舊網址 | 轉到 |
-|---|---|
-| `/demo`、`/demo/`、`/demo/index.html`、`/app/dms.html` | `/app/Teacher_platform/index.html` |
-| `/app`、`/app/`、`/app/index.html` | `/app/Home/index.html` |
-| `/app/games.html`、`/app/bubblegame/`、`/app/bubblegame/index.html` | `/app/Select/index.html` |
-| `/app/dccs/`、`/app/dccs/index.html` | `/app/DCCS_single/index.html` |
-| `/app/dccs/double.html` | `/app/DCCS_double/index.html` |
-| `/app/DAT_single/DAT_tutorial.html` | `/app/Tutorial/DAT_tutorial.html` |
+頁面和 API 同源，後端不設 CORS。舊網址（`/demo`、`/app/`、`/app/dms.html`、`/app/dccs/` 等）在 #198 拿掉了，回 `404`。
 
 ### 1.2 帳密登入（`routers/auth.py`）
 
@@ -84,6 +76,9 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 同時在算 PBKDF2 的最多 4 個，限制的是 CPU。所有端點都是同步的，共用 AnyIO 預設的 40 條工作執行緒，
 登入最多占 16 條，其餘留給成績、heartbeat 等請求。`503` 沒有核對密碼，不算一次失敗。
 
+同一個帳號同時登入兩次（含雙人登入與單人登入撞到同一位學生）時依序接手，兩邊都回 `200`，最後只留後到的那個登入，
+先到的那個 token 下一次呼叫 API 就是 `401`，和隔幾秒登入兩次一樣（`writes._take_over` 先鎖住帳號那一列，#192）。
+
 解除鎖定：學生被鎖時，同場域的老師可以在老師平台解除（§1.3 的 `unlock-login`）；老師帳號被鎖只能等，
 或由維護者在 Railway 重啟後端服務（計數只在記憶體，重啟會清掉所有帳號的紀錄）。帳號是連號的，
 知道格式的人每 15 分鐘送幾百個請求，就能把整份名單（所有學生和老師）一起鎖住；這是目前接受的取捨（#148），
@@ -91,42 +86,36 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 
 `account` 是後端另外指派的**全域唯一**帳號（老師 `T001`、學生 `S001` 這種格式），
 **不是**老師姓名或 `studentKey`——兩者都只在單一 `school` 內唯一，撐不住不選場域、
-單靠帳號查到唯一一個人的登入表單。帳號由管理者用 `seed_directory.py`／
-`manage_passwords.py` 指派，見 §3.4。
+單靠帳號查到唯一一個人的登入表單。帳號由 `import_roster.py` 匯入名錄時產生，
+`manage_passwords.py` 重設密碼時替還沒帳號的人補一個，見 §3.4。
 
-### 1.3 場域／老師名錄（`routers/directory.py`、`routers/rejected_scores.py`）
+### 1.3 老師看自己場域（`routers/directory.py`、`routers/rejected_scores.py`）
 
-欄位：[`frontend-integration-guide.md`](frontend-integration-guide.md) §2.1–§2.3.1；解除登入鎖定見 §2.8，被退回的成績見 §2.9。
+欄位：[`frontend-integration-guide.md`](frontend-integration-guide.md) §2.3；解除登入鎖定見 §2.8，被退回的成績見 §2.9。
 
 | 方法 | 路徑 | 驗證 | 說明 |
 |---|---|---|---|
-| GET | `/api/schools` | 老師 | 場域清單，依 `sort_order` 排序 |
-| GET | `/api/schools/{school}/teachers` | 老師 | 自己場域的老師清單。別的場域（含不存在的）回 `403` |
-| GET | `/api/me/students` | 老師 | **登入後請用這支**：老師所屬場域全部學生的概況，身分只取自 token，不接受任何參數 |
+| GET | `/api/me/students` | 老師 | 老師所屬場域全部學生的概況，身分只取自 token，不接受任何參數 |
 | POST | `/api/me/students/{studentKey}/unlock-login` | 老師 | 解除自己場域某位學生的登入鎖定；別的場域的學生回 `404`。每次解除都寫一筆 log（`auth.unlock`） |
 | GET | `/api/me/rejected-scores` | 老師 | 自己場域還沒處理的被退回成績（#139），新到舊最多 200 筆。不回傳學生帳號（#178） |
 | POST | `/api/me/rejected-scores/{id}/resolve` | 老師 | 標記一筆被退回的成績已處理，從清單拿掉；不存在或別的場域回 `404`。每次標記寫一筆 log（`rejected_scores`） |
-| GET | `/api/teachers/{teacherId}/students` | 老師（限本人） | 舊端點，回應同 `/api/me/students`，保留給相容用途。`teacherId` 不是自己 → `403` |
 
-### 1.4 學生資料（`routers/students.py`）
+### 1.4 學生報表（`routers/students.py`）
 
-欄位：[`frontend-integration-guide.md`](frontend-integration-guide.md) §2.4–§2.6。
+欄位：[`frontend-integration-guide.md`](frontend-integration-guide.md) §2.6。
 
 | 方法 | 路徑 | 驗證 | 說明 |
 |---|---|---|---|
-| GET | `/api/students` | 老師 | 自己場域的學生清單；`?school=` 帶別的場域回 `403`（不是查全部場域） |
-| GET | `/api/students/{studentKey}/sessions` | 老師或學生 | 場次清單（輕量版，沒有成績數字） |
-| GET | `/api/students/{studentKey}/report` | 老師或學生 | ★主要端點：場次明細＋各遊戲彙總＋趨勢序列 |
+| GET | `/api/students/{studentKey}/report` | 老師或學生 | 場次明細＋各遊戲彙總＋趨勢序列。老師頁、遊戲大廳、分析平台都用這支 |
 
 `studentKey` 格式是 `grade_caseId`（例 `G1_S03`），格式錯回 `400`。
 
-### 1.5 遊戲清單（`routers/sessions.py`）
+### 1.5 已刪除的端點
 
-欄位：[`frontend-integration-guide.md`](frontend-integration-guide.md) §2.7。
-
-| 方法 | 路徑 | 驗證 | 說明 |
-|---|---|---|---|
-| GET | `/api/games` | 公開 | 靜態遊戲清單：固定 5 款，標出哪些有雙人版 |
+`GET /api/schools`、`/api/schools/{school}/teachers`、`/api/teachers/{teacherId}/students`、`/api/students`、
+`/api/students/{studentKey}/sessions`、`/api/games` 在 #198 刪掉了：2026-12 查 30 天的 Railway HTTP 紀錄，
+只有測試工具在打，前端與分析平台都沒用。現在打這幾個網址回 `404`。
+節號不重排，下面的 §1.6 以後不變。
 
 ### 1.6 成績寫入（`routers/sessions.py`、`routers/rejected_scores.py`）
 
@@ -246,7 +235,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 
 **`dat_result`／`dccs_result`／`eft_result`／`im_result`／`tgame_result`** — 各遊戲細部成績
 
-五張表結構相同的核心 5 欄 + 5 個可為 NULL 的共同欄位 + 各自專屬欄位：
+五張表結構相同：核心 5 欄 + 5 個可為 NULL 的共同欄位。另外 `dccs_result` 有 DCCS 細項，`dat_result`／`eft_result` 有 `assets_used`：
 
 | 共同欄位 | 型別 | 說明 |
 |---|---|---|
@@ -261,9 +250,12 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 | `aim_ratio` | double NULL | 動物追擊令的瞄準比例 → `aimRatio` |
 | `focus_ms` | double NULL | 動物追擊令的準心重疊時間（毫秒）→ `focusMs` |
 
-專屬欄位數：`dat_result` +13、`dccs_result` +7、`eft_result` +10、`im_result` +11、
-`tgame_result` +1（`TGame_obstacleHitCount`）。目前 API 不回傳這些專屬欄位，只回
-上表的核心 5 欄與 5 個共同欄位（見 `models.GameStats`）。
+`dccs_result` 另有 7 個 DCCS 細項（2026-12-20 起寫入，#195）：`frameCorrectCount`、`frameWrongCount`、
+`categoryCorrectCount`、`categoryWrongCount`、`modelCorrectCount`、`modelWrongCount`（外框、類別、型號三種規則
+各自答對與答錯的閥數），以及 `levelsPlayed`（玩過的關卡，例如 `1,2,3`）。由 `POST /api/sessions` 裡加 `DCCS_`
+前綴的同名 stat 寫入（`routers/sessions.py` 的 `dccs_detail_stats`）。目前 API 不回傳這些細項，只回上表的
+核心 5 欄與 5 個共同欄位（見 `models.GameStats`）。其他遊戲原本的專屬欄位從來沒寫過，2026-12-20 刪掉了
+（見 [`database-schema.md`](database-schema.md)）。
 
 `dat_result`、`eft_result` 另有 `assets_used`（text NULL，2026-12-19 加入，#154）：這一局看到的素材圖，
 JSON 字串，例如 `{"shown":["貓-20261218.png","builtin:dog.png"],"fallback":null}`。`shown` 依出現順序、
@@ -308,34 +300,41 @@ student ──┘
 
 | 檔案 | 職責 |
 |---|---|
-| `main.py` | 建立 app、掛載所有 router；CORS、安全標頭（含 HSTS）、採用 `X-Forwarded-Proto` 的協定；所有請求的本文最多 64 KiB，超過回 `413`（`RequestSizeLimitMiddleware`，見 §1.9）；啟動時檢查四個 DB 帳密變數與 `SCORE_TICKET_KEY`，缺了不啟動；`/`、`/health`、舊網址轉址。依白名單把專案根目錄的 14 個資料夾掛在 `/app/<資料夾>/`（本機沒有的資料夾略過），只送 `.html`、`.js`、`.css`、`.png`、`.csv`、`.woff2` 與 `manifest.json`，其餘回 `404`；`/app/*` 一律帶 `Cache-Control: no-cache`，瀏覽器每次帶 ETag 問伺服器，沒變回 `304`，前端改版不必再加 `?v=`（#174） |
-| `db.py` | MariaDB 連線設定：讀取用 `DB_USER`、寫入用 `DB_WRITE_USER` 兩組帳密 |
+| `main.py` | 建立 app、掛載所有 router；安全標頭（含 HSTS）、採用 `X-Forwarded-Proto` 的協定；所有請求的本文最多 64 KiB，超過回 `413`（`RequestSizeLimitMiddleware`，見 §1.9）；啟動時檢查四個 DB 帳密變數與 `SCORE_TICKET_KEY`，缺了不啟動；`/`（轉到登入頁）、`/health`。依白名單把專案根目錄的 14 個資料夾掛在 `/app/<資料夾>/`（本機沒有的資料夾略過），只送 `.html`、`.js`、`.css`、`.png`、`.csv`、`.woff2` 與 `manifest.json`，其餘回 `404`；`/app/*` 一律帶 `Cache-Control: no-cache`，瀏覽器每次帶 ETag 問伺服器，沒變回 `304`，前端改版不必再加 `?v=`（#174）。日誌格式只在這裡設定一次；任何 `pymysql.MySQLError` 都由這裡唯一的例外處理器記下完整錯誤、回不洩漏細節的 `500`（`資料庫查詢失敗`），router 不再各自包 `try/except` |
+| `db.py` | MariaDB 連線：`get_connection()` 用讀取帳號 `DB_USER`，`get_connection(write=True)` 用寫入帳號 `DB_WRITE_USER` |
 | `auth.py` | 密碼雜湊（`hash_password`/`verify_password`）、帳號格式（`S001`／`T001`）、隨機密碼與 token、token 的 SHA-256（`token_digest`），純函式 |
 | `login_throttle.py` | 登入失敗次數限制（同帳號 15 分鐘內錯 10 次暫停登入）與同時登入上限（處理中 16 個、算 PBKDF2 的 4 個），計數只在記憶體，見 §1.2 |
 | `score_ticket.py` | 成績票的簽發與驗證（HMAC-SHA256，金鑰 `SCORE_TICKET_KEY`，30 天有效）；金鑰沒設或少於 32 個字元時丟例外，後端不啟動 |
 | `assets_used.py` | 檢查成績帶的 `data.assets`，轉成 `dat_result`／`eft_result` 的 `assets_used` JSON 字串；格式不對回 NULL，成績照收（#154） |
 | `service_key.py` | 伺服器對伺服器的共用金鑰：讀環境變數（少於 32 個字元視同沒設）、固定時間比對、記下呼叫者。分析匯出與素材平台核對共用 |
-| `errors.py` | 共用的 `db_error()`（DB 例外轉成不洩漏細節的 500） |
-| `converters.py` | 純轉換工具（型別正規化、時間格式） |
-| `models.py` | 所有 Pydantic 回應/請求模型 |
+| `games.py` | 遊戲清單 `GAMES`（§3.2 那張表在程式裡唯一的一份）與由它推出的常數，加上多個 router 共用的轉換與組裝：`game_type` 正規化、毫秒轉時間、`submissionId` 正規化、`parse_student_key`、學生成績與報表的 `build_*` |
+| `converters.py` | 純轉換工具（`mode` 與學校篩選值的正規化、`studentKey` 拆成年級與個案編號、數值、時間格式） |
+| `models.py` | 所有 API 請求與回應的 Pydantic 模型；老師登入、學生登入與素材平台核對老師共用 `LoginRequest` |
+| `deps.py` | 每次 API 請求驗身分的 FastAPI 依賴（`Identity`／`get_current_identity`／`require_teacher`／`require_student`／授權檢查），需要登入的 router 都從這裡取 |
+| `login.py` | 核對帳號密碼：帳號查詢、密碼比對、失敗次數與同時登入的限制（見 §1.2）；`routers/auth.py` 的登入與 `routers/asset_service.py` 的核對共用 |
 | `queries.py` | 讀取用 SQL，走讀取帳號 |
 | `writes.py` | 寫入用 SQL，走寫入帳號：成績、登入 token、遊戲鎖、被退回成績的回報 |
-| `routers/sessions.py` | `POST /api/sessions`、`POST /api/sessions/ticket`、`GET /api/games` |
-| `routers/students.py` | `/api/students`、`/sessions`、`/report` |
-| `routers/directory.py` | `/api/schools`、`/api/me/students`（含解除學生登入鎖定）、`/api/teachers/{id}/students` |
+| `routers/sessions.py` | `POST /api/sessions`、`POST /api/sessions/ticket` |
+| `routers/students.py` | `/api/students/{studentKey}/report`（組裝函式在 `games.py`） |
+| `routers/directory.py` | `/api/me/students`（含解除學生登入鎖定） |
 | `routers/auth.py` | 登入、雙人登入、登出、`/api/auth/me`、heartbeat |
-| `routers/identity.py` | 「每次 API 呼叫都驗身份」的 dependency（`Identity`/`get_current_identity`/`require_teacher`/`require_student`/授權檢查），獨立成模組是為了避免 `routers/auth.py` 和 `routers/students.py` 互相 import 造成循環匯入 |
 | `routers/game_lock.py` | `/api/game-lock/acquire`、`heartbeat`、`release` |
 | `routers/attention.py` | `/api/attention/me`（轉發手錶專心判定） |
 | `routers/assets.py` | `/api/assets/me`（轉發學生素材清單） |
 | `routers/rejected_scores.py` | `/api/sessions/rejections`（學生回報被退回的成績）、`/api/me/rejected-scores`（老師列出、標記已處理） |
 | `routers/analysis.py` | `/api/analysis/{老師帳號}+統編/records`（外部分析平台整批匯出；通關碼驗證、存取紀錄） |
 | `routers/asset_service.py` | `/api/service/asset-login`（素材平台的伺服器核對老師帳號密碼；金鑰驗證、存取紀錄） |
-| `seed.py` | 灌假成績到 `_test`（`--prod` 才碰正式庫），假學生密碼固定 `test1234` |
-| `seed_directory.py` | 冪等灌注 `school`／`teacher`，順便幫還沒帳號的老師指派 `account`+密碼並印出 |
+| `seed.py` | 灌假成績到測試庫，資料庫名稱不以 `_test` 結尾就拒絕執行；假學生密碼固定 `test1234` |
+| `import_roster.py` | 從 CSV 匯入場域、老師、學生，只新增；新帳號的密碼隨機產生，只印到標準輸出一次（見 README「名錄匯入」） |
 | `manage_passwords.py` | CLI，手動重設單一老師/學生的密碼（帳號缺的話順便補一個），並登出該帳號現有的所有登入 |
-| `railway_db_accounts.sh` | 在 Railway 建立或輪換 `app_ro`、`game_writer`，寫進 `webgames` 的四個 `DB_*` 變數（見 README） |
-| `migrations/*.sql` | 正式庫的結構變更，可重複執行；`tests/test_migrations.py` 比對它和 `tests/schema.sql` |
+| `cli_db.py` | 命令列腳本共用：預設連 `TEST_DB_NAME`（須以 `_test` 結尾），允許 `--prod` 的腳本才連 `DB_NAME` |
+| `railway_db_accounts.sh` | 在 Railway 建立或輪換 `app_ro`、`game_writer`，寫進 `webgames` 的四個 `DB_*` 變數；`--grants-only` 只套用權限（見 README） |
+| `db_grants.sql` | 讀取與寫入帳號的權限，`railway_db_accounts.sh` 與 `tests/test_db_grants.py` 共用 |
+| `schema.sql` | 資料庫結構的唯一定義（測試庫、CI、`seed.py` 照它建表） |
+| `migrations/*.sql` | 正式庫的結構變更，可重複執行；`tests/test_migrations.py` 比對它和 `schema.sql`，改了 `schema.sql` 沒附遷移時 CI 失敗 |
+| `schema_diff.py` | 唯讀：比對資料庫的 `information_schema` 和 `schema.sql`，印出差異 |
+
+`routers/` 底下的檔案只放端點，彼此不互相 import；兩個以上 router 要用的東西放在上面的頂層模組。
 
 ### 3.2 五個 `game_type` 對應表
 
@@ -347,6 +346,8 @@ student ──┘
 | `IM` | `IM` | `im_result` | 沒有 |
 | `TGame` | `TGAME`（DB 全大寫） | `tgame_result` | 有 |
 
+程式裡這張表只有一份：`games.py` 的 `GAMES`。`KNOWN_GAME_NAMES`、`DOUBLE_CAPABLE_GAMES`、`GAME_RESULT_TABLES` 等常數都由它推出。
+
 ### 3.3 資料庫帳號
 
 帳號、權限與 Railway 上的設定只寫在
@@ -355,8 +356,8 @@ student ──┘
 ### 3.4 怎麼幫一個人設密碼／查帳號
 
 ```bash
-# 批次：幫還沒帳號的老師指派帳號+密碼（印出一次，冪等，不覆蓋既有的）
-uv run python seed_directory.py
+# 批次：匯入名錄，新老師、新學生的帳號+密碼印出一次（只新增，已有的列略過）
+uv run python import_roster.py teachers teachers.csv
 
 # 單一：重設某位老師/學生的密碼（帳號缺的話順便補一個）
 # 預設產生隨機密碼並印出一次；加 --ask 改成自己輸入（不顯示、問兩次、至少 8 個字）

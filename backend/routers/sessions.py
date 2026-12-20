@@ -11,23 +11,36 @@ from uuid import UUID, uuid5
 
 import pymysql
 from fastapi import APIRouter, Depends, Header, HTTPException
-from pydantic import BaseModel, ConfigDict, field_validator
 
 import queries
 import score_ticket
 import writes
-from assets_used import ASSETS_USED_GAMES, normalize_assets_used
-from converters import normalize_game_type_for_db, to_float, to_int
-from models import GameItem, GameListResponse
-from routers.identity import Identity, get_current_identity, require_student
+from assets_used import normalize_assets_used
+from converters import to_float, to_int
+from games import (
+    ASSET_GAMES,
+    DOUBLE_CAPABLE_GAMES,
+    KNOWN_GAME_NAMES,
+    InvalidTimestampError,
+    ms_to_datetime,
+    normalize_game_type_for_db,
+    normalize_submission_id,
+    parse_game_name,
+)
+from models import (
+    SessionAcceptResponse,
+    TicketRequest,
+    TicketResponse,
+    UnityGameDataRequest,
+    UnityGamePayload,
+    UnityStat,
+)
+from deps import Identity, get_current_identity, require_student
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["sessions"])
 
-KNOWN_GAME_NAMES = frozenset({"DCCS", "DAT", "EFT", "IM", "TGame"})
-# 指令出擊沒有雙人模式。勇闖迷宮雙人模式可在第 3 關後返回選單，須寫入成績以顯示 50% 進度。
-DOUBLE_CAPABLE_GAMES = frozenset({"DCCS", "DAT", "EFT", "TGame"})
 PAIR_ID_MAX_LENGTH = 36
 # 由 submissionId 推導場次 UUID 用的固定命名空間（uuid5）。改了它，已寫入的場次
 # 重送時就推導不出同一個 UUID，會多寫一列 —— 不要改。
@@ -42,8 +55,6 @@ CLOCK_OFFSET_TOLERANCE = timedelta(minutes=1)
 # 用 sentAt 校正後的結束時間早於這一天就不採用 sentAt（#55）：本系統這之前還沒有成績，
 # 只有手寫、帶極端 sentAt 的請求會算出這種時間（例如西元 3000 年的 sentAt 會把起訖移到 1053 年）。
 EARLIEST_CORRECTED_TIME = datetime(2020, 1, 1)
-# MariaDB DATETIME 能存的最早年份。更早的時間寫入會失敗（回 500、前端當成可重送），先當成時間戳記無效。
-MIN_DATETIME_YEAR = 1000
 # 同一位學生、同一個「第幾天」、同一款遊戲的場次上限。可以重玩，所以放寬到 20，只擋灌資料。
 MAX_SESSIONS_PER_DAY_GAME = 20
 UNITY_CORE_STATS = (
@@ -55,115 +66,8 @@ UNITY_CORE_STATS = (
 )
 
 
-class UnityStat(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
-    apiname: str
-    value: Any
-
-
-class UnityGamePayload(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
-    grade: str
-    caseId: str
-    school: str
-    currentDay: int
-
-    @field_validator("currentDay")
-    @classmethod
-    def current_day_in_range(cls, value: int) -> int:
-        if value < 1 or value > 24:
-            raise ValueError("第幾天必須是 1 到 24")
-        return value
-
-    startTime: int
-    endTime: int
-    stats: list[UnityStat]
-    mode: str = "single"
-    pairId: str | None = None
-    # 前端為每筆成績產生一次的 UUID；逾時後重送同一筆時沿用。後端用「學生身分 +
-    # submissionId」推導場次 UUID（見 submission_session_id），重複寫入撞主鍵就當作
-    # 已收過（見 create_session）。必填：沒帶的話每次送出都會多一列。
-    submissionId: str
-    # 這一局看到的素材圖（DAT／EFT，shared/assets-used.js 的快照，#154）。不在這裡驗證：
-    # 格式不對只存 NULL，不能讓整筆成績被 422 退回。舊前端與暫存中的舊成績沒有這個欄位。
-    assets: Any = None
-
-    @field_validator("grade", "caseId", "school")
-    @classmethod
-    def strip_required_text(cls, value: str) -> str:
-        stripped = value.strip()
-        if not stripped:
-            raise ValueError("不可為空白")
-        return stripped
-
-    @field_validator("mode")
-    @classmethod
-    def normalize_mode(cls, value: str) -> str:
-        normalized = (value or "single").strip().lower()
-        if normalized not in {"single", "double"}:
-            raise ValueError("mode 必須是 single 或 double")
-        return normalized
-
-
-class UnityGameDataRequest(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
-    lessonId: str
-    data: UnityGamePayload
-    # 送出當下的裝置時間（Unix 毫秒）。前端每次送出（含補送）都重新填，不跟著成績暫存。
-    # 後端用它和伺服器時間的差算出裝置時鐘偏差（見 device_clock_offset）。舊前端不帶，照舊處理。
-    sentAt: int | None = None
-    # 開局時向 POST /api/sessions/ticket 拿的成績票（#147，見 score_ticket.py）。
-    # 跟著成績暫存、補送時原樣送；沒有或不符時拒收（400）。
-    ticket: str | None = None
-
-
-class TicketRequest(BaseModel):
-    gameId: str
-    submissionId: str
-
-
-class TicketResponse(BaseModel):
-    ticket: str
-
-
-class SessionAcceptResponse(BaseModel):
-    sessionId: str
-    message: str = "已接收"
-
-
-class InvalidTimestampError(ValueError):
-    """Unity timestamp 無法轉為可寫入的 datetime。"""
-
-
 class OutOfRangeError(ValueError):
     """數值是數字，但超出這個欄位可能出現的範圍。"""
-
-
-class TooManySessionsError(Exception):
-    """同一位學生同一天同一款遊戲的場次已達上限。"""
-
-
-def parse_game_name(lesson_id: str) -> str:
-    stripped = lesson_id.strip()
-    if not stripped:
-        raise ValueError("lessonId 不可為空")
-    if "_" not in stripped:
-        return stripped
-    return stripped.rsplit("_", 1)[-1]
-
-
-def ms_to_datetime(ms: int) -> datetime:
-    """將 Unix 毫秒轉成 MariaDB 使用的 UTC naive datetime。DATETIME 存不下的年份也算無效。"""
-    try:
-        value = datetime.fromtimestamp(ms / 1000, tz=timezone.utc).replace(tzinfo=None)
-    except (ValueError, OverflowError, OSError) as exc:
-        raise InvalidTimestampError("時間戳記無效") from exc
-    if value.year < MIN_DATETIME_YEAR:
-        raise InvalidTimestampError("時間戳記無效")
-    return value
 
 
 def shift_future_times(
@@ -280,13 +184,44 @@ def optional_ratio(value: Any) -> float | None:
     return number
 
 
-def optional_count(value: Any) -> int | None:
-    number = optional_float(value, "questionCount")
+def optional_count(value: Any, name: str = "questionCount") -> int | None:
+    number = optional_float(value, name)
     if number is None:
         return None
     if not number.is_integer():
-        raise ValueError("questionCount 必須是整數")
+        raise ValueError(f"{name} 必須是整數")
     return int(number)
+
+
+def format_levels_played(value: Any) -> str | None:
+    """玩過的關卡轉成由小到大、逗號分隔的字串（例如 "1,2,3"）。沒有關卡時是 None。"""
+    if value is None:
+        return None
+    parts = value if isinstance(value, (list, tuple)) else str(value).split(",")
+    levels: set[int] = set()
+    for part in parts:
+        text = str(part).strip()
+        if text == "":
+            continue
+        if not (text.isascii() and text.isdigit()) or not 1 <= int(text) <= MAX_STAGE:
+            raise ValueError(f"DCCS_levelsPlayed 必須是 1 到 {MAX_STAGE} 的關卡")
+        levels.add(int(text))
+    return ",".join(str(level) for level in sorted(levels)) or None
+
+
+def dccs_detail_stats(stats: list[UnityStat]) -> dict[str, Any]:
+    """DCCS 另送的細項（#195），欄位見 queries.DCCS_DETAIL_COLUMNS。沒帶的存 NULL；有帶就要合格。"""
+    by_name = {item.apiname: item.value for item in stats}
+    result: dict[str, Any] = {}
+    for column in queries.DCCS_DETAIL_COLUMNS:
+        key = f"DCCS_{column}"
+        if key not in by_name:
+            continue
+        if column == "levelsPlayed":
+            result[column] = format_levels_played(by_name[key])
+        else:
+            result[column] = optional_count(by_name[key], key)
+    return result
 
 
 def unity_core_stats(game_name: str, stats: list[UnityStat]) -> dict[str, Any]:
@@ -315,14 +250,6 @@ def unity_core_stats(game_name: str, stats: list[UnityStat]) -> dict[str, Any]:
         if key in by_name:
             result[column] = cast(by_name[key])
     return result
-
-
-def normalize_submission_id(value: str) -> str:
-    """submissionId 必須是 UUID；統一成小寫標準格式，重送時大小寫不同也認得出來。"""
-    try:
-        return str(UUID(value.strip()))
-    except (AttributeError, ValueError) as exc:
-        raise ValueError("submissionId 格式錯誤") from exc
 
 
 def submission_session_id(data: UnityGamePayload) -> str:
@@ -380,7 +307,9 @@ def persist_unity_session(payload: UnityGameDataRequest) -> SessionAcceptRespons
                        data.school, data.grade, data.caseId)
 
     stats = unity_core_stats(game_name, data.stats)
-    if game_name in ASSETS_USED_GAMES:
+    if game_name == "DCCS":
+        stats.update(dccs_detail_stats(data.stats))
+    if game_name in ASSET_GAMES:
         stats["assets_used"] = normalize_assets_used(game_name, data.assets)
     derived_session_id = submission_session_id(data)
     # 格式都檢查過之後、查場次數與寫入之前驗票：沒有這位學生開局拿的票就不收（#147）。
@@ -408,13 +337,8 @@ def persist_unity_session(payload: UnityGameDataRequest) -> SessionAcceptRespons
             "慢" if correction > timedelta(0) else "快", abs(correction).total_seconds(),
             derived_session_id, data.school, data.grade, data.caseId,
         )
-    session_count, already_stored = queries.count_day_game_sessions(
-        data.grade, data.caseId, data.school, data.currentDay, db_game_type, derived_session_id
-    )
-    # 已寫入的那一場重送或由第 3 關更新為第 6 關，不算新的一場。
-    if not already_stored and session_count >= MAX_SESSIONS_PER_DAY_GAME:
-        raise TooManySessionsError
     try:
+        # 場次上限在寫入的同一個交易裡檢查（#192）；已寫入的那一場重送或由第 3 關更新為第 6 關，不算新的一場。
         session_id = writes.insert_session_with_stats(
             session_id=derived_session_id,
             grade=data.grade,
@@ -428,12 +352,14 @@ def persist_unity_session(payload: UnityGameDataRequest) -> SessionAcceptRespons
             mode=mode,
             pair_id=pair_id,
             receipt=receipt,
+            day_limit=MAX_SESSIONS_PER_DAY_GAME,
         )
     except pymysql.IntegrityError as exc:
         if not (exc.args and exc.args[0] == 1062):
             raise
-        # 場次 UUID 由學生身分 + submissionId 推導，撞到的一定是這位學生同一場已寫入的列：
+        # 場次 UUID 由學生身分 + submissionId 推導，撞到的是這位學生同一個 submissionId 已寫入的列：
         # 中場先送的第 3 關（現在送來第 6 關就更新），或回應逾時後重送的同一筆（不動）。
+        # UUID 不含遊戲：那一列是另一款遊戲時，upgrade_session_stats 丟 SubmissionGameMismatch（#192）。
         upgraded = writes.upgrade_session_stats(
             session_id=derived_session_id,
             grade=data.grade,
@@ -484,9 +410,18 @@ def create_session(
             exc, data.school, data.grade, data.caseId, data.submissionId,
         )
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except TooManySessionsError as exc:
+    except writes.DayLimitReached as exc:
         # 用 409 而不是 429：DCCS 補送佇列把 429 當成暫時失敗，會一直重送並卡住後面的成績。
         raise HTTPException(status_code=409, detail="這一天這款遊戲的場次已達上限") from exc
+    except writes.SubmissionGameMismatch as exc:
+        # 409：前端（shared/score-outbox.js、DCCS 的 client.js）把它當成永久拒絕，移到被退回清單，不會重送。
+        logger.warning(
+            "submissionId 已用在另一款遊戲，拒收：lessonId=%s school=%s grade=%s caseId=%s submissionId=%s",
+            payload.lessonId, data.school, data.grade, data.caseId, data.submissionId,
+        )
+        raise HTTPException(
+            status_code=409, detail="這個 submissionId 已經用在另一款遊戲的成績"
+        ) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except pymysql.IntegrityError as exc:
@@ -529,18 +464,3 @@ def create_ticket(
         submission_id=submission_id,
         now=datetime.now(timezone.utc),
     ))
-
-
-@router.get("/api/games", response_model=GameListResponse)
-def list_games() -> GameListResponse:
-    """遊戲大廳使用的靜態遊戲清單。公開端點，不包含學生資料。
-
-    使用 KNOWN_GAME_NAMES／DOUBLE_CAPABLE_GAMES 作為來源。
-    前端使用此清單，避免重複設定而與後端不同步。
-    """
-    return GameListResponse(
-        games=[
-            GameItem(gameType=name, doubleCapable=name in DOUBLE_CAPABLE_GAMES)
-            for name in sorted(KNOWN_GAME_NAMES)
-        ]
-    )

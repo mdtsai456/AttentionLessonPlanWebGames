@@ -1,7 +1,7 @@
 // =============================================================================
 // TGame_double / 勇闖迷宮（雙人）
 // 左右各有獨立的 T 型迷宮與角色。P1 使用 A／D，P2 使用左右鍵。
-// 每關共用 60 秒倒數。任一玩家首次按鍵時，兩側同時開始計時。
+// 每關共用 60 秒倒數，和單人一樣一進關就開始計時（#188）。
 // 時間結束後，兩側同時進入下一關。關卡時間內各自連續作答，無須互相等待。
 // =============================================================================
 
@@ -82,8 +82,6 @@ const session = {
   pairId: "",
   // 這一局的 submissionId，每次開新局時更換。
   playId: "",
-  // 記錄計時器是否已開始。
-  timerStarted: false,
 };
 
 const players = {
@@ -305,7 +303,7 @@ async function init() {
   });
   const scenesReady = preloadSceneImages();
   // 兩位玩家都只完成前半才從第 4 關開始；查詢最多等 5 秒，與載入圖片同時進行。
-  const startStagePromise = (window.WebGameSecondHalf ? window.WebGameSecondHalf.startStage("TGame", { mode: "double", slots: [1, 2] }) : Promise.resolve(1));
+  const startStagePromise = window.WebGameSecondHalf.startStage("TGame", { mode: "double", slots: [1, 2] });
   const result = await loadCsvFromUrl(CSV_URL); // 自動讀取 CSV。失敗時使用預設題目。
   if (!result.ok) showToast("讀取不到 主題資料.csv，改用預設題目", true);
   // 先安排六關，再等待場景、角色與起始關物品圖片解碼完成。最多等待 8 秒後開始遊戲。
@@ -417,8 +415,8 @@ function startLevel(level) {
   clearInterval(session.timerId);
   session.roundToken += 1;
   session.level = level;
-  session.levelDeadline = 0;
-  session.timerStarted = false;
+  // 和單人一樣一進關就開始倒數：以截止時間戳計算剩餘秒數，避免每秒遞減造成計時誤差。
+  session.levelDeadline = window.WebGameRuntime.now() + TIME_LIMIT_MS;
   session.playing = true;
   session.paused = false;
   viewportGuard.hide();
@@ -442,22 +440,8 @@ function startLevel(level) {
     renderPlayerHud(player);
   });
 
-  viewportGuard.update();
-  // 此處不開始計時。任一玩家首次按鍵時，才同時開始計時（見 startLevelTimer）。
-}
-
-// 以截止時間戳計算剩餘秒數，避免每秒遞減造成計時誤差。
-function startLevelTimer() {
-  if (session.timerStarted) return;
-  session.timerStarted = true;
-  const now = window.WebGameRuntime.now();
-  session.levelDeadline = now + TIME_LIMIT_MS;
-  // 按鍵開始前的等待（說明、休息）不算反應時間：題目已顯示的玩家從開始計時這一刻起算
-  [players.p1, players.p2].forEach((player) => {
-    if (player.ready) player.questionShownAt = now;
-  });
   session.timerId = setInterval(tick, HUD_TICK_MS);
-  renderAllHud();
+  viewportGuard.update();
 }
 
 function tick() {
@@ -551,16 +535,10 @@ function renderAllHud() {
 function renderPlayerHud(player) {
   setText(player.scoreBox, `${player.score} 分`);
   const levelText = `（第 ${session.level} / ${STAGE_COUNT} 關）`;
-  if (!session.timerStarted) {
-    setText(player.roundEl, `剩餘 ${TIME_LIMIT_SEC} 秒・按鍵開始${levelText}`);
-  } else {
-    const leftMs = session.paused ? session.pausedRemainingMs : session.levelDeadline - window.WebGameRuntime.now();
-    const left = Math.max(0, Math.ceil(leftMs / 1000));
-    setText(player.roundEl, `第 ${player.questionSeq + 1} 題・剩餘 ${left} 秒${levelText}`);
-  }
-  const used = session.timerStarted
-    ? Math.min(TIME_LIMIT_MS, TIME_LIMIT_MS - (session.paused ? session.pausedRemainingMs : session.levelDeadline - window.WebGameRuntime.now()))
-    : 0;
+  const leftMs = session.paused ? session.pausedRemainingMs : session.levelDeadline - window.WebGameRuntime.now();
+  const left = Math.max(0, Math.ceil(leftMs / 1000));
+  setText(player.roundEl, `第 ${player.questionSeq + 1} 題・剩餘 ${left} 秒${levelText}`);
+  const used = Math.min(TIME_LIMIT_MS, TIME_LIMIT_MS - leftMs);
   const ratio = (session.level - 1 + used / TIME_LIMIT_MS) / STAGE_COUNT;
   player.progressEl.setAttribute("aria-valuenow", Math.round(ratio * 100));
   player.progressFill.style.height = `${Math.min(100, ratio * 100)}%`;
@@ -568,7 +546,7 @@ function renderPlayerHud(player) {
 
 async function chooseDirection(player, choice) {
   if (!session.playing || session.paused || player.busy || !player.ready) return;
-  if (session.timerStarted && window.WebGameRuntime.now() >= session.levelDeadline) {
+  if (window.WebGameRuntime.now() >= session.levelDeadline) {
     tick();
     return;
   }
@@ -576,13 +554,9 @@ async function chooseDirection(player, choice) {
   const question = currentQuestion(player);
   if (!question) return;
 
-  // 開始計時的那一下同時是作答，但量不到反應時間，計分照算、不列入反應時間
-  const startsTimer = !session.timerStarted;
-  startLevelTimer();
-
   const token = session.roundToken;
   player.busy = true;
-  if (!startsTimer) player.reactionSamples.push(Math.max(0, window.WebGameRuntime.now() - player.questionShownAt));
+  player.reactionSamples.push(Math.max(0, window.WebGameRuntime.now() - player.questionShownAt));
   const isCorrect = choice === question.correct;
   player.pendingCorrect = isCorrect;
   if (isCorrect) player.score += 1;
@@ -1013,7 +987,7 @@ async function loadCsvFromUrl(url) {
     let text;
     try {
       text = new TextDecoder("utf-8", { fatal: true }).decode(buffer);
-    } catch (err) {
+    } catch {
       text = new TextDecoder("big5").decode(buffer);
     }
     const { themes, warnings } = buildThemesFromRows(parseCSV(text));
@@ -1115,8 +1089,8 @@ function pauseForViewport() {
     session.roundToken += 1;
     return true;
   }
-  if (session.timerStarted && window.WebGameRuntime.now() >= session.levelDeadline) { tick();return false; }
-  session.pausedRemainingMs = session.timerStarted ? session.levelDeadline - window.WebGameRuntime.now() : TIME_LIMIT_MS;
+  if (window.WebGameRuntime.now() >= session.levelDeadline) { tick();return false; }
+  session.pausedRemainingMs = session.levelDeadline - window.WebGameRuntime.now();
   [players.p1, players.p2].forEach((player) => {
     const lastAnswer = player.answers[player.answers.length - 1];
     player.pausedReactionMs = player.ready && (!player.busy || lastAnswer?.questionId !== player.currentQuestion.id)
@@ -1144,10 +1118,8 @@ async function resumeViewport() {
   const ready = await Promise.all([renderQuestion(players.p1), renderQuestion(players.p2)]);
   if (!ready.every(Boolean) || token !== session.roundToken || !viewportGuard.isUsable()) return false;
   session.paused = false;
-  if (session.timerStarted) {
-    session.levelDeadline = window.WebGameRuntime.now() + session.pausedRemainingMs;
-    session.timerId = setInterval(tick, HUD_TICK_MS);
-  }
+  session.levelDeadline = window.WebGameRuntime.now() + session.pausedRemainingMs;
+  session.timerId = setInterval(tick, HUD_TICK_MS);
   [players.p1, players.p2].forEach((player) => { player.questionShownAt = window.WebGameRuntime.now() - player.pausedReactionMs; });
   renderAllHud();
   return true;

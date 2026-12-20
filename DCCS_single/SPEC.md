@@ -859,23 +859,19 @@ export function resolveSubmitUrl() -> string
 `resolveSubmitUrl()` 的優先序：
 
 1. `window.DCCS_SUBMIT_URL`——整支端點覆寫。
-2. `window.resolveApiBase()`（`shared/api-base.js`）加上 `/sessions`。API 位址的判斷
-   （`window.API_BASE_URL`、`/app/` 同源、本機 `5001`、正式後端）只寫在那一支。
+2. `window.resolveApiBase()`（`shared/api-base.js`，一律回同一個 origin 的 `/api`）
+   加上 `/sessions`。API 位址的判斷只寫在那一支。
 
 **本模組不得出現任何硬寫的網域或 port**——硬寫過一次正式站網址，結果是
 本機測雙人把成績灌進正式庫。前端由中介平台後端一併提供（`backend/main.py` 把
-各頁資料夾掛在 `/app/<資料夾>/`，見第 7 節），頁面在 `/app/` 底下時
-`resolveApiBase()` 回同一個 origin 的 `/api`，API 與頁面同源，不需要設定 CORS。
-頁面改由別的本機伺服器提供時才會打到 `5001` port，這時後端要在
-`CORS_ALLOW_ORIGINS` 允許那個 origin（沒設時預設允許 localhost／127.0.0.1 的
-3000、5173、5500、8080）。
+各頁資料夾掛在 `/app/<資料夾>/`，見第 7 節），API 與頁面同源，後端不設 CORS；
+本機開發也是由後端提供頁面，沒有另開靜態伺服器的方式（#198）。
 
 ### 4.13c `js/lobby.js`
 
 ```js
 export function readLobbyPlayer(slot) -> object | null
 export function readLobbySession() -> { mode, players } | null
-export async function resolveCurrentDay(player) -> number
 export function returnToLobby() -> void
 ```
 
@@ -893,17 +889,11 @@ postMessage 傳遞受試者資料，只需把使用者導過來。`returnToLobby
 - `game_mode` 為 `double` 且第二位玩家存在，才回 `mode: 'double'`；否則
   一律 `'single'`。兩位玩家**可以屬於不同 school**（school 是學生身分的
   一部分，見 `backend/CONTEXT.md`），故各自帶各自的。
-- `resolveCurrentDay` 打 `GET /api/students/{key}/sessions?school=...`
-  推導施測日：今天已有場次→沿用其 `currentDay`（同一施測日的 5 款遊戲
-  共用一個值）；否則歷史最大值 +1；無紀錄→1。後端存的是 UTC naive，
-  而施測日是**台灣日曆**的一天，故比對前一律轉成台灣時間（UTC+8），
-  不跟著裝置的時區設定。
-- **推導失敗一律 `throw`，不得默默猜值**——`currentDay` 猜錯會污染研究
-  資料，寧可退回讓現場人員手動填。雙人時兩位算出來不一致也視為失敗。
 
-`currentDay` 平常來自登入時填的「第幾天」（`student{1,2}_day`，沒有時用
-`current_day`），`resolveCurrentDay` 只是沒有這個值時的備案：目前只有雙人版
-（`DCCS_double/js/double.js`）會呼叫，單人版缺值就回登入頁。
+`currentDay` 來自登入時填的「第幾天」（`student{1,2}_day`，沒有時用
+`current_day`）。Home 不讓沒填的人登入；萬一缺值，單人、雙人版都回登入頁，
+**不得默默猜值**——`currentDay` 猜錯會污染研究資料。原本雙人版缺值時打
+`GET /api/students/{key}/sessions` 從歷史場次推導，那支端點已刪（#198）。
 
 ### 4.14 `js/main.js`（**獨立執行用的殼**）
 
@@ -911,8 +901,8 @@ postMessage 傳遞受試者資料，只需把使用者導過來。`returnToLobby
 自己跑一場」的殼，只負責蒐集受試者資料，遊戲本身一行都不做：
 
 1. 用 `lobby.js` 的 `readLobbySession()` 讀登入時寫進 `sessionStorage` 的受試者
-   資料（見 4.13c），不讀 URL、不顯示輸入表單。`game_mode` 是雙人且有第二位
-   就轉到 `DCCS_double/index.html`；沒有登入資料，或 `grade`、`caseId`、`school`、
+   資料（見 4.13c），不讀 URL、不顯示輸入表單（雙人由選遊戲頁直接開
+   `DCCS_double/index.html`，不經過這裡）。沒有登入資料，或 `grade`、`caseId`、`school`、
    `currentDay` 缺任何一項，就回登入頁（`Home/index.html`）。
 2. 用 `shared/second-half.js` 的 `startStage` 決定起始關（同一個課次已完成前半就從
    第 4 關開始，見 README），查之前先等這台電腦的暫存補送完（`flushPendingResults`，最多 3 秒）。
@@ -1185,12 +1175,9 @@ payload 的欄位與型別要求見 4.13；遊戲端須完整輸出全部 12 筆
 - 本遊戲是 `/app/DCCS_single/index.html`，雙人版是 `/app/DCCS_double/index.html`；
   登入頁 `/app/Home/index.html`，選遊戲頁 `/app/Select/index.html`，共用腳本在
   `/app/shared/`。
-- 舊網址由 `_LEGACY_REDIRECTS` 以 307 轉到現行頁，轉址優先於靜態掛載：
-  `/app`、`/app/`、`/app/index.html` → 登入頁；`/app/games.html` → 選遊戲頁；
-  `/app/dccs/`、`/app/dccs/index.html` → `/app/DCCS_single/index.html`；
-  `/app/dccs/double.html` → `/app/DCCS_double/index.html`。
-- 掛載點都在 `/app/` 底下，**不得改掛在 `/`**：那會遮蔽 `/api/*`、`/health`、
-  `/demo`，也會跟日後新增的 API 路由相撞。
+- 舊網址（`/app/dccs/` 等）不再轉址，一律 404；後端的 `/` 以 307 轉到登入頁（#198）。
+- 掛載點都在 `/app/` 底下，**不得改掛在 `/`**：那會遮蔽 `/api/*`、`/health`，
+  也會跟日後新增的 API 路由相撞。
 - **只掛白名單裡的資料夾**，不掛 repo 根目錄、`backend/`、`.env`、`tests/`、
   `tools/`；白名單本來就比「伺服整個 repo 再擋掉 backend/」可靠。資料夾不存在就
   略過，只部署 `backend/` 時照樣能啟動。新增頁面資料夾要加進 `_SITE_DIRECTORIES`。
@@ -1198,9 +1185,9 @@ payload 的欄位與型別要求見 4.13；遊戲端須完整輸出全部 12 筆
   與 `manifest.json`）；`README.md`、`SPEC.md`、`levels.json`、`tests/`、`.py`
   與點開頭的檔案回 404（`is_site_file`，#158）。
 - `/app/` 底下的檔案一律帶 `Cache-Control: no-cache`：瀏覽器每次載入都帶
-  `If-None-Match`（ETag）問伺服器，沒變回 304、改過就拿新版（#174）。改了 JS、
-  CSS 不必再把引用處的 `?v=` 加一。
-- 頁面與 API 同源，瀏覽器端不需要任何 CORS 放行（見 4.13b）。
+  `If-None-Match`（ETag）問伺服器，沒變回 304、改過就拿新版（#174）。所以引用處
+  的網址不帶 `?v=` 版號（#184）。
+- 頁面與 API 同源，後端不設 CORS（見 4.13b）。
 
 啟動：
 

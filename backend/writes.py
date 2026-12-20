@@ -6,15 +6,35 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import uuid4
 
-import pymysql
-
 from auth import token_digest
-from db import get_write_connection
-from queries import CORE_STAT_COLUMNS, GAME_RESULT_TABLES, RESULT_EXTRA_COLUMNS
+from db import get_connection
+from games import GAME_RESULT_TABLES
+from queries import CORE_STAT_COLUMNS, RESULT_EXTRA_COLUMNS
 
 # assessment_result 裡由後端在收件時填的欄位（#140）。receipt 參數是這幾個 key 的 dict；
 # 沒給（或少了某個 key）就存 NULL。
 RECEIPT_COLUMNS = ("received_at", "clock_correction_seconds", "ticket_issued_at")
+
+
+class DayLimitReached(Exception):
+    """這位學生這一天這款遊戲的場次已達上限，這一場沒有寫入。"""
+
+
+class SubmissionGameMismatch(Exception):
+    """同一個 submissionId 已經存成另一款遊戲的成績，這一筆沒有寫入。"""
+
+
+def _lock_student(cursor, grade: str, case_id: str, school: str) -> None:
+    """鎖住這位學生的 student 列到交易結束。
+
+    寫成績和登入接手都先鎖它，同一位學生的這些寫入一次只做一個（#192）。
+    要在交易的第一個查詢之前鎖：REPEATABLE READ 的快照從第一個一般 SELECT 開始，
+    鎖到之後才查，查到的是前一筆交易 commit 之後的資料。
+    """
+    cursor.execute(
+        "SELECT 1 FROM student WHERE grade = %s AND case_id = %s AND school = %s FOR UPDATE",
+        [grade, case_id, school],
+    )
 
 
 def insert_session_with_stats(
@@ -30,10 +50,15 @@ def insert_session_with_stats(
     pair_id: str | None = None,
     session_id: str | None = None,
     receipt: dict[str, Any] | None = None,
+    day_limit: int | None = None,
 ) -> str:
-    """建立 Session 與五個共用遊戲統計欄位，並回傳 UUID。
+    """建立 Session 與它的遊戲統計（共同欄位加上該款的 RESULT_EXTRA_COLUMNS），並回傳 UUID。
 
     receipt 是後端收件時填的 received_at／clock_correction_seconds／ticket_issued_at（#140）。
+
+    day_limit：這位學生這一天這款遊戲最多幾場，已滿就丟 DayLimitReached、不寫入。
+    場次數和寫入在同一個交易裡、先鎖住學生列，同時送來的兩場不會都算成「還差一場」（#192）。
+    session_id 這一場已存過時不算新的一場：照常 INSERT，撞主鍵丟 errno 1062，由呼叫端更新那一列。
 
     學生必須已在 student 表：呼叫端（routers/sessions.py）已確認成績身分就是登入的學生。
     不在表裡時（例如請求途中被刪除）由外鍵擋下，拋出 errno 1452 的 IntegrityError。
@@ -57,7 +82,7 @@ def insert_session_with_stats(
              mode, pair_id, current_day, end_time, {", ".join(RECEIPT_COLUMNS)})
         VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
     """
-    # 共同統計欄位之外，DAT／EFT 另寫 assets_used（RESULT_EXTRA_COLUMNS）。
+    # 共同統計欄位之外，DCCS 另寫細項、DAT／EFT 另寫 assets_used（RESULT_EXTRA_COLUMNS）。
     result_columns = CORE_STAT_COLUMNS + RESULT_EXTRA_COLUMNS.get(table_name, ())
     stat_placeholders = ", ".join(["%s"] * len(result_columns))
     result_sql = f"""
@@ -87,21 +112,38 @@ def insert_session_with_stats(
         *[stats.get(column) for column in result_columns],
     ]
 
-    with get_write_connection() as connection:
-        try:
-            with connection.cursor() as cursor:
-                cursor.execute(assessment_sql, assessment_params)
-                cursor.execute(result_sql, result_params)
-            connection.commit()
-        except Exception:
-            try:
-                connection.rollback()
-            except Exception:
-                # 連線中斷時 rollback 也可能失敗；仍須保留原始寫入例外。
-                pass
-            raise
+    # 場次上限的計數與兩句寫入在同一個交易：任一句失敗就不 commit，連線關閉時整筆撤銷，
+    # 不會只留下 assessment_result。
+    with get_connection(write=True) as connection:
+        with connection.cursor() as cursor:
+            if day_limit is not None:
+                _check_day_limit(cursor, grade, case_id, school, current_day, game_type,
+                                 session_id, day_limit)
+            cursor.execute(assessment_sql, assessment_params)
+            cursor.execute(result_sql, result_params)
+        connection.commit()
 
     return session_id
+
+
+def _check_day_limit(
+    cursor, grade: str, case_id: str, school: str, current_day: int, game_type: str,
+    session_id: str, day_limit: int,
+) -> None:
+    """鎖住學生列，算這一天這款遊戲已有幾場；已滿而且 session_id 不是已存的那一場就丟 DayLimitReached。
+
+    一位學生頂多幾百場，掃他的全部場次（主鍵前綴）一起算「這一場存過沒」，不論哪款遊戲。
+    """
+    _lock_student(cursor, grade, case_id, school)
+    cursor.execute(
+        "SELECT COALESCE(SUM(current_day = %s AND game_type = %s), 0) AS session_count, "
+        "       COALESCE(SUM(uuid = %s), 0) AS already_stored "
+        "FROM assessment_result WHERE grade = %s AND case_id = %s AND school = %s",
+        [current_day, game_type, session_id, grade, case_id, school],
+    )
+    row = cursor.fetchone()
+    if not row["already_stored"] and row["session_count"] >= day_limit:
+        raise DayLimitReached
 
 
 def upgrade_session_stats(
@@ -124,6 +166,9 @@ def upgrade_session_stats(
     receipt 沒給就保留原值）；沒更新時保留第一次收到的。ticket_issued_at 同一局本來就相同，
     只在原本是 NULL（這個欄位上線前寫入的第 3 關）時補上。
     ticket_issued_at 是開局時的伺服器時間；裝置說斷線時開的局用頁面載入時預拿的票（#175），這個時間會早於真正開局，只能當下限。
+
+    已存的那一場是另一款遊戲時丟 SubmissionGameMismatch、不動那一列（#192）：場次 UUID 不含遊戲，
+    客戶端拿同一個 submissionId 送別款遊戲就會撞到它，以前這時更新 0 列，成績無聲遺失。
     """
     table_name = GAME_RESULT_TABLES.get(game_type)
     if table_name is None:
@@ -162,52 +207,25 @@ def upgrade_session_stats(
         new_stage,
     ]
 
-    with get_write_connection() as connection:
-        try:
-            with connection.cursor() as cursor:
-                updated = cursor.execute(sql, params)
-            connection.commit()
-        except Exception:
-            try:
-                connection.rollback()
-            except Exception:
-                pass
-            raise
+    with get_connection(write=True) as connection:
+        with connection.cursor() as cursor:
+            # 在 SQL 裡比：和場次上限的計數一樣照欄位的定序比，大小寫不同不算另一款。
+            cursor.execute(
+                "SELECT game_type = %s AS same_game FROM assessment_result "
+                "WHERE grade = %s AND case_id = %s AND school = %s AND uuid = %s",
+                [game_type, grade, case_id, school, session_id],
+            )
+            stored = cursor.fetchone()
+            if stored is not None and not stored["same_game"]:
+                raise SubmissionGameMismatch
+            updated = cursor.execute(sql, params)
+        connection.commit()
 
     return bool(updated)
 
 
 # 帳號與密碼登入，見 docs/adr/0004-teacher-student-password-login.md。
-
-
-def insert_login_session(
-    token: str,
-    subject_type: str,
-    expires_at: datetime,
-    *,
-    teacher_id: int | None = None,
-    grade: str | None = None,
-    case_id: str | None = None,
-    school: str | None = None,
-) -> None:
-    """建立一筆登入憑證。老師只填 teacher_id；學生只填 grade/case_id/school。
-
-    created_at 跟 expires_at 一樣存 Python 算的 UTC 時間，不用 SQL 的 NOW()：
-    NOW() 依資料庫時區而定，extend_login_session 拿兩欄一起算 8 小時上限時才不會差好幾小時。
-    token 欄位存 token_digest(token)，不存原本的 token；這一節的函式都一樣。
-    """
-    created_at = datetime.now(timezone.utc)
-    with get_write_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "INSERT INTO login_session "
-                "(token, subject_type, teacher_id, grade, case_id, school, "
-                " created_at, expires_at) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
-                [token_digest(token), subject_type, teacher_id, grade, case_id, school,
-                 created_at, expires_at],
-            )
-        connection.commit()
+# token 欄位存 token_digest(token)，不存原本的 token；這一節的函式都一樣。
 
 
 def replace_login_session(
@@ -226,11 +244,17 @@ def replace_login_session(
     沒按登出就關掉分頁的學生，也不會被自己留下的舊登入擋在外面。
     學生另外清掉遊戲鎖（game_lock），新裝置不用等舊分頁的鎖逾時才能進同一款遊戲；
     舊分頁的 token 已刪除，下一次呼叫 API 會先拿到 401、回登入頁。
-    created_at 和 insert_login_session 一樣存 Python 算的 UTC 時間（8 小時上限要用）。
+
+    created_at 跟 expires_at 一樣存 Python 算的 UTC 時間，不用 SQL 的 NOW()：
+    NOW() 依資料庫時區而定，extend_login_session 拿兩欄一起算 8 小時上限時才不會差好幾小時。
     """
     created_at = datetime.now(timezone.utc)
-    with get_write_connection() as connection:
+    with get_connection(write=True) as connection:
         with connection.cursor() as cursor:
+            if subject_type == "teacher":
+                cursor.execute("SELECT 1 FROM teacher WHERE teacher_id = %s FOR UPDATE", [teacher_id])
+            else:
+                _lock_student(cursor, grade, case_id, school)
             _take_over(
                 cursor, token, subject_type, created_at, expires_at,
                 teacher_id=teacher_id, grade=grade, case_id=case_id, school=school,
@@ -245,10 +269,16 @@ def replace_student_login_sessions(
 
     grants 是 (token, grade, case_id, school)。任何一位寫入失敗時都不 commit，
     連線關閉時整個交易撤銷，每位原本的登入都還在，不會只接手到一位。
+    兩位學生都鎖住之後才接手（#192）：先接手第一位再鎖第二位的話，等鎖期間第二位剛好在別處登入，
+    查舊登入用的是等鎖之前的快照，查不到那一個，會留下兩個登入。
+    依學生排序後才鎖：每筆交易都照同一個順序鎖，兩筆雙人登入有同一位學生時不會各鎖一位、互等對方。
     """
     created_at = datetime.now(timezone.utc)
-    with get_write_connection() as connection:
+    grants = sorted(grants, key=lambda grant: grant[1:])
+    with get_connection(write=True) as connection:
         with connection.cursor() as cursor:
+            for _, grade, case_id, school in grants:
+                _lock_student(cursor, grade, case_id, school)
             for token, grade, case_id, school in grants:
                 _take_over(
                     cursor, token, "student", created_at, expires_at,
@@ -269,7 +299,14 @@ def _take_over(
     case_id: str | None = None,
     school: str | None = None,
 ) -> None:
-    """刪掉同一帳號原本的登入（學生另外清遊戲鎖），再新增這次的。不 commit，由呼叫端決定。"""
+    """刪掉同一帳號原本的登入（學生另外清遊戲鎖），再新增這次的。不 commit，由呼叫端決定。
+
+    同一帳號同時登入兩次時不能死鎖、也不能兩個都留下（#192），所以：
+    - 呼叫端要在交易的第一個查詢之前鎖住帳號那一列（teacher 或 student 的 SELECT ... FOR UPDATE），
+      同一帳號的接手一次只做一個；後到的等前一個 commit 之後才查舊登入，會查到並刪掉前一個剛建的，最後只留一個。
+    - 舊登入先查出 token、再依主鍵刪。用帳號條件直接刪會鎖住 login_session 索引上的間隙，
+      別的帳號同時登入時新增被擋住，兩邊互等就死鎖；依主鍵刪只鎖那幾列。
+    """
     if subject_type == "teacher":
         where, params = "subject_type = 'teacher' AND teacher_id = %s", [teacher_id]
     else:
@@ -277,17 +314,16 @@ def _take_over(
             "subject_type = 'student' AND grade = %s AND case_id = %s AND school = %s",
             [grade, case_id, school],
         )
-    cursor.execute(f"DELETE FROM login_session WHERE {where}", params)
+    cursor.execute(f"SELECT token FROM login_session WHERE {where}", params)
+    old_tokens = [row["token"] for row in cursor.fetchall()]
+    if old_tokens:
+        placeholders = ", ".join(["%s"] * len(old_tokens))
+        cursor.execute(f"DELETE FROM login_session WHERE token IN ({placeholders})", old_tokens)
     if subject_type == "student":
-        try:
-            cursor.execute(
-                "DELETE FROM game_lock WHERE grade = %s AND case_id = %s AND school = %s",
-                [grade, case_id, school],
-            )
-        except pymysql.err.ProgrammingError as exc:
-            # 1146：正式庫還沒建 game_lock（見 docs/database-schema.md）。沒有鎖可清，登入照常。
-            if exc.args[0] != 1146:
-                raise
+        cursor.execute(
+            "DELETE FROM game_lock WHERE grade = %s AND case_id = %s AND school = %s",
+            [grade, case_id, school],
+        )
     cursor.execute(
         "INSERT INTO login_session "
         "(token, subject_type, teacher_id, grade, case_id, school, "
@@ -300,19 +336,21 @@ def _take_over(
 
 def extend_login_session(
     token: str, now: datetime, idle_timeout: timedelta, max_lifetime: timedelta
-) -> bool:
+) -> datetime | None:
     """把尚未過期的登入憑證延到 now + idle_timeout，但不超過 created_at + max_lifetime。
+
+    回傳延長後的到期時間（資料庫的 DATETIME，沒有時區，是 UTC）；已過期或不存在的 token
+    不更新，回傳 None。呼叫端直接用回傳的時間，不必再查一次登入（#192）。
 
     GREATEST 保留原本較晚的到期時間，所以不會把登入縮短。
     CAST 讓參數以 DATETIME 比較，不依賴字串與 DATETIME 混用時的隱性轉型。
-    已過期或不存在的 token 不更新，回傳 False。
 
     是否有效要在 UPDATE 之後另外查，不能看 UPDATE 的影響列數：pymysql 預設回傳
     「值有改變」的列數，算出的到期時間和原本相同時（同一秒送兩次、已到 8 小時上限、
     原本的到期時間比 now + idle_timeout 晚）會回 0，有效的登入會被誤判成失效。
     """
     digest = token_digest(token)
-    with get_write_connection() as connection:
+    with get_connection(write=True) as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 "UPDATE login_session "
@@ -322,17 +360,17 @@ def extend_login_session(
                 [now + idle_timeout, int(max_lifetime.total_seconds()), digest, now],
             )
             cursor.execute(
-                "SELECT 1 FROM login_session WHERE token = %s AND expires_at > %s",
+                "SELECT expires_at FROM login_session WHERE token = %s AND expires_at > %s",
                 [digest, now],
             )
-            alive = cursor.fetchone() is not None
+            row = cursor.fetchone()
         connection.commit()
-    return alive
+    return row["expires_at"] if row else None
 
 
 def delete_login_session(token: str) -> None:
     """登出時，刪除登入憑證。token 不存在時，也視為成功，符合冪等行為。"""
-    with get_write_connection() as connection:
+    with get_connection(write=True) as connection:
         with connection.cursor() as cursor:
             cursor.execute("DELETE FROM login_session WHERE token = %s", [token_digest(token)])
         connection.commit()
@@ -370,7 +408,7 @@ def acquire_game_lock(
         grade, case_id, school, game_id, lock_id, now, now,
         stale_before, stale_before, stale_before,
     ]
-    with get_write_connection() as connection:
+    with get_connection(write=True) as connection:
         with connection.cursor() as cursor:
             cursor.execute(sql, params)
             cursor.execute(
@@ -391,7 +429,7 @@ def heartbeat_game_lock(
         UPDATE game_lock SET heartbeat_at = %s
         WHERE grade = %s AND case_id = %s AND school = %s AND game_id = %s AND lock_id = %s
     """
-    with get_write_connection() as connection:
+    with get_connection(write=True) as connection:
         with connection.cursor() as cursor:
             cursor.execute(sql, [now, grade, case_id, school, game_id, lock_id])
             # 不看 UPDATE 的影響列數：pymysql 預設回傳「值有改變」的列數，
@@ -410,7 +448,7 @@ def release_game_lock(
     grade: str, case_id: str, school: str, game_id: str, lock_id: str
 ) -> None:
     """離開或結算成功時釋放鎖。lock_id 不符（鎖已被別人取走）時不動，也視為成功。"""
-    with get_write_connection() as connection:
+    with get_connection(write=True) as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 "DELETE FROM game_lock "
@@ -447,7 +485,7 @@ def record_rejected_score(
     沒有 submissionId 的各算一列。
     學生不在 student 表時由外鍵擋下（errno 1452）。
     """
-    with get_write_connection() as connection:
+    with get_connection(write=True) as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 "INSERT INTO rejected_score "
@@ -470,7 +508,7 @@ def resolve_rejected_score(
     rejection_id: int, school: str, teacher_id: int | None, resolved_at: datetime
 ) -> bool | None:
     """老師標記已處理。回傳 True（這次才標記）、False（之前已處理），查無（或別的場域）回傳 None。"""
-    with get_write_connection() as connection:
+    with get_connection(write=True) as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 "SELECT resolved_at FROM rejected_score WHERE id = %s AND school = %s FOR UPDATE",

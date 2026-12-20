@@ -4,7 +4,7 @@
 
 功能頁在 `<head>` 先載入 `api-base.js` 與 `require-student.js`。驗證通過後，它才依序執行標成 `type="application/x-webgame-script"` 的腳本。驗證完成前頁面不可見、不可操作。
 
-改了這裡的檔案，不必再把引用它的頁面與 import 的 `?v=` 加一：後端對 `/app/` 一律送 `Cache-Control: no-cache`，瀏覽器每次載入都會向伺服器確認是否有新版（#174）。
+引用這裡的檔案時網址不帶 `?v=` 版號：後端對 `/app/` 一律送 `Cache-Control: no-cache`，瀏覽器每次載入都會向伺服器確認是否有新版（#174、#184）。
 
 ## 檔案
 
@@ -13,9 +13,9 @@
 | `require-student.js` | 功能頁 | 用 `GET /api/auth/me` 檢查角色、模式與學生欄位。不符回 `Select/` 或 `Home/`。雙人要兩個學生 token。返回 bfcache 或登入到期時重新驗證，等待期間凍結輸入與計時；功能腳本還沒載完就開始重新驗證時，`game-runtime.js` 載完那一刻補上暫停，驗證完成才恢復。 |
 | `login-share.js` | 所有頁面（在 `require-student.js` 之前） | 同一個瀏覽器的分頁共用一組登入：登入資料另存一份副本在 localStorage，新分頁複製到自己的 sessionStorage；登出、失效或換帳號時，其他分頁回登入頁。只在還有這組登入的分頁開著時共用：每個分頁每 10 秒回報一次，關閉時移除（登入頁存好副本後換到下一頁那次不移除，免得其他分頁在換頁空檔讀到「沒有分頁開著」）；30 秒內沒有分頁回報就不再沿用，整個瀏覽器關掉後下一位要重新登入。超過 3 分鐘沒有分頁回報的副本，在下次有頁面載入時刪除，並向後端登出裡面的 token。登入頁加 `data-restore="manual"`，由 `Home/app.js` 決定要不要直接進入。 |
 | `api-base.js` | 所有頁面 | 決定後端 API 位址（`window.resolveApiBase()`），規則見下方。在 `<head>` 最先同步載入，其他腳本都用它。 |
-| `api.js` | 登入、選關、成績 | 登入、登出、查報告、送成績。五款遊戲清單 `GAMES`，`dayProgress` 把某一天的場次換成各遊戲 0／50／100 進度（`Select/`、`Teacher_platform/` 共用）。`uuid()` 產生雙人局的 `pairId`；成績的 `submissionId` 用 `newSubmissionId(student?)`，裝置說斷線時才取頁面載入時預拿的局，同時確保在背景拿到這一局的成績開局票；`lateTicket` 是存檔時拿不到票後的背景補拿（見下方「成績怎麼送」的「開局票」）。`fetchAssets(game, { player })` 帶該玩家的 token 向後端 `/api/assets/me` 要學生素材（完整網址），回 `{ files, fallback }`：沒登入、失敗或 5 秒逾時時 `files` 是空陣列，`fallback` 是原因（逾時 `asset-timeout`，其他 `asset-unavailable`；查到了是 `null`，老師沒上傳也是），記進成績（見 `assets-used.js`）。`fetchAssetFiles` 只回 `files`。 |
+| `api.js` | 登入、選關、成績 | 登入、登出、查報告、送成績。五款遊戲清單 `GAMES`，`dayProgress` 把某一天的場次換成各遊戲 0／50／100 進度（`Select/`、`Teacher_platform/` 共用）。`uuid()` 產生雙人局的 `pairId`；成績的 `submissionId` 用 `newSubmissionId(student?)`，裝置說斷線時才取頁面載入時預拿的局，同時確保在背景拿到這一局的成績開局票；`lateTicket` 是存檔時拿不到票後的背景補拿（見下方「成績怎麼送」的「開局票」）。`fetchAssets(game, { player })` 帶該玩家的 token 向後端 `/api/assets/me` 要學生素材（完整網址），回 `{ files, fallback }`：沒登入、失敗或 5 秒逾時時 `files` 是空陣列，`fallback` 是原因（逾時 `asset-timeout`，其他 `asset-unavailable`；查到了是 `null`，老師沒上傳也是），記進成績（見 `assets-used.js`）。 |
 | `second-half.js` | 遊戲頁 | `WebGameSecondHalf.startStage(gameId, { mode, slots, flush })` 決定這一局從第幾關開始：每位學生（`slots` 是 `[1]` 或 `[1, 2]`）在同一個課次（登入時填的「第幾天」）、同遊戲、同模式（`single`／`double`）的後端成績都有 stage 3、沒有 stage 4 以上（沒有 stage 的紀錄當成已完成），就回 4，否則回 1。讀報表前先等載入時的補送結束，最多 3 秒（同選遊戲頁；預設等 `WebGameOutbox.flush()`，賽道攔截傳自己的 `flushPendingResults` 當 `flush`）：中場第 3 關存檔失敗後重新整理時，補送還沒寫進去就查報表，會從第 1 關開始、那天多一筆第 3 關。讀報表的方式與 sessionStorage 欄位同選遊戲頁；讀取失敗、缺登入資料或查報表超過 5 秒（`WebGameRuntime.nativeSetTimeout`）都回 1。只在進場自動開始前呼叫；練習模式與「再玩一次」不呼叫。 |
-| `session-timeout.js` | 已登入頁面 | 依登入回傳的剩餘秒數 `expiresIn` 加上本機收到回應的時間計算到期（不受裝置時鐘快慢影響；舊後端沒有 `expiresIn` 時改用 `expiresAt`），到期時先問後端，真的失效才清掉本機登入並回 `Home/`；連不上後端時不登出、不離開頁面，30 秒後再問（功能頁由 `require-student.js` 的 `validate('expiry')` 處理；首次載入與從上一頁返回時連不上，仍導回 `Home/?auth=retry`）。有操作時最多每分鐘送一次 `/auth/heartbeat` 延長登入，每個請求 15 秒逾時。計時器分段等待，超過 24.8 天也不會溢位。 |
+| `session-timeout.js` | 已登入頁面 | 依登入回傳的剩餘秒數 `expiresIn` 加上本機收到回應的時間計算到期（不受裝置時鐘快慢影響），到期時先問後端，真的失效才清掉本機登入並回 `Home/`；連不上後端時不登出、不離開頁面，30 秒後再問（功能頁由 `require-student.js` 的 `validate('expiry')` 處理；首次載入與從上一頁返回時連不上，仍導回 `Home/?auth=retry`）。有操作時最多每分鐘送一次 `/auth/heartbeat` 延長登入，每個請求 15 秒逾時。計時器分段等待，超過 24.8 天也不會溢位。 |
 | `game-runtime.js` | 遊戲頁 | 驗證或離開期間暫停 `setTimeout` 與動畫幀，回來後扣掉這段時間。`pause(reason)`／`resume(reason)` 依原因計數，全部解除才恢復；`nativeSetTimeout` 給網路請求的逾時用，暫停時照常運作。遊戲時鐘 `now()` 跟著 `performance.now()` 走、扣掉暫停（數值對齊載入時的裝置時間），各遊戲的關卡截止與時長都用它：裝置時鐘中途被調快或調慢（例如 Windows 自動校正）也照實際經過的時間算。`toWallTime(value)` 才用 `Date.now()` 把遊戲時鐘換回裝置時間，給 `startTime`／`endTime`；裝置時鐘被調整超過 1 秒時用調整後的時鐘換算，結束不會早於開始。 |
 | `audio.js` | 遊戲頁 | 答對／答錯／過關提示音，用 Web Audio 即時產生，不需音檔。靜音偏好存在 localStorage。 |
 | `game-lock.js` | 遊戲頁 | 同帳號兩個分頁不能同時玩同一款遊戲：進場向後端取鎖，每 10 秒送心跳（用原生計時器，遊戲暫停時照送），`leaveTo` 離開時釋放；取鎖回應回來前就離開的話，鎖一回來就放掉（見 `backend/docs/adr/0006-game-lock.md`）。 |
@@ -27,6 +27,7 @@
 | `fireworks.js`、`fireworks.css` | `Select/` | 手錶判定專心時的煙火。 |
 | `assets-used.js` | 動物追擊令、漂浮泡泡 | 記下這一局學生實際看到的素材圖，存檔時放進成績的 `data.assets`，後端存進 `dat_result`／`eft_result` 的 `assets_used` 欄（#154）。每位玩家一個 `WebGameAssetsUsed.createTracker()`，`snapshot()` 是 `{ shown, fallback, failed? }`：`shown` 依出現順序、不重複，上傳圖記網址最後一段（解碼），內建圖片記 `builtin:` 加檔名；`fallback` 是改用內建圖片的原因，查不到素材清單時逾時是 `asset-timeout`、其他（沒登入、連不上、素材服務出錯）是 `asset-unavailable`，清單有但上傳圖載不到是 `image-failed`，老師沒上傳是 `null`；`failed` 列出載不到而換成內建圖片的上傳圖，沒有就不帶。新的一局（`startRound()`）只清 `shown`。檔名最多 50 個、每個 255 字，超過先截掉，免得後端把整份存成 NULL。這欄只供分析：格式不對後端存 NULL，成績照收。呼叫端傳設定裡的原始字串，不要傳 `img.src`：瀏覽器會補成完整網址，內建圖片就被當成上傳圖。DAT 頁直接載入，EFT 由 `eft-player.js` import。 |
 | `dat-assets.js` | 動物追擊令 | 經 `api.js` 的 `fetchAssets` 拿這位玩家的 `DAT.assets.files`，失敗時用本機動物圖。`trackImage(img, tracker)` 之後，這個 `<img>` 真的換上的圖都記進 `assets-used.js` 的紀錄器，上傳圖載不到而換成本機圖時記成載不到；查不到素材的原因也記進去。跨來源圖片用 `crossOrigin="anonymous"` 載入（素材平台有回 CORS 標頭），失敗再不帶 CORS 重試一次。`isOnAnimal` 判斷準心是否在動物上：中央圓一律算，圓外照目前顯示的圖：本機兔子用 `rabbit-hit-mask.js`，其他圖讀圖片透明度；讀不到透明度時只算中央圓。 |
+| `dat-questions.js` | 動物追擊令 | 出題規則，單人、雙人共用（#188）：`randomQuestion()` 是正式模式的一題（顏色、數學各半），`practiceQuestions(count)` 是練習題（顏色、數學輪流），`COLORS` 是六色與色碼。規則見 [`DAT_single/README.md`](../DAT_single/README.md)。 |
 | `dat-save.js` | 動物追擊令 | 送出一局成績與畫面上的儲存狀態。經過 `WebGameOutbox.submit` 送，送失敗或結果未確認的成績會留在 localStorage，離開頁面後下次載入再補送。每筆成績第一次送出時帶 `data.submissionId`（saver 建立時用 `WebGameApi.newSubmissionId` 產生並拿票；雙人 `create({ player })` 只替那位拿），重送沿用同一個內容，後端回同一個 `sessionId`、不多寫一列。網路中斷或逾時（結果未確認）不會自己重送，但玩家按重試或離開時會重送同一筆；已送過較高關卡就不再送較低的檢查點（已儲存視為完成，未確認或失敗改重送那一筆）。被後端明確拒絕（`WebGameOutbox.isPermanentRejection`，例如 422、409）的不重送、不給重試；之後再存同一局（按離開、回大廳）直接放行，`canRestart()` 也放行，學生不會被困在遊戲頁。請求逾時用 `WebGameRuntime.nativeSetTimeout`，確認離開後遊戲暫停時仍會逾時。 |
 | `eft-game-logic.js` | 漂浮泡泡 | 出題、方向判定、`EFT_*` 成績欄位。 |
 | `eft-player.js` | 漂浮泡泡 | 單一玩家的記憶、作答、計時與計分。單人一個，雙人兩個。每關結束留一份成績快照，送檢查點時只算到那一關。答題畫面出現過的箭頭記進 `assets-used.js` 的紀錄器，`assetsSnapshot()` 給成績用。 |
@@ -36,12 +37,7 @@
 
 ## API 位址
 
-只寫在 `api-base.js`，其他檔案不要再複製一份：
-
-1. 有 `window.API_BASE_URL` 就用它（去掉結尾斜線）。
-2. 網址在 `/app/` 底下時，用同一個 origin 的 `/api`。
-3. 主機是 `localhost` 或 `127.0.0.1` 時，打到該主機的 `5001` port。
-4. 其他情況用同一個 origin 的 `/api`。前後端分開部署時，請用第 1 項指定後端位址。
+只寫在 `api-base.js`，其他檔案不要再複製一份：一律用同一個 origin 的 `/api`。頁面由後端掛在 `/app/` 底下，本機和正式站都一樣，沒有跨網域的部署方式（#198）。
 
 ## 成績怎麼送
 

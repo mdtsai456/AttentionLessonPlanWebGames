@@ -1,7 +1,9 @@
-"""backend/migrations/*.sql：正式庫的 schema 變更要和 tests/schema.sql 一致，而且可以重複執行。
+"""backend/migrations/*.sql：正式庫的 schema 變更要和 schema.sql 一致，而且可以重複執行。
 
 正式庫不是照 schema.sql 重建，而是由維護者用 root 執行 migrations/ 裡的 SQL。兩邊寫的不一樣時，
-CI（照 schema.sql 建表）會過、正式庫卻是另一個樣子。
+CI（照 schema.sql 建表）會過、正式庫卻是另一個樣子。schema.sql 改了卻沒有新的遷移時，
+由 .github/workflows/backend-tests.yml 的「改了 schema.sql 就要附遷移」擋下；
+套用後正式庫是否真的一致，用 schema_diff.py 對正式庫查。
 """
 
 from __future__ import annotations
@@ -14,11 +16,12 @@ import pytest
 
 BACKEND = pathlib.Path(__file__).resolve().parent.parent
 MIGRATIONS = sorted((BACKEND / "migrations").glob("*.sql"))
-SCHEMA = BACKEND / "tests" / "schema.sql"
+SCHEMA = BACKEND / "schema.sql"
 
 CREATE_TABLE = re.compile(r"^CREATE TABLE IF NOT EXISTS `(\w+)` \(", re.IGNORECASE)
 ALTER_TABLE = re.compile(r"^ALTER TABLE `?(\w+)`?\s", re.IGNORECASE)
 ADD_COLUMN = re.compile(r"ADD COLUMN IF NOT EXISTS (`\w+` [^,]+)", re.IGNORECASE)
+DROP_COLUMN = re.compile(r"DROP COLUMN IF EXISTS `(\w+)`", re.IGNORECASE)
 
 
 def _statements(path: pathlib.Path) -> list[str]:
@@ -55,11 +58,18 @@ def test_migration_matches_schema_sql(path):
             continue
         alter = ALTER_TABLE.match(statement)
         assert alter, f"{path.name} 只該有 CREATE TABLE IF NOT EXISTS 與 ALTER TABLE：{statement[:60]}"
-        columns = ADD_COLUMN.findall(statement)
-        assert columns, f"{path.name} 的 ALTER TABLE 只該加欄位（ADD COLUMN IF NOT EXISTS）：{statement[:60]}"
+        added = ADD_COLUMN.findall(statement)
+        dropped = DROP_COLUMN.findall(statement)
+        assert added or dropped, (
+            f"{path.name} 的 ALTER TABLE 只該加欄位（ADD COLUMN IF NOT EXISTS）"
+            f"或刪欄位（DROP COLUMN IF EXISTS）：{statement[:60]}"
+        )
         table_sql = schema_tables[alter.group(1)]
-        for column in columns:
+        for column in added:
             assert column.strip() in table_sql, f"{path.name} 加的欄位和 schema.sql 不同：{column}"
+            checked += 1
+        for column in dropped:
+            assert f"`{column}`" not in table_sql, f"{path.name} 刪的欄位 {column} 還在 schema.sql"
             checked += 1
     assert checked
 
@@ -112,3 +122,43 @@ def test_20261219_migration_brings_an_old_database_to_schema_sql_and_can_run_twi
             if column not in _column_definitions(db, "assessment_result", RECEIPT_COLUMNS):
                 kind = "int" if column == "clock_correction_seconds" else "datetime"
                 db.execute(f"ALTER TABLE assessment_result ADD COLUMN {column} {kind} DEFAULT NULL")
+
+
+MIGRATION_20261220 = BACKEND / "migrations" / "20261220_drop_unused_result_columns.sql"
+
+
+def _dropped_columns() -> dict[str, list[str]]:
+    return {
+        ALTER_TABLE.match(statement).group(1): DROP_COLUMN.findall(statement)
+        for statement in _statements(MIGRATION_20261220)
+    }
+
+
+def _column_names(db, table: str) -> list[str]:
+    rows = db.query(
+        "SELECT COLUMN_NAME FROM information_schema.COLUMNS "
+        "WHERE TABLE_SCHEMA = %s AND TABLE_NAME = %s ORDER BY ORDINAL_POSITION",
+        [os.environ["DB_NAME"], table],
+    )
+    return [row["COLUMN_NAME"] for row in rows]
+
+
+def test_20261220_migration_drops_the_unused_columns_and_can_run_twice(db):
+    dropped = _dropped_columns()
+    assert sum(len(columns) for columns in dropped.values()) == 35
+    expected = {
+        table: [column for column in _column_names(db, table) if column not in columns]
+        for table, columns in dropped.items()
+    }
+
+    # 退回刪欄位前的樣子（型別不影響刪除）。
+    for table, columns in dropped.items():
+        db.execute(
+            f"ALTER TABLE `{table}` "
+            + ", ".join(f"ADD COLUMN IF NOT EXISTS `{column}` int DEFAULT NULL" for column in columns)
+        )
+    for _ in range(2):
+        for statement in _statements(MIGRATION_20261220):
+            db.execute(statement)
+
+    assert {table: _column_names(db, table) for table in dropped} == expected
