@@ -12,7 +12,7 @@ const GAMES = [
     doubleTutorial: "/EFT/tutorial.html", double: "/EFT/double.html" },
   { label: "勇闖迷宮", tutorial: "/Tutorial/TGame_tutorial.html", game: "/TGame_single/index.html",
     doubleTutorial: "/Tutorial/TGame_double_tutorial.html", double: "/TGame_double/index.html" },
-  { label: "指令出擊", tutorial: "/Tutorial/InstructionGame_tutorial.html", game: "/IM_single/index.html" },
+  { label: "指令出擊", tutorial: "/IM/tutorial.html", game: "/IM/single.html" },
 ];
 
 for (const game of GAMES) {

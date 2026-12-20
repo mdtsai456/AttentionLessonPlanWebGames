@@ -18,8 +18,8 @@ const MIDWAY_SOURCES = [
   'DCCS_double/index.html',
   'EFT/single.html',
   'EFT/double.html',
-  'IM_single/index.html',
-  'IM_single/app.js',
+  'IM/single.html',
+  'IM/app.js',
   'TGame_single/app.js',
   'TGame_double/index.html',
 ];
@@ -35,7 +35,7 @@ for (const file of MIDWAY_SOURCES) {
 }
 
 // IM 的中場文字只寫在 app.js，標題在 index.html，其餘檔案標題和文字相鄰。
-for (const file of MIDWAY_SOURCES.filter((f) => f !== 'IM_single/app.js')) {
+for (const file of MIDWAY_SOURCES.filter((f) => f !== 'IM/app.js')) {
   test(`${file}：中場標題是「${TITLE}」，不是「挑戰完成！」`, () => {
     const source = read(file);
     const at = source.indexOf(MESSAGE);
@@ -50,5 +50,5 @@ test('整場結束的結算標題仍是「挑戰完成！」', () => {
     assert.match(read(file), /dccs-overlay-result',\s*'<div class="dccs-level-badge">挑戰完成！<\/div>'/);
   }
   assert.match(read('TGame_single/app.js'), /resultTitle\.textContent = "挑戰完成！"/);
-  assert.match(read('IM_single/app.js'), /resultTitle\.textContent = "挑戰完成！"/);
+  assert.match(read('IM/app.js'), /resultTitle\.textContent = "挑戰完成！"/);
 });

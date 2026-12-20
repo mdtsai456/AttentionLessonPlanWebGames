@@ -1,5 +1,5 @@
 // =============================================================================
-// IM_single / 指令出擊（Instruction Memory）
+// IM / 指令出擊（Instruction Memory）
 //
 // 依 Unity Instruction Memory 的規則，每關隨機產生房間地圖。玩家左右移動，
 // 靠近門或物品後，按空白鍵或點擊，執行 Take（拿取）、Place（放下）或
@@ -28,6 +28,10 @@ const BAG_SIZE = 4;
 const MOVE_SPEED = 26;
 /** 玩家可與門或物品互動的水平距離，單位為畫面寬度百分比。 */
 const NEAR_RANGE = 7.5;
+/** 點門或物品後自動走過去，距離目標在這個範圍內（畫面寬度百分比）就算走到，執行互動。 */
+const ARRIVE_RANGE = 1.2;
+/** 一幀最多推進的秒數。分頁切回來或卡頓時，角色不會一口氣瞬移一大段。 */
+const MAX_FRAME_SEC = 0.05;
 /** 玩家移動的左右邊界，避免離開畫面。 */
 const PLAYER_MIN = 10;
 const PLAYER_MAX = 90;
@@ -38,6 +42,10 @@ const WALK_FRAME_MS = 90;
 const ROOM_FADE_MS = 280;
 /** GoTo 題進入正確房間後，等待玩家看清畫面再判定過關。 */
 const GOTO_WAIT_MS = 1000;
+/** 進入新房間、淡入剛開始時，再等這麼久才恢復操作。 */
+const ROOM_ENTER_LOCK_MS = 80;
+/** 一關結束（完成或時間到）後，提示顯示多久才換關。 */
+const STAGE_END_MS = 700;
 /** 「背包滿了」這類短提示顯示多久後自動收起。 */
 const HINT_MS = 1200;
 /** 後半那一局的起始關。 */
@@ -97,6 +105,12 @@ const ZONE_LAYOUT = [
  * 同一房間同時有上門與下門時，將兩者左右錯開，避免重疊。
  */
 const DOOR_X = { left: 8, right: 92, up: 44, down: 56 };
+const DOOR_CLOSED_SRC = "img/item/closedoor.png";
+const DOOR_OPEN_SRC = "img/item/opendoor.png";
+/** 所有房間連通後，再隨機多開幾次門（可能開到已有的門），讓路線不只一條。 */
+const EXTRA_CONNECTIONS = 2;
+/** 沒放目標物品的放置點，有這個機率放一件干擾物。 */
+const DECOY_CHANCE = 0.5;
 
 const PLAYER_IDLE = [1, 2, 3, 4].map((n) => `img/player/dog_idle_0${n}.png`);
 const PLAYER_WALK = [1, 2, 3, 4, 5, 6, 7, 8].map(
@@ -221,6 +235,7 @@ const state = {
   playerX: 50, // 玩家水平位置（%）
   facing: "right",
   walkTarget: null, // { x, action }。點擊門或物品時，先自動靠近，再執行互動。
+  doors: [], // 目前房間畫出來的門 [{ dir, label, x, near }]，順序同畫面上的按鈕。
   rooms: [], // 二維陣列 rooms[row][col]
   rows: 2,
   cols: 2,
@@ -331,15 +346,15 @@ function bindEvents() {
   });
 
   doorsEl.addEventListener("click", (event) => {
-    const door = event.target.closest("[data-dir]");
-    if (!door) return;
-    goToward(Number(door.dataset.x), () => useDoor(door.dataset.dir));
+    const button = event.target.closest("[data-dir]");
+    const door = button && state.doors.find((item) => item.dir === button.dataset.dir);
+    if (door) goToward(door.x, () => useDoor(door.dir));
   });
 
   zonesEl.addEventListener("click", (event) => {
-    const zone = event.target.closest("[data-zone]");
-    if (!zone) return;
-    goToward(Number(zone.dataset.x), () => useZone(zone.dataset.zone));
+    const button = event.target.closest("[data-zone]");
+    const zone = button && currentRoom().zones.find((item) => item.id === button.dataset.zone);
+    if (zone) goToward(zone.x, () => useZone(zone.id));
   });
 
   requestAnimationFrame(tickMove);
@@ -486,7 +501,7 @@ function generateMap(rows, cols) {
 
   const visited = new Set();
   dfs(0, 0);
-  addExtraConnections(2);
+  addExtraConnections(EXTRA_CONNECTIONS);
   return rooms;
 
   /** 從 (0,0) 遍歷所有未訪問的相鄰房間，並建立連接門，避免房間孤立。 */
@@ -607,7 +622,7 @@ function placeItems(rooms, problem) {
   allRooms.forEach((room) => {
     room.zones.forEach((zone) => {
       if (zone.item) return;
-      if (Math.random() < 0.5 && deco.length) zone.item = pick(deco);
+      if (Math.random() < DECOY_CHANCE && deco.length) zone.item = pick(deco);
     });
   });
 }
@@ -633,34 +648,39 @@ function renderRoom() {
   player.style.left = `${state.playerX}%`;
   setPlayerFacing(state.facing);
   playAnim("idle");
-  renderDoors(room);
+  state.doors = doorsOf(room);
+  renderDoors();
   renderZones(room);
   renderMinimap();
   updateNearHints();
 }
 
 /**
- * 依房間的開門方向放置門。
- * 同時有上門與下門時，將兩者左右錯開。只有一個門時，置於中央。
+ * 房間的門與位置。同時有上門與下門時，將兩者左右錯開；只有一個時置於中央。
+ * near 表示畫面上這扇門目前是不是開著（玩家在旁邊），剛畫好時都關著。
  */
-function renderDoors(room) {
-  const dirs = [];
-  if (room.hasLeft) dirs.push(["left", "左", DOOR_X.left]);
-  if (room.hasRight) dirs.push(["right", "右", DOOR_X.right]);
+function doorsOf(room) {
+  const doors = [];
+  const add = (dir, label, x) => doors.push({ dir, label, x, near: false });
+  if (room.hasLeft) add("left", "左", DOOR_X.left);
+  if (room.hasRight) add("right", "右", DOOR_X.right);
   if (room.hasUp && room.hasDown) {
-    dirs.push(["up", "上", DOOR_X.up]);
-    dirs.push(["down", "下", DOOR_X.down]);
+    add("up", "上", DOOR_X.up);
+    add("down", "下", DOOR_X.down);
   } else if (room.hasUp) {
-    dirs.push(["up", "上", 50]);
+    add("up", "上", 50);
   } else if (room.hasDown) {
-    dirs.push(["down", "下", 50]);
+    add("down", "下", 50);
   }
+  return doors;
+}
 
-  doorsEl.innerHTML = dirs
+function renderDoors() {
+  doorsEl.innerHTML = state.doors
     .map(
-      ([dir, label, x]) => `
-        <button class="door" data-dir="${dir}" data-x="${x}" style="left:${x}%" type="button">
-          <img src="img/item/closedoor.png" alt="${label}門" draggable="false" />
+      ({ dir, label, x }) => `
+        <button class="door" data-dir="${dir}" style="left:${x}%" type="button">
+          <img src="${DOOR_CLOSED_SRC}" alt="${label}門" draggable="false" />
         </button>
       `
     )
@@ -677,7 +697,7 @@ function renderZones(room) {
       const body = zone.item
         ? `<img src="${objectSrc(zone.item)}" alt="${OBJECT_LABEL[zone.item]}" />`
         : `<div class="zone-slot" aria-hidden="true"></div>`;
-      return `<button class="zone" data-zone="${zone.id}" data-x="${zone.x}" style="left:${zone.x}%" type="button">${body}</button>`;
+      return `<button class="zone" data-zone="${zone.id}" style="left:${zone.x}%" type="button">${body}</button>`;
     })
     .join("");
 }
@@ -747,10 +767,10 @@ function tickTimer() {
 /**
  * 每幀更新移動，優先處理鍵盤輸入。
  * 沒有按鍵且存在 walkTarget 時，自動移動至點擊的門或物品。
- * 距離 ≤ 1.2 時，執行已記錄的 action。
+ * 距離在 ARRIVE_RANGE 以內時，執行已記錄的 action。
  */
 function tickMove(now) {
-  const dt = Math.min(0.05, (now - (state.lastTime || now)) / 1000);
+  const dt = Math.min(MAX_FRAME_SEC, (now - (state.lastTime || now)) / 1000);
   state.lastTime = now;
 
   if (state.playing && state.stageLive && !state.busy) {
@@ -759,7 +779,7 @@ function tickMove(now) {
     if (keys.right) dir += 1;
     if (!dir && state.walkTarget != null) {
       const gap = state.walkTarget.x - state.playerX;
-      if (Math.abs(gap) <= 1.2) {
+      if (Math.abs(gap) <= ARRIVE_RANGE) {
         const action = state.walkTarget.action;
         state.walkTarget = null;
         if (action) action();
@@ -795,48 +815,47 @@ function goToward(x, action) {
   state.walkTarget = { x: clamp(x, PLAYER_MIN, PLAYER_MAX), action };
 }
 
+function distanceTo(x) {
+  return Math.abs(state.playerX - x);
+}
+
 /**
- * 依玩家與目標的距離切換 .is-near。
- * 靠近門時，顯示開門圖片。靠近物品時，顯示黃框與圖片。CSS 控制透明度。
+ * 依玩家與門、放置點的距離切換 .is-near。位置都從 state 讀，不讀畫面。
+ * 靠近門時換成開門圖片，只在開關改變時換。靠近物品時，顯示黃框與圖片，CSS 控制透明度。
  */
 function updateNearHints() {
-  doorsEl.querySelectorAll(".door").forEach((door) => {
-    const near = Math.abs(state.playerX - Number(door.dataset.x)) <= NEAR_RANGE;
-    door.classList.toggle("is-near", near);
-    const img = door.querySelector("img");
-    if (img) img.src = near ? "img/item/opendoor.png" : "img/item/closedoor.png";
+  state.doors.forEach((door, index) => {
+    const near = distanceTo(door.x) <= NEAR_RANGE;
+    if (near === door.near) return;
+    door.near = near;
+    const button = doorsEl.children[index];
+    button.classList.toggle("is-near", near);
+    button.querySelector("img").src = near ? DOOR_OPEN_SRC : DOOR_CLOSED_SRC;
   });
-  zonesEl.querySelectorAll(".zone").forEach((zone) => {
-    zone.classList.toggle(
-      "is-near",
-      Math.abs(state.playerX - Number(zone.dataset.x)) <= NEAR_RANGE
-    );
+  currentRoom().zones.forEach((zone, index) => {
+    zonesEl.children[index].classList.toggle("is-near", distanceTo(zone.x) <= NEAR_RANGE);
   });
 }
 
 /** 按空白鍵或 Enter 時，優先進入互動範圍內的門。否則與最近的放置點互動。 */
 function tryInteract() {
   if (!state.playing || !state.stageLive || state.busy || inputPaused()) return;
-  const door = nearest(doorsEl.querySelectorAll(".door"));
-  const zone = nearest(zonesEl.querySelectorAll(".zone"));
-  const doorDist = door ? Math.abs(state.playerX - Number(door.dataset.x)) : 99;
-  const zoneDist = zone ? Math.abs(state.playerX - Number(zone.dataset.x)) : 99;
+  const door = nearest(state.doors);
+  const zone = nearest(currentRoom().zones);
+  const doorDist = door ? distanceTo(door.x) : Infinity;
+  const zoneDist = zone ? distanceTo(zone.x) : Infinity;
   if (door && doorDist <= NEAR_RANGE && doorDist <= zoneDist) {
-    useDoor(door.dataset.dir);
+    useDoor(door.dir);
     return;
   }
-  if (zone && zoneDist <= NEAR_RANGE) useZone(zone.dataset.zone);
+  if (zone && zoneDist <= NEAR_RANGE) useZone(zone.id);
 }
 
-function nearest(nodes) {
+/** 離玩家最近的一個（門或放置點）；一樣近時取前面的。 */
+function nearest(targets) {
   let best = null;
-  let bestDist = 99;
-  nodes.forEach((node) => {
-    const dist = Math.abs(state.playerX - Number(node.dataset.x));
-    if (dist < bestDist) {
-      best = node;
-      bestDist = dist;
-    }
+  targets.forEach((target) => {
+    if (!best || distanceTo(target.x) < distanceTo(best.x)) best = target;
   });
   return best;
 }
@@ -886,7 +905,7 @@ async function useDoor(dir) {
     passStage(GOTO_WAIT_MS);
     return;
   }
-  await wait(80);
+  await wait(ROOM_ENTER_LOCK_MS);
   state.busy = false;
 }
 
@@ -1024,7 +1043,7 @@ async function endStage(holdMs = 0) {
   const rate = tasks.length ? tasks.filter((item) => item.passed).length / tasks.length : 0;
   state.levelAccuracies.push(Number(rate.toFixed(4)));
   state.finishedStages = state.stage;
-  await wait(700 + holdMs);
+  await wait(STAGE_END_MS + holdMs);
   hideFeedback();
   if (state.stage >= 6) {
     finishGame();
