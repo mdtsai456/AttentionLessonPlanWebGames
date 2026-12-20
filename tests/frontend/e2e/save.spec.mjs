@@ -5,9 +5,9 @@ import { STUDENT, loginAs, recordWrites } from "./helpers.mjs";
 const RESULT = { score: 3, wrong: 1, accuracy: 75, duration: 1000, stage: 3, levelAccuracy: "", avgReactionMs: 500, questionCount: 4, aimRatio: 0.5, focusMs: 500 };
 
 // 直接呼叫各遊戲的存檔函式。中場與全部完成時，皆使用此函式存檔。
-// DAT_single 的存檔器在 startGame() 才建立，且須等素材預載完成。測試也等到開局後再呼叫。
+// DAT_single 的 submissionId 在 startGame() 才產生，且須等素材預載完成。測試也等到開局後再呼叫。
 const GAMES = [
-  { name: "DAT_single", page: "DAT_single/DAT_single.html", save: "window.saveGameDataToBackend", started: "typeof saver !== 'undefined' && !!saver" },
+  { name: "DAT_single", page: "DAT_single/DAT_single.html", save: "window.saveGameDataToBackend", started: "typeof playId !== 'undefined' && playId !== ''" },
   { name: "EFT_single", page: "EFT_single/EFT_single.html", save: "window.EFTSingle?.saveGameDataToBackend" },
   { name: "TGame_single", page: "TGame_single/index.html", save: "window.submitResult" },
   { name: "IM_single", page: "IM_single/index.html", save: "window.submitResult" },

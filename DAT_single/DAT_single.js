@@ -42,27 +42,17 @@ let stageDeadline = 0;
 let stageQuestionNo = 0;
 let levelOutcomes = [[]];
 let midStageStats = null; // 第 3 關結束時的統計，供第 4–5 關離開時的中場檢查點使用
+// 打完第 6 關時的統計。之後離開、再玩一次前再存一次時送的是同一份，時長不會算到按鈕的那一刻。
+let finalStats = null;
 
-let saver;
-function showSaveStatus({ status, message, retryable }) {
-  $('save-status').textContent = message;
-  $('retry-save').hidden = !retryable;
-  $('retry-save').disabled = status === 'saving';
-  $('restart').disabled = !saver?.canRestart();
-  if (!isPractice && $('btn-start-game')) $('btn-start-game').disabled = !saver?.canRestart();
-  $('checkpoint-save-status').textContent = message;
-  $('checkpoint-retry-save').hidden = !retryable;
-  $('save-notice').hidden = phase === 'finished' || status === 'idle' || status === 'saved';
-}
+// 這一局的 submissionId：中場先送的第 3 關與打完的第 6 關共用，後端用較高關卡更新同一列。
+// 開局時同時在背景拿這一局的成績票（#147，見 shared/api.js）。練習不送成績，不拿。
+let playId = '';
 
 // startStage 為 4 時是後半那一局：統計從 0 開始，只算第 4～6 關。「再玩一次」不帶參數，從第 1 關開始。
 function startGame(startStage = 1) {
-  if (phase === 'finished' && saver && !saver.canRestart()) return;
   assetsTracker.startRound();
-  saver = window.DatSave.create({ url: `${window.resolveApiBase()}/sessions`, onChange: showSaveStatus });
-  $('save-status').textContent = '';
-  $('retry-save').hidden = true;
-  $('save-notice').hidden = true;
+  playId = isPractice ? '' : window.WebGameApi.newSubmissionId();
   $('restart').disabled = false;
   $('btn-start-game').disabled = false;
   gameStartTime = window.WebGameRuntime.now();
@@ -71,6 +61,7 @@ function startGame(startStage = 1) {
   stageQuestionNo = 0;
   levelOutcomes = [[]];
   midStageStats = null;
+  finalStats = null;
   questions = isPractice ? generatePracticeQuestions(QUESTIONS_PER_STAGE) : [];
 
   index = score = wrong = offTarget = timedOut = elapsed = 0;
@@ -470,7 +461,7 @@ function sessionMetrics(stats) {
 
 function saveCurrentRun(stage) {
   // 第 4–5 關離開時存的是第 3 關檢查點，統計停在第 3 關結束，不含之後的作答
-  const stats = stage === MID_STAGE && midStageStats ? midStageStats : statsSnapshot();
+  const stats = (stage === MID_STAGE && midStageStats) || (stage === STAGE_COUNT && finalStats) || statsSnapshot();
   const metrics = sessionMetrics(stats);
   return saveGameDataToBackend({
     score: stats.score,
@@ -515,15 +506,13 @@ function checkpointStage() {
 }
 
 // 已決定離開（確認過、或按了中場／結算的「返回遊戲大廳」）：存檢查點後回選遊戲頁。
-// 先拿掉自己的 beforeunload，才不會再跳出瀏覽器的離開詢問。
-// 確認離開後遊戲維持暫停到導頁；存檔沒成功留在頁面時解除暫停，遊戲照常繼續。
+// 先拿掉自己的 beforeunload，才不會再跳出瀏覽器的離開詢問。確認離開後遊戲維持暫停到導頁。
+// 存檔失敗或後端 10 秒沒回應會提示「成績還沒存好」，可再試一次，或先離開（成績已留在這台電腦）；
+// 和另外四款遊戲同一套（shared/leave-confirm.js 的 saveBeforeLeave，#187）。已存好的檢查點不重送。
 async function returnToLobby() {
   await withExitLock(async () => {
     const checkpoint = checkpointStage();
-    if (checkpoint && !(await saveCurrentRun(checkpoint))) {
-      window.cancelLeave?.();
-      return;
-    }
+    if (checkpoint) await window.saveBeforeLeave(() => saveCurrentRun(checkpoint));
     window.removeEventListener('beforeunload', blockUnload);
     window.leaveTo('../Select/index.html');
   });
@@ -561,7 +550,8 @@ function finishGame() {
       $startGameBtn.onclick = returnToLobby;
     }
 
-    saveCurrentRun(STAGE_COUNT);
+    finalStats = statsSnapshot();
+    void saveCurrentRun(STAGE_COUNT);
   }
 
   $('results').hidden = false;
@@ -575,7 +565,7 @@ async function saveGameDataToBackend(data) {
   // 未取得登入學生資料時，不送出成績，避免將未登入的成績寫入正式資料庫。
   if (!grade || !caseId || !school) {
     console.warn('找不到登入學生資料，成績不送出');
-    return;
+    return true;
   }
   const currentDay = parseInt(
     sessionStorage.getItem('currentDay')
@@ -597,6 +587,7 @@ async function saveGameDataToBackend(data) {
       // 檢查點帶的是該關結束的時間；沒帶時（直接呼叫）用現在，不能送出 null。
       endTime: data.endTime == null ? Date.now() : window.WebGameRuntime.toWallTime(data.endTime),
       mode: "single",
+      submissionId: playId,
       stats: [
         { apiname: "DAT_correct",  value: data.score },
         { apiname: "DAT_wrong",    value: data.wrong },
@@ -613,7 +604,8 @@ async function saveGameDataToBackend(data) {
     }
   };
 
-  return saver.save(data.stage, payload);
+  // 送失敗或逾時留在這台電腦之後補送；同一局已存好或正在送的關卡不另送（shared/score-outbox.js）。
+  return window.WebGameOutbox.submit(payload);
 }
 
 function move(delta) {
@@ -660,7 +652,16 @@ function tick(time) {
 }
 
 $('answer-true').addEventListener('click', answer);
-$('restart').addEventListener('click', () => { if (phase === 'finished') startGame(); });$('leave-btn').addEventListener('click', leaveGame);
+// 「再玩一次」會換新的一局；上一局的第 6 關成績還沒存好就先存，失敗時提示，不直接丟掉。
+async function restartGame() {
+  if (phase !== 'finished' || exitPending) return;
+  if (!isPractice) {
+    await withExitLock(() => window.saveBeforeLeave(() => saveCurrentRun(STAGE_COUNT), { giveUpText: '不存了，再玩一次', queuedText: '之後補送，再玩一次', rejectedText: '先不管，再玩一次' }));
+  }
+  startGame();
+}
+$('restart').addEventListener('click', restartGame);
+$('leave-btn').addEventListener('click', leaveGame);
 
 // 遊戲中按「離開」：先在頁面內確認，確定後才存檢查點並離開；取消就什麼都不送（#41）。
 // 打完（含練習結束）直接回大廳，不再確認。
@@ -673,8 +674,6 @@ async function leaveGame() {
   }
   await returnToLobby();
 }
-$('retry-save').addEventListener('click', () => saver.retry());
-$('checkpoint-retry-save').addEventListener('click', () => saver.retry());
 
 function clearInput() { keys.clear(); pointerDirections.clear(); lastTime = undefined; }
 window.addEventListener('blur', clearInput);

@@ -59,6 +59,8 @@ export function createPlayer(element, bindings, answerCodes, answerLabel, player
   let clearedMidBreak = false;
   let stageDeadline = 0;
   let midStageStats = null; // 第 3 關結束時的統計，供第 4–5 關離開時的中場檢查點使用
+  // 打完第 6 關時的統計。之後離開、再玩一次前再存一次時送的是同一份，時長不會算到按鈕的那一刻。
+  let finalStats = null;
 
   // 雙人模式的動物升級變數與切換函式
   let animalAssetList = [];
@@ -136,20 +138,13 @@ export function createPlayer(element, bindings, answerCodes, answerLabel, player
     updateProgress(); renderPositions();
   }
 
-  let saver;
-  function showSaveStatus({ status, message, retryable }) {
-    $('save-status').textContent = message;
-    $('retry-save').hidden = !retryable;
-    $('retry-save').disabled = status === 'saving';
-    getState().refreshSaveControls();
-  }
-  $('retry-save').addEventListener('click', () => saver.retry());
+  // 這一局這位玩家的 submissionId：中場先送的第 3 關與打完的第 6 關共用，後端用較高關卡更新同一列。
+  // 開局時同時在背景只替這位玩家拿成績票（#147，見 shared/api.js）。
+  let playId = '';
 
   // startStage 為 4 時是後半那一局：統計從 0 開始，只算第 4～6 關。
   function startGame(startStage = 1) {
-    saver = window.DatSave.create({ url: `${window.resolveApiBase()}/sessions`, onChange: showSaveStatus, player: playerIndex + 1 });
-    $('save-status').textContent = '';
-    $('retry-save').hidden = true;
+    playId = window.WebGameApi.newSubmissionId(window.WebGameAuth?.session?.bodies?.[playerIndex]);
 
     isPractice = false;
     stageCount = TOTAL_STAGES;
@@ -165,6 +160,7 @@ export function createPlayer(element, bindings, answerCodes, answerLabel, player
     activeMs = 0;
     focusMs = 0;
     midStageStats = null;
+    finalStats = null;
 
     loadStageQuestions();
     totalStageQuestionsCount = 0;
@@ -463,7 +459,7 @@ export function createPlayer(element, bindings, answerCodes, answerLabel, player
     $('feedback').textContent = '練習結束。這段不會寫入進度。';
   }
 
-  async function finishGame() {
+  function finishGame() {
     phase = 'finished';
     endTimeMs = window.WebGameRuntime.now();
     keys.clear(); pointerDirections.clear();
@@ -479,7 +475,8 @@ export function createPlayer(element, bindings, answerCodes, answerLabel, player
     $('results').hidden = false;
     window.WebGameAudio?.playComplete();
 
-    await saveRun(stageCount);
+    finalStats = statsSnapshot();
+    void saveRun(stageCount);
   }
 
   function move(delta) {
@@ -578,7 +575,7 @@ export function createPlayer(element, bindings, answerCodes, answerLabel, player
       (studentKey.includes('_') ? studentKey.slice(studentKey.indexOf('_') + 1) : studentKey);
     if (!gradeKey || !caseId || !schoolKey) {
       console.warn('找不到登入學生資料，成績不送出');
-      return;
+      return true;
     }
     const currentDay = parseInt(
       sessionStorage.getItem(isP1 ? 'student1_day' : 'student2_day')
@@ -587,9 +584,10 @@ export function createPlayer(element, bindings, answerCodes, answerLabel, player
       10
     );
     // 第 4–5 關離開時存的是第 3 關檢查點，統計停在第 3 關結束，不含之後的作答
-    const stats = stage === 3 && midStageStats ? midStageStats : statsSnapshot();
+    const stats = (stage === 3 && midStageStats) || (stage === stageCount && finalStats) || statsSnapshot();
     const startedAt = startTimeMs || stats.at;
-    return saver.save(stage, {
+    // 送失敗或逾時留在這台電腦之後補送；同一局已存好或正在送的關卡不另送（shared/score-outbox.js）。
+    return window.WebGameOutbox.submit({
       lessonId: '1140908_DAT',
       data: {
         grade: gradeKey,
@@ -600,10 +598,11 @@ export function createPlayer(element, bindings, answerCodes, answerLabel, player
         endTime: window.WebGameRuntime.toWallTime(stats.at),
         mode: 'double',
         pairId: getState().currentGamePairId,
+        submissionId: playId,
         stats: datStats(stage, stats, stats.at - startedAt),
         assets: assetsTracker.snapshot(),
       },
-    }, playerIndex + 1);
+    }, { player: playerIndex + 1 });
   }
 
   return {
@@ -612,14 +611,7 @@ export function createPlayer(element, bindings, answerCodes, answerLabel, player
     tick,
     completedStages,
     saveRun,
-    // 離開流程等待最終成績存檔。每次向 saver 查詢目前狀態。
-    // 重試成功時回傳 true。重試進行中則等待結果。同一關不會重送。
-    whenSaved: () => (phase === 'finished' && saver ? saveRun(stageCount) : Promise.resolve()),
-    canRestart: () => phase === 'finished' && saver?.canRestart(),
-    saveStatus: () => saver?.status || 'idle',
-    retrySave: () => saver?.retry(),
-    // 失敗或結果不明時可以重試。有 submissionId 時，重送不會多寫一筆。
-    canRetrySave: () => Boolean(saver?.retryable),
+    finished: () => phase === 'finished',
     // main.js 呼叫此函式時，若玩家仍在瞄準階段，則同步開始出題。
     forceStart: () => { if (phase === 'aiming' && !paused) showQuestion(); },
     setAnimalAssets,

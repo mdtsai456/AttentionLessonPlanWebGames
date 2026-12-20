@@ -9,7 +9,7 @@ for (const name of ['DAT', 'EFT', 'TGame', 'DCCS']) {
     await expect.poll(() => page.evaluate(() => !!window.WebGameApi && !!window.WebGameRuntime)).toBe(true);
     const tokens = await page.evaluate(() => [sessionStorage.getItem('student1_token'), sessionStorage.getItem('student2_token')]);
     if (name === 'DAT') {
-      // 兩位玩家的存檔器在 startGame() 才建立，要等素材預載完、兩邊都進正式模式。
+      // 兩位玩家的 submissionId 在 startGame() 才產生，要等素材預載完、兩邊都進正式模式。
       await page.waitForFunction(() => document.querySelectorAll('[data-ui="field"][data-mode="game"]').length === 2);
       await page.evaluate(async () => {
         // 用頁面實際載入的 main.js 網址（含 ?v= 版本），才會拿到同一個模組實例；

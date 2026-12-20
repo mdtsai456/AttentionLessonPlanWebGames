@@ -33,25 +33,20 @@ async function exitGame(askFirst = true) {
     document.activeElement?.blur?.();
     return;
   }
-  // 確認離開後遊戲維持暫停到導頁；存檔沒成功留在頁面時解除暫停，遊戲照常繼續。
-  const stay = () => window.cancelLeave?.();
+  // 確認離開後遊戲維持暫停到導頁。存檔失敗或後端 10 秒沒回應會提示「成績還沒存好」，可再試一次
+  // （只重送沒存好的那位），或先離開（成績已留在這台電腦）；和另外四款遊戲同一套（#187）。
   await withExitLock(async () => {
     const completed = Math.min(...players.map((player) => player.completedStages()));
-    if (completed >= 6) {
-      const saved = await Promise.all(players.map((player) => player.whenSaved()));
-      if (saved.some((result) => result === false)) { stay(); return; }
-      safeNavigateTo('../Select/index.html');
-      return;
-    }
     // 後半那一局沒有前三關的成績：第 4、5 關離開什麼都不送，stage 3 那列留著，下次還是從第 4 關開始
-    const stage = completed >= 3 && sessionStartStage <= 3 ? 3 : 0;
-    if (playMode === 'game' && stage) {
-      // 已送過第 6 關的玩家：已儲存視為完成、結果不明或失敗則不改送第 3 關（dat-save）
-      const results = await Promise.all(players.map((player) => player.saveRun(stage)));
-      if (!results.every(Boolean)) { stay(); return; }
-    }
+    const stage = completed >= 6 ? 6 : completed >= 3 && sessionStartStage <= 3 ? 3 : 0;
+    if (playMode === 'game' && stage) await window.saveBeforeLeave(() => saveBoth(stage));
     safeNavigateTo('../Select/index.html');
   });
+}
+
+// 兩人的成績都存好才算成功；同一局已存好的那位不重送（shared/score-outbox.js）。
+function saveBoth(stage) {
+  return Promise.all(players.map((player) => player.saveRun(stage))).then((results) => results.every(Boolean));
 }
 
 function waitForMidBreak(playerIndex, resume) {
@@ -100,7 +95,6 @@ const state = {
   waitForMidBreak,
   waitForStageClear,
   restartSession,
-  refreshSaveControls,
   exitGame,
 };
 
@@ -117,24 +111,14 @@ let playMode = new URLSearchParams(window.location.search).get('mode') === 'game
 
 document.getElementById('leave-btn').addEventListener('click', () => { exitGame(); });
 
-function refreshSaveControls() {
-  const restartable = players.every((player) => player.canRestart());
-  document.querySelectorAll('[data-ui="restart"]').forEach((button) => { button.disabled = !restartable; });
-  const statuses = players.map((player) => player.saveStatus());
-  const messages = players.map((player, index) => `玩家${index + 1}：${document.querySelector(`.player-${index + 1} [data-ui="save-status"]`).textContent}`);
-  document.getElementById('checkpoint-save-status').textContent = messages.join('　');
-  document.getElementById('checkpoint-retry-save').hidden = !players.some((player) => player.canRetrySave());
-  const resultsVisible = [...document.querySelectorAll('[data-ui="results"]')].every((panel) => !panel.hidden);
-  document.getElementById('save-notice').hidden = resultsVisible || statuses.every((status) => status === 'idle' || status === 'saved');
-}
-document.getElementById('checkpoint-retry-save').addEventListener('click', () => {
-  players.filter((player) => player.canRetrySave()).forEach((player) => player.retrySave());
-});
-
-// 「再玩一次」是新的一局，從第 1 關開始，不再查報表。
-function restartSession() {
+// 「再玩一次」是新的一局，從第 1 關開始，不再查報表。上一局的第 6 關成績還沒存好就先存，
+// 失敗時提示，不直接丟掉。兩人都打完才能按；一位按下開新局後，另一位晚到的點擊不再清空新局。
+async function restartSession() {
   if (exitPending) return;
-  if (!players.every((player) => player.canRestart())) return;
+  if (!players.every((player) => player.finished())) return;
+  if (playMode === 'game') {
+    await withExitLock(() => window.saveBeforeLeave(() => saveBoth(6), { giveUpText: '不存了，再玩一次', queuedText: '之後補送，再玩一次', rejectedText: '先不管，再玩一次' }));
+  }
   beginSession();
 }
 
@@ -147,7 +131,6 @@ function beginSession(startStage = 1) {
   stageWait[0] = stageWait[1] = null;
   stageResume[0] = stageResume[1] = null;
   playerPracticeFinished = [false, false];
-  document.getElementById('save-notice').hidden = true;
   clearMidBreak();
   currentGamePairId = window.WebGameApi.uuid();
   sessionStartStage = startStage;
