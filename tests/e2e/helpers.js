@@ -1,6 +1,7 @@
 // 動物追擊令 E2E 測試共用工具
 // 內建靜態伺服器，不需要 Python。
 // Playwright 模擬時鐘加速遊戲時間，使每題 10 秒的流程在數百毫秒內完成。
+// 推進模擬時鐘前先用真實時間等頁面的請求回來（GameDriver.tick）：網路不佔遊戲時間，結果不看機器快慢。
 // 攔截所有外部請求。學生素材 API（後端 /api/assets/me）回傳指定清單，成績 API 僅記錄請求，報表 API 預設沒有紀錄，並阻止字型請求。
 // 在頁面注入觀測函式，記錄回饋文字、動物圖片、data-result 與準心的瞄準狀態。
 import http from 'node:http';
@@ -71,6 +72,43 @@ export async function launchBrowser() {
 
 // 測試用的每幀間隔。遊戲使用時間差 delta 計算，增加間隔可縮短測試時間。
 const FRAME_MS = Number(process.env.FRAME_MS || 100);
+
+// 每個頁面還沒回應的請求（trackNetwork）。用頁面當鍵：測試另外建立的 GameDriver 也找得到。
+const networks = new WeakMap();
+// tick 等請求回來的真實時間上限。測試路由最慢故意延遲 1.5 秒；超過上限通常是請求卡住卻沒算成故意懸置。
+const NETWORK_WAIT_MS = 15000;
+
+// 記下頁面還沒回應的請求。故意懸置（routeOverride 處理了卻沒回應）的請求用 hang() 排除，
+// 那是要讓頁面自己逾時的，tick 不等它。
+function trackNetwork(page) {
+  const pending = new Set();
+  const hung = new WeakSet();
+  page.on('request', (request) => pending.add(request));
+  page.on('requestfinished', (request) => pending.delete(request));
+  page.on('requestfailed', (request) => pending.delete(request));
+  const network = {
+    hang: (request) => hung.add(request),
+    pending: () => [...pending].filter((request) => !hung.has(request)),
+  };
+  networks.set(page, network);
+  return network;
+}
+
+// 包住 route，記下 routeOverride 有沒有回應這個請求（answered()）。
+function watchAnswer(route) {
+  let answered = false;
+  const proxy = new Proxy(route, {
+    get(target, prop) {
+      const value = Reflect.get(target, prop, target);
+      if (typeof value !== 'function') return value;
+      return (...args) => {
+        if (['fulfill', 'continue', 'abort', 'fallback'].includes(prop)) answered = true;
+        return value.apply(target, args);
+      };
+    },
+  });
+  return { route: proxy, answered: () => answered };
+}
 
 // 在頁面腳本執行前，注入觀測函式。
 function installProbes({ frameMs, realAim, realClock, randomValue }) {
@@ -152,6 +190,7 @@ export async function openGame(browser, origin, { game, mode = 'game', assetFile
   const sessionPosts = [];
   const blocked = [];
   const assetRequests = [];
+  const network = trackNetwork(page);
 
   // 瀏覽器原生對話框（例如 beforeunload「要離開網站嗎？」）一律記錄後取消；離開流程不應出現任何原生對話框
   const dialogs = [];
@@ -201,7 +240,14 @@ export async function openGame(browser, origin, { game, mode = 'game', assetFile
       const { sentAt, ...body } = req.postDataJSON();
       sessionPosts.push(body);
     }
-    if (routeOverride && await routeOverride({ route, request: req, url, origin, sessionPosts, placeholderPng })) return;
+    if (routeOverride) {
+      const watched = watchAnswer(route);
+      if (await routeOverride({ route: watched.route, request: req, url, origin, sessionPosts, placeholderPng })) {
+        // 處理了卻沒回應：測試故意讓它懸置，等頁面自己逾時。
+        if (!watched.answered()) network.hang(req);
+        return;
+      }
+    }
     // 開局拿成績票（#147）：這套測試不驗票，發一張固定的票。
     if (pathname === '/api/sessions/ticket') {
       const headers = {
@@ -294,8 +340,9 @@ export async function openGame(browser, origin, { game, mode = 'game', assetFile
   if (realClock) await page.waitForFunction(() => window.__qa.feedback[0].some((t) => /動物身上/.test(t)));
   else {
     // 登入驗證（shared/require-student.js）的 5 秒逾時用頁面的計時器，也就是這裡的模擬時鐘。
-    // 先用真實時間等驗證通過，才開始推進模擬時鐘：waitFor 每步推 500 毫秒，CI 較慢、/auth/me 還沒回來時，
-    // 10 步就讓驗證逾時，頁面被導回登入頁，測試看到 Execution context was destroyed 或「等待逾時：遊戲載入完成」。
+    // 先用真實時間等驗證通過，才開始推進模擬時鐘：goto 返回時 /auth/me 的請求事件不一定已經傳到測試這邊，
+    // tick 看不到它就照推，10 步驗證就逾時，頁面被導回登入頁（Execution context was destroyed）。
+    // 驗證之後的功能腳本、素材清單、報表與圖片，由 waitFor 裡的 tick 等它們回來。
     await page.waitForFunction(() => !!window.WebGameAuth);
     await driver.waitFor(() => window.__qa.feedback[0].some((t) => /動物身上/.test(t)), '遊戲載入完成');
   }
@@ -313,7 +360,22 @@ export class GameDriver {
     this.seenMarks = players.map(() => 0);
   }
 
-  // 推進時鐘並等待條件成立。出現過關畫面時，自動按繼續。
+  /**
+   * 推進模擬時鐘 ms 毫秒。先用真實時間等頁面的請求回來（故意懸置的不等）。
+   * 頁面上等網路的逾時（素材清單、後半局報表、圖片、成績）都用模擬時鐘；以前請求還在路上就照推，
+   * CI 慢一點時頁面先走逾時那條路，waitFor 的步數也在約 1 秒的真實時間內用完（「等待逾時：遊戲載入完成」）。
+   */
+  async tick(ms) {
+    const network = networks.get(this.page);
+    const deadline = Date.now() + NETWORK_WAIT_MS;
+    for (let pending = network ? network.pending() : []; pending.length; pending = network.pending()) {
+      if (Date.now() > deadline) throw new Error(`等待請求回應逾時：${pending.map((request) => request.url()).join('、')}`);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    await this.page.clock.runFor(ms);
+  }
+
+  // 推進時鐘（tick）並等待條件成立。出現過關畫面時，自動按繼續。
   async waitFor(predicate, label, { stepMs = 500, maxMs = 120000, arg } = {}) {
     for (let t = 0; t <= maxMs; t += stepMs) {
       const done = await this.page.evaluate(({ src, arg }) => {
@@ -327,7 +389,7 @@ export class GameDriver {
         return false;
       }, { src: predicate.toString(), arg });
       if (done) return;
-      await this.page.clock.runFor(stepMs);
+      await this.tick(stepMs);
     }
     throw new Error(`等待逾時：${label}`);
   }
@@ -408,7 +470,7 @@ export class GameDriver {
     );
     await this.page.evaluate(() => { window.__qa.offTarget = [false, false]; });
     // 換圖前，須等待非同步預載完成。推進 300 ms 不代表 HTTP 請求或圖片解碼已完成。
-    await this.page.clock.runFor(300);
+    await this.tick(300);
     await this.waitFor(() => [...document.querySelectorAll('#animal-image, [data-ui="animal-image"]')]
       .every((img) => img.complete && img.naturalWidth > 0 && img.style.opacity !== '0.2'),
     '動物圖片預載或回退完成', { stepMs: 100, maxMs: 6000 });

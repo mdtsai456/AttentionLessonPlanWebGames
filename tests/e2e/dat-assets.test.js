@@ -129,7 +129,7 @@ async function waitForPost(session, caseId) {
   for (let i = 0; i < 300; i++) {
     const post = session.sessionPosts.filter((p) => p.data.caseId === caseId).at(-1);
     if (post) return post;
-    await session.page.clock.runFor(100);
+    await session.driver.tick(100);
   }
   throw new Error(`等待 ${caseId} 的成績逾時`);
 }
