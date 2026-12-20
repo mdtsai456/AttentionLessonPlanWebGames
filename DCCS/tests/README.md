@@ -1,17 +1,17 @@
 # DCCS 瀏覽器回歸測試
 
-測試根目錄的 `DCCS_single/`。需要 Node.js 18 以上及 Python 3（測試用的靜態伺服器在 Windows 用 `python` 指令，其他系統用 `python3`）。
+測試這個資料夾的單人頁（`single.html`）與雙人頁（`double.html`）。需要 Node.js 18 以上及 Python 3（測試用的靜態伺服器在 Windows 用 `python` 指令，其他系統用 `python3`）。
 
 ```bash
-cd DCCS_single/tests
+cd DCCS/tests
 npm ci
 npx playwright install chromium
 npm test
 ```
 
-測試會自動啟動本機靜態伺服器，使用假的登入資料、攔截登入驗證（`/api/auth/me`）、成績開局票（`/api/sessions/ticket`）與成績 POST。測試不會寫入正式後端或資料庫。共用的登入設定與關卡推進工具在 `helpers.mjs`。
+測試會自動啟動本機靜態伺服器，使用假的登入資料、攔截登入驗證（`/api/auth/me`）、成績開局票（`/api/sessions/ticket`）與成績 POST（`/api/sessions`）。測試不會寫入正式後端或資料庫。共用的登入設定與關卡推進工具在 `helpers.mjs`。
 
-引擎單元測試（出題、整場關卡推進、按鍵計數）不需要瀏覽器，單人與雙人兩份引擎都會驗。同一個指令也跑 HUD 進度條左右位置（`hud.test.mjs`）：
+引擎單元測試（出題、整場關卡推進、按鍵計數）不需要瀏覽器。`npm run test:unit` 跑這個資料夾所有的 `*.test.mjs`，包括 HUD 進度條左右位置（`hud.test.mjs`）：
 
 ```bash
 npm run test:unit
@@ -32,6 +32,7 @@ npm run test:full -- --grep '共用遮罩關閉|打完全場'
 ## 驗證內容
 
 - 六關都能出題，`manifest.json` 與 `levels.json` 一致，整場打到第 6 關。
+- 單／雙人頁的每支 DCCS 模組只用一種網址載入，不會變成兩份模組（`module-instances.spec.mjs`）。
 - 圖片載入（單／雙人）：顯示進度（已載入／總張數）；失敗一次自動重試、學生看不到錯誤；重試後仍失敗或連線卡住（約 30 秒逾時）時顯示中文錯誤與「重新載入」按鈕，按下後可正常進入；非載入失敗的錯誤不顯示該按鈕。逾時、重試、decode() 不 settle 等細節由 `assets.test.mjs` 單元測試驗證。
 - 目標通過閥門那一幀才按的鍵不影響答案，也不計入 `slotsRotated`。
 - 單／雙人第 3 關中場休息的滑鼠與空白鍵操作。

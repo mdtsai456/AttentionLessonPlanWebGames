@@ -7,7 +7,7 @@
 
 ## 0. 絕對禁止事項
 
-- **不得修改 `DCCS_single/assets/`** 底下任何檔案。它只能被讀取。
+- **不得修改 `DCCS/assets/`** 底下任何檔案。它只能被讀取。
 - 中介平台（`AttentionLessonPlanTransferDataPlatform`）的原始碼不在本 repo，
   需要參考時請直接讀取外部那一份，不要複製；真的需要複製時，
   複製品也不得修改。
@@ -87,7 +87,7 @@ Target = { frame: ShapeAsset | null , content: ImageAsset | null }
 
 ### 1.5 關卡
 
-**關卡是遊戲設計，寫在 `DCCS_single/levels.json`（人工維護的設計表）。**
+**關卡是遊戲設計，寫在 `DCCS/levels.json`（人工維護的設計表）。**
 每一關綁定一組**固定的素材**，整關不換（見 1.7）。
 
 **兩道閥的選項數是各自獨立的**，關卡表要分別指定：
@@ -274,20 +274,22 @@ AttentionLessonPlanWebGames/
 │   └── main.py
 ├── tools/
 │   └── build_manifest.py                            ← 掃 assets/ 產生 manifest
-└── DCCS_single/
+└── DCCS/
     ├── SPEC.md                                      ← 本檔
     ├── README.md                                    ← 啟動說明
-    ├── index.html                                   ← 單人入口；雙人入口在 DCCS_double/index.html
+    ├── single.html                                  ← 單人入口
+    ├── double.html                                  ← 雙人入口
     ├── levels.json                                  ← 關卡設計表（人工維護，見 5.1）
     ├── manifest.json                                ← 由 build_manifest.py 產生
     ├── assets/                                      ← 唯讀，遊戲素材
-    ├── css/style.css
+    ├── css/{style,double}.css                       ← 單人頁、雙人頁的外殼樣式
     ├── tests/                                       ← 單元與瀏覽器測試
     └── js/
         ├── config.js
         ├── debugParams.js                           ← 開發用的場次秒數、亂數種子覆寫（只在本機生效）
         ├── dccs.js                                  ← 公開 API（main 專案的進入點，見 4.15）
-        ├── main.js                                  ← 獨立執行用的殼（見 4.14）
+        ├── main.js                                  ← 單人頁的殼（見 4.14）
+        ├── double.js                                ← 雙人頁：同一頁掛兩個 mountDCCS
         ├── ui/overlays.js                           ← 遊戲自帶的畫面層（見 4.16）
         ├── lobby.js                                  ← 與中介平台大廳的銜接（見 4.13c）
         ├── core/{loop,input,assets}.js
@@ -297,7 +299,7 @@ AttentionLessonPlanWebGames/
 ```
 
 前端使用 **原生 ES modules**（`<script type="module">`），無框架、無打包工具。
-唯一的外部資源是 `index.html` 從 Google Fonts 載入的 Nunito 字型，只用在
+唯一的外部資源是 `single.html` 從 Google Fonts 載入的 Nunito 字型，只用在
 `ui/overlays.js` 畫面層的文字；連不上時字型清單退回本機的 `MaokenAssortedSans`
 （`shared/fonts/`）與微軟正黑體。畫布上的 HUD 本來就不用 Nunito。
 
@@ -767,8 +769,8 @@ Track 負責：關卡推進（每 `sessionSeconds / manifest.levels.length` 秒�
 照常從 0 開始。預設照舊從第 1 關、0 秒開始。
 
 `backgroundKey` 是要從 `images` 取哪一張背景（對應 `manifest.backgrounds` 的
-key）。單人模式一律 `'single'`；留這個參數是為了雙人版能改用 `'double'`，
-Track 內不得寫死背景。
+key）。單人模式一律 `'single'`；雙人頁傳 `null`（不畫背景，背景是 `css/double.css`
+的同一張 `Single.png`），所以 manifest 只有 `single` 一張背景。Track 內不得寫死背景。
 
 **`sessionSeconds`**：這一場的長度，預設 `CONFIG.SESSION_SECONDS`，由
 `mountDCCS` 的同名選項傳進來。每關時長與 HUD 進度條 **一律用它**，不得直接讀
@@ -856,11 +858,8 @@ export function resolveSubmitUrl() -> string
 ```
 
 單人與雙人**共用同一套端點解析**，任何一邊都不得自己寫死網址。
-`resolveSubmitUrl()` 的優先序：
-
-1. `window.DCCS_SUBMIT_URL`——整支端點覆寫。
-2. `window.resolveApiBase()`（`shared/api-base.js`，一律回同一個 origin 的 `/api`）
-   加上 `/sessions`。API 位址的判斷只寫在那一支。
+`resolveSubmitUrl()` 回傳 `window.resolveApiBase()`（`shared/api-base.js`，一律回同一個 origin 的 `/api`）
+加上 `/sessions`。API 位址的判斷只寫在那一支。測試要攔成績時用 route 攔 `/api/sessions`，不在頁面上覆寫網址。
 
 **本模組不得出現任何硬寫的網域或 port**——硬寫過一次正式站網址，結果是
 本機測雙人把成績灌進正式庫。前端由中介平台後端一併提供（`backend/main.py` 把
@@ -897,8 +896,8 @@ Home 不讓沒填的人登入；萬一缺值，單人、雙人版都回登入頁
 自己跑一場」的殼，只負責蒐集受試者資料，遊戲本身一行都不做：
 
 1. 用 `lobby.js` 的 `readLobbySession()` 讀登入的受試者資料（見 4.13c），
-   不讀 URL、不顯示輸入表單（雙人由選遊戲頁直接開
-   `DCCS_double/index.html`，不經過這裡）。沒有登入資料，或 `grade`、`caseId`、`school`、
+   不讀 URL、不顯示輸入表單（雙人登入時由 `shared/require-student.js` 依 `data-double-redirect`
+   轉到 `double.html`，不經過這裡）。沒有登入資料，或 `grade`、`caseId`、`school`、
    `currentDay` 缺任何一項，就回登入頁（`Home/index.html`）。
 2. 用 `shared/second-half.js` 的 `startStage` 決定起始關（同一個課次已完成前半就從
    第 4 關開始，見 README），查之前先等這台電腦的暫存補送完（`flushPendingResults`，最多 3 秒）。
@@ -1007,7 +1006,7 @@ export function createOverlays(container) -> {
   誤觸的形狀／物件操作鍵必須清掉，不可在按下繼續後補轉。
 - 樣式由本模組注入一個 `<style>`（以 `data-dccs-style` 屬性做只注入一次的
   防護），class 一律 `dccs-` 前綴，**不得使用 id 選擇器**，
-  才不會跟 main 的樣式互撞。`DCCS_single/css/style.css` 只留殼（頁面容器與「離開」鈕）的樣式。
+  才不會跟 main 的樣式互撞。`css/style.css`、`css/double.css` 只留殼（頁面容器、雙人分割畫面與「離開」鈕）的樣式。
 
 ---
 
@@ -1055,14 +1054,14 @@ settle 時解除，不得殘留到遊戲中。
 
 ## 5. `manifest.json` 格式
 
-由 `tools/build_manifest.py` 產生，寫到 `DCCS_single/manifest.json`。
+由 `tools/build_manifest.py` 產生，寫到 `DCCS/manifest.json`。單人、雙人共用。
+同樣的 `levels.json` 與 `assets/` 每次產生的內容都相同（沒有產生時間之類會變的欄位），
+CI 重產後和 commit 裡的不同就失敗。
 
 ```json
 {
-  "generatedAt": "2026-09-09T12:00:00Z",
   "backgrounds": {
-    "single": "assets/Single.png",
-    "double": "assets/Double.png"
+    "single": "assets/Single.png"
   },
   "shapes": [
     { "id": "shape/未命名的作品 9", "src": "assets/shape/%E6%9C%AA...png" }
@@ -1100,7 +1099,7 @@ settle 時解除，不得殘留到遊戲中。
 - `categories` 依**類別 id** 排序（字串排序）；`imageCount` 就是 `images.length`。
   類別本身**不帶 `optionCount`** —— 它能支援多大的 `model` 題由 `imageCount`
   決定，與關卡無關（見 1.5）。
-- `levels` **完全照 `DCCS_single/levels.json` 的順序**，不排序、不去重，
+- `levels` **完全照 `DCCS/levels.json` 的順序**，不排序、不去重，
   並原封不動帶上該關的 `shapeCount`、`objectCount`，以及
   `sourceCategory`（model 關）或 `sourceCategories`（category 關）。
 - `playable` 為 `false` 時 `reason` 說明缺什麼，並在 `warnings` 寫一行
@@ -1110,7 +1109,7 @@ settle 時解除，不得殘留到遊戲中。
   是否 playable），
   不可行的關卡另外把 `WARN:` 那幾行印出來。
 
-### 5.1 `DCCS_single/levels.json` 格式（人工維護的關卡設計表）
+### 5.1 `DCCS/levels.json` 格式（人工維護的關卡設計表）
 
 **這是關卡的唯一來源**，`build_manifest.py` 讀它，不從素材掃描產生關卡。
 
@@ -1127,7 +1126,7 @@ settle 時解除，不得殘留到遊戲中。
 }
 ```
 
-**這就是 `DCCS_single/levels.json` 現在的內容**（＝ 1.5 的關卡表），不是範例值。
+**這就是 `DCCS/levels.json` 現在的內容**（＝ 1.5 的關卡表），不是範例值。
 
 - `levelNo` 不寫在檔案裡，由陣列順序決定（第一項就是第 1 關）。
 - `shapeCount` 與 `objectCount` **是兩個獨立的數字**，不要假設相等
@@ -1168,10 +1167,11 @@ payload 的欄位與型別要求見 4.13；遊戲端須完整輸出全部 12 筆
 `_SITE_DIRECTORIES`，把每個資料夾各自掛在 `/app/<資料夾>/`（`SiteFiles`，
 `StaticFiles(html=True)` 的子類別）。
 
-- 本遊戲是 `/app/DCCS_single/index.html`，雙人版是 `/app/DCCS_double/index.html`；
+- 本遊戲是 `/app/DCCS/single.html`，雙人版是 `/app/DCCS/double.html`；
   登入頁 `/app/Home/index.html`，選遊戲頁 `/app/Select/index.html`，共用腳本在
   `/app/shared/`。
 - 舊網址（`/app/dccs/` 等）不再轉址，一律 404；後端的 `/` 以 307 轉到登入頁（#198）。
+  2026-12 從 `DCCS_single/`、`DCCS_double/` 搬到 `DCCS/` 時，舊資料夾也沒有加轉址（#185）。
 - 掛載點都在 `/app/` 底下，**不得改掛在 `/`**：那會遮蔽 `/api/*`、`/health`，
   也會跟日後新增的 API 路由相撞。
 - **只掛白名單裡的資料夾**，不掛 repo 根目錄、`backend/`、`.env`、`tests/`、
@@ -1198,7 +1198,7 @@ uv run uvicorn main:app --reload --host 127.0.0.1 --port 5001
 
 ### 基本
 
-- `python3 tools/build_manifest.py` 產出 `DCCS_single/manifest.json`，可行性表格顯示
+- `python3 tools/build_manifest.py` 產出 `DCCS/manifest.json`，可行性表格顯示
   **六關全部 playable**、`warnings` 為空。
 - `manifest.levels` 的六項依序是（`levelNo`, `shapeCount`, `objectCount`, 規則, 素材）：
   `(1,5,2,model,"2") (2,5,3,model,"3") (3,2,4,category,[2,3,4,5]) (4,2,4,model,"4") (5,2,5,model,"5") (6,2,4,category,[2,3,4,5])`
@@ -1207,7 +1207,7 @@ uv run uvicorn main:app --reload --host 127.0.0.1 --port 5001
 
 ### 素材不足時要能優雅降級（不改 `assets/`，用複本驗）
 
-把 `assets/`、`tools/`、`DCCS_single/levels.json` 複製到暫存目錄，在**複本**裡
+把 `tools/` 與 `DCCS/` 的 `assets/`、`levels.json` 照原本的目錄結構複製到暫存目錄，在**複本**裡
 把某一關的 `sourceCategory` 改成不存在的類別（例如 `"9"`），重跑
 `build_manifest.py`：該關要被標成 `playable: false`、寫出
 `WARN: level N unplayable (...)`，其餘關卡照常，且**遊戲跑起來時該關空過、
@@ -1285,12 +1285,12 @@ uv run uvicorn main:app --reload --host 127.0.0.1 --port 5001
 
 - `js/dccs.js` 之外的任何遊戲模組**都不再出現** `document.getElementById`、
   `window.innerWidth`、`window.innerHeight`，以及開頭為 `/` 的資產路徑
-  （`grep` 驗證，`main.js` 這個殼與 `index.html` 不在此限）。
+  （`grep` 驗證，`main.js`、`double.js` 這兩個殼與 `single.html`、`double.html` 不在此限）。
 - 同一頁掛**兩個** `mountDCCS` 實例（不同 container、不同 `bindings`），
   兩邊都能各自遊玩、互不影響；其中一個 `destroy()` 之後另一個照常運作。
 - `destroy()` 後：`container` 為空、鍵盤事件不再有任何反應、
   `done` resolve 成 `aborted: true` 且 `submitted` 為 `null`。
-- 把 `DCCS_single/` 整包放到伺服器的子路徑下（例如 `/sub/DCCS_single/index.html`）仍然
+- 把 `DCCS/` 整包放到伺服器的子路徑下（例如 `/sub/DCCS/single.html`）仍然
   載得到 manifest 與素材（相對路徑，見 4.4 / 第 5 節）。
   驗證用複製的方式做，**不得移動或改動 `assets/`**（第 0 節）。
 - `sessionSeconds: 60` 跑完一場，`handle.elapsed` 到 60 秒就結束，
@@ -1306,7 +1306,7 @@ uv run uvicorn main:app --reload --host 127.0.0.1 --port 5001
 ### 其他
 
 - 後端啟動後（見第 7 節），在 `http://127.0.0.1:5001/app/Home/index.html` 用學生帳號
-  以單人模式登入，再瀏覽 `http://127.0.0.1:5001/app/DCCS_single/index.html?seed=42`
+  以單人模式登入，再瀏覽 `http://127.0.0.1:5001/app/DCCS/single.html?seed=42`
   可以進入遊戲並實際遊玩（`?seed=` 只在本機生效，見 `js/debugParams.js`）。
 - 逐題紀錄的每一個 `#` 都恰好有兩列（`shape` 與 `object` 各一），
   且 `object` 那列的規則等於該關設計表的 `objectRule`：
@@ -1317,7 +1317,7 @@ uv run uvicorn main:app --reload --host 127.0.0.1 --port 5001
 - `frameCorrectCount + frameWrongCount` 等於已結算題數（`questionCount`），
   或最多多 1（場次結束時最後一題只通過形狀閥）。
 - 多一個語意類別**不會多出關卡**。驗證時**不得真的去動 `assets/`**
-  （見第 0 節，它是唯讀的）——把 `assets/`、`tools/`、`DCCS_single/levels.json`
-  複製到暫存目錄，在**複本**裡加一個資料夾再跑 `build_manifest.py`，
+  （見第 0 節，它是唯讀的）——把 `tools/` 與 `DCCS/` 的 `assets/`、`levels.json`
+  照原本的目錄結構複製到暫存目錄，在**複本**裡加一個資料夾再跑 `build_manifest.py`，
   確認 `categories` 多一個而 `levels` 數量不變。
 - `projection.js` 與 `rules.js` 可用 `node --test` 或簡單腳本單獨驗證。

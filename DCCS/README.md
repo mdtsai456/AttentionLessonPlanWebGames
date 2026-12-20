@@ -1,6 +1,8 @@
-# 賽道攔截・單人
+# 賽道攔截
 
 第一人稱沿賽道前進。目標物由遠而近，玩家轉動兩道閥，在目標通過時用正中央的選項作答。選單名稱是「賽道攔截」，成績代號是 `DCCS`。
+
+單人頁是 `single.html`，雙人頁是 `double.html`（同一台裝置上的兩個玩家各玩一場），兩頁共用這個資料夾的引擎、關卡表與素材。雙人的差別見下面的「雙人」。
 
 完整的閥門、判定與模組簽名見 [`SPEC.md`](SPEC.md)。只有這個遊戲有這份規格：引擎拆成多個模組，程式註解與測試照裡面的章節實作。動物追擊令、漂浮泡泡、勇闖迷宮、指令出擊的規則寫在各自的 README，不再另放 `SPEC.md`。
 
@@ -34,8 +36,10 @@
 
 | 路徑 | 用途 |
 | --- | --- |
-| `index.html` | 單人頁。雙人登入會轉到 `DCCS_double/`。 |
-| `js/main.js` | 讀 `Home/` 留下的學生資料並啟動一場。 |
+| `single.html` | 單人頁。雙人登入會轉到 `double.html`。 |
+| `double.html` | 雙人頁。 |
+| `js/main.js` | 單人頁的入口：讀 `Home/` 留下的學生資料並啟動一場。 |
+| `js/double.js` | 雙人頁的入口：左右各掛一個 `mountDCCS()`，共用提示畫面，兩人的成績由這裡送。 |
 | `js/dccs.js` | `mountDCCS()`，真正可被掛到頁面上的引擎。 |
 | `js/config.js` | 時間、速度、閥門動畫等常數。 |
 | `js/lobby.js` | 讀 session、結束後回選遊戲頁。 |
@@ -44,12 +48,11 @@
 | `js/render/` | 道路、投影、分數。 |
 | `js/net/` | 決定送成績的網址，以及失敗暫存。 |
 | `js/core/`、`js/ui/` | 輸入、迴圈、素材與覆蓋層。 |
+| `css/style.css`、`css/double.css` | 單人頁、雙人頁的外殼樣式。遊戲畫面的樣式在 `js/ui/overlays.js`。 |
 | `levels.json` | 人工維護的關卡表。 |
 | `manifest.json` | 由關卡表與 `assets/` 產生，遊戲實際讀這份。 |
 | `assets/` | 形狀與物件圖。產生 manifest 時只讀，不在遊戲裡改。 |
-| `tests/` | 這個遊戲的單元與瀏覽器測試。 |
-
-雙人不是執行時來載入這個資料夾。`DCCS_double/` 有自己的一份程式、關卡表與素材。
+| `tests/` | 這個遊戲的單元與瀏覽器測試（單人與雙人）。 |
 
 ## 關卡清單
 
@@ -59,11 +62,11 @@
 python tools/build_manifest.py
 ```
 
-這支程式依各自的 `levels.json` 與 `assets/` 分別寫 `DCCS_single/manifest.json` 和 `DCCS_double/manifest.json`。終端會印出每一關能不能出題；不可玩的關卡寫進 manifest 的 `warnings`。`category` 關的 `sourceCategories` 長度必須等於 `objectCount`，對不上時程式直接報錯、不產生 manifest。圖的 `src` 是相對各遊戲資料夾的路徑。
+這支程式依 `levels.json` 與 `assets/` 寫 `manifest.json`。終端會印出每一關能不能出題；不可玩的關卡寫進 manifest 的 `warnings`。`category` 關的 `sourceCategories` 長度必須等於 `objectCount`，對不上時程式直接報錯、不產生 manifest。圖的 `src` 是相對這個資料夾的路徑。同樣的輸入每次產生的內容都相同；CI 會重產一次，和 commit 裡的 `manifest.json` 有差異就失敗，所以改了關卡表或圖要記得一起 commit 重產的結果。
 
 ## 怎麼開始
 
-正常流程是登入後從 `Tutorial/DCCS_tutorial.html` 進來。學生資料來自登入驗證（`shared/require-student.js` 的 `WebGameAuth.players()`），不放在網址上。缺年級、個案、場域或第幾天會回登入頁。
+正常流程是登入後從 `Tutorial/DCCS_tutorial.html` 進 `single.html`，雙人從 `Tutorial/DCCS_double_tutorial.html` 進 `double.html`。學生資料來自登入驗證（`shared/require-student.js` 的 `WebGameAuth.players()`），不放在網址上。缺年級、個案、場域或第幾天會回登入頁。
 
 開發時可以加（只在本機開發時生效，也就是網址主機是 `localhost`、`127.0.0.1` 或 `[::1]`；正式站一律忽略，因為改了場次長度或題目順序成績照樣會送出）：
 
@@ -91,10 +94,33 @@ python tools/build_manifest.py
 
 預設 `lessonId` 是 `lesson_DCCS`，統計欄位前綴是 `DCCS_`。送出用 `POST /api/sessions`。
 
-送出逾時 15 秒，用原生計時器 `WebGameTimers`（`shared/require-student.js`），遊戲暫停時照樣計時。網址由 `js/net/apiBase.js` 決定：有 `window.DCCS_SUBMIT_URL` 就用它，否則用 `shared/api-base.js` 的 API 位址。成績送出前就先整包暫存在 `localStorage`，鍵名以 `dccs_pending_` 開頭，送成功才刪掉；送失敗或請求還在路上時關掉分頁的，下次開啟賽道攔截時重送。送出與補送期間另有 `webgame_sending_<暫存的 key>` 標記（值是開始送的毫秒），這一頁或別的分頁補送時看到一分鐘內的標記就跳過，不會同一筆送兩次；頁面關掉時拿掉。送出期間直接關分頁或重新整理會跳瀏覽器的離開詢問（`shared/leave-confirm.js` 的 `trackSave`），中場休息時送第 3 關也一樣；選遊戲頁與另外四款遊戲載入時，`shared/score-outbox.js` 也會替它補送。每筆成績帶一個 `submissionId`（開局時由 `shared/api.js` 的 `WebGameApi.newSubmissionId()` 產生，裝置說斷線時才取頁面載入時預拿的局，同時確保在背景拿到這一局的成績開局票，#147、#175），重送時沿用，回應逾時但伺服器其實已存好時也不會重複寫入。存檔時拿不到票就不送、先暫存（回傳 `noTicket: true`），`keepLateTicket` 用 `WebGameApi.lateTicket` 在背景繼續拿（失敗隔 1 秒起加倍、最多 10 秒再試，`online` 事件時馬上試，最多 60 秒），這段期間留著 `webgame_sending_` 標記（每次重拿前重新計時），拿到就補進暫存；補送不拿票，沒補到票的那筆之後補送會被退回。伺服器永久拒絕的改存到 `dccs_rejected_`，不再重試。選遊戲頁會列出這台電腦上還沒補送的成績（不分學生），與目前登入學生自己被拒絕的成績，並可下載；被拒絕的也會在學生登入時回報給老師平台（#139，見 `Select/README.md`）。送出失敗時畫面顯示 `failureMessage()` 的白話訊息（被拒絕：請告訴老師；拿不到成績票：可能存不進系統、請告訴老師，不說會補送；其餘：可能是網路不穩、下次在這台電腦登入時補送），原始錯誤只寫到 console。
+送出逾時 15 秒，用原生計時器 `WebGameTimers`（`shared/require-student.js`），遊戲暫停時照樣計時。網址是 `shared/api-base.js` 的 API 位址加上 `/sessions`（`js/net/apiBase.js`）。成績送出前就先整包暫存在 `localStorage`，鍵名以 `dccs_pending_` 開頭，送成功才刪掉；送失敗或請求還在路上時關掉分頁的，下次開啟賽道攔截時重送。送出與補送期間另有 `webgame_sending_<暫存的 key>` 標記（值是開始送的毫秒），這一頁或別的分頁補送時看到一分鐘內的標記就跳過，不會同一筆送兩次；頁面關掉時拿掉。送出期間直接關分頁或重新整理會跳瀏覽器的離開詢問（`shared/leave-confirm.js` 的 `trackSave`），中場休息時送第 3 關也一樣；選遊戲頁與另外四款遊戲載入時，`shared/score-outbox.js` 也會替它補送。每筆成績帶一個 `submissionId`（開局時由 `shared/api.js` 的 `WebGameApi.newSubmissionId()` 產生，裝置說斷線時才取頁面載入時預拿的局，同時確保在背景拿到這一局的成績開局票，#147、#175），重送時沿用，回應逾時但伺服器其實已存好時也不會重複寫入。存檔時拿不到票就不送、先暫存（回傳 `noTicket: true`），`keepLateTicket` 用 `WebGameApi.lateTicket` 在背景繼續拿（失敗隔 1 秒起加倍、最多 10 秒再試，`online` 事件時馬上試，最多 60 秒），這段期間留著 `webgame_sending_` 標記（每次重拿前重新計時），拿到就補進暫存；補送不拿票，沒補到票的那筆之後補送會被退回。伺服器永久拒絕的改存到 `dccs_rejected_`，不再重試。選遊戲頁會列出這台電腦上還沒補送的成績（不分學生），與目前登入學生自己被拒絕的成績，並可下載；被拒絕的也會在學生登入時回報給老師平台（#139，見 `Select/README.md`）。送出失敗時畫面顯示 `failureMessage()` 的白話訊息（被拒絕：請告訴老師；拿不到成績票：可能存不進系統、請告訴老師，不說會補送；其餘：可能是網路不穩、下次在這台電腦登入時補送），原始錯誤只寫到 console。
 
 `DCCS_levelAccuracy` 是各關的正確率（以題為單位），從這一局第一個有玩的關卡依序取到最後一關，逗號分隔。從第 1 關開始的一局是第 1 關起；從第 4 關開始的一局是第 4、5、6 關的 3 個值。
 
 `DCCS_duration` 是實際遊玩時間（毫秒），用 `WebGameRuntime` 的遊戲時鐘計算：從第一個關卡提示按下繼續起（一般是第 1 關，後半那一局是第 4 關），到最後完成那一關結束為止，包含關卡提示、過關畫面與中場休息，只扣掉暫停（離開確認框、從上一頁返回）。`startTime`／`endTime` 是同一段時間換回的真實時間，所以沒中斷的一局 `endTime − startTime` 和 `duration` 只差暫停的時間。中場先送的第 3 關（以及離開時送的第 3 關）算到第 3 關結束當下。場次仍是賽道時間到 `sessionSeconds`（360 秒）就結束，玩法不變。
 
-**改版日期 2026-10-20**：在這之前的 `DCCS_duration` 是賽道的模擬時間 `min(track.elapsed, sessionSeconds)`，不含關卡提示與中場休息，完整一場固定是 360000；之後完整一場會大於 360000。改版前後的 `duration` 不能直接比較，以 `start_time` 是否在 2026-10-20 之後分界。雙人版（`DCCS_double/`）同日一起改。完整定義見 [`SPEC.md`](SPEC.md) 4.11。
+**改版日期 2026-10-20**：在這之前的 `DCCS_duration` 是賽道的模擬時間 `min(track.elapsed, sessionSeconds)`，不含關卡提示與中場休息，完整一場固定是 360000；之後完整一場會大於 360000。改版前後的 `duration` 不能直接比較，以 `start_time` 是否在 2026-10-20 之後分界。雙人頁同日一起改。完整定義見 [`SPEC.md`](SPEC.md) 4.11。
+
+## 雙人
+
+玩法、關卡與素材和單人相同，只有下面這些不一樣。
+
+操作：
+
+| 玩家 | 形狀閥（左） | 物件閥（右） |
+| --- | --- | --- |
+| 玩家 1 | `A` | `D` |
+| 玩家 2 | `←` | `→` |
+
+遊戲開始後，左右兩側面板左上方各標示該側玩家的個案編號。雙人頁的背景是 `css/double.css` 的 `assets/Single.png`，引擎不畫背景（`backgroundKey: null`）。
+
+兩人各送一筆成績，`mode` 為 `double`，並帶同一組搭檔 token。按「離開」會先在頁面內詢問「確定要離開嗎？」，詢問時遊戲暫停。按「繼續遊戲」或 Esc 什麼都不送，遊戲照常繼續，打完全場只送全場成績。按「離開」後，兩人都打完第 3 關的話各送一筆第 3 關（或第 6 關）成績再回選擇遊戲頁，不會再跳瀏覽器的離開詢問；同一個關卡檢查點每人只送一次，連點也不會重送。確定離開後遊戲維持暫停到導頁，存檔期間兩側賽道都不前進，按轉動鍵也不記。本局的 `pairId` 由 `WebGameApi.uuid()` 產生。全場成績送出中「離開」會停用。兩人都進中場休息時就先各送一筆第 3 關成績（之後直接關掉頁面前三關也保得住）；中場的「返回遊戲大廳」是明確的選擇，不再詢問，也不重送。同一局每人的第 3 關與全場成績共用一個 `submissionId`，後端以較高關卡更新同一列。兩人的成績由 `js/double.js` 送，送出期間（含中場的第 3 關、打完的全場成績）直接關分頁會跳瀏覽器的離開詢問。暫存與補送的規則與單人相同（上面的「成績」）。
+
+`DCCS_duration` 的定義與單人相同，每位玩家各自計算。
+
+### 同一個課次已完成前半（雙人）
+
+進遊戲時 `js/double.js` 的 `bootFromLobby` 先用 `WebGameSecondHalf.startStage('DCCS', { mode: 'double', slots: [1, 2] })` 讀兩位學生各自的報表（各用自己的 token）。**兩位**在各自的課次、雙人模式的 DCCS 紀錄都有 stage 3、而且沒有 stage 4 以上，才從第 4 關開始；只有一位符合、讀取失敗、逾時（查報表最多等 5 秒）都從第 1 關開始。查報表前先等這台電腦的待送成績（`dccs_pending_*`）補送完，最多 3 秒（`startStage` 的 `flush` 傳 `flushPendingResults`）。查詢和載入關卡資料、圖片同時進行，報表還沒回來時顯示共用的載入畫面，到關卡提示前才等結果。不檢查前半是和誰一起玩的；單人模式玩的前半不算。
+
+從第 4 關開始的那一局規則與單人相同（上面的「同一個課次已完成前半」）：共用的關卡提示顯示第 4 關、沒有中場休息、統計只算第 4～6 關；兩人各用新的 `submissionId`，本局另產生新的 `pairId`。在第 4、5 關按「離開」並確定，兩人都不送任何成績，直接回選擇遊戲頁。打完第 6 關兩人各送一筆 stage 6，`levelAccuracy` 剛好 3 個值（第 4、5、6 關）。
