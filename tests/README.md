@@ -33,7 +33,7 @@ CI 沒跑的：
 - 全站流程（#167）：測試在功能腳本還沒載完時就操作。`require-student.js` 驗證通過就先顯示頁面，之後才依序載入功能腳本；CI 上 `/auth/me` 比 `load` 事件晚回時，`page.goto` 返回時腳本還沒載完，按鍵沒人接，用預設原因的 `pause()` 也會被開局的 `resume()` 解除。開守門頁之後要先 `waitForPageScripts`（`e2e/helpers.mjs`），不要只等頁面可見、前面某支腳本的函式或固定秒數。同時修了 `require-student.js`：腳本還沒載完就離開、從 bfcache 回來時，前一次載入不會在重新驗證完成前讓遊戲繼續跑。
 - 賽道攔截：`asset-loading` 雙人版兩位玩家載同一張圖，瀏覽器有時合成一個請求、有時分開送，改成依「第幾次嘗試」判斷，不數請求總數；`single-leave`、`double-leave` 的 `watchedTracks is not iterable` 是延遲送出的成績送完、頁面已回大廳才檢查，改成先擋住送出。
 - 動物追擊令：`Execution context was destroyed` 是登入驗證的 5 秒逾時被假時鐘推到，頁面被導回登入頁；`helpers.js` 改成先等驗證通過才推進假時鐘。
-- 動物追擊令：`等待逾時：遊戲載入完成`、`等待 S03 的成績逾時`、後半局沒查到報表，都是假時鐘推得比網路快。頁面上等網路的逾時（素材清單、報表、圖片、成績）用假時鐘，`waitFor` 以前不管請求回來了沒照推，240 步在約 1 秒的真實時間就用完。現在推時鐘前先等頁面的請求回來（`GameDriver.tick`；`routeOverride` 處理了卻沒回應的請求算故意懸置，不等），`e2e/dat-slow-network.test.js` 讓每個請求晚 100 毫秒來驗證。自己寫等待迴圈用 `session.driver.tick(ms)`；只有刻意快轉一段遊戲時間（例如存檔中快轉 9 秒）才直接 `page.clock.runFor`。
+- 動物追擊令：`等待逾時：遊戲載入完成`、`等待 S03 的成績逾時`、後半局沒查到報表，都是假時鐘推得比網路快。頁面上等網路的逾時（素材清單、報表、圖片、成績）用假時鐘，`waitFor` 以前不管請求回來了沒照推，240 步在約 1 秒的真實時間就用完。現在推時鐘前先等頁面的請求回來（`GameDriver.tick`；`routeOverride` 處理了卻沒回應的請求算故意懸置，換頁前的請求和超過 3 秒沒結果的也不等），`e2e/dat-slow-network.test.js` 讓每個請求晚 100 毫秒來驗證。自己寫等待迴圈用 `session.driver.tick(ms)`；只有刻意快轉一段遊戲時間（例如存檔中快轉 9 秒）才直接 `page.clock.runFor`。
 
 再看到時好時壞的測試，要查原因修測試或遊戲，不要加回重試。賽道攔截失敗時 trace 會上傳成 `dccs-test-results`。
 

@@ -75,20 +75,23 @@ const FRAME_MS = Number(process.env.FRAME_MS || 100);
 
 // 每個頁面還沒回應的請求（trackNetwork）。用頁面當鍵：測試另外建立的 GameDriver 也找得到。
 const networks = new WeakMap();
-// tick 等請求回來的真實時間上限。測試路由最慢故意延遲 1.5 秒；超過上限通常是請求卡住卻沒算成故意懸置。
+// 一個請求這麼久（真實時間）都沒有結果就不再等它，照舊推時鐘。頁面在測試的路由回應前取消請求時，
+// Playwright 不一定送 requestfailed，那個請求就永遠「還沒回應」。測試路由最慢故意延遲 1.5 秒。
+const STALL_MS = 3000;
+// tick 一次最多等這麼久；只有請求接連不斷、每個都還沒滿 STALL_MS 時才會到。
 const NETWORK_WAIT_MS = 15000;
 
-// 記下頁面還沒回應的請求。故意懸置（routeOverride 處理了卻沒回應）的請求用 hang() 排除，
+// 記下頁面還沒回應的請求與開始的時間。故意懸置（routeOverride 處理了卻沒回應）的請求用 hang() 排除，
 // 那是要讓頁面自己逾時的，tick 不等它。
-// 換頁（主框架載入新文件）時丟掉舊文件的請求：舊文件不會再跑，它的請求被取消時 Playwright 不一定送
-// requestfailed（例如單人按「進入正式遊戲」那一下送出的 heartbeat）。有主框架的導覽請求才算換頁，同一份文件裡改網址不算。
+// 換頁（主框架載入新文件）時丟掉舊文件的請求：舊文件不會再跑，取消時也常沒有 requestfailed
+// （例如單人按「進入正式遊戲」那一下送出的 heartbeat）。有主框架的導覽請求才算換頁，同一份文件裡改網址不算。
 function trackNetwork(page) {
-  const pending = new Set();
+  const pending = new Map();
   const hung = new WeakSet();
   let navigating = false;
   page.on('request', (request) => {
     if (request.isNavigationRequest() && request.frame() === page.mainFrame()) navigating = true;
-    pending.add(request);
+    pending.set(request, Date.now());
   });
   page.on('requestfinished', (request) => pending.delete(request));
   page.on('requestfailed', (request) => pending.delete(request));
@@ -99,7 +102,9 @@ function trackNetwork(page) {
   });
   const network = {
     hang: (request) => hung.add(request),
-    pending: () => [...pending].filter((request) => !hung.has(request)),
+    pending: () => [...pending]
+      .filter(([request, since]) => !hung.has(request) && Date.now() - since < STALL_MS)
+      .map(([request]) => request),
   };
   networks.set(page, network);
   return network;
@@ -373,7 +378,7 @@ export class GameDriver {
   }
 
   /**
-   * 推進模擬時鐘 ms 毫秒。先用真實時間等頁面的請求回來（故意懸置的不等）。
+   * 推進模擬時鐘 ms 毫秒。先用真實時間等頁面的請求回來（故意懸置、換頁前的、超過 STALL_MS 沒結果的不等）。
    * 頁面上等網路的逾時（素材清單、後半局報表、圖片、成績）都用模擬時鐘；以前請求還在路上就照推，
    * CI 慢一點時頁面先走逾時那條路，waitFor 的步數也在約 1 秒的真實時間內用完（「等待逾時：遊戲載入完成」）。
    */
