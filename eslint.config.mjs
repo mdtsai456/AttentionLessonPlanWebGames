@@ -55,7 +55,8 @@ const pageGlobals = {
   RABBIT_HIT_MASK: 'readonly',
   // shared/tgame-support.js
   TGameSupport: 'readonly',
-  // Teacher_platform/overview-stats.js、overview.js、rejected.js
+  // Teacher_platform/format.js、overview-stats.js、overview.js、rejected.js
+  WebGameTeacherFormat: 'readonly',
   WebGameOverviewStats: 'readonly',
   WebGameOverview: 'readonly',
   WebGameRejected: 'readonly',
