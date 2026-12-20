@@ -14,12 +14,6 @@ const DUO_GAMES = GAMES.filter((game) => game.double);
 /** 等待遮罩上稱呼另一位玩家。 */
 const PARTNER_NAME = { 1: "玩家二", 2: "玩家一" };
 
-// 選完遊戲先到該遊戲資料夾的說明頁 <代號>/tutorial.html，兩種模式共用（#189）。
-// 還沒搬進 <代號>/ 的遊戲先用 Tutorial/ 的舊說明頁，搬完一款刪一行。
-const OLD_TUTORIALS = {
-  DCCS: { single: "../Tutorial/DCCS_tutorial.html", double: "../Tutorial/DCCS_double_tutorial.html" },
-};
-
 // 模式只在這裡讀一次。require-student.js 驗證過，只會是 single 或 double。
 const isDouble = WebGameAuth.mode === "double";
 // 登入的學生（單人 1 位、雙人 2 位），見 shared/require-student.js。
@@ -236,7 +230,7 @@ function tryLaunch() {
     showWait(slot, "準備進入遊戲…");
     waitMask(slot).disabled = true;
   });
-  goToGame(first, true);
+  goToGame(first);
 }
 
 function waitMask(slot) {
@@ -262,12 +256,12 @@ function enterSelectedGame() {
     return;
   }
   errorMsg.textContent = "";
-  goToGame(state.selectedGameId, false);
+  goToGame(state.selectedGameId);
 }
 
-function goToGame(gameId, doubleMode) {
-  const old = OLD_TUTORIALS[gameId];
-  location.href = old ? old[doubleMode ? "double" : "single"] : `../${gameId}/tutorial.html`;
+// 選完遊戲先到該遊戲資料夾的說明頁，兩種模式共用一份，依登入模式顯示操作方式（#189）。
+function goToGame(gameId) {
+  location.href = `../${gameId}/tutorial.html`;
 }
 
 /** 讀取第 slot 位學生（1 或 2）當日的進度。 */
