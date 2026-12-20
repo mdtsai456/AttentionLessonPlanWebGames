@@ -4,7 +4,7 @@
 
 ## 脈絡
 
-選單式登入（[spec](../../backend/docs/superpowers/specs/2026-09-08-teacher-directory-login-design.md)）當初
+選單式登入（[spec](https://github.com/mdtsai456/AttentionLessonPlanWebGames/blob/6da0836dbbd92709d5c43af6f58cffd754577386/backend/docs/superpowers/specs/2026-09-08-teacher-directory-login-design.md)）當初
 **刻意不在 `student.school` 上加外鍵**，把 `school` 表當「軟性名單」，並把收緊成硬約束
 列為「日後的獨立決定」。當時的兩個顧慮：
 

@@ -205,7 +205,7 @@ def fetch_students(school: str | None = None) -> list[dict[str, Any]]:
             return list(cursor.fetchall())
 
 
-# 參照資料：場域與老師名錄，見 teacher-directory-login-design。
+# 參照資料：場域與老師名錄。
 
 
 def fetch_schools() -> list[dict[str, Any]]:

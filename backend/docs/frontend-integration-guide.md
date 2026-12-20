@@ -7,10 +7,8 @@
 - 成績寫入（`POST /api/sessions`、`POST /api/sessions/ticket`、`POST /api/sessions/rejections`）不在這份，
   契約在 [`unity-integration-guide.md`](unity-integration-guide.md)。
 - 有哪些端點、各要什麼驗證：完整清單以 [`backend-reference.md`](backend-reference.md) §1 為準。這份只寫欄位。
-- 對應設計：
-  [`specs/2026-09-08-teacher-directory-login-design.md`](superpowers/specs/2026-09-08-teacher-directory-login-design.md)（原始的選單式登入設計，**密碼相關的部分已被下面這份 ADR 推翻**）、
-  [`specs/2026-09-08-single-vs-double-player-mode-design.md`](superpowers/specs/2026-09-08-single-vs-double-player-mode-design.md)（單／雙人模式，仍有效）、
-  [`docs/adr/0004-teacher-student-password-login.md`](../../docs/adr/0004-teacher-student-password-login.md)（帳密登入）
+- 對應設計：[`docs/adr/0004-teacher-student-password-login.md`](../../docs/adr/0004-teacher-student-password-login.md)（帳密登入）。
+  單／雙人模式與雙人局（pair）的意思見 [`CONTEXT.md`](../CONTEXT.md)。
 - 狀態：下面每支端點都已實作，`backend/tests/` 有對應的測試。
 
 ---

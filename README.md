@@ -98,7 +98,7 @@
 
 `dms-integration-notes.md` 和 `unity-integration-guide.md` 是給 repo 以外的人看的，所以保留他們用得到的端點，並註明以哪份為準。
 
-下面這些是某個時間點的紀錄，不跟著程式更新：ADR 的本文（被推翻的部分寫在各 ADR 文末的補記）、`backend/docs/next-steps.md`、`backend/docs/progress-2026-09-08.md`、`tests/EVALUATION.md`、`backend/docs/superpowers/`、`docs/superpowers/`。
+ADR 的本文是寫下當時的紀錄，不跟著程式更新；被推翻的部分寫在各 ADR 文末的補記。已完成的計畫與規格（原本的 `backend/docs/superpowers/`、`docs/superpowers/`）和過期的進度快照（`backend/docs/next-steps.md`、`backend/docs/progress-2026-09-08.md`、`tests/EVALUATION.md`）在 #199 刪掉了，要查就看 git 歷史，例如 commit `6da0836`。
 
 ## 本機啟動
 
