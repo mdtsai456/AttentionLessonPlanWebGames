@@ -23,8 +23,10 @@ export default defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${PORT}/`,
     viewport: { width: 1280, height: 800 },
-    // 失敗時留下 trace，CI 會把 test-results/ 上傳成 artifact。
-    trace: 'retain-on-failure',
+    // 失敗時留下 trace 與截圖，CI 會把 test-results/ 上傳成 artifact。trace 不錄 DOM 快照與畫面（每個測試都要錄，
+    // 全站流程在 CI 上多花四成時間）；要完整的 trace 在本機加 --trace on 重跑。
+    trace: { mode: 'retain-on-failure', snapshots: false, screenshots: false },
+    screenshot: 'only-on-failure',
   },
   projects: [
     {
@@ -44,7 +46,7 @@ export default defineConfig({
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 1280, height: 800 },
-        // 正式長度的 trace 檔案較大，寫入時可能使測試結束流程逾時。
+        // 賽道攔截照舊錄完整的 trace（原本的設定）。正式長度的 trace 檔案較大，寫入時可能使測試結束流程逾時。
         trace: DCCS_FULL_LENGTH ? 'off' : 'retain-on-failure',
       },
     },

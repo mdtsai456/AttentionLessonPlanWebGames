@@ -56,7 +56,7 @@ npx playwright test --project=tgame -g viewport   # 只跑名稱含 viewport 的
 - 全部用 Playwright 自己的 Chromium，不需要電腦上裝 Google Chrome（勇闖迷宮以前寫死用 Chrome，換成 Chromium 一樣通過）。
 - 篩選對不到任何測試時會回報「No tests found」並失敗，打錯名稱不會被當成通過。
 - 假後端 [`support/server.mjs`](support/server.mjs)：靜態頁、登入（[`support/helpers.mjs`](support/helpers.mjs) 的 `STUDENT`、`DOUBLE`、`TEACHER`）、照 ADR 0008 發票與驗票的成績 API（[`support/ticket.mjs`](support/ticket.mjs)）。動物追擊令、勇闖迷宮的 fixture 收尾時會檢查每筆成績都帶本人這一局的票。
-- 失敗的測試在 `test-results/` 留下 trace。同一份程式不要同時跑兩次 `playwright test`：每次開跑都會清空 `test-results/`，另一邊寫 trace 時會出錯或卡住。
+- 失敗的測試在 `test-results/` 留下截圖與 trace。trace 為了速度不錄 DOM 快照與畫面（賽道攔截照舊錄完整的）；要完整的 trace 在本機加 `--trace on` 重跑。同一份程式不要同時跑兩次 `playwright test`：每次開跑都會清空 `test-results/`，另一邊寫 trace 時會出錯或卡住。
 - `E2E_PORT` 指定假後端的連接埠（預設 18931，已被佔用就失敗）；`E2E_WORKERS` 指定同時跑幾個（預設 4，賽道攔截固定 3）；`SITE_ROOT` 改測另一份程式；動物追擊令的 `FRAME_MS` 是畫格間隔（預設 100 毫秒）。
 - 下面「全站流程」「動物追擊令」各自資料夾裡的舊執行方式在 #190 搬完資料夾後刪掉；`tests/e2e`、`tools/tgame-tests` 已不在 CI 跑，改用上面的 `tests/dat`、`tests/tgame`。
 
