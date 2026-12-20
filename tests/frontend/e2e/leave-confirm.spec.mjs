@@ -9,8 +9,8 @@ const PAGES = [
   ["IM/single.html", STUDENT],
   ["TGame/double.html", DOUBLE],
   ["EFT/double.html", DOUBLE],
-  ["DAT_single/DAT_single.html?mode=game", STUDENT],
-  ["DAT_double/DAT_double.html?mode=game", DOUBLE],
+  ["DAT/single.html?mode=game", STUDENT],
+  ["DAT/double.html?mode=game", DOUBLE],
   ["DCCS/single.html", STUDENT],
   ["DCCS/double.html", DOUBLE],
 ];

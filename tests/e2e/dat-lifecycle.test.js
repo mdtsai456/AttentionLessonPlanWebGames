@@ -138,7 +138,7 @@ describe('動物追擊令完整流程與存檔錯誤', () => {
         if (game === 'double') await resetDriver(session, game);
         await session.page.locator(game === 'single' ? '#btn-start-game' : '#enter-formal-btn').click();
         if (game === 'single') {
-          await session.page.waitForURL('**/DAT_single.html?mode=game');
+          await session.page.waitForURL('**/DAT/single.html?mode=game');
           await session.driver.waitFor(() => window.__qa?.feedback[0].some((t) => /動物身上/.test(t)), '正式模式載入');
         }
         if (game === 'single') session.driver = new GameDriver(session.page, game, [0]);

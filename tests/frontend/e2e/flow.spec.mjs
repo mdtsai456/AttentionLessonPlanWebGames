@@ -6,8 +6,8 @@ import { STUDENT, loginAs } from "./helpers.mjs";
 const GAMES = [
   { label: "賽道攔截", tutorial: "/Tutorial/DCCS_tutorial.html", game: "/DCCS/single.html",
     doubleTutorial: "/Tutorial/DCCS_double_tutorial.html", double: "/DCCS/double.html" },
-  { label: "動物追擊令", tutorial: "/Tutorial/DAT_tutorial.html", game: "/DAT_single/DAT_single.html",
-    doubleTutorial: "/Tutorial/DAT_double_tutorial.html", double: "/DAT_double/DAT_double.html" },
+  { label: "動物追擊令", tutorial: "/DAT/tutorial.html", game: "/DAT/single.html",
+    doubleTutorial: "/DAT/tutorial.html", double: "/DAT/double.html" },
   { label: "漂浮泡泡", tutorial: "/EFT/tutorial.html", game: "/EFT/single.html",
     doubleTutorial: "/EFT/tutorial.html", double: "/EFT/double.html" },
   { label: "勇闖迷宮", tutorial: "/TGame/tutorial.html", game: "/TGame/single.html",

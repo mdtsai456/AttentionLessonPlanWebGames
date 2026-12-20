@@ -306,7 +306,7 @@ body {
   left: calc(var(--panel-w) + 1vw);
 }
 
-/* 與 DAT_double 相同：右上角「第 N 題・剩餘 S 秒（第 X / 6 關）」 */
+/* 與動物追擊令雙人相同：右上角「第 N 題・剩餘 S 秒（第 X / 6 關）」 */
 .round {
   position: absolute;
   top: 2.2vh;

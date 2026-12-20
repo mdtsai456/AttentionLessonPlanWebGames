@@ -1,5 +1,5 @@
-// js/main.js
-import { createPlayer } from './game.js';
+// DAT/double.js
+import { createPlayer } from './double-player.js';
 
 let playerPracticeFinished = [false, false];
 let currentGamePairId = "";
@@ -273,7 +273,7 @@ async function initDoubleGameWorkflow() {
 
   // C. 預載共用圖片與每位玩家的首張圖片。
   const [, , p1Initial, p2Initial] = await Promise.all([
-    window.DatAssets.loadImage('assets/background.png', 'assets/background.png'),
+    window.DatAssets.loadImage('assets/background-double.png', 'assets/background-double.png'),
     window.DatAssets.loadImage('assets/crosshair.png', 'assets/crosshair.png'),
     window.DatAssets.loadImage(p1List[0]),
     window.DatAssets.loadImage(p2List[0])

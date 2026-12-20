@@ -41,7 +41,7 @@ button:focus-visible {
   height: 100%;
   overflow: hidden;
   container-type: inline-size;
-  background: #ffd39d url("assets/background.png") center / cover no-repeat;
+  background: #ffd39d url("assets/background-double.png") center / cover no-repeat;
 }
 
 /* 每位玩家占一半；1cqw 為各自區域寬度的 1%。 */
@@ -548,7 +548,7 @@ button:disabled {
 }
 
 
-/* DAT_double.css 的補充樣式 */
+/* double.css 的補充樣式 */
 
 /* 教學說明覆蓋層樣式 */
 .tutorial-card {
