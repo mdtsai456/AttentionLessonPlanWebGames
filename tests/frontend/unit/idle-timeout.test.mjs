@@ -48,7 +48,6 @@ function loadTimeout({ storage = { token: 't1', user_role: 'teacher' }, respond 
     return { ok: reply.status >= 200 && reply.status < 300, status: reply.status, json: async () => reply.body };
   };
   vm.runInNewContext(API_BASE, { window });
-  window.API_BASE_URL = 'https://example.test/api';
   vm.runInNewContext(read('shared/session-timeout.js'), { window, document, sessionStorage, URL, Date: DateImpl, fetch, AbortController });
   return {
     window, storage, timers, replaced, calls, listeners, clock,

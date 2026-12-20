@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path, PurePosixPath
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import main
@@ -27,7 +28,6 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
         "DCCS_single/tests/.gitignore",
         "shared/README.md",
         "Teacher_platform/README.md",
-        "DAT_double/local_sqlite_server.py",
     ],
 )
 def test_non_game_files_are_not_served(path):
@@ -36,15 +36,37 @@ def test_non_game_files_are_not_served(path):
         assert client.head("/app/" + path).status_code == 404
 
 
+def test_missing_site_directories_still_start(tmp_path):
+    """只部署 backend/ 時沒有頁面資料夾，照樣啟動。"""
+    application = FastAPI()
+    main.mount_site_directories(application, tmp_path)
+    with TestClient(application) as client:
+        assert client.get("/app/Home/index.html").status_code == 404
+
+
 @pytest.mark.parametrize(
     "path",
     [
         "Home/",
         "Home/index.html",
+        "Select/index.html",
+        "Teacher_platform/index.html",
+        "DCCS_single/index.html",
+        "DCCS_double/index.html",
+        "DAT_single/DAT_single.html",
+        "DAT_double/DAT_double.html",
+        "EFT/single.html",
+        "EFT/double.html",
+        "EFT/tutorial.html",
+        "TGame_single/index.html",
+        "TGame_double/index.html",
+        "IM_single/index.html",
+        "shared/require-student.js",
         "DCCS_single/manifest.json",
         "DCCS_double/manifest.json",
         "shared/fonts/MaokenAssortedSans-TC.woff2",
         "TGame_single/asset/主題資料.csv",
+        "TGame_double/asset/主題資料.csv",
     ],
 )
 def test_game_files_are_still_served(path):
@@ -92,7 +114,7 @@ def _is_known_non_game_file(path: PurePosixPath) -> bool:
     name = path.name.lower()
     return (
         "tests" in (part.lower() for part in path.parts)
-        or name in {"readme.md", "spec.md", "levels.json", "local_sqlite_server.py"}
+        or name in {"readme.md", "spec.md", "levels.json"}
     )
 
 

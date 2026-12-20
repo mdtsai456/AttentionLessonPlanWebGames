@@ -9,7 +9,7 @@ import main
 
 
 @pytest.mark.parametrize(
-    "path", ["/health", "/api/auth/me", "/app/Home/index.html", "/app/"]
+    "path", ["/health", "/api/auth/me", "/app/Home/index.html", "/"]
 )
 def test_security_headers_on_every_response(path):
     with TestClient(main.app) as client:

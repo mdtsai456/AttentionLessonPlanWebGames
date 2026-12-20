@@ -1,7 +1,9 @@
-"""backend/migrations/*.sql：正式庫的 schema 變更要和 tests/schema.sql 一致，而且可以重複執行。
+"""backend/migrations/*.sql：正式庫的 schema 變更要和 schema.sql 一致，而且可以重複執行。
 
 正式庫不是照 schema.sql 重建，而是由維護者用 root 執行 migrations/ 裡的 SQL。兩邊寫的不一樣時，
-CI（照 schema.sql 建表）會過、正式庫卻是另一個樣子。
+CI（照 schema.sql 建表）會過、正式庫卻是另一個樣子。schema.sql 改了卻沒有新的遷移時，
+由 .github/workflows/backend-tests.yml 的「改了 schema.sql 就要附遷移」擋下；
+套用後正式庫是否真的一致，用 schema_diff.py 對正式庫查。
 """
 
 from __future__ import annotations
@@ -14,7 +16,7 @@ import pytest
 
 BACKEND = pathlib.Path(__file__).resolve().parent.parent
 MIGRATIONS = sorted((BACKEND / "migrations").glob("*.sql"))
-SCHEMA = BACKEND / "tests" / "schema.sql"
+SCHEMA = BACKEND / "schema.sql"
 
 CREATE_TABLE = re.compile(r"^CREATE TABLE IF NOT EXISTS `(\w+)` \(", re.IGNORECASE)
 ALTER_TABLE = re.compile(r"^ALTER TABLE `?(\w+)`?\s", re.IGNORECASE)
