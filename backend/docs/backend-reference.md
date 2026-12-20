@@ -2,7 +2,7 @@
 
 一站式參考文件：現在有哪些 API、每支要不要登入、資料庫長什麼樣子。給自己、前端、
 Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 `routers/*.py`，
-資料庫是 [`tests/schema.sql`](../tests/schema.sql)（正式庫與測試庫都照這份建）；
+資料庫是 [`schema.sql`](../schema.sql)（正式庫靠 `migrations/` 跟上它，見 [`database-schema.md`](database-schema.md)「改資料表結構」）；
 這份文件是兩者的濃縮整理，程式改了這份可能會晚一步更新。
 
 每個主題只寫在一個地方，其他地方連過去：
@@ -75,6 +75,9 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 （含排隊等帳號鎖、等 PBKDF2 名額的）最多 16 個，超過的立刻回 `503`（`Retry-After: 3`），排隊合計超過 3 秒也回 `503`。
 同時在算 PBKDF2 的最多 4 個，限制的是 CPU。所有端點都是同步的，共用 AnyIO 預設的 40 條工作執行緒，
 登入最多占 16 條，其餘留給成績、heartbeat 等請求。`503` 沒有核對密碼，不算一次失敗。
+
+同一個帳號同時登入兩次（含雙人登入與單人登入撞到同一位學生）時依序接手，兩邊都回 `200`，最後只留後到的那個登入，
+先到的那個 token 下一次呼叫 API 就是 `401`，和隔幾秒登入兩次一樣（`writes._take_over` 先鎖住帳號那一列，#192）。
 
 解除鎖定：學生被鎖時，同場域的老師可以在老師平台解除（§1.3 的 `unlock-login`）；老師帳號被鎖只能等，
 或由維護者在 Railway 重啟後端服務（計數只在記憶體，重啟會清掉所有帳號的紀錄）。帳號是連號的，
@@ -327,7 +330,9 @@ student ──┘
 | `seed_directory.py` | 冪等灌注 `school`／`teacher`，順便幫還沒帳號的老師指派 `account`+密碼並印出 |
 | `manage_passwords.py` | CLI，手動重設單一老師/學生的密碼（帳號缺的話順便補一個），並登出該帳號現有的所有登入 |
 | `railway_db_accounts.sh` | 在 Railway 建立或輪換 `app_ro`、`game_writer`，寫進 `webgames` 的四個 `DB_*` 變數（見 README） |
-| `migrations/*.sql` | 正式庫的結構變更，可重複執行；`tests/test_migrations.py` 比對它和 `tests/schema.sql` |
+| `schema.sql` | 資料庫結構的唯一定義（測試庫、CI、`seed.py` 照它建表） |
+| `migrations/*.sql` | 正式庫的結構變更，可重複執行；`tests/test_migrations.py` 比對它和 `schema.sql`，改了 `schema.sql` 沒附遷移時 CI 失敗 |
+| `schema_diff.py` | 唯讀：比對資料庫的 `information_schema` 和 `schema.sql`，印出差異 |
 
 ### 3.2 五個 `game_type` 對應表
 
