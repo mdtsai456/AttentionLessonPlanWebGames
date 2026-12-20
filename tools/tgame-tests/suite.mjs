@@ -71,24 +71,24 @@ async function gamePage(game, { stall = false, width = 1440, height = 810, noCsv
     if (mode === 'double') logins.push({ token: 't2', account: 'S0002', currentDay: 3 });
     sessionStorage.setItem('webgame_identity', JSON.stringify({ role: 'student', mode, logins }));
     let seed=12345;Math.random=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
-  }, { mode: game === 'TGame_double' ? 'double' : 'single' });
+  }, { mode: game });
   // 安裝後假時鐘會跟著真實時間走，偶爾已超過 Node 端的 new Date()；暫停點往後留 1 秒，避免「Cannot fast-forward to the past」。
   await page.clock.install();await page.clock.pauseAt(new Date(Date.now() + 1000));
-  await page.goto(`${base}${process.env.TGAME_TEST_PATH || ""}/${game}/index.html`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${base}${process.env.TGAME_TEST_PATH || ""}/TGame/${game}.html`, { waitUntil: 'domcontentloaded' });
   // 先完成登入與遊戲腳本載入，再快轉假時鐘，避免誤觸驗證的五秒逾時。
-  await page.waitForFunction(g => window.WebGameAuth?.active && (g === 'TGame_single'
+  await page.waitForFunction(g => window.WebGameAuth?.active && (g === 'single'
     ? typeof state !== 'undefined' : typeof players !== 'undefined'), game);
   const snapshot = () => page.evaluate(g => {
-    const s = g === 'TGame_single' ? state : session;const ps=g==='TGame_single'?[state]:[players.p1,players.p2];
-    return { level:s.level,playing:s.playing,paused:!!s.paused,remaining:g==='TGame_single'?s.remaining:Math.max(0,Math.ceil(((s.paused?s.pausedRemainingMs:s.levelDeadline-Date.now()))/1000)),players:ps.map(p=>({busy:p.busy,seq:p.questionSeq,score:p.score,answers:p.answers.map(a=>({...a}))})) };
+    const s = g === 'single' ? state : session;const ps=g==='single'?[state]:[players.p1,players.p2];
+    return { level:s.level,playing:s.playing,paused:!!s.paused,remaining:g==='single'?s.remaining:Math.max(0,Math.ceil(((s.paused?s.pausedRemainingMs:s.levelDeadline-Date.now()))/1000)),players:ps.map(p=>({busy:p.busy,seq:p.questionSeq,score:p.score,answers:p.answers.map(a=>({...a}))})) };
   }, game);
   const advance = async ms => { await page.clock.runFor(ms);await new Promise(r=>setTimeout(r,20)); };
   const ready = async () => {
     for(let i=0;i<100;i++){
       const yes=await page.evaluate(g=>{
-        const s=g==='TGame_single'?(typeof state==='undefined'?null:state):(typeof session==='undefined'?null:session);
+        const s=g==='single'?(typeof state==='undefined'?null:state):(typeof session==='undefined'?null:session);
         if(!s)return false;
-        const ps=g==='TGame_single'?[state]:[players.p1,players.p2];
+        const ps=g==='single'?[state]:[players.p1,players.p2];
         return s.playing&&ps.every(p=>p.ready)&&[...document.querySelectorAll('.item')].every(i=>i.getAttribute('src')&&i.complete&&i.naturalWidth);
       },game);
       if(yes)return;await advance(100);
@@ -96,7 +96,7 @@ async function gamePage(game, { stall = false, width = 1440, height = 810, noCsv
     throw new Error(`題目未完成準備 ${page.url()} ${errors.join(' | ')}`);
   };
   const answer = async ({ repeat=false }={}) => {
-    const keys = await page.evaluate(g=>g==='TGame_single'?[state.currentQuestion.correct==='left'?'a':'d']:[players.p1.currentQuestion.correct==='left'?'a':'d',players.p2.currentQuestion.correct==='left'?'ArrowLeft':'ArrowRight'],game);
+    const keys = await page.evaluate(g=>g==='single'?[state.currentQuestion.correct==='left'?'a':'d']:[players.p1.currentQuestion.correct==='left'?'a':'d',players.p2.currentQuestion.correct==='left'?'ArrowLeft':'ArrowRight'],game);
     await page.evaluate(({keys,repeat})=>keys.forEach(key=>document.dispatchEvent(new KeyboardEvent('keydown',{key,code:key==='a'?'KeyA':key==='d'?'KeyD':key,repeat,bubbles:true}))),{keys,repeat});
   };
   const resize=async(size)=>{await page.setViewportSize(size);await page.evaluate(()=>window.dispatchEvent(new Event('resize')));};
@@ -107,7 +107,7 @@ async function gamePage(game, { stall = false, width = 1440, height = 810, noCsv
   };
   return { page,context,saves,errors,dialogs,ready,answer,snapshot,advance,resize,close,toMidBreak };
 }
-for(const game of ['TGame_single','TGame_double']) {
+for(const game of ['single','double']) {
   await test(`round ${game} 舊動畫不能跳題或解除新關作答鎖`, async()=>{
     const t=await gamePage(game);try{
       await t.ready();await t.answer();await t.advance(200);await t.page.evaluate(()=>endLevel());await t.page.click('.shared-stage-clear-btn');await t.ready();
@@ -117,17 +117,17 @@ for(const game of ['TGame_single','TGame_double']) {
   });
   await test(`round ${game} 到期後即使 tick 未執行也不計分`,async()=>{
     const t=await gamePage(game);try{
-      await t.ready();if(game==='TGame_double'){await t.answer();await t.advance(2600);}
+      await t.ready();if(game==='double'){await t.answer();await t.advance(2600);}
       const before=await t.snapshot();
       // 停掉每秒的 tick（例如分頁在背景被節流），再讓實際時間過 61 秒：截止看遊戲時鐘，不靠 tick。
-      await t.page.evaluate(g=>clearInterval(g==='TGame_double'?session.timerId:state.timerId),game);await t.advance(61000);await t.answer();
+      await t.page.evaluate(g=>clearInterval(g==='double'?session.timerId:state.timerId),game);await t.advance(61000);await t.answer();
       const after=await t.snapshot();assert.deepEqual(after.players.map(p=>p.answers.length),before.players.map(p=>p.answers.length));assert.equal(after.playing,false);
     }finally{await t.close();}
   });
   // #150：裝置時鐘被往前調（setSystemTime 只動 Date、不動 performance.now），不算時間到。
   await test(`round ${game} 裝置時鐘往前跳 61 秒，作答照常計分、關卡沒有結束`,async()=>{
     const t=await gamePage(game);try{
-      await t.ready();if(game==='TGame_double'){await t.answer();await t.advance(2600);}
+      await t.ready();if(game==='double'){await t.answer();await t.advance(2600);}
       const before=await t.snapshot();await t.page.clock.setSystemTime(new Date(await t.page.evaluate(()=>Date.now()+61000)));await t.answer();
       const after=await t.snapshot();assert.deepEqual(after.players.map(p=>p.answers.length),before.players.map(p=>p.answers.length+1));assert.equal(after.playing,true);
     }finally{await t.close();}
@@ -136,7 +136,7 @@ for(const game of ['TGame_single','TGame_double']) {
     const t=await gamePage(game);try{await t.ready();await t.answer();await t.advance(2600);await t.answer({repeat:true});assert.ok((await t.snapshot()).players.every(p=>p.answers.length===1));}finally{await t.close();}
   });
 }
-for(const game of ['TGame_single','TGame_double']){
+for(const game of ['single','double']){
   await test(`images ${game} 下載完成但解碼逾時仍須轉文字卡`,async()=>{
     const t=await gamePage(game);try{
       await t.ready();await t.page.evaluate(()=>{
@@ -168,8 +168,8 @@ for(const game of ['TGame_single','TGame_double']){
     }finally{held.forEach(r=>r());await t.close();}
   });
 }
-await test('viewport TGame_double 所有支援寬度的 HUD／回饋／提示／進度條不遮擋',async()=>{
-  const t=await gamePage('TGame_double');try{
+await test('viewport double 所有支援寬度的 HUD／回饋／提示／進度條不遮擋',async()=>{
+  const t=await gamePage('double');try{
     await t.ready();await t.page.evaluate(()=>document.fonts.ready);await t.answer();
     for(const width of [700,721,768,820,900,1024,1440])for(const height of [500,620]){
       await t.resize({width,height});
@@ -178,7 +178,7 @@ await test('viewport TGame_double 所有支援寬度的 HUD／回饋／提示／
     }
   }finally{await t.close();}
 });
-for(const game of ['TGame_single','TGame_double']){
+for(const game of ['single','double']){
   await test(`viewport ${game} 恢復準備中再次縮小必須重新按繼續`,async()=>{
     const t=await gamePage(game);try{
       await t.ready();await t.advance(5000);await t.resize({width:320,height:400});await t.advance(1000);
@@ -197,14 +197,14 @@ for(const game of ['TGame_single','TGame_double']){
       await t.page.getByRole('button',{name:'繼續',exact:true}).click();
       for(let i=0;i<20&&(await t.snapshot()).paused;i++)await t.advance(50);
       assert.equal((await t.snapshot()).paused,false);
-      await t.advance(500);await t.answer();const samples=await t.page.evaluate(g=>(g==='TGame_single'?[state]:[players.p1,players.p2]).map(p=>p.reactionSamples[0]),game);
+      await t.advance(500);await t.answer();const samples=await t.page.evaluate(g=>(g==='single'?[state]:[players.p1,players.p2]).map(p=>p.reactionSamples[0]),game);
       assert.ok(samples.every(ms=>ms>=5500&&ms<=5800),`重新恢復有效反應時間：${samples}`);
     }finally{await t.close();}
   });
   await test(`viewport ${game} 錯答重試保留思考時間，多次暫停仍累計有效時間`,async()=>{
     const t=await gamePage(game);try{
       await t.ready();await t.page.evaluate(g=>{
-        const ps=g==='TGame_single'?[state]:[players.p1,players.p2];
+        const ps=g==='single'?[state]:[players.p1,players.p2];
         ps.forEach((p,i)=>{
           const left=p.currentQuestion.correct!=='left';
           const key=i===0?(left?'a':'d'):(left?'ArrowLeft':'ArrowRight');
@@ -215,7 +215,7 @@ for(const game of ['TGame_single','TGame_double']){
       await t.resize({width:900,height:620});await t.page.getByRole('button',{name:'繼續',exact:true}).click();await t.advance(1000);
       await t.resize({width:320,height:400});await t.advance(20000);await t.resize({width:900,height:620});
       await t.page.getByRole('button',{name:'繼續',exact:true}).click();await t.advance(500);await t.answer();
-      const samples=await t.page.evaluate(g=>(g==='TGame_single'?[state]:[players.p1,players.p2]).map(p=>p.reactionSamples[1]),game);
+      const samples=await t.page.evaluate(g=>(g==='single'?[state]:[players.p1,players.p2]).map(p=>p.reactionSamples[1]),game);
       assert.ok(samples.every(ms=>ms>=6400&&ms<=6700),`重試有效反應時間應約 6500 ms：${samples}`);
     }finally{await t.close();}
   });
@@ -224,7 +224,7 @@ for(const game of ['TGame_single','TGame_double']){
       await t.ready();await t.advance(5000);await t.resize({width:320,height:400});await t.advance(20000);
       await t.resize({width:900,height:620});await t.advance(5000);await t.page.getByRole('button',{name:'繼續',exact:true}).click();
       await t.advance(1000);await t.answer();
-      const samples=await t.page.evaluate(g=>(g==='TGame_single'?[state]:[players.p1,players.p2]).map(p=>p.reactionSamples[0]),game);
+      const samples=await t.page.evaluate(g=>(g==='single'?[state]:[players.p1,players.p2]).map(p=>p.reactionSamples[0]),game);
       assert.ok(samples.every(ms=>ms>=5900&&ms<=6200),`有效反應時間應約 6000 ms：${samples}`);
     }finally{await t.close();}
   });
@@ -239,7 +239,7 @@ for(const game of ['TGame_single','TGame_double']){
   });
 }
 // #188：雙人和單人一樣，每關一開始就倒數。開局就太窄時停在 60 秒，按「繼續」後照常倒數，不用等誰先按鍵。
-for(const game of ['TGame_single','TGame_double']){
+for(const game of ['single','double']){
   await test(`viewport ${game} 開局就太窄時倒數停在 60 秒，繼續後不按鍵也照常倒數`,async()=>{
     const t=await gamePage(game,{width:500,height:400});try{
       await t.ready();assert.equal((await t.snapshot()).paused,true);await t.advance(20000);assert.equal((await t.snapshot()).remaining,60);
@@ -250,7 +250,7 @@ for(const game of ['TGame_single','TGame_double']){
     }finally{await t.close();}
   });
 }
-for(const game of ['TGame_single','TGame_double']){
+for(const game of ['single','double']){
   await test(`viewport ${game} near／turn／decode／arrive 暫停均只換一題`,async()=>{
     for(const at of [200,1200,1750,1900]){
       const t=await gamePage(game);try{
@@ -272,17 +272,17 @@ for(const game of ['TGame_single','TGame_double']){
   await test(`flow ${game} 中場離開只存已完成三關`,async()=>{
     const t=await gamePage(game);try{
       await t.ready();for(let level=1;level<=3;level++){await t.answer();await t.advance(60100);if(level<3){await t.page.click('.shared-stage-clear-btn');await t.ready();}}
-      await t.page.click(game==='TGame_single'?'#btn-lobby':'#mid-lobby');await t.page.waitForURL('**/Select/index.html');assert.equal(t.saves.length,game==='TGame_single'?1:2);assert.ok(t.saves.every(s=>s.data.stats.find(x=>x.apiname==='TGame_stage').value===3));
+      await t.page.click(game==='single'?'#btn-lobby':'#mid-lobby');await t.page.waitForURL('**/Select/index.html');assert.equal(t.saves.length,game==='single'?1:2);assert.ok(t.saves.every(s=>s.data.stats.find(x=>x.apiname==='TGame_stage').value===3));
     }finally{await t.close();}
   });
   await test(`flow ${game} 六關中場結算重玩與存檔`,async()=>{
     const t=await gamePage(game);try{
       await t.ready();for(let level=1;level<=6;level++){
         await t.answer();await t.advance(60100);assert.equal((await t.snapshot()).playing,false);
-        if(level===3)await t.page.click(game==='TGame_single'?'#btn-next-stage':'#mid-continue');else if(level<6)await t.page.click('.shared-stage-clear-btn');if(level<6)await t.ready();
+        if(level===3)await t.page.click(game==='single'?'#btn-next-stage':'#mid-continue');else if(level<6)await t.page.click('.shared-stage-clear-btn');if(level<6)await t.ready();
       }
       // 中場先送第 3 關，打完再用同一個 submissionId 送第 6 關（後端更新同一列）。
-      const n=game==='TGame_single'?1:2;
+      const n=game==='single'?1:2;
       assert.ok(await t.page.locator('#result').isVisible());assert.deepEqual(t.saves.map(s=>s.data.stats.find(x=>x.apiname==='TGame_stage').value),[...Array(n).fill(3),...Array(n).fill(6)]);
       assert.deepEqual(t.saves.slice(n).map(s=>s.data.submissionId),t.saves.slice(0,n).map(s=>s.data.submissionId),'第 6 關要沿用中場的 submissionId');
       await t.page.click('#replay-btn');await t.ready();const s=await t.snapshot();assert.equal(s.level,1);assert.ok(s.players.every(p=>p.score===0&&p.answers.length===0));
@@ -291,10 +291,10 @@ for(const game of ['TGame_single','TGame_double']){
 }
 // 等待頁面內非同步動作（例如存檔請求）完成；假時鐘一併往前推。
 async function until(t,check,message){for(let i=0;i<100;i++){if(await check())return;await t.advance(50);}throw new Error(message);}
-for(const game of ['TGame_single','TGame_double']){
-  const lobby=game==='TGame_single'?'#btn-lobby':'#mid-lobby';
-  const next=game==='TGame_single'?'#btn-next-stage':'#mid-continue';
-  const saveCount=game==='TGame_single'?1:2;
+for(const game of ['single','double']){
+  const lobby=game==='single'?'#btn-lobby':'#mid-lobby';
+  const next=game==='single'?'#btn-next-stage':'#mid-continue';
+  const saveCount=game==='single'?1:2;
   // 離開先在頁面內確認（shared/leave-confirm.js），不再跳瀏覽器的離開詢問。
   const confirmBox=t=>t.page.getByRole('dialog',{name:'確定要離開嗎？'});
   const stay=t=>confirmBox(t).getByRole('button',{name:'繼續遊戲',exact:true});
@@ -308,7 +308,7 @@ for(const game of ['TGame_single','TGame_double']){
       await stay(t).click();await t.advance(200);
       assert.equal(await confirmBox(t).count(),0,'按繼續遊戲後確認框應關閉');
       assert.equal(t.saves.length,saveCount,'取消離開不得多送成績');
-      assert.ok(t.page.url().includes(`/${game}/`),'取消後應留在遊戲頁');
+      assert.ok(t.page.url().includes(`/TGame/${game}.html`),'取消後應留在遊戲頁');
       assert.equal(await t.page.locator('#leave-btn').isEnabled(),true,'取消後「離開」應可再按');
       await playToEnd(t);await until(t,()=>t.saves.length===2*saveCount,'六關結束應存檔');await t.advance(200);
       assert.deepEqual(stages(t),[...Array(saveCount).fill(3),...Array(saveCount).fill(6)],'取消過的離開不得多留一筆第 3 關成績');
@@ -352,7 +352,7 @@ for(const game of ['TGame_single','TGame_double']){
       await leave.click();await confirmBox(t).waitFor({state:'visible',timeout:2000});
       await stay(t).click();await t.advance(200);
       assert.deepEqual(stages(t),Array(saveCount).fill(3),'只有中場先送的第 3 關，取消離開不得多送');
-      assert.ok(t.page.url().includes(`/${game}/`),'取消後應留在遊戲頁');
+      assert.ok(t.page.url().includes(`/TGame/${game}.html`),'取消後應留在遊戲頁');
       assert.ok(await pause.isVisible(),'取消後仍應停在暫停畫面');assert.equal((await t.snapshot()).paused,true);
       assert.equal(await leave.isEnabled(),true,'取消離開後「離開」不得卡在停用');
       await leave.click();await confirmBox(t).waitFor({state:'visible',timeout:2000});
@@ -375,7 +375,7 @@ for(const game of ['TGame_single','TGame_double']){
       for(let level=4;level<=5;level++){await t.answer();await t.advance(60100);await t.page.click('.shared-stage-clear-btn');await t.ready();}
       await t.answer();await t.advance(2600);
       const base=sent.length;assert.equal(base,saveCount,'中場應已自動送過第 3 關（卡住後逾時）');
-      const clock=()=>t.page.evaluate(g=>{const s=g==='TGame_single'?state:session;return {level:s.level,playing:s.playing,leftMs:s.levelDeadline-window.WebGameRuntime.now()};},game);
+      const clock=()=>t.page.evaluate(g=>{const s=g==='single'?state:session;return {level:s.level,playing:s.playing,leftMs:s.levelDeadline-window.WebGameRuntime.now()};},game);
       const before=await clock();const scores=(await t.snapshot()).players.map(p=>p.score);
       await t.page.click('#leave-btn');await confirmBox(t).waitFor({state:'visible',timeout:2000});await go(t).click();
       await until(t,()=>sent.length===base+saveCount,'離開時應重送第 3 關檢查點');
@@ -487,7 +487,7 @@ for(const game of ['TGame_single','TGame_double']){
       await t.page.click('#leave-btn');await confirmBox(t).waitFor({state:'visible',timeout:2000});await go(t).click();
       const box=t.page.getByRole('alertdialog',{name:'成績還沒存好'});
       await box.waitFor({state:'visible',timeout:5000});
-      assert.ok(t.page.url().includes(`/${game}/`),'存檔失敗時應留在遊戲頁');
+      assert.ok(t.page.url().includes(`/TGame/${game}.html`),'存檔失敗時應留在遊戲頁');
       assert.equal(t.saves.length,0,'還沒有存好的成績');
       assert.equal(await t.page.evaluate(()=>window.WebGameRuntime.paused),true,'提示開著時遊戲維持暫停');
       // 再試一次仍失敗：提示留著。
@@ -515,7 +515,7 @@ for(const game of ['TGame_single','TGame_double']){
       await t.page.click(lobby);await t.advance(5000);
       const box=t.page.getByRole('alertdialog',{name:'成績還沒存好'});
       assert.equal(await box.isVisible(),false,'10 秒內還在等後端');
-      assert.ok(t.page.url().includes(`/${game}/`));
+      assert.ok(t.page.url().includes(`/TGame/${game}.html`));
       await t.advance(5200);await box.waitFor({state:'visible',timeout:5000});
       await Promise.all([t.page.waitForURL('**/Select/index.html',{timeout:5000}),box.getByRole('button',{name:'先離開，之後補送',exact:true}).click()]);
       assert.equal(t.saves.length,0,'放棄時沒有存到成績');
@@ -577,7 +577,7 @@ for(const game of ['TGame_single','TGame_double']){
   });
 }
 // #188：雙人和單人一樣，每關一開始就倒數；每一題（含第一題）都記反應時間，從題目出現起算。
-for(const game of ['TGame_single','TGame_double']){
+for(const game of ['single','double']){
   await test(`round ${game} 每關一開始就倒數，沒人按鍵 60 秒到也結束這關`,async()=>{
     const t=await gamePage(game);try{
       await t.ready();await t.advance(30000);const half=await t.snapshot();
@@ -590,13 +590,13 @@ for(const game of ['TGame_single','TGame_double']){
   await test(`round ${game} 第一題也記反應時間，從題目出現起算`,async()=>{
     const t=await gamePage(game);try{
       await t.ready();await t.advance(3000);await t.answer();
-      const samples=await t.page.evaluate(g=>(g==='TGame_single'?[state]:[players.p1,players.p2]).map(p=>p.reactionSamples.slice()),game);
+      const samples=await t.page.evaluate(g=>(g==='single'?[state]:[players.p1,players.p2]).map(p=>p.reactionSamples.slice()),game);
       assert.ok(samples.every(list=>list.length===1&&list[0]>=2900&&list[0]<=3100),`每位玩家第一題都要有約 3000 ms 的反應時間：${JSON.stringify(samples)}`);
     }finally{await t.close();}
   });
 }
-await test('round TGame_double 兩人各自從題目出現起算，先按的人不影響另一人',async()=>{
-  const t=await gamePage('TGame_double');try{
+await test('round double 兩人各自從題目出現起算，先按的人不影響另一人',async()=>{
+  const t=await gamePage('double');try{
     await t.ready();await t.advance(3000);
     await t.page.evaluate(()=>document.dispatchEvent(new KeyboardEvent('keydown',{code:players.p1.currentQuestion.correct==='left'?'KeyA':'KeyD',bubbles:true})));
     await t.advance(2000);
@@ -610,54 +610,53 @@ await test('round TGame_double 兩人各自從題目出現起算，先按的人�
     assert.ok(after.every(list=>list[1]<5000),`之後的題目照常計時：${JSON.stringify(after)}`);
   }finally{await t.close();}
 });
-await test('flow TGame_double 兩位玩家成績共用同一個 pairId，重玩換新',async()=>{
-  const t=await gamePage('TGame_double');try{
+await test('flow double 兩位玩家成績共用同一個 submissionId、不送 pairId，重玩換新',async()=>{
+  const t=await gamePage('double');try{
     await t.toMidBreak();await t.page.click('#mid-continue');await t.ready();
     for(let level=4;level<=6;level++){await t.answer();await t.advance(60100);if(level<6){await t.page.click('.shared-stage-clear-btn');await t.ready();}}
-    // 中場兩筆第 3 關＋六關結束兩筆第 6 關，都是同一局的 pairId。
+    // 中場兩筆第 3 關＋六關結束兩筆第 6 關，都是同一局的 submissionId；後端用它推導 pair_id（#196）。
     await until(t,()=>t.saves.length===4,'六關結束應再存兩筆');
-    const first=t.saves.map(s=>s.data.pairId);
-    assert.match(first[0],UUID_V4,`pairId 應為 UUID v4：${first[0]}`);assert.ok(first.every(id=>id===first[0]));
-    const firstPlay=t.saves[0].data.submissionId;
+    const first=t.saves.map(s=>s.data.submissionId);
+    assert.match(first[0],UUID_V4,`submissionId 應為 UUID v4：${first[0]}`);assert.ok(first.every(id=>id===first[0]));
+    assert.ok(t.saves.every(s=>!('pairId' in s.data)),'不送 pairId');
     await t.page.click('#replay-btn');await t.toMidBreak();
     await Promise.all([t.page.waitForURL('**/Select/index.html',{timeout:5000}),t.page.click('#mid-lobby')]);
-    const second=t.saves.slice(4).map(s=>s.data.pairId);
-    assert.equal(second.length,2);assert.equal(second[0],second[1]);assert.notEqual(second[0],first[0],'重玩應換新的 pairId');
-    assert.notEqual(t.saves[4].data.submissionId,firstPlay,'重玩應換新的 submissionId，不能蓋掉上一局');
+    const second=t.saves.slice(4).map(s=>s.data.submissionId);
+    assert.equal(second.length,2);assert.equal(second[0],second[1]);assert.notEqual(second[0],first[0],'重玩應換新的 submissionId，不能蓋掉上一局');
   }finally{await t.close();}
 });
-// 區網 http 網址沒有 crypto.randomUUID：pairId 仍須是用 getRandomValues 產生的 UUID v4，不得退回 Math.random（review R10）。
-await test('flow TGame_double 沒有 randomUUID 時 pairId 仍是安全亂數 UUID v4',async()=>{
-  const t=await gamePage('TGame_double');try{
+// 區網 http 網址沒有 crypto.randomUUID：submissionId 仍須是用 getRandomValues 產生的 UUID v4，不得退回 Math.random（review R10）。
+await test('flow double 沒有 randomUUID 時 submissionId 仍是安全亂數 UUID v4',async()=>{
+  const t=await gamePage('double');try{
     await t.ready();
     const ids=await t.page.evaluate(()=>{
       Object.defineProperty(crypto,'randomUUID',{value:undefined,configurable:true});
       const random=Math.random;Math.random=()=>0;
-      try{startGame();const a=session.pairId;startGame();return [a,session.pairId];}finally{Math.random=random;}
+      try{startGame();const a=session.playId;startGame();return [a,session.playId];}finally{Math.random=random;}
     });
-    for(const id of ids)assert.match(id,UUID_V4,`pairId 應為 UUID v4：${id}`);
-    assert.notEqual(ids[0],ids[1],'每局 pairId 應不同');
+    for(const id of ids)assert.match(id,UUID_V4,`submissionId 應為 UUID v4：${id}`);
+    assert.notEqual(ids[0],ids[1],'每局 submissionId 應不同');
     assert.equal(await t.page.evaluate(()=>typeof window.createPairId),'undefined','不應保留本地 UUID 產生器');
   }finally{await t.close();}
 });
 // 後半（第 4～6 關）：同一個課次已完成前半的學生，下次進來直接從第 4 關開始。
 {
   const firstHalf = mode => ({ gameType: 'TGame', mode, currentDay: 3, stats: { stage: 3 } });
-  const reportOf = game => game === 'TGame_single'
+  const reportOf = game => game === 'single'
     ? { G1_S01: [firstHalf('single')] }
     : { G1_S01: [firstHalf('double')], G1_S02: [firstHalf('double')] };
   const stat = (save, name) => save.data.stats.find(x => x.apiname === name).value;
   const confirmBox = t => t.page.getByRole('dialog', { name: '確定要離開嗎？' });
   const playSecondHalf = async t => { for (let level = 4; level <= 6; level++) { await t.answer(); await t.advance(60100); if (level < 6) { await t.page.click('.shared-stage-clear-btn'); await t.ready(); } } };
-  for (const game of ['TGame_single', 'TGame_double']) {
-    const saveCount = game === 'TGame_single' ? 1 : 2;
+  for (const game of ['single', 'double']) {
+    const saveCount = game === 'single' ? 1 : 2;
     await test(`second-half ${game} 前半已完成：直接從第 4 關開始，沒有中場畫面`, async () => {
       const t = await gamePage(game, { report: reportOf(game) }); try {
         await t.ready(); const s = await t.snapshot();
         assert.equal(s.level, 4); assert.ok(s.players.every(p => p.score === 0 && p.answers.length === 0));
         const hud = await t.page.evaluate(() => document.body.innerText);
         assert.match(hud, /4 \/ 6/, '關卡顯示第 4 關');
-        assert.equal(await t.page.locator(game === 'TGame_single' ? '#stage-clear-modal' : '#mid-break').isHidden(), true);
+        assert.equal(await t.page.locator(game === 'single' ? '#stage-clear-modal' : '#mid-break').isHidden(), true);
         assert.deepEqual(t.saves, [], '進場不得送任何成績');
       } finally { await t.close(); }
     });
@@ -675,7 +674,7 @@ await test('flow TGame_double 沒有 randomUUID 時 pairId 仍是安全亂數 UU
           assert.ok(duration >= 180000 && duration < 190000, `duration 只算後半約 180 秒：${duration}`);
         }
         assert.match(t.saves[0].data.submissionId, UUID_V4);
-        if (game === 'TGame_double') assert.equal(t.saves[0].data.pairId, t.saves[1].data.pairId);
+        if (game === 'double') assert.equal(t.saves[0].data.submissionId, t.saves[1].data.submissionId);
         // 再玩一次是新的一局，從第 1 關開始
         await t.page.click('#replay-btn'); await t.ready(); const s = await t.snapshot();
         assert.equal(s.level, 1); assert.ok(s.players.every(p => p.score === 0 && p.answers.length === 0));
@@ -708,7 +707,7 @@ await test('flow TGame_double 沒有 randomUUID 時 pairId 仍是安全亂數 UU
       } finally { await t.close(); }
     });
     await test(`second-half ${game} 報表沒有前半或已有 stage 6：從第 1 關開始`, async () => {
-      const done = { gameType: 'TGame', mode: game === 'TGame_single' ? 'single' : 'double', currentDay: 3, stats: { stage: 6 } };
+      const done = { gameType: 'TGame', mode: game === 'single' ? 'single' : 'double', currentDay: 3, stats: { stage: 6 } };
       for (const report of [{}, { G1_S01: [firstHalf(done.mode), done], G1_S02: [firstHalf(done.mode)] }]) {
         const t = await gamePage(game, { report }); try {
           await t.ready(); assert.equal((await t.snapshot()).level, 1);
@@ -716,8 +715,8 @@ await test('flow TGame_double 沒有 randomUUID 時 pairId 仍是安全亂數 UU
       }
     });
   }
-  await test('second-half TGame_double 只有一位完成前半：從第 1 關開始', async () => {
-    const t = await gamePage('TGame_double', { report: { G1_S01: [firstHalf('double')] } }); try {
+  await test('second-half double 只有一位完成前半：從第 1 關開始', async () => {
+    const t = await gamePage('double', { report: { G1_S01: [firstHalf('double')] } }); try {
       await t.ready(); assert.equal((await t.snapshot()).level, 1);
     } finally { await t.close(); }
   });

@@ -61,19 +61,19 @@ def test_session_fields_from_row_normalizes_tgame():
     fields = session_fields_from_row(_assessment_row(game_type="TGAME"))
 
     assert fields["gameType"] == "TGame"
-    assert fields["startTime"] == "2026-07-01 09:00:00"
-    assert fields["endTime"] == "2026-07-01 09:30:00"
+    assert fields["startTime"] == "2026-07-01T09:00:00Z"
+    assert fields["endTime"] == "2026-07-01T09:30:00Z"
 
 
 def test_session_fields_from_row_carries_mode():
     assert session_fields_from_row(_assessment_row(mode="double"))["mode"] == "double"
 
 
-def test_session_fields_from_row_of_unfinished_session_has_empty_end_time():
+def test_session_fields_from_row_of_unfinished_session_has_null_end_time():
     row = _assessment_row()
     row["end_time"] = None
 
-    assert session_fields_from_row(row)["endTime"] == ""
+    assert session_fields_from_row(row)["endTime"] is None
 
 
 def test_build_game_stats_of_none_is_none():
@@ -197,7 +197,7 @@ def test_build_student_list_items_composes_student_key():
     assert items[0].caseId == "S03"
     assert items[0].school == "測試場域"
     assert items[0].sessionCount == 12
-    assert items[0].lastPlayedAt == "2026-07-08 14:30:00"
+    assert items[0].lastPlayedAt == "2026-07-08T14:30:00Z"
 
 
 def test_build_student_list_items_of_zero_session_student_has_null_last_played():
@@ -261,7 +261,7 @@ def test_build_trends_orders_points_old_to_new():
 
     times = [p.time for p in build_trends(records)[0].items[0].stats]
 
-    assert times == ["2026-07-01 09:00:00", "2026-07-08 09:00:00"]
+    assert times == ["2026-07-01T09:00:00Z", "2026-07-08T09:00:00Z"]
 
 
 def test_build_trends_skips_records_without_stats():

@@ -1,6 +1,6 @@
 // #125 第 3 項：動物追擊令、漂浮泡泡、指令出擊、勇闖迷宮送不出去的成績留在 localStorage，
 // 下次載入頁面時替同一位登入學生補送（shared/score-outbox.js）。
-/* global saveBoth -- TGame_double/app.js 的頂層函式，在 page.evaluate 裡讀 */
+/* global saveBoth -- TGame/double.js 的頂層函式，在 page.evaluate 裡讀 */
 import { test, expect } from '@playwright/test';
 import { DOUBLE, STUDENT, loginAs, recordWrites } from './helpers.mjs';
 import { fakeTicket } from '../fake-ticket.mjs';
@@ -60,7 +60,7 @@ test('被後端永久拒絕的成績移到 rejected，後面的照常補送', as
 
 test('雙人成績：單人登入不送，下次雙人登入才送並帶搭檔的 token', async ({ page }) => {
   const writes = await recordWrites(page);
-  const double = score(MINE, 'double-play', { mode: 'double', pairId: 'pair-1' });
+  const double = score(MINE, 'double-play', { mode: 'double' });
   await openSelectWith(page, STUDENT, [double]);
   expect(sessionsOf(writes)).toHaveLength(0);
   expect(await pending(page)).toEqual([double]);
@@ -124,9 +124,9 @@ test('漂浮泡泡：存檔失敗後離開，成績留著；之後載入頁面�
 // TGame／IM 的 submissionId 是 app.js 頂層的 playId，開局才產生；沒等的話偶爾會在開局前就存，送出空的 submissionId。
 const PLAY_ID_SET = "typeof playId !== 'undefined' && playId !== ''";
 const GAMES = [
-  { name: 'DAT_single', page: 'DAT_single/DAT_single.html', save: 'window.saveGameDataToBackend', started: "typeof saver !== 'undefined' && !!saver", session: STUDENT, count: 1 },
+  { name: 'DAT_single', page: 'DAT/single.html', save: 'window.saveGameDataToBackend', started: "typeof saver !== 'undefined' && !!saver", session: STUDENT, count: 1 },
   { name: 'EFT_single', page: 'EFT/single.html', save: 'window.EFTSingle?.saveGameDataToBackend', started: "document.querySelectorAll('#bubble-field .bubble').length === 3", session: STUDENT, count: 1 },
-  { name: 'TGame_single', page: 'TGame_single/index.html', save: 'window.submitResult', started: PLAY_ID_SET, session: STUDENT, count: 1 },
+  { name: 'TGame_single', page: 'TGame/single.html', save: 'window.submitResult', started: PLAY_ID_SET, session: STUDENT, count: 1 },
   { name: 'IM_single', page: 'IM/single.html', save: 'window.submitResult', started: PLAY_ID_SET, session: STUDENT, count: 1 },
 ];
 const RESULT = { score: 3, wrong: 1, accuracy: 75, duration: 1000, stage: 3, levelAccuracy: '', avgReactionMs: 500, questionCount: 4, aimRatio: 0.5, focusMs: 500 };
@@ -177,12 +177,12 @@ for (const name of ['DAT', 'TGame']) {
     await page.route('**/api/sessions', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"detail":"測試失敗"}' }));
     await loginAs(page, DOUBLE);
     await page.evaluate(() => localStorage.clear());
-    await page.goto(name === 'DAT' ? 'DAT_double/DAT_double.html?mode=game' : 'TGame_double/index.html');
+    await page.goto(name === 'DAT' ? 'DAT/double.html?mode=game' : 'TGame/double.html');
     await expect.poll(() => page.evaluate(() => !!window.WebGameOutbox && !!window.WebGameRuntime)).toBe(true);
     if (name === 'DAT') {
       await page.waitForFunction(() => document.querySelectorAll('[data-ui="field"][data-mode="game"]').length === 2);
       await page.evaluate(async () => {
-        const { players } = await import(document.querySelector('script[type="module"][src*="js/main.js"]').src);
+        const { players } = await import(document.querySelector('script[type="module"][src="double.js"]').src);
         await Promise.all(players.map((player) => player.saveRun(3)));
       });
     } else {

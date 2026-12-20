@@ -41,10 +41,12 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["sessions"])
 
-PAIR_ID_MAX_LENGTH = 36
 # 由 submissionId 推導場次 UUID 用的固定命名空間（uuid5）。改了它，已寫入的場次
 # 重送時就推導不出同一個 UUID，會多寫一列 —— 不要改。
 SUBMISSION_SESSION_NAMESPACE = UUID("6f1c2a4e-8b3d-4e5f-9a7b-1c2d3e4f5a6b")
+# 由雙人局的兩位學生與 submissionId 推導 pair_id 用的固定命名空間（uuid5，#196）。
+# 改了它，之後寫入的雙人場次就和已寫入的搭檔那一筆對不起來 —— 不要改。
+PAIR_NAMESPACE = UUID("e83fbe25-fea0-452c-a756-1f349495500c")
 # 以下上限只擋不可能出現的值；正常遊戲送出的成績都在範圍內。
 MAX_STAGE = 6
 MAX_SESSION_MS = 2 * 60 * 60 * 1000
@@ -266,7 +268,26 @@ def submission_session_id(data: UnityGamePayload) -> str:
     return str(uuid5(SUBMISSION_SESSION_NAMESPACE, name))
 
 
-def persist_unity_session(payload: UnityGameDataRequest) -> SessionAcceptResponse:
+def derive_pair_id(data: UnityGamePayload, partner: Identity) -> str:
+    """雙人局的 pair_id（#196）：由場域、兩位學生與這一局的 submissionId 推導。
+
+    同一局兩位玩家各送一筆，兩筆的 submissionId 相同、搭檔互為對方，推導出同一個 pair_id；
+    兩位學生排序後再編碼，誰先送都一樣。搭檔來自 X-Partner-Authorization，已確認同場域。
+    同一位學生同一個 submissionId 只會有一列（場次 UUID 由它推導），所以一個 pair_id
+    每位學生最多一列，同一對學生玩的不同局不會併在一起。
+    uuid5 只露出雜湊值，回應與匯出裡看不到學生身分或登入帳號（ADR-0004）。
+    """
+    players = sorted([[data.grade, data.caseId], [partner.grade, partner.case_id]])
+    name = json.dumps(
+        [data.school, players, normalize_submission_id(data.submissionId)], ensure_ascii=False
+    )
+    return str(uuid5(PAIR_NAMESPACE, name))
+
+
+def persist_unity_session(
+    payload: UnityGameDataRequest, partner: Identity | None = None
+) -> SessionAcceptResponse:
+    """寫入一筆成績。雙人局要帶 partner（create_session 驗過的搭檔），用來推導 pair_id。"""
     game_name = parse_game_name(payload.lessonId)
     if game_name not in KNOWN_GAME_NAMES:
         raise ValueError(f"不支援的遊戲：{game_name}")
@@ -290,21 +311,11 @@ def persist_unity_session(payload: UnityGameDataRequest) -> SessionAcceptRespons
     start_time, end_time, clock_skew = shift_future_times(start_time, end_time, now)
 
     mode = data.mode
-    pair_id: str | None = data.pairId
-
     if mode == "double" and game_name not in DOUBLE_CAPABLE_GAMES:
         raise ValueError("雙人版僅支援 DAT／DCCS／EFT／TGame")
-
-    if mode == "single":
-        # 單人模式忽略傳入的 pairId，固定儲存為 NULL。
-        pair_id = None
-    elif pair_id is not None and len(pair_id) > PAIR_ID_MAX_LENGTH:
-        raise ValueError("pairId 格式錯誤")
-    elif not pair_id:
-        # 雙人成績缺少 pairId 時，仍接受資料，但無法連結搭檔，並記錄一筆警告。
-        pair_id = None
-        logger.warning("雙人版場次缺 pairId：school=%s grade=%s caseId=%s",
-                       data.school, data.grade, data.caseId)
+    if mode == "double" and partner is None:
+        raise ValueError("雙人版要有搭檔")
+    pair_id = derive_pair_id(data, partner) if mode == "double" else None
 
     stats = unity_core_stats(game_name, data.stats)
     if game_name == "DCCS":
@@ -388,6 +399,7 @@ def create_session(
     data = payload.data
     if (identity.grade, identity.case_id, identity.school) != (data.grade, data.caseId, data.school):
         raise HTTPException(status_code=403, detail="成績身分與登入學生不符")
+    partner: Identity | None = None
     if data.mode == "double":
         partner = get_current_identity(x_partner_authorization)
         if partner.subject_type != "student":
@@ -396,8 +408,12 @@ def create_session(
             identity.grade, identity.case_id, identity.school
         ):
             raise HTTPException(status_code=400, detail="搭檔不可是本人")
+        # 用 400 而不是 403：前端把 403 當成可重試，這筆會一直補送、擋住後面的成績。
+        # 雙人登入已擋下不同場域的兩位，正常走不到這裡（#196）。
+        if partner.school != identity.school:
+            raise HTTPException(status_code=400, detail="搭檔必須是同一個場域的學生")
     try:
-        response = persist_unity_session(payload)
+        response = persist_unity_session(payload, partner)
     except InvalidTimestampError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except OutOfRangeError as exc:

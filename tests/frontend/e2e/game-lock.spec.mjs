@@ -152,7 +152,7 @@ test("雙人模式：兩位玩家各自用自己的 token 取鎖", async ({ page
   const calls = await stubGameLock(page);
   await loginAs(page, DOUBLE);
 
-  await page.goto("TGame_double/index.html");
+  await page.goto("TGame/double.html");
   await page.waitForFunction(() => typeof session !== "undefined" && session.startedAt !== 0);
 
   const acquireCalls = calls.filter((c) => c.path === "acquire");

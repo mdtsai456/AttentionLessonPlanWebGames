@@ -8,7 +8,7 @@
 
 1. 開啟網站根目錄 `/`，會轉到登入頁 `Home/`。頁面都由後端提供，見「本機啟動」。
 2. `Home/` 選擇學生或老師。學生再選單人或雙人。
-3. 學生進入 `Select/` 選遊戲。選完先到該遊戲資料夾的說明頁 `tutorial.html`（還沒搬進單一資料夾的遊戲仍在 `Tutorial/`），再進遊戲。
+3. 學生進入 `Select/` 選遊戲。選完先到該遊戲資料夾的說明頁 `tutorial.html`（兩種模式共用一份），再進遊戲。
 4. 老師進入 `Teacher_platform/` 看學生進度。
 5. 遊戲結束後，頁面透過 `shared/` 把成績送到 `backend/`。
 
@@ -24,14 +24,11 @@
 ├── Home/                      登入：身份、單人／雙人
 ├── Select/                    學生選遊戲、看當天進度
 ├── Teacher_platform/          老師看學生進度
-├── Tutorial/                  還沒搬進遊戲資料夾的說明頁
 ├── shared/                    登入守門、API、計時與共用畫面
 ├── DCCS/                      賽道攔截（單人、雙人共用引擎、關卡、素材）
-├── DAT_single/                動物追擊令・單人
-├── DAT_double/                動物追擊令・雙人
+├── DAT/                       動物追擊令（單人、雙人、說明頁）
 ├── EFT/                       漂浮泡泡（單人、雙人、說明頁）
-├── TGame_single/              勇闖迷宮・單人
-├── TGame_double/              勇闖迷宮・雙人
+├── TGame/                     勇闖迷宮（單人、雙人、說明頁）
 ├── IM/                        指令出擊（只有單人）
 ├── backend/                   FastAPI，讀寫 MariaDB
 ├── docs/                      ADR（為什麼這樣設計）、審查截圖
@@ -48,14 +45,11 @@
 | `Home/` | 登入 | 學生或老師登入。學生接著選單人／雙人。說明見 `Home/README.md`|
 | `Select/` | 選擇遊戲 | 列出可玩的遊戲與當天進度。雙人要兩人選同一個遊戲才進入。 說明見 `Select/README.md`|
 | `Teacher_platform/` | 學生進度 | 老師查看自己場域學生的場次與報告。說明見 `Teacher_platform/README.md` |
-| `Tutorial/` | 遊戲說明 | 還沒搬進遊戲資料夾的說明頁。說明見 `Tutorial/README.md` |
 | `shared/` | — | 各頁共用的登入檢查、後端位址、成績送出、離開確認、計時與過關畫面。說明見 `shared/README.md` |
 | `DCCS/` | 賽道攔截 | 單人頁 `single.html`、雙人頁 `double.html`，共用一份引擎、關卡表與素材。說明見 `DCCS/README.md`、`DCCS/SPEC.md`。 |
-| `DAT_single/` | 動物追擊令 | 單人。說明見 `DAT_single/README.md`。 |
-| `DAT_double/` | 動物追擊令・雙人 | 雙人。說明見 `DAT_double/README.md`。 |
+| `DAT/` | 動物追擊令 | 單人 `single.html`、雙人 `double.html`、兩種模式共用的說明頁 `tutorial.html`。說明見 `DAT/README.md`。 |
 | `EFT/` | 漂浮泡泡 | 單人 `single.html`、雙人 `double.html`、兩種模式共用的說明頁 `tutorial.html`。說明見 `EFT/README.md`。 |
-| `TGame_single/` | 勇闖迷宮 | 單人。 說明見 `TGame_single/README.md`|
-| `TGame_double/` | 勇闖迷宮・雙人 | 雙人。 說明見 `TGame_double/README.md`|
+| `TGame/` | 勇闖迷宮 | 單人 `single.html`、雙人 `double.html`、兩種模式共用的說明頁 `tutorial.html`。說明見 `TGame/README.md`。 |
 | `IM/` | 指令出擊 | 只有單人版 `single.html` 與說明頁 `tutorial.html`。說明見 `IM/README.md` |
 | `backend/` | — | 登入、成績、學生報告 API。說明見 `backend/README.md`。 |
 | `tools/` | — | `build_manifest.py` 依 `DCCS/` 的關卡表與素材產生 `manifest.json`。`tools/tgame-tests/` 是勇闖迷宮的瀏覽器測試。 |
@@ -66,9 +60,9 @@
 | 選單代號 | 畫面名稱 | 資料夾 |
 | --- | --- | --- |
 | `DCCS` | 賽道攔截 | `DCCS/` |
-| `DAT` | 動物追擊令 | `DAT_single/`、`DAT_double/` |
+| `DAT` | 動物追擊令 | `DAT/` |
 | `EFT` | 漂浮泡泡 | `EFT/` |
-| `TGame` | 勇闖迷宮 | `TGame_single/`、`TGame_double/` |
+| `TGame` | 勇闖迷宮 | `TGame/` |
 | `IM` | 指令出擊 | `IM/` |
 
 成績怎麼送、素材怎麼抓，寫在各遊戲資料夾的 README。
@@ -123,7 +117,7 @@ uv run uvicorn main:app --reload --host 127.0.0.1 --port 5001
 
 Windows PowerShell 同樣使用上面的指令；複製環境檔可改成 `Copy-Item .env.example .env`。
 
-`/app/` 底下掛的是白名單裡的頁面目錄（`Home`、`Select`、各遊戲、`shared`、`Tutorial` 等），例如賽道攔截是 <http://127.0.0.1:5001/app/DCCS/single.html>。
+`/app/` 底下掛的是白名單裡的頁面目錄（`Home`、`Select`、各遊戲、`shared` 等），例如賽道攔截是 <http://127.0.0.1:5001/app/DCCS/single.html>。
 
 `/app/` 的檔案都帶 `Cache-Control: no-cache`：瀏覽器每次載入都先問伺服器，沒變回 `304`、改過就拿新版。所以各頁與各 import 的網址都不帶 `?v=` 版號（#174、#184）。
 

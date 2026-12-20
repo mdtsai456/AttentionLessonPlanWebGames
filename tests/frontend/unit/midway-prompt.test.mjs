@@ -11,16 +11,16 @@ const MESSAGE = '已完成一半的遊玩進度';
 
 // 中場畫面寫在哪些檔案；有些遊戲同時寫在 HTML 和 JS 裡。
 const MIDWAY_SOURCES = [
-  'DAT_single/DAT_single.js',
-  'DAT_double/DAT_double.html',
+  'DAT/single.js',
+  'DAT/double.html',
   'DCCS/js/ui/overlays.js',
   'DCCS/double.html',
   'EFT/single.html',
   'EFT/double.html',
   'IM/single.html',
   'IM/app.js',
-  'TGame_single/app.js',
-  'TGame_double/index.html',
+  'TGame/single.js',
+  'TGame/double.html',
 ];
 
 const read = (file) => fs.readFileSync(`${SITE_ROOT}/${file}`, 'utf8');
@@ -46,6 +46,6 @@ for (const file of MIDWAY_SOURCES.filter((f) => f !== 'IM/app.js')) {
 
 test('整場結束的結算標題仍是「挑戰完成！」', () => {
   assert.match(read('DCCS/js/ui/overlays.js'), /dccs-overlay-result',\s*'<div class="dccs-level-badge">挑戰完成！<\/div>'/);
-  assert.match(read('TGame_single/app.js'), /resultTitle\.textContent = "挑戰完成！"/);
+  assert.match(read('TGame/single.js'), /resultTitle\.textContent = "挑戰完成！"/);
   assert.match(read('IM/app.js'), /resultTitle\.textContent = "挑戰完成！"/);
 });

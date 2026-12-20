@@ -18,7 +18,6 @@ from fastapi import HTTPException
 
 from converters import (
     format_datetime,
-    format_optional_datetime,
     split_student_key,
     to_float,
     to_int,
@@ -253,7 +252,7 @@ def build_trends(records: list[PlayRecord]) -> list[GameTrend]:
 
     stats 為 None 時，略過該場次。使用 (gameType, mode) 分組。
     gameType 依字母排序，同遊戲的 single 排在 double 前。
-    每個序列由舊至新排列。startTime 為 YYYY-MM-DD HH:MM:SS，字典序與時間序相同。
+    每個序列由舊至新排列。startTime 都是同一個格式（ISO 8601 UTC，結尾帶 Z），字典序與時間序相同。
     """
     grouped: dict[tuple[str, str], list[PlayRecord]] = {}
     for record in records:
@@ -289,7 +288,7 @@ def build_student_list_items(rows: list[dict[str, Any]]) -> list[StudentListItem
             caseId=row["case_id"],
             school=row["school"],
             sessionCount=to_int(row["session_count"]),
-            lastPlayedAt=format_optional_datetime(row["last_played_at"]),
+            lastPlayedAt=format_datetime(row["last_played_at"]),
         )
         for row in rows
     ]
