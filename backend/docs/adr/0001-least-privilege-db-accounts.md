@@ -66,6 +66,22 @@ root 手動執行。理由:`seeder` 是每天跑測試、且會被編進測試�
     新增資料表不必補授權。
   - `manage_passwords.py`、`seed_directory.py` 改用寫入連線，因為 `DB_USER` 只能讀了。
     改表結構照舊由 root 在 `mariadb` 容器裡執行。
-- 2026-12-20（#197）：`seed.py` 拿掉 `--prod`，資料庫名稱不以 `_test` 結尾就拒絕執行，上面「應退役或加閘門」
-  那一項到此完成。`seed_directory.py` 換成只新增的 `import_roster.py`，用寫入帳號，只用到
-  `SELECT, INSERT, UPDATE`。清掉正式庫 DEMO 資料是一次性的 root SQL，步驟寫在 `backend/README.md`「收案前」。
+
+## 補記（2026-12-20，#195）
+
+上面 2026-12-19 那段說「整批 `DELETE` 擋不住，要靠備份」並不正確。MariaDB 的權限是全域、資料庫、資料表
+三層加起來的：只要資料庫層不給 `DELETE`，改在表層只給 app 真的會刪的 `login_session` 與 `game_lock`，
+成績表（`assessment_result`、五張 `*_result`、`rejected_score`）就刪不了。`game_writer` 與
+`webgames-test` 的 `wg_stage_writer` 現在都這樣授權：資料庫層 `SELECT, INSERT, UPDATE`，表層
+`DELETE ON login_session, game_lock`。新增資料表仍然不必補授權（只是預設刪不了）。
+
+權限寫在 `backend/db_grants.sql`，`railway_db_accounts.sh` 照它授權，`tests/test_db_grants.py`
+在 CI 確認寫入帳號對成績表的 `DELETE` 會被拒絕。擋不住的是 `UPDATE` 改壞成績（第 6 關覆寫第 3 關要用），
+這部分仍然靠備份。
+
+## 補記（2026-12-20，#197）
+
+`seed.py` 拿掉 `--prod`，資料庫名稱不以 `_test` 結尾就拒絕執行，上面「`seed.py --prod` 應退役或加閘門」
+那一項到此完成。`seed_directory.py` 換成只新增的 `import_roster.py`：用寫入帳號，只用到
+`SELECT, INSERT, UPDATE`，所以上面 #195 收回的 `DELETE` 不影響它。清掉正式庫 DEMO 資料是一次性的
+root SQL，步驟寫在 `backend/README.md`「收案前」。

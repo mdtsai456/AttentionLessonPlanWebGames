@@ -216,7 +216,7 @@ def play_levels(rng: random.Random, profile: dict, game: str, current_day: int,
     mean = expected_accuracy(profile, game, current_day, mode) + day_shift
     total = correct = missed = 0
     level_accuracy: list[str] = []
-    passed: list[bool] = []
+    valves = {f"{rule}{result}Count": 0 for rule in ("frame", "category", "model") for result in ("Correct", "Wrong")}
     for level in levels:
         chance = _clamp(mean + LEVEL_DRIFT[level], 0.05, 0.98)
         questions = rng.randint(*spec["questions"])
@@ -224,10 +224,20 @@ def play_levels(rng: random.Random, profile: dict, game: str, current_day: int,
         if game == "DAT":
             # 動物追擊令有沒瞄準到的題目：不算答對，也不算答錯。
             missed += sum(rng.random() < 0.25 for _ in range(questions - right))
+        if game == "DCCS":
+            # 每題兩道閥：外框閥（frame）與物件閥（第 3、6 關看類別，其他關看型號，見 DCCS_single/levels.json）。
+            # 答錯的題依序算成只錯外框、只錯物件、兩道都錯。不抽亂數，其他遊戲的成績才不會跟著變。
+            object_rule = "category" if level in (2, 5) else "model"
+            wrong_questions = range(questions - right)
+            frame_wrong = sum(index % 3 != 1 for index in wrong_questions)
+            object_wrong = sum(index % 3 != 0 for index in wrong_questions)
+            valves["frameWrongCount"] += frame_wrong
+            valves["frameCorrectCount"] += questions - frame_wrong
+            valves[f"{object_rule}WrongCount"] += object_wrong
+            valves[f"{object_rule}CorrectCount"] += questions - object_wrong
         total += questions
         correct += right
         level_accuracy.append(f"{right / questions:.4f}")
-        passed.append(right == questions)
     wrong = total - correct - missed
 
     speedup = 1 - profile["reaction_gain"] * progress(current_day)
@@ -257,14 +267,10 @@ def play_levels(rng: random.Random, profile: dict, game: str, current_day: int,
         aim = _clamp(0.25 + 0.55 * mean + rng.gauss(0, 0.04), 0.2, 0.95)
         row["aim_ratio"] = aim
         row["focus_ms"] = float(round(aim * duration_ms * 0.93))
-        row["DAT_outOfTarget"] = missed
-    if game == "IM":
-        # 六關依序是拿取、放置、前往各兩次。
-        for index, name in enumerate(("take", "place", "goto")):
-            results = [ok for level, ok in zip(levels, passed) if level % 3 == index]
-            row[f"{name}_played"] = len(results)
-            row[f"{name}_passed"] = sum(results)
-            row[f"{name}_failed"] = len(results) - sum(results)
+    if game == "DCCS":
+        # 真實遊玩也會存的 DCCS 細項（#195）。其他遊戲只有上面的共同欄位，和 POST /api/sessions 寫的一樣。
+        row.update(valves)
+        row["levelsPlayed"] = ",".join(str(level + 1) for level in levels)
     return row
 
 

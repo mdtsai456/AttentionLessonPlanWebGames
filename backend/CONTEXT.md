@@ -15,6 +15,7 @@
 - **五款遊戲** — 每一款在專屬明細表有一列,以 `(grade, case_id, school, uuid)` 外鍵掛在 Session 底下:
   - **DCCS** → `dccs_result`
     - `correct_count`/`wrong_count`/`accuracy` 以「題」為單位(一題兩道閥都對才算對);更早的版本以「判定次數」(逐閥)為單位。逐題計分的程式在 2026-10-07 13:30(台灣時間)合併進 main(PR #36),當時部署在 Zeabur,實際部署時間沒有紀錄。Railway 站 2026-12-16 才啟用,從一開始就是逐題計分,所以 Railway 上的 DCCS 資料都以「題」為單位,逐閥只出現在已退役的 Zeabur 資料。若要用到 Zeabur 時期的資料,以 `question_count` 判別:完整一場(2026-10-20 以前 `duration` 360000)逐閥時期是 112、逐題之後是 56;NULL 是 2026-09-29 以前還沒有這個欄位的逐閥資料;中斷的場次不適用。2026-12-20 查過:Railway 正式庫目前只有種子資料,無法從資料本身看出分界。
+    - 細項(`frameCorrectCount`、`categoryWrongCount`…,三種規則各自的對錯數)以「閥」為單位,另有 `levelsPlayed`(玩過的關卡);2026-12-20(#195)起寫入,之前的場次是 NULL。
   - **DAT** → `dat_result`
   - **EFT** → `eft_result`
   - **IM** → `im_result`
@@ -39,4 +40,4 @@
 - **`app_ro`** — 只 `SELECT`,綁正式庫。部署的 GET API 用它,也用它查 `login_session` 驗證 token。
 - **`seeder`** — `SELECT/INSERT/UPDATE/DELETE/CREATE/ALTER`,**只**綁測試庫 `_test`。`seed.py`(預設)與測試套件用它。刻意不給正式庫,擋掉「測試帳號毀掉真資料」。
 - **`root`** — 全權,只留人工維運:改表結構、建帳號。
-- **`game_writer`** — 後端所有寫入用的帳號,正式庫整庫 `SELECT/INSERT/UPDATE/DELETE`,不能改表結構:成績(第 6 關會覆寫第 3 關的中途存檔)、登入與 heartbeat(`login_session`)、遊戲鎖(`game_lock`)、被退回成績的回報(`rejected_score`)。`manage_passwords.py`、`import_roster.py` 也用它。完整權限表見 `README.md`「資料庫帳號與權限」。DB 帳密只放伺服器端,不上受試者機器。
+- **`game_writer`** — 後端所有寫入用的帳號,正式庫整庫 `SELECT/INSERT/UPDATE`,`DELETE` 只有 `login_session` 與 `game_lock`(成績刪不了,#195),不能改表結構:成績(第 6 關會覆寫第 3 關的中途存檔)、登入與 heartbeat(`login_session`)、遊戲鎖(`game_lock`)、被退回成績的回報(`rejected_score`)。`manage_passwords.py`、`import_roster.py` 也用它。完整權限表見 `README.md`「資料庫帳號與權限」。DB 帳密只放伺服器端,不上受試者機器。

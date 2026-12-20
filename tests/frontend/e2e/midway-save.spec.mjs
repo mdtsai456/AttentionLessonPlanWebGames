@@ -2,6 +2,7 @@
 // 同一局的第 3 關與第 6 關共用 submissionId，後端用較高關卡更新同一列。
 // 中場那次送失敗時，第 4、5 關按離開會用同一筆重送。
 // 漂浮泡泡（EFT）單人與指令出擊（IM）；其他遊戲見各自的測試。
+/* global passStage, state -- IM_single/app.js 的頂層變數與函式，在 page.evaluate 裡讀 */
 import { test, expect } from '@playwright/test';
 import { STUDENT, loginAs, recordWrites } from './helpers.mjs';
 

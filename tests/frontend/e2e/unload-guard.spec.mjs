@@ -2,6 +2,7 @@
 // 先跳瀏覽器的離開詢問（和動物追擊令、賽道攔截一樣），避免一不小心就丟掉成績。
 // 已在頁面內確認離開、打完六關、登入逾時登出時不問。
 // 動物追擊令、賽道攔截有自己的 beforeunload，最後一段確認它們在登入被清掉時也放行。
+/* global finishGame, passStage, phase, session, state -- 遊戲頁的頂層變數與函式，在 page.evaluate 裡讀 */
 import { test, expect } from '@playwright/test';
 import { STUDENT, DOUBLE, loginAs, recordWrites, waitForPageScripts } from './helpers.mjs';
 

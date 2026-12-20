@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 from auth import token_digest
@@ -30,12 +32,52 @@ CORE_STAT_COLUMNS = (
     "focus_ms",
 )
 
+# DCCS 另送的細項（#195）：三種規則各自的對錯數，以及玩過哪幾關（逗號分隔，例如 "1,2,3"）。
+# 欄位名稱就是前端 stat 去掉 DCCS_ 前綴，見 routers/sessions.py 的 dccs_detail_stats。
+DCCS_DETAIL_COLUMNS = (
+    "frameCorrectCount",
+    "frameWrongCount",
+    "categoryCorrectCount",
+    "categoryWrongCount",
+    "modelCorrectCount",
+    "modelWrongCount",
+    "levelsPlayed",
+)
+
 # 只有部分遊戲的細部表才有的欄位，POST /api/sessions 寫入，/report 不讀。
 # assets_used：這一局看到的素材圖（JSON 字串，見 assets_used.py，#154）。
 RESULT_EXTRA_COLUMNS: dict[str, tuple[str, ...]] = {
+    "dccs_result": DCCS_DETAIL_COLUMNS,
     "dat_result": ("assets_used",),
     "eft_result": ("assets_used",),
 }
+
+
+@contextmanager
+def read_snapshot() -> Iterator[Any]:
+    """一條唯讀連線、一個 REPEATABLE READ 交易：在裡面查的都是同一個時間點的資料（#192）。
+
+    把拿到的連線傳給這個模組的查詢（connection=...）就在這個快照裡查。分析匯出用它，
+    名冊、場次與各關統計才不會一部分是新寫進來的成績、一部分還是舊的。
+    WITH CONSISTENT SNAPSHOT 讓快照在交易開始時就定下來。連線關閉時交易跟著結束。
+    """
+    with get_read_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+            cursor.execute("START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY")
+        yield connection
+
+
+@contextmanager
+def _read_cursor(connection: Any = None) -> Iterator[Any]:
+    """在 connection（例如 read_snapshot 的連線）上開 cursor；沒給就自己開一條唯讀連線，用完關掉。"""
+    if connection is not None:
+        with connection.cursor() as cursor:
+            yield cursor
+        return
+    with get_read_connection() as own_connection:
+        with own_connection.cursor() as cursor:
+            yield cursor
 
 
 def fetch_assessment_rows(
@@ -73,31 +115,7 @@ def fetch_assessment_rows(
             return list(cursor.fetchall())
 
 
-def count_day_game_sessions(
-    grade: str,
-    case_id: str,
-    school: str,
-    current_day: int,
-    game_type: str,
-    session_id: str,
-) -> tuple[int, bool]:
-    """某位學生某一天某款遊戲已有幾場，以及 session_id 這一場是否已在其中。"""
-    sql = """
-        SELECT COUNT(*) AS session_count,
-               COALESCE(SUM(uuid = %s), 0) AS already_stored
-        FROM assessment_result
-        WHERE grade = %s AND case_id = %s AND school = %s
-          AND current_day = %s AND game_type = %s
-    """
-    params = [session_id, grade, case_id, school, current_day, game_type]
-    with get_read_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(sql, params)
-            row = cursor.fetchone()
-    return int(row["session_count"]), bool(row["already_stored"])
-
-
-def fetch_school_session_rows(school: str) -> list[dict[str, Any]]:
+def fetch_school_session_rows(school: str, connection: Any = None) -> list[dict[str, Any]]:
     """某個場域全部學生的場次索引，供分析匯出一次取完（不逐位學生查詢）。
 
     先依學生、再依開始時間由新到舊；同一位學生內的順序和 fetch_assessment_rows 相同。
@@ -111,15 +129,15 @@ def fetch_school_session_rows(school: str) -> list[dict[str, Any]]:
         WHERE school = %s
         ORDER BY grade, case_id, start_time DESC
     """
-    with get_read_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(sql, [school])
-            return list(cursor.fetchall())
+    with _read_cursor(connection) as cursor:
+        cursor.execute(sql, [school])
+        return list(cursor.fetchall())
 
 
 def fetch_game_stats_by_uuids(
     table_name: str,
     uuids: list[str],
+    connection: Any = None,
 ) -> dict[str, dict[str, Any]]:
     """依 uuid 批次查詢遊戲明細表。
 
@@ -136,15 +154,16 @@ def fetch_game_stats_by_uuids(
         WHERE uuid IN ({placeholders})
     """
 
-    with get_read_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(sql, uuids)
-            rows = cursor.fetchall()
+    with _read_cursor(connection) as cursor:
+        cursor.execute(sql, uuids)
+        rows = cursor.fetchall()
 
     return {row["uuid"]: row for row in rows}
 
 
-def fetch_stats_for_rows(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+def fetch_stats_for_rows(
+    rows: list[dict[str, Any]], connection: Any = None
+) -> dict[str, dict[str, Any]]:
     """依 game_type 將場次分組，再逐表查詢統計，建立 uuid 與統計列的對應關係。
 
     此函式負責 build_play_records 所需的資料庫查詢。
@@ -160,12 +179,12 @@ def fetch_stats_for_rows(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]
         table_name = GAME_RESULT_TABLES.get(db_game_type)
         if table_name is None:
             continue
-        stats_by_uuid.update(fetch_game_stats_by_uuids(table_name, uuids))
+        stats_by_uuid.update(fetch_game_stats_by_uuids(table_name, uuids, connection))
 
     return stats_by_uuid
 
 
-def fetch_students(school: str | None = None) -> list[dict[str, Any]]:
+def fetch_students(school: str | None = None, connection: Any = None) -> list[dict[str, Any]]:
     """查詢學生名冊與遊玩概況，包含沒有場次的學生。
 
     1. 使用 COUNT(a.uuid)。LEFT JOIN 會為零場次學生產生一列，右側欄位為 NULL。
@@ -199,10 +218,9 @@ def fetch_students(school: str | None = None) -> list[dict[str, Any]]:
         ORDER BY s.school, s.grade, s.case_id
     """
 
-    with get_read_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(sql, params)
-            return list(cursor.fetchall())
+    with _read_cursor(connection) as cursor:
+        cursor.execute(sql, params)
+        return list(cursor.fetchall())
 
 
 # 參照資料：場域與老師名錄。
@@ -252,20 +270,19 @@ def fetch_teacher(teacher_id: int) -> dict[str, Any] | None:
 # 帳號與密碼登入，見 docs/adr/0004-teacher-student-password-login.md。
 
 
-def fetch_teacher_by_account(account: str) -> dict[str, Any] | None:
+def fetch_teacher_by_account(account: str, connection: Any = None) -> dict[str, Any] | None:
     """依全域唯一的 account 查詢老師，包含 password_hash。查無資料時，回傳 None。
 
     teacher.name 僅在 school 內唯一，受 uq_teacher_school_name 約束，不用於登入。
     登入使用全域唯一的 account，見 ADR 0004。
     """
-    with get_read_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "SELECT teacher_id, account, name, school, password_hash FROM teacher "
-                "WHERE account = %s",
-                [account],
-            )
-            return cursor.fetchone()
+    with _read_cursor(connection) as cursor:
+        cursor.execute(
+            "SELECT teacher_id, account, name, school, password_hash FROM teacher "
+            "WHERE account = %s",
+            [account],
+        )
+        return cursor.fetchone()
 
 
 def fetch_student_by_account(account: str) -> dict[str, Any] | None:
@@ -316,12 +333,16 @@ def fetch_login_session(token: str) -> dict[str, Any] | None:
     """查詢登入 token。不存在時，回傳 None，由 router 轉為 401，不區分過期狀態。
 
     用 token_digest(token) 查（表裡只存雜湊）；回傳的欄位不含 token。
+    老師的登入一起帶出 teacher_name、teacher_school，每次請求不必再查一次 teacher 表（#192）；
+    老師列已不在（或是學生的登入）時這兩欄是 None。
     """
     with get_read_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
-                "SELECT subject_type, teacher_id, grade, case_id, school, "
-                "expires_at FROM login_session WHERE token = %s",
+                "SELECT s.subject_type, s.teacher_id, s.grade, s.case_id, s.school, s.expires_at, "
+                "       t.name AS teacher_name, t.school AS teacher_school "
+                "FROM login_session AS s LEFT JOIN teacher AS t ON t.teacher_id = s.teacher_id "
+                "WHERE s.token = %s",
                 [token_digest(token)],
             )
             return cursor.fetchone()
