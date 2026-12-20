@@ -8,6 +8,15 @@ export const LEVEL_SECONDS = FULL_LENGTH ? 60 : 10;
 export const QUERY = FULL_LENGTH ? '' : '?sessionSeconds=60';
 // 成績送到同源的 /api/sessions，由 setup() 的 route 回應（和登入驗證、拿票一樣）。
 export const SUBMIT_PATH = '/api/sessions';
+
+/**
+ * 這個成績請求是不是賽道攔截的頁面送的（看 Referer）。回到選遊戲頁後，shared/score-outbox.js
+ * 會補送這台電腦的暫存，那些不是遊戲送的，setup() 交給測試用的靜態伺服器（不收 POST），不算進 posts。
+ */
+export async function sentFromGamePage(request) {
+  const referer = await request.headerValue('referer');
+  return Boolean(referer) && new URL(referer).pathname.startsWith('/DCCS/');
+}
 export const screenshotPath = (name) => fileURLToPath(new URL(`../../.context/${name}.png`, import.meta.url));
 
 // 一關的時間加上等待題目離場的餘裕。機器忙時影格變慢，遊戲時間會落後實際時間，所以抓寬一點。
@@ -83,6 +92,7 @@ export async function setup(page, mode, submitOptions = {}) {
   const held = submitOptions.hold ? new Promise((resolve) => { releaseSubmit = resolve; }) : null;
 
   await page.route(`**${SUBMIT_PATH}`, async (route) => {
+    if (!(await sentFromGamePage(route.request()))) return route.continue();
     posts.push(route.request().postDataJSON());
     if (submitOptions.hang) return;
     if (held) await held;
