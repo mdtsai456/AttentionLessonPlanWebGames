@@ -1,11 +1,3 @@
-@font-face {
-  font-family: "MaokenAssortedSans";
-  src: url("../shared/fonts/MaokenAssortedSans-TC.woff2") format("woff2");
-  font-weight: 400 800;
-  font-display: swap;
-  size-adjust: 120%;
-}
-
 *,
 *::before,
 *::after {
@@ -21,8 +13,8 @@ body {
 
 body {
   font-family: "Nunito", "MaokenAssortedSans", "Microsoft JhengHei", sans-serif;
-  color: #2f5d3a;
-  background: #8ecff0;
+  color: var(--text);
+  background: var(--sky);
 }
 
 .stage {
@@ -67,7 +59,7 @@ body {
 .scene {
   position: absolute;
   inset: 0;
-  background: #8ecff0;
+  background: var(--sky);
 }
 
 .scene.is-snap {
@@ -531,8 +523,8 @@ body {
   background: rgba(255, 255, 255, 0.86);
   border: 3px solid rgba(255, 255, 255, 0.95);
   box-shadow:
-    0 10px 0 rgba(90, 170, 210, 0.22),
-    0 22px 36px rgba(80, 140, 90, 0.18);
+    0 10px 0 var(--panel-shadow-sky),
+    0 22px 36px var(--panel-shadow-green);
   backdrop-filter: blur(6px);
   text-align: center;
 }
@@ -542,7 +534,7 @@ body {
   font-size: 1.9rem;
   font-weight: 800;
   letter-spacing: 0.04em;
-  color: #3f8f4e;
+  color: var(--text-title);
   text-shadow: 0 2px 0 rgba(255, 255, 255, 0.8);
 }
 
@@ -550,14 +542,14 @@ body {
   margin: 0 0 0.2rem;
   font-size: 1.55rem;
   font-weight: 800;
-  color: #2f5d3a;
+  color: var(--text);
 }
 
 .label {
   margin: 0.55rem 0 1rem;
   font-size: 1.05rem;
   font-weight: 800;
-  color: #4a7c52;
+  color: var(--text-label);
 }
 
 .btn-row {
@@ -591,22 +583,22 @@ body {
 }
 
 .btn-green {
-  background: linear-gradient(#9ee36a, #6ec94a);
-  box-shadow: 0 6px 0 #4aa43a, 0 10px 14px rgba(70, 140, 60, 0.28);
+  background: linear-gradient(var(--btn-green-top), var(--btn-green-bottom));
+  box-shadow: 0 6px 0 var(--btn-green-edge), 0 10px 14px var(--btn-green-shadow);
 }
 
 .btn-green:active {
-  background: linear-gradient(#4fbe3c, #3a9a2c);
+  background: linear-gradient(var(--btn-green-pressed-top), var(--btn-green-pressed-bottom));
   box-shadow: none;
 }
 
 .btn-sky {
-  background: linear-gradient(#8ed8f6, #57b8e8);
-  box-shadow: 0 6px 0 #3494c4, 0 10px 14px rgba(60, 140, 180, 0.28);
+  background: linear-gradient(var(--btn-sky-top), var(--btn-sky-bottom));
+  box-shadow: 0 6px 0 var(--btn-sky-edge), 0 10px 14px var(--btn-sky-shadow);
 }
 
 .btn-sky:active {
-  background: linear-gradient(#3aa3d0, #2b86b4);
+  background: linear-gradient(var(--btn-sky-pressed-top), var(--btn-sky-pressed-bottom));
   box-shadow: none;
 }
 

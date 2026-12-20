@@ -1,0 +1,49 @@
+/*
+ * 全站共用的字型與顏色。學生端的頁面（登入、選遊戲、說明頁、各遊戲）都在自己的樣式表前面載入這一份；
+ * 老師平台的樣式另外一套，不載入。
+ * 只放各頁完全相同的東西：@font-face 只有這一份；顏色是三個以上地方共用、用途也一樣的那幾個。
+ * 改這裡，所有頁面一起變。
+ */
+
+@font-face {
+  font-family: "MaokenAssortedSans";
+  src: url("fonts/MaokenAssortedSans-TC.woff2") format("woff2");
+  font-weight: 400 800;
+  font-display: swap;
+  size-adjust: 120%;
+}
+
+:root {
+  /* 文字與天空色的底 */
+  --text: #2f5d3a;
+  --text-title: #3f8f4e;
+  --text-label: #4a7c52;
+  --sky: #8ecff0;
+
+  /* 白色面板的兩層陰影 */
+  --panel-shadow-sky: rgba(90, 170, 210, 0.22);
+  --panel-shadow-green: rgba(80, 140, 90, 0.18);
+
+  /* 綠色按鈕：上下漸層、底邊、陰影；按下或選中時的漸層 */
+  --btn-green-top: #9ee36a;
+  --btn-green-bottom: #6ec94a;
+  --btn-green-edge: #4aa43a;
+  --btn-green-shadow: rgba(70, 140, 60, 0.28);
+  --btn-green-pressed-top: #4fbe3c;
+  --btn-green-pressed-bottom: #3a9a2c;
+
+  /* 藍色按鈕 */
+  --btn-sky-top: #8ed8f6;
+  --btn-sky-bottom: #57b8e8;
+  --btn-sky-edge: #3494c4;
+  --btn-sky-shadow: rgba(60, 140, 180, 0.28);
+  --btn-sky-pressed-top: #3aa3d0;
+  --btn-sky-pressed-bottom: #2b86b4;
+
+  /* 黃色的「進入」按鈕 */
+  --btn-gold-top: #ffe27a;
+  --btn-gold-bottom: #f0c84a;
+  --btn-gold-edge: #d4a017;
+  --btn-gold-shadow: rgba(180, 140, 30, 0.28);
+  --btn-gold-text: #3d6b2e;
+}

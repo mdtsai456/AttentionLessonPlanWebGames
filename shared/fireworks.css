@@ -1,11 +1,3 @@
-@font-face {
-  font-family: "MaokenAssortedSans";
-  src: url("fonts/MaokenAssortedSans-TC.woff2") format("woff2");
-  font-weight: 400 800;
-  font-display: swap;
-  size-adjust: 120%;
-}
-
 .shared-fireworks {
   position: fixed;
   inset: 0;
