@@ -13,6 +13,7 @@ import pymysql
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, ConfigDict, field_validator
 
+import queries
 import score_ticket
 import writes
 from assets_used import ASSETS_USED_GAMES, normalize_assets_used

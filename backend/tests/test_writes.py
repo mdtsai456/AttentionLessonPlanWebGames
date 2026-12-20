@@ -411,7 +411,7 @@ def test_upgrade_overwrites_dccs_details_but_keeps_stored_ones_when_missing(reco
         {**STATS, "stage": 6, "frameWrongCount": 3},
     )
 
-    sql, params = recording_connection.statements[0]
+    sql, params = recording_connection.statements[1]
     for column in queries.DCCS_DETAIL_COLUMNS:
         assert f"r.{column} = COALESCE(%s, r.{column})" in sql
     assert 3 in params
