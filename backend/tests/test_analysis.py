@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import logging
+from contextlib import contextmanager
 from datetime import datetime
 
 import pytest
@@ -61,23 +62,41 @@ DETAILS = {
 }
 
 
+SNAPSHOT = object()  # 假的快照連線
+
+
 @pytest.fixture
 def db(monkeypatch):
-    """假資料庫；回傳的 dict 記錄各查詢收到的場域。"""
-    seen: dict[str, str] = {}
+    """假資料庫；回傳的 dict 記錄各查詢收到的場域，以及在哪條連線上查的。"""
+    seen: dict[str, object] = {}
 
-    def roster(school):
+    @contextmanager
+    def snapshot():
+        yield SNAPSHOT
+
+    def teacher(account, connection=None):
+        seen.setdefault("connections", []).append(connection)
+        return TEACHERS.get(account)
+
+    def roster(school, connection=None):
         seen["roster"] = school
+        seen.setdefault("connections", []).append(connection)
         return ROSTER
 
-    def sessions(school):
+    def sessions(school, connection=None):
         seen["sessions"] = school
+        seen.setdefault("connections", []).append(connection)
         return SESSIONS
 
-    monkeypatch.setattr(queries, "fetch_teacher_by_account", TEACHERS.get)
+    def stats(rows, connection=None):
+        seen.setdefault("connections", []).append(connection)
+        return DETAILS
+
+    monkeypatch.setattr(queries, "read_snapshot", snapshot)
+    monkeypatch.setattr(queries, "fetch_teacher_by_account", teacher)
     monkeypatch.setattr(queries, "fetch_students", roster)
     monkeypatch.setattr(queries, "fetch_school_session_rows", sessions)
-    monkeypatch.setattr(queries, "fetch_stats_for_rows", lambda rows: DETAILS)
+    monkeypatch.setattr(queries, "fetch_stats_for_rows", stats)
     return seen
 
 
@@ -154,7 +173,9 @@ def test_exports_whole_school_roster_with_sessions(api, db):
 
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
-    assert db == {"roster": "KMU", "sessions": "KMU"}
+    assert (db["roster"], db["sessions"]) == ("KMU", "KMU")
+    # 老師、名冊、場次、各關統計都在同一個快照連線上查（#192）。
+    assert db["connections"] == [SNAPSHOT] * 4
 
     body = response.json()
     assert body["probeId"] == "T001+02750963"
@@ -209,7 +230,7 @@ def test_server_receipt_times_are_exported_and_null_for_older_sessions(api):
 
 
 def test_sessions_of_students_missing_from_roster_are_still_exported(api, monkeypatch):
-    monkeypatch.setattr(queries, "fetch_students", lambda school: ROSTER[:1])
+    monkeypatch.setattr(queries, "fetch_students", lambda school, connection=None: ROSTER[:1])
 
     body = call(api).json()
 
@@ -218,7 +239,7 @@ def test_sessions_of_students_missing_from_roster_are_still_exported(api, monkey
 
 
 def test_database_failure_is_a_generic_500(api, monkeypatch):
-    def boom(school):
+    def boom(school, connection=None):
         raise RuntimeError("Access denied for user 'app_ro'@'10.0.0.1'")
 
     monkeypatch.setattr(queries, "fetch_school_session_rows", boom)

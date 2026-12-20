@@ -213,8 +213,11 @@ string submissionId = System.Guid.NewGuid().ToString();   // 例："0b9a4c1e-5d2
   （第 4、5、6 關）。打完整局的 `stage` 6 一定有 6 個值，所以「`stage` 6 而且 `levelAccuracy` 只有
   3 個值」就是後半那一列。`/report` 的 `summaryByGame`、`trends`、學生的 `sessionCount` 會把這樣的
   一個課次算成兩場；目前前端沒有用到 `summaryByGame`、`trends`，這次不改，需要時請自己合併。
-- 不同學生就算送了同一個 `submissionId`，也會得到不同的 `sessionId`，各自寫入，
-  不會互相覆蓋或被當成重送。雙人局兩位共用一個（§3.2）就是這樣。
+- 不同學生送了同一個 `submissionId`（剛好撞到，或雙人局兩位共用一個，見 §3.2），也會得到不同的 `sessionId`，
+  各自寫入，不會互相覆蓋或被當成重送。
+- `sessionId` 的推導不含遊戲，所以**每一局用自己的 `submissionId`，不要跨遊戲沿用**。同一位學生把已經存過的
+  `submissionId` 拿去送另一款遊戲，回 `409` `{"detail": "這個 submissionId 已經用在另一款遊戲的成績"}`，
+  不寫入、原本那一場不動；不要重送（#192）。
 - 不是 UUID 格式回 `400` `{"detail": "submissionId 格式錯誤"}`。
 - `submissionId` 必填，不帶回 `422`。網頁版五個遊戲都會帶，同一局的檢查點與完整成績共用一個；雙人版兩位玩家也共用。
 
@@ -328,6 +331,7 @@ Authorization: Bearer <這筆成績那位學生的 token>
 | 票不是這位學生、這款遊戲、這個 `submissionId` 的 | `400` | `{"detail": "成績票與這筆成績不符"}` |
 | 票超過 30 天 | `400` | `{"detail": "成績票已過期"}` |
 | 同一位學生、同一個 `currentDay`、同一款遊戲已有 20 場，又送來新的一場 | `409` | `{"detail":"這一天這款遊戲的場次已達上限"}`；不要重送。已寫入的那一場重送或由第 3 關更新為第 6 關不受影響 |
+| 同一位學生把存過的 `submissionId` 用在另一款遊戲（見 §3.5） | `409` | `{"detail":"這個 submissionId 已經用在另一款遊戲的成績"}`；不寫入、原本那一場不動，不要重送 |
 | 同一位學生重送同一個 `submissionId`（見 §3.5） | `201` | 回先前那一筆的 `sessionId`（由學生身分＋`submissionId` 推導，不等於 `submissionId`），不重複寫入 |
 | 不同學生送了同一個 `submissionId` | `201` | 各自寫入，`sessionId` 不同 |
 | `endTime` 晚於伺服器時間（裝置時鐘快） | `201` | 照常寫入。`end_time` 改存伺服器收件時間，`start_time` 一起往回平移，時長不變；快超過 5 分鐘時後端記一筆警告 |

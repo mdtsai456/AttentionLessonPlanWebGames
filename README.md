@@ -6,7 +6,7 @@
 
 ## 使用流程
 
-1. 開啟根目錄 `index.html`，或本機的 `/app/`。兩者都會進到 `Home/`。
+1. 開啟後端的 `/app/`，會進到 `Home/`。頁面都由後端提供，見「本機啟動」。
 2. `Home/` 選擇學生或老師。學生再選單人或雙人。
 3. 學生進入 `Select/` 選遊戲。選完先到 `Tutorial/` 的說明頁，再進對應遊戲。
 4. 老師進入 `Teacher_platform/` 看學生進度。
@@ -18,8 +18,8 @@
 
 ```text
 .
-├── index.html                 入口，轉到 Home/
 ├── CLAUDE.md                  給 Claude 的協作規則
+├── Dockerfile                 正式站（Railway）的建置方式
 ├── Home/                      登入：身份、單人／雙人
 ├── Select/                    學生選遊戲、看當天進度
 ├── Teacher_platform/          老師看學生進度
@@ -125,7 +125,7 @@ uv run uvicorn main:app --reload --host 127.0.0.1 --port 5001
 
 Windows PowerShell 同樣使用上面的指令；複製環境檔可改成 `Copy-Item .env.example .env`。
 
-`/app/` 底下掛的是白名單裡的頁面目錄（`Home`、`Select`、各遊戲、`shared`、`Tutorial` 等）。在 `localhost` 或 `127.0.0.1` 另開靜態伺服器、從根目錄 `index.html` 進入時，前端會把 API 打到同一台機器的 `5001` port。
+`/app/` 底下掛的是白名單裡的頁面目錄（`Home`、`Select`、各遊戲、`shared`、`Tutorial` 等）。在 `localhost` 或 `127.0.0.1` 另開靜態伺服器時，前端會把 API 打到同一台機器的 `5001` port。
 
 `/app/` 的檔案都帶 `Cache-Control: no-cache`：瀏覽器每次載入都先問伺服器，沒變回 `304`、改過就拿新版。改了 HTML、JS 或 CSS 不必再把各頁、各 import 的 `?v=` 版號加一；現有的 `?v=` 留著不影響（#174）。
 
@@ -139,6 +139,8 @@ python tools/build_manifest.py
 
 正式環境在 Railway（原本的 Zeabur 部署已停用）。專案 `WebGames` 的 `webgames` 服務跟著 `main` 分支，由後端同時提供前端頁面與 API，資料庫是同專案的 `mariadb` 服務：
 
+- 建置：根目錄的 [`Dockerfile`](Dockerfile)。Railway 看到它就用它建置，照 `backend/uv.lock` 裝相依套件（`uv sync --locked --no-dev`），再用 uvicorn 在 8080 埠啟動。Railway 後台只留 healthcheck 路徑 `/health`：新版通過檢查才換上去，沒通過就繼續跑舊版（#198）。
+- `main` 一有新 commit 就部署，不等 CI。新版有問題時，在 Railway 的 `webgames` 服務 → Deployments，對上一個成功的部署按 **Rollback**。
 - 登入頁：<https://webgames-production-a67122fc.up.railway.app/app/Home/index.html>
 - 頁面在 `/app/` 底下，API 走同一個網域的 `/api`，不需要設定 `CORS_ALLOW_ORIGINS`。
 - 後端只提供白名單內的前端目錄（見 `backend/main.py`），不會提供 `backend/`、`tests/`、`tools/`；每個回應都帶安全標頭（含 HSTS，瀏覽器之後一年內直接走 HTTPS）。Railway 用 HTTPS 收件、HTTP 轉進來，後端照 `X-Forwarded-Proto` 認定原本是 HTTPS，補斜線的轉址不會轉到 `http://`。

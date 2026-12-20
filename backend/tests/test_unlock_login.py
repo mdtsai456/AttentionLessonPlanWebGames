@@ -27,15 +27,14 @@ PASSWORD = "right-password"
 def api(monkeypatch):
     future = datetime.now(timezone.utc) + timedelta(hours=1)
     logins = {
-        "teacher": dict(subject_type="teacher", teacher_id=1, expires_at=future),
+        "teacher": dict(
+            subject_type="teacher", teacher_id=1, teacher_name="老師", teacher_school=SCHOOL, expires_at=future
+        ),
         "student": dict(
             subject_type="student", grade="G1", case_id="S01", school=SCHOOL, expires_at=future
         ),
     }
     monkeypatch.setattr(queries, "fetch_login_session", logins.get)
-    monkeypatch.setattr(
-        queries, "fetch_teacher", lambda _: dict(teacher_id=1, name="老師", school=SCHOOL)
-    )
     monkeypatch.setattr(
         queries, "fetch_student_account", lambda grade, case_id, school: ACCOUNTS.get((grade, case_id, school))
     )

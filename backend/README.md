@@ -50,16 +50,9 @@ uv run uvicorn main:app --reload --host 127.0.0.1 --port 5001
 Windows PowerShell 相同，指令逐字照打即可。互動式文件（`/docs`）預設關閉，
 在 `.env` 設 `API_DOCS=1` 後重啟，看 <http://127.0.0.1:5001/docs>。正式站不設這個變數。
 
-`requirements.txt` / `requirements-dev.txt` 是 `uv export` 的產物。Railway 建置時照
-`requirements.txt` 安裝，**不要手改**。改相依請改 `pyproject.toml`，再執行：
-
-```bash
-uv lock
-uv export --no-hashes --no-emit-project --no-dev -o requirements.txt
-uv export --no-hashes --no-emit-project --only-dev -o requirements-dev.txt
-```
-
-CI 會重新匯出並比對，檔案和 `uv.lock` 不一致就失敗。相依寫的是 `fastapi`，不是
+相依套件只寫在 `pyproject.toml`、鎖在 `uv.lock`。改相依請改 `pyproject.toml`，再執行 `uv lock`。
+本機、CI 與正式站都照 `uv.lock` 安裝：正式站用根目錄的 `Dockerfile` 建置，裡面跑
+`uv sync --locked --no-dev`，`uv.lock` 和 `pyproject.toml` 對不上時建置直接失敗（#198）。相依寫的是 `fastapi`，不是
 `fastapi[standard]`：那組額外套件（`fastapi` 指令列、`python-multipart`、`jinja2` 等）
 本專案沒用到，之前也只裝在 CI 與本機、沒裝進正式環境（#132）。之後若要用表單上傳等功能，
 把需要的套件直接加進 `pyproject.toml`。
@@ -288,6 +281,7 @@ python3 manage_passwords.py teacher KMU 林老師 --prod
   | 表 | 用到 | 用在 |
   |---|---|---|
   | `assessment_result`、五張 `*_result` | `SELECT, INSERT, UPDATE` | 送成績；第 6 關覆寫第 3 關的中途存檔 |
+  | `student`、`teacher` | `SELECT`（`SELECT ... FOR UPDATE` 鎖住那一列；MariaDB 只要 `SELECT` 權限） | 送成績（`student`）與登入接手（兩張都會）先鎖住帳號那一列，同一個帳號的這些寫入一次只做一個（#192）。改授權時不能拿掉 |
   | `login_session` | `SELECT, INSERT, UPDATE, DELETE` | 登入接手、heartbeat 延長、登出 |
   | `game_lock` | `SELECT, INSERT, UPDATE, DELETE` | 遊戲鎖取得、心跳、釋放；登入時清掉舊鎖 |
   | `rejected_score` | `SELECT, INSERT, UPDATE` | 學生電腦回報被退回的成績；老師標記已處理 |
