@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFile } from 'node:fs/promises';
 
+// 頁面上 require-student.js 給的原生計時器（測試裡沒有 game-runtime.js，就是 Node 的計時器）。
+const NATIVE_TIMERS = { setTimeout, clearTimeout };
+
 // 和 shared/score-outbox.js 相同的永久拒絕規則。
 const isPermanentRejection = (code) => typeof code === 'number' && code >= 400 && code < 500 && ![401, 403, 408, 429].includes(code);
 
@@ -15,6 +18,7 @@ function fakeWindow(fetch, extra = {}) {
       submit: (payload, opts) => fetch(opts.url, { method: 'POST', body: JSON.stringify(payload), signal: opts.signal }),
       isPermanentRejection,
     },
+    WebGameTimers: NATIVE_TIMERS,
     ...extra,
   };
 }
@@ -210,14 +214,14 @@ test('較高關卡送出中排隊的較低關卡，等結果出來再判斷，�
 });
 
 // R3：確認離開後遊戲時鐘維持暫停（被包裝的 setTimeout 不會觸發），存檔逾時要用原生計時器。
-test('請求逾時使用 WebGameRuntime.nativeSetTimeout，遊戲暫停時仍會逾時（R3）', async () => {
+test('請求逾時使用原生計時器 WebGameTimers，遊戲暫停時仍會逾時（R3）', async () => {
   const native = [];
   const cleared = [];
   const context = vm.createContext({
     window: fakeWindow(() => new Promise(() => {}), {
-      WebGameRuntime: {
-        nativeSetTimeout: (fn, ms) => { native.push({ fn, ms }); return native.length; },
-        nativeClearTimeout: (id) => { cleared.push(id); },
+      WebGameTimers: {
+        setTimeout: (fn, ms) => { native.push({ fn, ms }); return native.length; },
+        clearTimeout: (id) => { cleared.push(id); },
       },
     }),
     AbortController,
@@ -342,6 +346,7 @@ test('經過 WebGameOutbox 送出（送失敗會留在 localStorage 之後補送
   const window = {
     WebGameApi: { newSubmissionId: () => '11111111-1111-4111-8111-111111111111' },
     WebGameOutbox: { submit: async (payload, opts) => { sent.push({ payload, opts }); return { ok: true, json: async () => ({ sessionId: 's' }) }; } },
+    WebGameTimers: NATIVE_TIMERS,
   };
   const context = vm.createContext({ window, AbortController, setTimeout, clearTimeout });
   vm.runInContext(await readFile(new URL('../../shared/dat-save.js', import.meta.url), 'utf8'), context);

@@ -218,46 +218,24 @@ function backendErrorMessage(err) {
   return err && err.message ? err.message : "登入失敗，請稍後再試";
 }
 
+// 登入身分只存一個物件（shared/login-share.js 的 save），同時存成共用副本：同一個瀏覽器開新分頁
+// 不用重新登入；其他分頁的舊登入會回登入頁。年級、個案編號、場域、老師名字由各頁向 /auth/me 拿，不存。
 function storeTeacherSession(result) {
   sessionStorage.clear();
-  sessionStorage.setItem("user_role", "teacher");
-  sessionStorage.setItem("login_role", "teacher");
-  sessionStorage.setItem("token", result.token);
-  sessionStorage.setItem("teacher_id", String(result.teacherId));
-  sessionStorage.setItem("teacher_name", result.teacherName);
-  sessionStorage.setItem("teacher_school", result.school);
-  // 傳整個登入回應：有 expiresIn 時以本機時間計算到期，避開裝置時鐘誤差。
-  window.WebGameSession?.stampLoginExpiry(result);
-  // 存成共用副本：同一個瀏覽器開新分頁不用重新登入；其他分頁的舊登入會回登入頁。
-  window.WebGameLogin?.save();
-}
-
-function storeStudentSlot(slot, result, day, account) {
-  sessionStorage.setItem(`student${slot}_token`, result.token);
-  sessionStorage.setItem(`student${slot}_account`, account);
-  sessionStorage.setItem(`student${slot}_key`, result.studentKey);
-  sessionStorage.setItem(`student${slot}_case`, result.caseId);
-  sessionStorage.setItem(`student${slot}_grade`, result.grade);
-  sessionStorage.setItem(`student${slot}_school`, result.school);
-  sessionStorage.setItem(`student${slot}_day`, String(day));
+  window.WebGameLogin.save({ role: "teacher", mode: "teacher", logins: [{ token: result.token }] });
 }
 
 function storeStudentSession(mode, results, days, accounts) {
   sessionStorage.clear();
-  sessionStorage.setItem("user_role", "student");
-  sessionStorage.setItem("login_role", "student");
-  sessionStorage.setItem("game_mode", mode === "dual" ? "double" : "single");
-  sessionStorage.setItem("token", results[0].token);
-  results.forEach((result, index) => {
-    storeStudentSlot(index + 1, result, days[index], accounts[index]);
+  window.WebGameLogin.save({
+    role: "student",
+    mode: mode === "dual" ? "double" : "single",
+    logins: results.map((result, index) => ({
+      token: result.token,
+      account: accounts[index],
+      currentDay: Number(days[index]),
+    })),
   });
-  sessionStorage.setItem("grade", results[0].grade);
-  sessionStorage.setItem("caseId", results[0].caseId);
-  sessionStorage.setItem("school", results[0].school);
-  sessionStorage.setItem("current_day", String(days[0]));
-  sessionStorage.setItem("currentDay", String(days[0]));
-  window.WebGameSession?.stampLoginExpiry(results);
-  window.WebGameLogin?.save();
 }
 
 async function submitLogin() {
@@ -319,7 +297,7 @@ async function submitLogin() {
     // 不在登入前先登出：密碼打錯時，同一瀏覽器另一個分頁正在進行的遊戲會被作廢。
     // 同帳號的舊登入後端已經接手作廢（見 docs/adr/0005-block-duplicate-login.md）。
     const newTokens = results.map((result) => result.token);
-    WebGameApi.storedTokens()
+    window.WebGameLogin.tokens()
       .filter((token) => !newTokens.includes(token))
       .forEach((token) => WebGameApi.logout(token));
 

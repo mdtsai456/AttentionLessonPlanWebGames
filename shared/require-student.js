@@ -1,4 +1,6 @@
 // 所有功能頁共用登入驗證。在 head 同步執行，驗證成功後才依序載入功能腳本。
+// 登入的到期也只在這裡處理：到期時重新向後端驗證；有操作時送 heartbeat 延長登入。
+// 頁面要知道誰登入了，一律讀這裡的 WebGameAuth（players()、teacher()、mode），不直接讀 sessionStorage。
 (function (global) {
   const entry = document.currentScript;
   const root = new URL('../', entry.src);
@@ -6,15 +8,22 @@
   const pageMode = entry.dataset.mode || 'select';
   const nativeTimeout = global.setTimeout.bind(global);
   const nativeClear = global.clearTimeout.bind(global);
+  // 原生計時器。這支在 <head> 同步執行，比 game-runtime.js 換掉 setTimeout 早：
+  // 網路請求的逾時、遊戲鎖的心跳這些遊戲暫停時也要照走的計時，都用這一份。
+  global.WebGameTimers = { setTimeout: nativeTimeout, clearTimeout: nativeClear };
   const realNow = Date.now.bind(Date);
   let authenticated = null;
+  // 這個分頁登入用的 token（雙人兩個）。登入失效時要向後端登出它們。
+  let loginTokens = [];
   let bootPromise;
   let away = false;
   let checking = false;
   let generation = 0;
   let expiryTimer;
-  // setTimeout 延遲上限約 24.8 天；超過會溢位成立刻觸發，所以分段等待。
-  const MAX_TIMEOUT = 2 ** 31 - 1;
+  // 這組登入在本機時鐘的到期時間（雙人取較早的）。
+  let expiresAt = NaN;
+  // 到期計時每次最多等這麼久就對一次裝置時間（見 armExpiry）。
+  const EXPIRY_CHECK_MS = 15 * 1000;
   // 每個 /auth/me 回應換算成本機時鐘的到期時間（不放進 body，避免影響身分比對）。
   const localExpiry = new WeakMap();
 
@@ -27,8 +36,10 @@
   function home(reason, clear) {
     hide();
     if (clear) {
-      // 登入已失效：刪掉共用的登入副本，其他分頁也一起回登入頁。
-      if (global.WebGameLogin) global.WebGameLogin.forget();
+      // 登入已失效（後端回 401）：向後端登出這組登入的每個 token（雙人時另一位的可能還有效），
+      // 刪掉共用的登入副本，其他分頁也一起回登入頁。
+      loginTokens.forEach(global.WebGameLogin.revoke);
+      global.WebGameLogin.forget();
       sessionStorage.clear();
     }
     const url = new URL('Home/index.html', root);
@@ -60,25 +71,53 @@
 
   // 本機到期時重新向後端驗證，不直接登出：heartbeat 或別的分頁可能已經延長登入。
   // 後端說已失效（401）時，validate 會清除登入並回 Home。
-  function armExpiry(expires) {
+  // 分段等，每次最多 EXPIRY_CHECK_MS 就對一次裝置時間：電腦睡眠時計時器也停，一次排到到期那一刻的話，
+  // 睡多久就晚多久才發現已到期。
+  function armExpiry() {
     nativeClear(expiryTimer);
-    const remaining = expires - realNow();
-    expiryTimer = nativeTimeout(() => {
-      if (expires - realNow() > 0) armExpiry(expires);
-      else validate('expiry');
-    }, Math.min(MAX_TIMEOUT, Math.max(0, remaining)));
+    const remaining = expiresAt - realNow();
+    if (remaining <= 0) { validate('expiry'); return; }
+    expiryTimer = nativeTimeout(armExpiry, Math.min(EXPIRY_CHECK_MS, remaining));
   }
 
-  function checkStudent(body, slot, mode) {
-    const fields = { grade: 'grade', caseId: 'case', school: 'school' };
-    for (const [field, suffix] of Object.entries(fields)) {
-      const slotValue = sessionStorage.getItem(`student${slot}_${suffix}`);
-      const alias = slot === 1 ? sessionStorage.getItem(field) : null;
-      const local = slotValue || (mode === 'single' ? alias : null);
-      if (!body[field] || local !== body[field] || (alias && alias !== body[field])) throw Object.assign(new Error('學生身分不符'), { invalid: true });
+  // 有操作時延長登入：最多每分鐘送一次 /auth/heartbeat（雙人兩個 token 都送），依回應的剩餘秒數重排到期。
+  // 沒有操作就不送：閒置 30 分鐘後後端讓登入失效，到期計時重新驗證時收到 401，回登入頁。
+  const HEARTBEAT_INTERVAL_MS = 60 * 1000;
+  // 卡住的 heartbeat 最多等這麼久：一直等的話之後都不會再送，登入就不會再延長。
+  const HEARTBEAT_TIMEOUT_MS = 15 * 1000;
+  const ACTIVITY_EVENTS = ['keydown', 'pointerdown', 'pointermove', 'touchstart', 'wheel', 'scroll'];
+  let lastHeartbeat = 0;
+  let heartbeatInFlight = false;
+
+  async function heartbeat(session) {
+    heartbeatInFlight = true;
+    const controller = new AbortController();
+    const timer = nativeTimeout(() => controller.abort(), HEARTBEAT_TIMEOUT_MS);
+    try {
+      const replies = await Promise.all(session.tokens.map(async (token) => {
+        const res = await fetch(global.resolveApiBase() + '/auth/heartbeat', {
+          method: 'POST', headers: { Authorization: 'Bearer ' + token }, cache: 'no-store', signal: controller.signal,
+        });
+        const receivedAt = realNow();
+        return { status: res.status, expires: res.ok ? receivedAt + (await res.json()).expiresIn * 1000 : NaN };
+      }));
+      if (authenticated !== session) return;
+      // 401：登入已失效（例如已達 8 小時上限、或在別處登出）。
+      if (replies.some((reply) => reply.status === 401)) { global.WebGameAuth.invalidate(); return; }
+      const expires = Math.min(...replies.map((reply) => reply.expires));
+      if (expires > realNow()) { expiresAt = expires; armExpiry(); }
+    } catch {
+      // 連不上或逾時：不處理，到期時還會再問後端一次。
+    } finally {
+      nativeClear(timer);
+      heartbeatInFlight = false;
     }
-    const key = sessionStorage.getItem(`student${slot}_key`);
-    if (key && key !== body.studentKey) throw Object.assign(new Error('學生編號不符'), { invalid: true });
+  }
+
+  function onActivity() {
+    if (!authenticated || checking || heartbeatInFlight || realNow() - lastHeartbeat < HEARTBEAT_INTERVAL_MS) return;
+    lastHeartbeat = realNow();
+    heartbeat(authenticated);
   }
 
   async function loadScripts() {
@@ -104,7 +143,7 @@
 
   }
 
-  // 到期重新驗證時連不上後端：隔這麼久再問一次（同 session-timeout.js 的 OFFLINE_RETRY_MS）。
+  // 到期重新驗證時連不上後端：隔這麼久再問一次，不因為暫時斷線就登出。
   const OFFLINE_RETRY_MS = 30 * 1000;
   let offlineRetry = null;
 
@@ -124,26 +163,25 @@
     // Promise.race 涵蓋 body 的讀取。逾時後到達的回應不可恢復頁面。
     let timeout;
     try {
-      const role = sessionStorage.getItem('user_role');
-      const mode = expectedRole === 'teacher' ? 'teacher' : sessionStorage.getItem('game_mode');
-      // 學生只能是單人或雙人；teacher 模式只屬於老師頁。
-      if (role !== expectedRole || (expectedRole === 'student' && !['single', 'double'].includes(mode))) {
+      // Home 登入時存的身分（shared/login-share.js）。學生只能是單人（1 位）或雙人（2 位）；
+      // teacher 模式只屬於老師頁。
+      const login = global.WebGameLogin.identity();
+      const mode = login && login.mode;
+      const players = { single: 1, double: 2, teacher: 1 }[mode];
+      if (!login || login.role !== expectedRole || (mode === 'teacher') !== (expectedRole === 'teacher')
+        || login.logins.length !== players) {
         home(null, false); return;
       }
-      const tokens = expectedRole === 'teacher'
-        ? [sessionStorage.getItem('token')]
-        : mode === 'double'
-          ? [sessionStorage.getItem('student1_token'), sessionStorage.getItem('student2_token')]
-          : [sessionStorage.getItem('student1_token') || sessionStorage.getItem('token')];
+      const tokens = login.logins.map((item) => item && item.token);
       if (tokens.some((token) => !token)) { home(null, false); return; }
+      loginTokens = tokens;
       const bodies = await Promise.race([
         Promise.all(tokens.map((token) => identity(token, controller.signal))),
         new Promise((_, reject) => { timeout = nativeTimeout(() => { controller.abort(); reject(new Error('驗證連線逾時')); }, 5000); }),
       ]);
       nativeClear(timeout);
       if (attempt !== generation) return;
-      if (expectedRole === 'student') bodies.forEach((body, index) => checkStudent(body, index + 1, mode));
-      const signature = JSON.stringify({ mode, tokens, bodies: bodies.map(({ expiresAt, expiresIn, ...body }) => body) });
+      const signature = JSON.stringify({ login, bodies: bodies.map(({ expiresAt, expiresIn, ...body }) => body) });
       if (authenticated && authenticated.signature !== signature) { home(null, false); return; }
       if (expectedRole === 'student' && pageMode !== 'select' && mode !== pageMode) {
         const target = entry.dataset.doubleRedirect && mode === 'double'
@@ -151,27 +189,9 @@
           : new URL('Select/index.html', root);
         global.location.replace(target.href); return;
       }
-      authenticated = { signature, mode, tokens, bodies };
-      global.WebGameAuth = {
-        get active() { return !checking && !!authenticated && document.documentElement.style.visibility !== 'hidden'; },
-        get session() { return authenticated; },
-        invalidate() { authenticated = null; home('expired', true); },
-        revalidate: () => validate('expiry'),
-        /** session-timeout.js 送 heartbeat 拿到新的到期時間後呼叫，重排到期計時。 */
-        extend(expires) {
-          if (!authenticated || !Number.isFinite(expires)) return;
-          sessionStorage.setItem('login_expires_at', String(expires));
-          armExpiry(expires);
-        },
-      };
-      const expires = Math.min(...bodies.map((body) => localExpiry.get(body)));
-      sessionStorage.setItem('login_expires_at', String(expires));
-      armExpiry(expires);
-      if (expectedRole === 'teacher') {
-        sessionStorage.setItem('teacher_id', String(bodies[0].teacherId));
-        sessionStorage.setItem('teacher_name', bodies[0].teacherName);
-        sessionStorage.setItem('teacher_school', bodies[0].school);
-      }
+      authenticated = { signature, mode, tokens, logins: login.logins, bodies };
+      expiresAt = Math.min(...bodies.map((body) => localExpiry.get(body)));
+      armExpiry();
       // 首次載入時，可使用已驗證的登入狀態。從 bfcache 返回時，須等待驗證完成。
       checking = false;
       document.documentElement.style.visibility = '';
@@ -201,12 +221,48 @@
     }
   }
 
+  global.WebGameAuth = {
+    get active() { return !checking && !!authenticated && document.documentElement.style.visibility !== 'hidden'; },
+    /** 這個分頁還有沒有登入。登出、登入失效或被別的分頁登出時會先清空 sessionStorage，之後就是 false。 */
+    get signedIn() { return global.WebGameLogin.identity() !== null; },
+    /** 'single'、'double' 或 'teacher'；驗證完成前是 null。 */
+    get mode() { return authenticated ? authenticated.mode : null; },
+    /**
+     * 學生頁：每位玩家（單人 1 位、雙人 2 位）的登入與後端給的身分。
+     * token、account（登入帳號）、currentDay（登入時填的第幾天）是登入時存的；
+     * studentKey、grade、caseId、school 來自 /auth/me。驗證完成前、老師頁是空陣列。
+     */
+    players() {
+      if (!authenticated || expectedRole !== 'student') return [];
+      return authenticated.logins.map((login, index) => {
+        const body = authenticated.bodies[index];
+        return {
+          slot: index + 1, token: login.token, account: login.account, currentDay: login.currentDay,
+          studentKey: body.studentKey, grade: body.grade, caseId: body.caseId, school: body.school,
+        };
+      });
+    },
+    /** 老師頁：{ token, teacherId, teacherName, school }（後三個來自 /auth/me）。驗證完成前、學生頁是 null。 */
+    teacher() {
+      if (!authenticated || expectedRole !== 'teacher') return null;
+      const body = authenticated.bodies[0];
+      return { token: authenticated.tokens[0], teacherId: body.teacherId, teacherName: body.teacherName, school: body.school };
+    },
+    /** 後端回 401（登入已失效）時呼叫。每支 API 都走這裡（shared/api.js 的 checkLogin）。 */
+    invalidate() { authenticated = null; home('expired', true); },
+    revalidate: () => validate('expiry'),
+    /** 這組登入在本機時鐘的到期時間（毫秒）。heartbeat 會延長它。 */
+    get expiresAt() { return expiresAt; },
+  };
+
   hide();
   for (const name of ['keydown', 'keyup', 'click', 'pointerdown', 'pointerup', 'touchstart', 'submit']) {
     global.addEventListener(name, (event) => {
       if (document.documentElement.inert) { event.preventDefault(); event.stopImmediatePropagation(); }
     }, true);
   }
+  // capture：捲動事件不會冒泡。掛在上面的輸入攔截之後：驗證中（inert）被攔下的操作不算。
+  ACTIVITY_EVENTS.forEach((name) => global.addEventListener(name, onActivity, { capture: true, passive: true }));
   global.addEventListener('pagehide', () => { away = true; hide(); });
   global.addEventListener('pageshow', (event) => { away = false; if (event.persisted) validate(); });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', validate, { once: true });
