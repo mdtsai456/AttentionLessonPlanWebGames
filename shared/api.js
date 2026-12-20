@@ -305,14 +305,15 @@
    * timeoutMs：後端這麼久沒回應就中斷請求並 reject，呼叫端當成送出失敗（可重送，submissionId 相同不會多一列）。
    * 逾時用 WebGameRuntime.nativeSetTimeout：確定離開後遊戲時鐘是暫停的，一般的 setTimeout 不會走。
    */
-  async function submitSession(payload, { player, url, signal, timeoutMs } = {}) {
+  async function submitSession(payload, { player, timeoutMs } = {}) {
     const index = sessionPlayer(payload, player);
     if (index < 0) throw Object.assign(new Error('登入未驗證或成績身分不符'), { status: 401 });
     const session = global.WebGameAuth.session;
     const headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.tokens[index] };
     if (payload.data.mode === 'double') headers['X-Partner-Authorization'] = 'Bearer ' + session.tokens[1 - index];
+    let signal;
     let cancelTimer = null;
-    if (timeoutMs && !signal) {
+    if (timeoutMs) {
       const runtime = global.WebGameRuntime;
       const native = runtime && runtime.nativeSetTimeout;
       const controller = new AbortController();
@@ -326,7 +327,7 @@
       // sentAt：送出當下的裝置時間，每次送出（含補送）重新填，不存進暫存的成績。
       // 後端用它和伺服器時間的差校正裝置時鐘不準造成的起訖時間偏差（#124）。
       // WebGameRuntime 沒有改 Date.now，遊戲暫停時這個值照樣是當下的時間。
-      const res = await fetch(url || `${global.resolveApiBase()}/sessions`, {
+      const res = await fetch(`${global.resolveApiBase()}/sessions`, {
         method: 'POST', headers, body: JSON.stringify({ ...payload, sentAt: Date.now() }), signal,
       });
       if (res.status === 401) global.WebGameAuth.invalidate();

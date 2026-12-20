@@ -466,6 +466,6 @@ function watchUnsentScores() {
   WebGameOutbox.flush().then(afterFlush, afterFlush);
   // 別的分頁（例如遊戲頁）留下、送出或退回成績時跟著更新。
   window.addEventListener("storage", (event) => {
-    if (event.key === null || /^(webgame|dccs)_(pending|rejected|sending)_/.test(event.key)) renderUnsentScores();
+    if (event.key === null || /^webgame_(pending|rejected|sending)_/.test(event.key)) renderUnsentScores();
   });
 }

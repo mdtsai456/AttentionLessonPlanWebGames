@@ -6,12 +6,8 @@ import { createInput } from './core/input.js?v=2';
 import { AssetLoadError, loadManifest, preloadImages } from './core/assets.js?v=2';
 import { Track } from './game/track.js?v=2';
 import { createStats } from './game/stats.js?v=2';
-import { buildPayload, submitResult, flushPendingResults, failureMessage } from './net/client.js?v=9';
-import { resolveSubmitUrl } from './net/apiBase.js';
+import { buildPayload } from './net/client.js?v=9';
 import { createOverlays } from './ui/overlays.js?v=4';
-
-// 雙人頁面只允許一個實例重送暫存成績。
-let pendingFlushStarted = false;
 
 /**
  * 單頁操作說明。依 SPEC 1.4，不顯示答題規則。
@@ -194,17 +190,10 @@ export function mountDCCS(options) {
   const showResultScreen =
     opts.showResultScreen !== false;
 
+  // 成績經 shared/score-outbox.js 的 WebGameOutbox.submit 送（#187）：送失敗的留在這台電腦，
+  // 頁面載入時它自己補送；同一局已存好、正在送的關卡不另送，所以中場、離開、打完都直接呼叫。
   const submit =
     opts.submit !== false;
-
-  const submitUrl =
-    opts.submitUrl || resolveSubmitUrl();
-
-  if (!pendingFlushStarted) {
-    pendingFlushStarted = true;
-    // 在背景重送成績，不阻止本場遊戲開始。失敗時保留資料，供下次重送。
-    flushPendingResults({ url: submitUrl }).catch(() => {});
-  }
 
   const onPhase =
     typeof opts.onPhase === 'function'
@@ -526,7 +515,8 @@ export function mountDCCS(options) {
     if (!statsInstance) return null;
     const { durationMs, endedAtMs } = timingAt(stage);
     statsInstance.setDuration(durationMs);
-    const summary = statsInstance.summary();
+    // 只算到這一關：中場送失敗、在第 4、5 關離開再存時，和中場組的那一份一樣（#187）。
+    const summary = statsInstance.summary(stage);
     summary.stage = stage;
     return buildResultPayload(summary, endedAtMs);
   }
@@ -658,18 +648,16 @@ export function mountDCCS(options) {
       let levelPromptActive = false;
       let completedLevel = 0;
       let ended = false;
-      // 場次結束後送出成績的請求；送完（成功、失敗都會先存好）才能導頁。
-      let finalSubmission = null;
-      // 單人版到中場就先送第 3 關，之後直接關掉頁面也保得住前三關；失敗時 submitResult 會存到本機下次重送。
-      // 雙人版（submit: false）由 double.js 一起送兩位玩家。
-      let midwaySubmission = null;
+      // 場次結束後，「離開」要先做的存檔（見 finish）：結算畫面上是 saveBeforeLeave，
+      // 中場返回是等結束流程自己的 saveBeforeLeave 跑完。沒有要存的是 null。
+      let saveBeforeExit = null;
 
+      // 單人版到中場就先送第 3 關，之後直接關掉頁面也保得住前三關；送失敗的留在這台電腦之後補送。
+      // 之後在第 4、5 關離開或中場返回再存第 3 關時，WebGameOutbox.submit 不會重送。
+      // 雙人版（submit: false）由 double.js 一起送兩位玩家。
       function saveMidway() {
-        if (!submit || midwaySubmission) return;
-        midwaySubmission = submitResult(
-          buildCheckpointPayload(3),
-          { url: submitUrl }
-        );
+        if (!submit) return;
+        void window.WebGameOutbox.submit(buildCheckpointPayload(3));
       }
 
       let leaveRequested = false;
@@ -687,10 +675,10 @@ export function mountDCCS(options) {
         // 從第 4 關開始的一局沒有自己的 stage 3，只有打完第 6 關才有檢查點。
         const stage = completedLevel >= 6 ? 6 : completedLevel >= 3 && startLevel <= 3 ? 3 : 0;
         if (destroyed || !stage || ended) {
-          // 場次已結束、成績還在送：等送完再導頁。導頁會中斷請求，失敗也來不及存到本機，
-          // 成績就不見了。送出有自己的 15 秒逾時（不受遊戲暫停影響），不會一直等。
-          // 這裡不另送一筆，leaveRequested 也維持 true，之後再按離開不會重來。
-          if (finalSubmission) await finalSubmission.catch(() => {});
+          // 場次已結束：先把結束流程的成績存好再導頁（見 saveBeforeExit），導頁會中斷還在送的請求。
+          // 送出有自己的逾時（不受遊戲暫停影響），不會一直等。這裡不另送一筆（同一關 WebGameOutbox.submit 不重送），
+          // leaveRequested 也維持 true，之後再按離開不會重來。
+          if (saveBeforeExit) await saveBeforeExit();
           window.leaveTo('../Select/index.html');
           return;
         }
@@ -841,8 +829,11 @@ export function mountDCCS(options) {
           timing.durationMs
         );
 
+        // 指定檢查點時也只算到那一關（第 4、5 關離開存的是第 3 關，見 buildCheckpointPayload）。
         const summary =
-          statsInstance.summary();
+          options && Number.isFinite(options.stage)
+            ? statsInstance.summary(options.stage)
+            : statsInstance.summary();
 
         if (options && Number.isFinite(options.stage)) {
           summary.stage = options.stage;
@@ -867,6 +858,7 @@ export function mountDCCS(options) {
             timing.endedAtMs
           );
 
+        // 送出結果：true 存好、false 沒存好（WebGameOutbox.submit）；不自己送（submit: false）時為 null。
         let submitted = null;
         const shouldShowResult =
           showResultScreen && !skipResult;
@@ -876,57 +868,48 @@ export function mountDCCS(options) {
           return;
         }
 
-        if (submit) {
+        // 中場已送過第 3 關時（中場返回、第 4–5 關離開），WebGameOutbox.submit 不會再送一次。
+        const save = () => window.WebGameOutbox.submit(payload);
+
+        if (submit && shouldShowResult) {
           emitPhase('submitting');
-
-          if (shouldShowResult) {
-            overlays.showResult(
-              summary,
-              '正在送出成績…'
-            );
-          }
-
-          // 只到第 3 關（中場返回、第 4–5 關離開）且中場已送過：沿用那一筆，不再另送。
-          finalSubmission =
-            midwaySubmission && summary.stage <= 3
-              ? midwaySubmission
-              : submitResult(
-                payload,
-                { url: submitUrl }
-              );
-
-          submitted = await finalSubmission;
+          overlays.showResult(
+            summary,
+            '正在送出成績…'
+          );
+          // 結算畫面上按「離開」：和「返回遊戲大廳」一樣，沒存好就先問要不要再試一次。
+          saveBeforeExit = () => window.saveBeforeLeave(save);
+          submitted = await save();
 
           if (destroyed) {
             return;
           }
 
-          if (shouldShowResult) {
-            const message =
-              submitted.ok
-                ? '成績已送出。'
-                : failureMessage(submitted);
-
-            overlays.setResultStatus(
-              message
-            );
+          // 沒存好時，按「返回遊戲大廳」會跳「成績還沒存好」，在那裡說原因、給再試一次。
+          overlays.setResultStatus(
+            submitted ? '成績已送出。' : '成績還沒存好。'
+          );
+          await overlays.waitForResultLobby();
+          if (destroyed) {
+            return;
           }
+          submitted = await window.saveBeforeLeave(save);
+        } else if (submit) {
+          // 離開、中場返回：先把成績存好（沒存好時「成績還沒存好」可再試一次或先離開），再回大廳。
+          emitPhase('submitting');
+          const saving = window.saveBeforeLeave(save);
+          saveBeforeExit = () => saving;
+          submitted = await saving;
         } else if (shouldShowResult) {
           overlays.showResult(
             summary,
             ''
           );
+          await overlays.waitForResultLobby();
         }
 
         if (destroyed) {
           return;
-        }
-
-        if (shouldShowResult) {
-          await overlays.waitForResultLobby();
-          if (destroyed) {
-            return;
-          }
         }
 
         emitPhase('done');

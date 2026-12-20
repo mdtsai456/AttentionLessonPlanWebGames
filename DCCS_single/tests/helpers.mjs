@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 export const FULL_LENGTH = process.env.DCCS_FULL_LENGTH === '1';
 export const LEVEL_SECONDS = FULL_LENGTH ? 60 : 10;
 export const QUERY = FULL_LENGTH ? '' : '?sessionSeconds=60';
-export const SUBMIT_PATH = '/__test__/api/sessions';
+export const SUBMIT_PATH = '/api/sessions';
 export const screenshotPath = (name) => fileURLToPath(new URL(`../../.context/${name}.png`, import.meta.url));
 
 // 一關的時間加上等待題目離場的餘裕。機器忙時影格變慢，遊戲時間會落後實際時間，所以抓寬一點。
@@ -19,7 +19,7 @@ const STUDENTS = {
 };
 
 /**
- * 寫入大廳登入資料、攔截登入驗證，並把成績送出位址改到可攔截的同源路徑。
+ * 寫入大廳登入資料、攔截登入驗證與成績送出（API 位址改成同源的 /api）。
  * @param {import('@playwright/test').Page} page
  * @param {'single' | 'double'} mode
  * @param {{delayMs?: number, fail?: boolean, hang?: boolean, hold?: boolean}} [submitOptions]
@@ -33,7 +33,7 @@ export async function setup(page, mode, submitOptions = {}) {
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
 
-  await page.addInitScript(({ mode, submitPath }) => {
+  await page.addInitScript(({ mode }) => {
     const s = window.sessionStorage;
     s.setItem('user_role', 'student');
     s.setItem('game_mode', mode);
@@ -51,8 +51,7 @@ export async function setup(page, mode, submitOptions = {}) {
       s.setItem('student2_token', 'token-2');
     }
     s.setItem('login_expires_at', String(Date.now() + 3600e3));
-    window.DCCS_SUBMIT_URL = submitPath;
-  }, { mode, submitPath: SUBMIT_PATH });
+  }, { mode });
 
   await page.route('**/api/auth/me', async (route) => {
     const token = (route.request().headers().authorization || '').replace(/^Bearer /, '');
@@ -106,7 +105,8 @@ export async function setup(page, mode, submitOptions = {}) {
       await route.abort();
       return;
     }
-    await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+    // 後端收下成績一律回 201（WebGameOutbox.submit 只把 201 當成存好）。
+    await route.fulfill({ status: 201, contentType: 'application/json', body: '{"sessionId":1}' });
   });
 
   return { posts, pageErrors, releaseSubmit, tickets };
@@ -196,6 +196,11 @@ export async function reachBreak(page, mode) {
 }
 
 /** 頁面內的離開確認框（shared/leave-confirm.js）。 */
+/** 存檔失敗時的「成績還沒存好」（shared/leave-confirm.js 的 saveBeforeLeave）。 */
+export function saveFailedDialog(page) {
+  return page.getByRole('alertdialog', { name: '成績還沒存好' });
+}
+
 export function leaveDialog(page) {
   return page.getByRole('dialog', { name: '確定要離開嗎？' });
 }
@@ -299,9 +304,9 @@ export async function pressAllValveKeys(page) {
   }
 }
 
-/** localStorage 裡等著重送的 DCCS 成績。 */
+/** localStorage 裡等著重送的成績（shared/score-outbox.js 的 webgame_pending_*）。 */
 export function pendingResults(page) {
   return page.evaluate(() => Object.keys(localStorage)
-    .filter((key) => key.startsWith('dccs_pending_'))
+    .filter((key) => key.startsWith('webgame_pending_'))
     .map((key) => JSON.parse(localStorage.getItem(key))));
 }

@@ -1,7 +1,6 @@
 import { mountDCCS, buildTutorialContent } from './dccs.js?v=16';
 import { AssetLoadError, loadManifest } from './core/assets.js?v=2';
 import { ensureOverlayStyles, renderTutorialInto } from './ui/overlays.js';
-import { submitResult, failureMessage, flushPendingResults } from './net/client.js?v=9';
 import { readLobbySession, resolveCurrentDay, returnToLobby } from './lobby.js?v=2';
 import { readSessionSecondsOverride, markDebugSession } from './debugParams.js?v=2';
 
@@ -130,25 +129,15 @@ function makeDoublePayload(result, pairId) {
   return payload;
 }
 
-async function submitPlayerResult(payload, player) {
-  const submitted =
-    await submitResult(payload, { player });
-  const { ok, detail } = submitted;
-
-  if (!ok) {
-    // submitResult 已負責暫存。拋出錯誤，讓結算畫面顯示送出失敗；訊息是給學生看的說法，原始錯誤寫到 console。
-    throw new Error(failureMessage(submitted));
-  }
-
-  if (!detail) {
-    return {};
-  }
-
-  try {
-    return JSON.parse(detail);
-  } catch (_err) {
-    return {};
-  }
+// 兩位玩家各送一筆（WebGameOutbox.submit，shared/score-outbox.js），兩人都存好才回 true。
+// 沒有成績的那位（null）不送。同一局同一關已存好、正在送的，WebGameOutbox.submit 不另送：
+// 中場的第 3 關、離開與打完都直接呼叫，送失敗的那位下次再存時重送（同一個 submissionId）。
+function saveBoth(payloads) {
+  return Promise.all(
+    payloads.map((payload, index) =>
+      payload ? window.WebGameOutbox.submit(payload, { player: index + 1 }) : true
+    )
+  ).then((results) => results.every(Boolean));
 }
 
 function escapeHtml(value) {
@@ -161,10 +150,10 @@ function escapeHtml(value) {
 }
 
 function submissionMessage(
-  result,
+  saved,
   playerName
 ) {
-  if (result.status === 'fulfilled') {
+  if (saved) {
     return `
       <p class="save-success">
         ${playerName}：成績已成功送出。
@@ -172,22 +161,9 @@ function submissionMessage(
     `;
   }
 
-  const reason =
-    result.reason instanceof Error
-      ? result.reason.message
-      : String(result.reason);
-
-  // 伺服器可能回傳完整的 HTML 錯誤頁。結算卡只顯示第一行摘要，
-  // 避免插入外部 HTML、影響卡片版面，或將不可信內容解析為標記。
-  const reasonSummary =
-    escapeHtml(
-      (reason.split(/\r?\n/, 1)[0] || '未知錯誤')
-        .slice(0, 180)
-    );
-
   return `
     <p class="save-error">
-      ${playerName}：${reasonSummary}
+      ${playerName}：成績還沒存好，已先留在這台電腦。
     </p>
   `;
 }
@@ -679,33 +655,16 @@ async function startSession(player1, player2, startLevel = 1) {
         ...sessionSecondsOption,
       });
 
-    // 離開與正常結束共用：每個關卡檢查點（stage）兩位玩家各只送一次。
     // 離開要先確認；取消時什麼都不送，遊戲照常進行。
-    const stageSubmissions = new Map();
     let leaving = false;
     let finalSubmitting = false;
 
-    function submitStageOnce(stage, payloads) {
-      if (!stageSubmissions.has(stage)) {
-        stageSubmissions.set(
-          stage,
-          Promise.allSettled(
-            payloads.map((payload, index) =>
-              payload ? submitPlayerResult(payload, index + 1) : null
-            )
-          )
-        );
-      }
-
-      return stageSubmissions.get(stage);
-    }
-
-    // 中場的第 3 關與離開、中場返回共用同一個檢查點，送過就不再送。
+    // 中場的第 3 關與離開、中場返回共用同一個檢查點，送過就不再送（WebGameOutbox.submit）。
     function saveMidwayCheckpoint() {
       const payloads = [player1Handle, player2Handle]
         .map((handle) => handle.buildLeavePayload(3))
         .map((payload) => payload && makeDoublePayload({ payload }, pairId));
-      void submitStageOnce(3, payloads);
+      void saveBoth(payloads);
     }
 
     const leaveButton =
@@ -735,19 +694,18 @@ async function startSession(player1, player2, startLevel = 1) {
         // 從第 4 關開始的一局沒有自己的 stage 3（那一列已在後端），只有打完第 6 關才有檢查點。
         const stage = completed >= 6 ? 6 : completed >= 3 && (await startLevelReady) <= 3 ? 3 : 0;
         // 確定離開後遊戲維持暫停到導頁；這段只等送出（逾時用原生計時器），不等遊戲計時器。
+        // 沒存好時「成績還沒存好」可再試一次或先離開（shared/leave-confirm.js 的 saveBeforeLeave）。
         // 組不出成績也照樣導頁：學生已確定離開，不能停在暫停的畫面上。
         if (stage) {
+          let payloads = null;
           try {
-            const payloads = [player1Handle, player2Handle]
+            payloads = [player1Handle, player2Handle]
               .map((handle) => handle.buildLeavePayload(stage))
               .map((payload) => payload && makeDoublePayload({ payload }, pairId));
-            const results = await submitStageOnce(stage, payloads);
-            for (const result of results) {
-              if (result.status === 'rejected') console.error(result.reason);
-            }
           } catch (error) {
             console.error(error);
           }
+          if (payloads) await window.saveBeforeLeave(() => saveBoth(payloads));
         }
 
         // 送出期間場次已結束：交給結束流程導頁。
@@ -840,12 +798,11 @@ async function startSession(player1, player2, startLevel = 1) {
         result2.summary.stage
       );
 
-      // 同一檢查點若已由「離開」送過（例如取消離開後在中場選返回大廳），
-      // 不再重送；導頁前等所有送出完成，避免中斷還在送的請求。
-      const submissions =
-        await submitStageOnce(finalStage, [payload1, payload2]);
-
-      await Promise.all(stageSubmissions.values());
+      // 同一檢查點若已送過（例如中場先送的第 3 關，之後在中場選返回大廳），WebGameOutbox.submit 不再重送。
+      // 先存好再導頁：沒存好時「成績還沒存好」可再試一次或先離開。saved 給下方停用的結算表用。
+      const saved = await window.saveBeforeLeave(
+        () => saveBoth([payload1, payload2])
+      );
 
       const player1Accuracy =
         (
@@ -898,7 +855,7 @@ async function startSession(player1, player2, startLevel = 1) {
             </p>
 
             ${submissionMessage(
-              submissions[0],
+              saved,
               '玩家 1'
             )}
           </section>
@@ -927,7 +884,7 @@ async function startSession(player1, player2, startLevel = 1) {
             </p>
 
             ${submissionMessage(
-              submissions[1],
+              saved,
               '玩家 2'
             )}
           </section>
@@ -969,8 +926,9 @@ async function startSession(player1, player2, startLevel = 1) {
           );
       }
       */
-      // 場次已結束、成績已送，直接導頁。
-      window.location.href = '../Select/index.html';
+      // 場次已結束、成績已存好（或選了先離開），直接導頁。中場先送的第 3 關可能還在路上（已先留底），
+      // 用 leaveTo 導頁才不會跳瀏覽器的離開詢問。
+      window.leaveTo('../Select/index.html');
     } catch (error) {
       removeSharedEvents();
 
@@ -1024,7 +982,7 @@ async function bootFromLobby() {
   // 先等這台電腦的待送成績補送完（最多 3 秒，和 mountDCCS 的補送是同一次），再查報表（最多 5 秒）。
   // 不在這裡等：startSession 先顯示載入畫面、綁好離開，查詢和載入關卡資料、圖片同時進行。
   const startLevel = window.WebGameSecondHalf
-    ? window.WebGameSecondHalf.startStage('DCCS', { mode: 'double', slots: [1, 2], flush: () => flushPendingResults() })
+    ? window.WebGameSecondHalf.startStage('DCCS', { mode: 'double', slots: [1, 2] })
     : 1;
 
   await startSession(

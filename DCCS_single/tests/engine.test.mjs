@@ -214,4 +214,31 @@ for (const dir of GAME_DIRS) {
 
     assert.deepEqual(engine.createStats().summary().levelAccuracy, []);
   });
+
+  // #187：第 3 關的檢查點可能在第 4、5 關才再存一次（中場送失敗後離開）。summary(3) 只算到第 3 關，
+  // 什麼時候組都和中場那一份一樣，不會把後面幾關的作答算進第 3 關。
+  test(`${dir}：summary(stage) 只算到那一關，之後的作答不算進去`, async () => {
+    const engine = await loadEngine(dir);
+    const stats = engine.createStats();
+    let trialIndex = 0;
+    const play = (level, correct, firstInputMs) => {
+      stats.record({ trialIndex, level, rule: 'frame', correct, firstInputMs });
+      stats.recordTrial({ trialIndex: trialIndex++, level, correct });
+    };
+    play(1, true, 400);
+    play(2, true, 500);
+    play(3, false, 600);
+    const midway = stats.summary(3);
+    play(4, false, 900);
+    play(4, false, 900);
+    assert.deepEqual(stats.summary(3), midway);
+    assert.equal(midway.stage, 3);
+    assert.equal(midway.questionCount, 3);
+    assert.equal(midway.levelsPlayed, '1,2,3');
+    assert.deepEqual(midway.levelAccuracy, [1, 1, 0]);
+    assert.equal(midway.avgReactionMs, 500);
+    // 不給關卡時照舊算全部。
+    assert.equal(stats.summary().questionCount, 5);
+    assert.equal(stats.summary().stage, 4);
+  });
 }

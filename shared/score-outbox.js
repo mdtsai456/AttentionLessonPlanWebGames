@@ -1,6 +1,5 @@
-// 送不出去的成績先留在 localStorage，之後替同一位登入學生補送。
-// 動物追擊令、漂浮泡泡、指令出擊、勇闖迷宮共用；規則照賽道攔截原有的做法（DCCS_*/js/net/client.js），
-// 賽道攔截仍用自己的 dccs_pending_*。要在 api.js 之後載入。
+// 送不出去的成績先留在 localStorage，之後替同一位登入學生補送。五款遊戲都經過這裡送成績（#187）。
+// 要在 api.js 之後載入。
 //   const saved = await WebGameOutbox.submit(payload, { player });  // true：後端收下了；false：沒存好
 // 同一局（同一位學生、同一個 submissionId）的去重在這裡（#187）：已存好的關卡不再送，正在送的不另送。
 // 送出前就先留底，送成功才刪掉：請求還在路上時直接關掉分頁，成績也已經在這台電腦。
@@ -12,14 +11,9 @@
   const PENDING_PREFIX = 'webgame_pending_';
   // 被後端永久拒絕的成績移到這裡：不再重送，資料留著供人工處理，也不會擋住後面的成績。
   const REJECTED_PREFIX = 'webgame_rejected_';
-  // 賽道攔截自己的被拒暫存（DCCS_*/js/net/client.js），選遊戲頁要一起列出來。
-  const DCCS_REJECTED_PREFIX = 'dccs_rejected_';
-  // 賽道攔截的待送暫存。它自己只在開啟賽道攔截時補送；這裡（選遊戲頁與另外四款遊戲載入時）也替它補送，
-  // 學生之後沒再開賽道攔截，成績也送得出去。賽道攔截的頁面沒有載入這支程式，不會兩邊同時送。
-  const DCCS_PENDING_PREFIX = 'dccs_pending_';
   // 「這筆暫存正在送」的標記：key 是 SENDING_PREFIX + 暫存的 key，值是開始送的毫秒。
   // 先留底之後，正在送的成績也在 localStorage；補送（這一頁或別的分頁）看到新的標記就跳過，
-  // 不會同一筆送兩次。賽道攔截（DCCS_*/js/net/client.js）用同一種標記。
+  // 不會同一筆送兩次。
   // 頁面關掉時拿掉這一頁的標記（請求會被中斷）；當掉沒拿掉的，超過 SENDING_TTL_MS 就不算數。
   const SENDING_PREFIX = 'webgame_sending_';
   const SENDING_TTL_MS = 60 * 1000;
@@ -326,13 +320,11 @@
   /** 被後端永久拒絕的那筆暫存移到被退回（記下狀態碼與原因）：不再重送，資料留著供人工處理，也不擋住後面的成績。 */
   function reject(store, key, payload, status, reason) {
     console.error('成績被伺服器拒絕，已移出待送佇列（需要人工處理）：', status, payload);
-    const dccs = key.startsWith(DCCS_PENDING_PREFIX);
-    const prefix = dccs ? DCCS_REJECTED_PREFIX : REJECTED_PREFIX;
     // 同一局只留一筆被退回的（同 keep）：再試一次又被拒不多一筆，較高關卡取代較低的。
-    const existing = collect(prefix, !dccs).find((entry) => samePlay(entry.payload, payload));
+    const existing = collect(REJECTED_PREFIX).find((entry) => samePlay(entry.payload, payload));
     try {
       if (!existing || stageOf(existing.payload) <= stageOf(payload)) {
-        const rejectedKey = existing ? existing.key : key.replace(dccs ? DCCS_PENDING_PREFIX : PENDING_PREFIX, prefix);
+        const rejectedKey = existing ? existing.key : key.replace(PENDING_PREFIX, REJECTED_PREFIX);
         store.setItem(rejectedKey, JSON.stringify({ ...payload, rejection: { status, reason, at: Date.now() } }));
       }
       store.removeItem(key);
@@ -420,7 +412,7 @@
     const result = { attempted: 0, sent: 0, failed: 0, rejected: 0 };
     const store = storage();
     if (!store || !api || !api.submitSession || !api.sessionPlayer) return result;
-    for (const { key, payload } of collect(PENDING_PREFIX).concat(collect(DCCS_PENDING_PREFIX, false))) {
+    for (const { key, payload } of collect(PENDING_PREFIX)) {
       // 不是目前登入學生的成績不送；雙人成績要等雙人登入（需要搭檔的 token）。
       if (api.sessionPlayer(payload) < 0) continue;
       // 正在送（剛留底的 submit，這一頁或別的分頁）：交給它，不另送一次。
@@ -485,10 +477,10 @@
   }
 
   function allRejected() {
-    return collect(REJECTED_PREFIX).concat(collect(DCCS_REJECTED_PREFIX, false));
+    return collect(REJECTED_PREFIX);
   }
 
-  /** 目前登入的學生自己被退回的成績（含賽道攔截的）。別人的不列：共用電腦上看不到上一位的（#139）。 */
+  /** 目前登入的學生自己被退回的成績。別人的不列：共用電腦上看不到上一位的（#139）。 */
   function listOwnRejected() {
     const students = loggedInStudents();
     return allRejected().filter(({ payload }) => students.some(({ body }) => sameStudent(body, payload.data)));
@@ -579,20 +571,19 @@
     flush,
     listPending: () => collect(PENDING_PREFIX),
     listRejected: () => collect(REJECTED_PREFIX),
-    /** 這台裝置上所有被後端拒絕、不會再送的成績（含賽道攔截的），不分學生。 */
+    /** 這台裝置上所有被後端拒絕、不會再送的成績，不分學生。 */
     listAllRejected: allRejected,
     listOwnRejected,
     clearOwnRejected,
     reportRejected,
     /**
-     * 這台裝置上所有還沒送出的成績（含賽道攔截的），不分學生與模式：要等那位學生下次在這台電腦登入
+     * 這台裝置上所有還沒送出的成績，不分學生與模式：要等那位學生下次在這台電腦登入
      * （雙人成績要雙人登入）才會補送；沒有 ticket 的（拿不到成績票，#175）補送一定被退回。
      * 正在送的（這一頁或別的分頁，見 isSending；含背景補拿票中的）不列。選遊戲頁用來提醒老師。
      */
     listAllPending: () => {
       const store = storage();
-      return collect(PENDING_PREFIX).concat(collect(DCCS_PENDING_PREFIX, false))
-        .filter(({ key }) => !isSending(store, key));
+      return collect(PENDING_PREFIX).filter(({ key }) => !isSending(store, key));
     },
     isPermanentRejection,
     resetFailures,

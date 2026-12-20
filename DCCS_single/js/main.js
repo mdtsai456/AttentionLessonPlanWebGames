@@ -1,7 +1,6 @@
 // 獨立執行的入口。學生資料來自 Home 登入，此處不顯示選單。
 
 import { mountDCCS } from './dccs.js?v=16';
-import { flushPendingResults } from './net/client.js?v=9';
 import { readLobbySession, returnToLobby } from './lobby.js?v=2';
 import { readSessionSecondsOverride, readSeedOverride, markDebugSession } from './debugParams.js?v=2';
 
@@ -45,7 +44,7 @@ async function main() {
   // 先等這台電腦的待送成績補送完（最多 3 秒，和 mountDCCS 的補送是同一次），再查報表（最多 5 秒）。
   // 不在這裡等：先掛上遊戲顯示載入畫面、綁好離開，查詢和載入關卡資料、圖片同時進行。
   const startLevel = window.WebGameSecondHalf
-    ? window.WebGameSecondHalf.startStage('DCCS', { mode: 'single', slots: [1], flush: () => flushPendingResults() })
+    ? window.WebGameSecondHalf.startStage('DCCS', { mode: 'single', slots: [1] })
     : 1;
 
   const handle = mountDCCS({

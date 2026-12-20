@@ -1,4 +1,4 @@
-// #125 第 2 項：被後端退回的成績只留在這台電腦的 localStorage（webgame_rejected_*、dccs_rejected_*）。
+// #125 第 2 項：被後端退回的成績只留在這台電腦的 localStorage（webgame_rejected_*）。
 // 選遊戲頁要提醒在場的老師，並能把這些成績下載成檔案。
 import fs from 'node:fs';
 import { test, expect } from '@playwright/test';
@@ -46,7 +46,7 @@ test('有被退回的成績：只列登入學生自己的（含賽道攔截、�
   const eft = score(MINE, '1140908_EFT');
   const dccs = score(MINE, 'lesson_DCCS', { mode: 'double' });
   const theirs = score({ grade: 'G8', caseId: 'OTHER', school: 'TEST' }, '1140908_TGame');
-  await openSelectWith(page, STUDENT, { webgame_rejected_1: eft, dccs_rejected_2: dccs, webgame_rejected_3: theirs });
+  await openSelectWith(page, STUDENT, { webgame_rejected_1: eft, webgame_rejected_2: dccs, webgame_rejected_3: theirs });
 
   await expect(notice(page)).toBeVisible();
   await expect(notice(page)).toContainText('這台電腦有 2 筆成績沒有存進系統，請告訴老師。');
@@ -69,7 +69,7 @@ test('有被退回的成績：只列登入學生自己的（含賽道攔截、�
   const file = JSON.parse(fs.readFileSync(await download.path(), 'utf8'));
   expect(withoutRejection(file.scores)).toEqual([
     { key: 'webgame_rejected_1', status: 'rejected', payload: eft },
-    { key: 'dccs_rejected_2', status: 'rejected', payload: dccs },
+    { key: 'webgame_rejected_2', status: 'rejected', payload: dccs },
   ]);
   expect(JSON.stringify(file)).not.toContain('token');
   // 下載不刪資料：檔案沒交出去之前，這台電腦上還要留著。別人的也還在，只是這位學生看不到。
@@ -113,7 +113,7 @@ test('待送成績也列出：別的學生、雙人、賽道攔截的都算，�
     webgame_rejected_1: rejected,
     webgame_pending_2: theirs,
     webgame_pending_3: mine,
-    dccs_pending_4: dccs,
+    webgame_pending_4: dccs,
   });
   // 自己的那筆在載入時補送成功，別人的不會用這個登入送。
   expect(writes.filter((write) => /\/api\/sessions$/.test(write.url)).map((write) => write.body.data.caseId)).toEqual(['S99']);
@@ -139,7 +139,7 @@ test('待送成績也列出：別的學生、雙人、賽道攔截的都算，�
   expect(withoutRejection(file.scores)).toEqual([
     { key: 'webgame_rejected_1', status: 'rejected', payload: rejected },
     { key: 'webgame_pending_2', status: 'pending', payload: theirs },
-    { key: 'dccs_pending_4', status: 'pending', payload: dccs },
+    { key: 'webgame_pending_4', status: 'pending', payload: dccs },
   ]);
   // 下載不刪資料：還要留著等那位學生回來補送。
   expect(await page.evaluate(() => window.WebGameOutbox.listAllPending().length)).toBe(2);

@@ -260,47 +260,20 @@ test('rejectedByServer：雙人一位被拒、一位存好，仍算被拒絕', a
 });
 
 // #125 第 2 項：選遊戲頁要列出這台電腦上所有被退回的成績。
-test('listAllRejected：四款遊戲與賽道攔截的被拒成績都列出，不分學生；賽道攔截壞掉的資料不刪', async () => {
-  const dccs = { lessonId: 'lesson_DCCS', data: { ...OTHER, mode: 'single', stats: [] } };
-  const { instance, storage } = outbox({
+test('listAllRejected：五款遊戲的被拒成績都列出，不分學生；待送的不列', async () => {
+  const dccs = { lessonId: 'lesson_DCCS', data: { ...OTHER, mode: 'single', submissionId: 'dccs-1', stats: [] } };
+  const { instance } = outbox({
     stored: {
       webgame_rejected_1: JSON.stringify(score(ME, 3)),
       webgame_pending_2: JSON.stringify(score(ME, 6, { submissionId: 'still-pending' })),
-      dccs_rejected_3: JSON.stringify(dccs),
-      dccs_rejected_4: '{壞掉',
+      webgame_rejected_3: JSON.stringify(dccs),
     },
     respond: () => 500,
   });
   assert.deepEqual(JSON.parse(JSON.stringify(instance.listAllRejected())), [
     { key: 'webgame_rejected_1', payload: score(ME, 3) },
-    { key: 'dccs_rejected_3', payload: dccs },
+    { key: 'webgame_rejected_3', payload: dccs },
   ]);
-  assert.equal(storage.getItem('dccs_rejected_4'), '{壞掉');
-});
-
-// 賽道攔截的待送成績（dccs_pending_*）原本只在開啟賽道攔截時補送；選遊戲頁與其他遊戲載入時也要送。
-test('補送：賽道攔截的 dccs_pending_* 也一起送，成功後刪掉；別的學生的留著', async () => {
-  const mine = { lessonId: 'lesson_DCCS', data: { ...ME, mode: 'single', submissionId: 'dccs-1', stats: [] } };
-  const theirs = { lessonId: 'lesson_DCCS', data: { ...OTHER, mode: 'single', submissionId: 'dccs-2', stats: [] } };
-  const { instance, calls, storage } = outbox({
-    stored: { dccs_pending_1: JSON.stringify(mine), dccs_pending_2: JSON.stringify(theirs) },
-  });
-  const result = await instance.flush();
-  assert.equal(result.sent, 1);
-  assert.deepEqual(JSON.parse(JSON.stringify(calls.map((call) => call.payload))), [mine]);
-  assert.equal(storage.getItem('dccs_pending_1'), null);
-  assert.equal(storage.getItem('dccs_pending_2'), JSON.stringify(theirs));
-});
-
-test('補送：賽道攔截的成績被永久拒絕時移到 dccs_rejected_*', async () => {
-  const mine = { lessonId: 'lesson_DCCS', data: { ...ME, mode: 'single', submissionId: 'dccs-1', stats: [] } };
-  const { instance, storage } = outbox({ stored: { dccs_pending_1: JSON.stringify(mine) }, respond: () => 422 });
-  const result = await instance.flush();
-  assert.equal(result.rejected, 1);
-  assert.equal(storage.getItem('dccs_pending_1'), null);
-  const { rejection, ...moved } = JSON.parse(storage.getItem('dccs_rejected_1'));
-  assert.deepEqual(moved, mine);
-  assert.equal(rejection.status, 422);
 });
 
 // #145：送出前就先留底。請求還在路上時關掉分頁、或雙人另一位的 401 讓頁面導走，成績也已經在這台電腦。
@@ -417,8 +390,8 @@ test('submit：送出期間交給 trackSave，離開提醒才知道成績還在�
   assert.equal(settled, true);
 });
 
-// #146：選遊戲頁要列出這台電腦上所有學生、所有模式的待送成績（含賽道攔截的），正在送的不列。
-test('listAllPending：四款遊戲與賽道攔截的待送成績都列出，不分學生與模式；正在送的不列、過期標記照列', async () => {
+// #146：選遊戲頁要列出這台電腦上所有學生、所有模式的待送成績，正在送的不列。
+test('listAllPending：五款遊戲的待送成績都列出，不分學生與模式；正在送的不列、過期標記照列', async () => {
   const dccs = { lessonId: 'lesson_DCCS', data: { ...OTHER, mode: 'double', submissionId: 'dccs-1', stats: [] } };
   const mine = score(ME, 3, { submissionId: 'mine' });
   const theirs = score(OTHER, 6, { submissionId: 'theirs', mode: 'double' });
@@ -429,9 +402,8 @@ test('listAllPending：四款遊戲與賽道攔截的待送成績都列出，不
       webgame_pending_2: JSON.stringify(theirs),
       webgame_pending_3: JSON.stringify(sending),
       webgame_sending_webgame_pending_3: String(Date.now()),
-      dccs_pending_4: JSON.stringify(dccs),
-      webgame_sending_dccs_pending_4: String(Date.now() - 120_000),
-      dccs_pending_5: '{壞掉',
+      webgame_pending_4: JSON.stringify(dccs),
+      webgame_sending_webgame_pending_4: String(Date.now() - 120_000),
       webgame_rejected_6: JSON.stringify(score(ME, 3, { submissionId: 'rejected' })),
     },
     // 載入時的補送失敗：自己的那筆還在待送。
@@ -441,9 +413,9 @@ test('listAllPending：四款遊戲與賽道攔截的待送成績都列出，不
   assert.deepEqual(JSON.parse(JSON.stringify(instance.listAllPending())), [
     { key: 'webgame_pending_1', payload: mine },
     { key: 'webgame_pending_2', payload: theirs },
-    { key: 'dccs_pending_4', payload: dccs },
+    { key: 'webgame_pending_4', payload: dccs },
   ]);
-  assert.equal(storage.getItem('dccs_pending_5'), '{壞掉');
+  assert.equal(storage.getItem('webgame_sending_webgame_pending_4'), null, '過期的標記順手刪掉');
 });
 
 test('補送期間也留送出標記：別的分頁不會同時送、選遊戲頁不會列出；送完拿掉', async () => {
@@ -716,7 +688,7 @@ test('被退回時記下後端給的原因：detail 字串，或 422 的欄位�
   }
 });
 
-// 從賽道攔截（DCCS_*/js/net/client.js）的測試移過來（#187）：回應本文卡住也要有個盡頭。
+// 從賽道攔截原本自己的送出模組（DCCS_*/js/net/client.js）的測試移過來（#187）：回應本文卡住也要有個盡頭。
 // 讀退回原因時 submitSession 的逾時已經結束（它在拿到回應標頭就停表），所以讀原因要自己限時（不受遊戲暫停影響的計時器）。
 test('被退回的回應本文一直讀不完：限時放棄讀原因，照樣移到被退回、回 false，不會一直等', async () => {
   const timers = [];
@@ -748,15 +720,15 @@ test('listOwnRejected／clearOwnRejected：只看得到、只清得掉目前登�
   const pendingMine = score(ME, 6, { submissionId: 'e' });
   const stored = {
     webgame_rejected_1: JSON.stringify(mineEft),
-    dccs_rejected_2: JSON.stringify(mineDccs),
+    webgame_rejected_2: JSON.stringify(mineDccs),
     webgame_rejected_3: JSON.stringify(partners),
     webgame_rejected_4: JSON.stringify(theirs),
     webgame_pending_5: JSON.stringify(pendingMine),
   };
   const single = outbox({ stored, respond: () => 500 });
-  assert.deepEqual(Array.from(single.instance.listOwnRejected(), ({ key }) => key), ['webgame_rejected_1', 'dccs_rejected_2']);
+  assert.deepEqual(Array.from(single.instance.listOwnRejected(), ({ key }) => key), ['webgame_rejected_1', 'webgame_rejected_2']);
   const double = outbox({ stored, bodies: [ME, PARTNER], mode: 'double', respond: () => 500 });
-  assert.deepEqual(Array.from(double.instance.listOwnRejected(), ({ key }) => key), ['webgame_rejected_1', 'webgame_rejected_3', 'dccs_rejected_2']);
+  assert.deepEqual(Array.from(double.instance.listOwnRejected(), ({ key }) => key), ['webgame_rejected_1', 'webgame_rejected_2', 'webgame_rejected_3']);
 
   assert.equal(single.instance.clearOwnRejected(), 2);
   const left = Object.keys(single.storage.dump()).filter((key) => !key.startsWith('webgame_sending_')).sort();
@@ -819,16 +791,16 @@ test('回報：本人被退回的成績用本人的 token 回報摘要，成功�
   assert.equal(requests.length, 2);
 });
 
-test('回報：賽道攔截自己移過去的被退回成績（沒有 rejection）也回報，狀態碼與原因是 null', async () => {
+test('回報：沒有 rejection 欄位的被退回成績（舊版留下的）也回報，狀態碼與原因是 null', async () => {
   const dccs = { lessonId: 'lesson_DCCS', data: { ...ME, mode: 'single', submissionId: 'd-1', stats: [{ apiname: 'DCCS_stage', value: 6 }] } };
-  const { instance, requests, entry } = reporting({ stored: { dccs_rejected_1: JSON.stringify(dccs) } });
+  const { instance, requests, entry } = reporting({ stored: { webgame_rejected_1: JSON.stringify(dccs) } });
 
   await instance.reportRejected();
 
   assert.equal(requests[0].body.status, null);
   assert.equal(requests[0].body.reason, null);
   assert.equal(requests[0].body.stage, 6);
-  assert.equal(entry('dccs_rejected_1').rejection.reported, true);
+  assert.equal(entry('webgame_rejected_1').rejection.reported, true);
 });
 
 test('回報：後端沒記（已達上限）就不標記；連不上、5xx 就停，下次再試', async () => {
