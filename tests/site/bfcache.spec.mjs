@@ -2,7 +2,7 @@
 /* global authProbe -- 測試自己掛在頁面 window 上的計數器，在 page.evaluate 裡讀 */
 import { test, expect } from "@playwright/test";
 import { DCCS_PAGE } from "../support/site.mjs";
-import { HOME_URL, STUDENT, loginAs, waitForPageScripts, withLogin, storedTokens, storedIdentity } from "../support/helpers.mjs";
+import { DOUBLE, HOME_URL, STUDENT, TEACHER, loginAs, waitForPageScripts, withLogin, storedTokens, storedIdentity } from "../support/helpers.mjs";
 
 // Playwright 預設使用 --disable-back-forward-cache。舊版 headless 也不支援 bfcache。
 test.use({
@@ -88,7 +88,6 @@ for (const loggedOut of [true, false]) {
 
 for (const path of ['Select/index.html', DCCS_PAGE, 'DAT/double.html', 'Teacher_platform/index.html']) {
   test(`${path} bfcache 後端撤銷 token 時回 Home`, async ({ page, request }) => {
-    const { DOUBLE, TEACHER } = await import('./helpers.mjs');
     const shows = await trackPageshow(page);
     await loginAs(page, path.startsWith('Teacher_platform/') ? TEACHER : path.includes('double') ? DOUBLE : STUDENT);
     await page.goto(path);

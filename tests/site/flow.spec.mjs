@@ -1,6 +1,6 @@
 // 登入驗證須允許正常流程：學生從 Select 進入教學與遊戲，再返回 Select。
 import { test, expect } from "@playwright/test";
-import { STUDENT, loginAs } from "../support/helpers.mjs";
+import { DOUBLE, STUDENT, loginAs } from "../support/helpers.mjs";
 
 // doubleTutorial、double：雙人的說明頁與遊戲頁（指令出擊沒有雙人版）。
 const GAMES = [
@@ -39,7 +39,6 @@ for (const game of GAMES) {
 
 for (const game of GAMES.filter((game) => game.double)) {
   test(`雙人 Select → ${game.label} 教學 → 遊戲`, async ({ page }) => {
-    const { DOUBLE } = await import('./helpers.mjs');
     await loginAs(page, DOUBLE);
     await page.goto('Select/index.html');
     for (const slot of [1, 2]) {
