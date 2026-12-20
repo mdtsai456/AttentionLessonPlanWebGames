@@ -3,7 +3,7 @@
 -- 用 root 對 AttentionLessonPlan 與 AttentionLessonPlan_test 各執行一次，先建備份。
 -- 上線順序見 backend/docs/database-schema.md「2026-12-20：存 DCCS 細項、刪掉沒在用的欄位」。
 -- 可以重複執行：欄位已經不在時不會出錯。
--- 刪掉的欄位不能再出現在 backend/tests/schema.sql（tests/test_migrations.py 會檢查）。
+-- 刪掉的欄位不能再出現在 backend/schema.sql（tests/test_migrations.py 會檢查）。
 --
 -- POST /api/sessions 只寫共同欄位（queries.CORE_STAT_COLUMNS）和各款的 RESULT_EXTRA_COLUMNS，
 -- 下面這些從來沒寫過；只有 seed.py 的假資料填過 DAT_outOfTarget 與 IM 的 take／place／goto。
