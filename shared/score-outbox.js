@@ -1,5 +1,5 @@
 // 送不出去的成績先留在 localStorage，之後替同一位登入學生補送。
-// 動物追擊令、漂浮泡泡、指令出擊、勇闖迷宮共用；規則照賽道攔截原有的做法（DCCS_*/js/net/client.js），
+// 動物追擊令、漂浮泡泡、指令出擊、勇闖迷宮共用；規則照賽道攔截原有的做法（DCCS/js/net/client.js），
 // 賽道攔截仍用自己的 dccs_pending_*。要在 api.js 之後載入。
 //   const res = await WebGameOutbox.submit(payload, opts);  // 取代 WebGameApi.submitSession，參數與回傳相同
 // 送出前就先留底，送成功才刪掉：請求還在路上時直接關掉分頁，成績也已經在這台電腦。
@@ -11,14 +11,14 @@
   const PENDING_PREFIX = 'webgame_pending_';
   // 被後端永久拒絕的成績移到這裡：不再重送，資料留著供人工處理，也不會擋住後面的成績。
   const REJECTED_PREFIX = 'webgame_rejected_';
-  // 賽道攔截自己的被拒暫存（DCCS_*/js/net/client.js），選遊戲頁要一起列出來。
+  // 賽道攔截自己的被拒暫存（DCCS/js/net/client.js），選遊戲頁要一起列出來。
   const DCCS_REJECTED_PREFIX = 'dccs_rejected_';
   // 賽道攔截的待送暫存。它自己只在開啟賽道攔截時補送；這裡（選遊戲頁與另外四款遊戲載入時）也替它補送，
   // 學生之後沒再開賽道攔截，成績也送得出去。賽道攔截的頁面沒有載入這支程式，不會兩邊同時送。
   const DCCS_PENDING_PREFIX = 'dccs_pending_';
   // 「這筆暫存正在送」的標記：key 是 SENDING_PREFIX + 暫存的 key，值是開始送的毫秒。
   // 先留底之後，正在送的成績也在 localStorage；補送（這一頁或別的分頁）看到新的標記就跳過，
-  // 不會同一筆送兩次。賽道攔截（DCCS_*/js/net/client.js）用同一種標記。
+  // 不會同一筆送兩次。賽道攔截（DCCS/js/net/client.js）用同一種標記。
   // 頁面關掉時拿掉這一頁的標記（請求會被中斷）；當掉沒拿掉的，超過 SENDING_TTL_MS 就不算數。
   const SENDING_PREFIX = 'webgame_sending_';
   const SENDING_TTL_MS = 60 * 1000;

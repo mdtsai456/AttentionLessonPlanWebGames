@@ -37,8 +37,8 @@ export default defineConfig({
     },
     {
       name: 'dccs',
-      // TODO(#190 第二階段)：#185 合併後搬到 tests/dccs。
-      testDir: 'DCCS_single/tests',
+      // TODO(#190 第二階段)：搬到 tests/dccs。
+      testDir: 'DCCS/tests',
       testMatch: '*.spec.mjs',
       workers: 3,
       // 正式長度為每關 60 秒。完成第 3 關需 3 分鐘，整場需 6 分鐘。

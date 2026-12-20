@@ -386,3 +386,17 @@ test("前半玩了兩次、單人雙人各有一組：配最近的前半，取�
   await expect(metric(page, "漂浮泡泡", "正確率")).toHaveText("35%");
   await expect(metric(page, "漂浮泡泡", "總題數")).toHaveText("20");
 });
+
+test("同分時卡片取開始時間較晚的一列，不看後端回傳的順序（和場域總覽同一套規則）", async ({ page }) => {
+  // 後端照 start_time 由新到舊回傳；這裡故意由舊到新，卡片仍要顯示較晚的那一列。
+  await openDay(page, [
+    play("EFT", "2026-07-01 03:00:00", {
+      stage: 6, levelAccuracy: [0.4, 0.4, 0.4, 0.4, 0.4, 0.4], correctCount: 4, wrongCount: 6, questionCount: 10, accuracy: 0.4,
+    }),
+    play("EFT", "2026-07-01 05:00:00", {
+      stage: 6, levelAccuracy: [0.9, 0.9, 0.9, 0.9, 0.9, 0.9], correctCount: 9, wrongCount: 1, questionCount: 10, accuracy: 0.9,
+    }, "double"),
+  ]);
+  await expect(metric(page, "漂浮泡泡", "正確率")).toHaveText("90%");
+  await expect(levelTexts(page, "漂浮泡泡")).toHaveText(["90%", "90%", "90%", "90%", "90%", "90%"]);
+});

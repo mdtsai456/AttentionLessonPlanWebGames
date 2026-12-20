@@ -59,10 +59,17 @@ jobs:
         working-directory: tests
         run: npm run test:unit
 
-      - name: 賽道攔截（DCCS_single/tests）
+      - name: 賽道攔截（DCCS/tests）
         if: ${{ !cancelled() }}
-        working-directory: DCCS_single/tests
+        working-directory: DCCS/tests
         run: npm run test:unit
+
+      # manifest.json 是 levels.json 與 assets/ 產生的。改了其中一個卻沒重產，遊戲讀到的是舊關卡（#185）。
+      - name: 賽道攔截的 manifest.json 與 levels.json、assets/ 一致
+        if: ${{ !cancelled() }}
+        run: |
+          python3 tools/build_manifest.py
+          git diff --exit-code -- DCCS/manifest.json
 
   # 每個範圍一個工作，同時跑，總時間和以前一樣。全部用根目錄的 package.json 與 playwright.config.mjs，
   # 共用 tests/support/server.mjs 這一個假後端。工作名稱不帶路徑：必要檢查（分支保護）照名稱比對，

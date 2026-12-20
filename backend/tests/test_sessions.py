@@ -438,7 +438,7 @@ def test_post_session_rejects_non_finite_or_non_numeric_core_value(write_calls, 
     assert write_calls == []
 
 
-# DCCS 另送的細項（#195，DCCS_single/js/net/client.js）存進 dccs_result 的同名欄位。
+# DCCS 另送的細項（#195，DCCS/js/net/client.js）存進 dccs_result 的同名欄位。
 DCCS_DETAILS = {
     "frameCorrectCount": 8,
     "frameWrongCount": 1,
