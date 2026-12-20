@@ -280,13 +280,44 @@ def optional_ratio(value: Any) -> float | None:
     return number
 
 
-def optional_count(value: Any) -> int | None:
-    number = optional_float(value, "questionCount")
+def optional_count(value: Any, name: str = "questionCount") -> int | None:
+    number = optional_float(value, name)
     if number is None:
         return None
     if not number.is_integer():
-        raise ValueError("questionCount 必須是整數")
+        raise ValueError(f"{name} 必須是整數")
     return int(number)
+
+
+def format_levels_played(value: Any) -> str | None:
+    """玩過的關卡轉成由小到大、逗號分隔的字串（例如 "1,2,3"）。沒有關卡時是 None。"""
+    if value is None:
+        return None
+    parts = value if isinstance(value, (list, tuple)) else str(value).split(",")
+    levels: set[int] = set()
+    for part in parts:
+        text = str(part).strip()
+        if text == "":
+            continue
+        if not (text.isascii() and text.isdigit()) or not 1 <= int(text) <= MAX_STAGE:
+            raise ValueError(f"DCCS_levelsPlayed 必須是 1 到 {MAX_STAGE} 的關卡")
+        levels.add(int(text))
+    return ",".join(str(level) for level in sorted(levels)) or None
+
+
+def dccs_detail_stats(stats: list[UnityStat]) -> dict[str, Any]:
+    """DCCS 另送的細項（#195），欄位見 queries.DCCS_DETAIL_COLUMNS。沒帶的存 NULL；有帶就要合格。"""
+    by_name = {item.apiname: item.value for item in stats}
+    result: dict[str, Any] = {}
+    for column in queries.DCCS_DETAIL_COLUMNS:
+        key = f"DCCS_{column}"
+        if key not in by_name:
+            continue
+        if column == "levelsPlayed":
+            result[column] = format_levels_played(by_name[key])
+        else:
+            result[column] = optional_count(by_name[key], key)
+    return result
 
 
 def unity_core_stats(game_name: str, stats: list[UnityStat]) -> dict[str, Any]:
@@ -380,6 +411,8 @@ def persist_unity_session(payload: UnityGameDataRequest) -> SessionAcceptRespons
                        data.school, data.grade, data.caseId)
 
     stats = unity_core_stats(game_name, data.stats)
+    if game_name == "DCCS":
+        stats.update(dccs_detail_stats(data.stats))
     if game_name in ASSETS_USED_GAMES:
         stats["assets_used"] = normalize_assets_used(game_name, data.assets)
     derived_session_id = submission_session_id(data)
