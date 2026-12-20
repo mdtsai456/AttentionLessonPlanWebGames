@@ -38,8 +38,8 @@ const finished = [false, false];
 // 這一局從第 4 關開始（兩人同一個課次都只完成前半）。
 let secondHalf = false;
 
-// 漂浮泡泡的成績使用 EFT 寫入。素材 API 也使用 EFT 查詢。
-// 回傳伺服器回應。連線失敗時回傳 undefined。
+// 漂浮泡泡的成績使用 EFT 寫入。素材 API 也使用 EFT 查詢。回傳是否存好（WebGameOutbox.submit）。
+// 同一關或更低的關卡已送過（或正在送）時不另送：離開、中場返回與六關打完都可以直接呼叫。
 function savePlayerRun(player, playerIndex, stage) {
     const identity = getPlayerIdentity(playerIndex);
     const state = player.getState();
@@ -56,32 +56,12 @@ function savePlayerRun(player, playerIndex, stage) {
                 stats: buildEftStats(checkpoint),
                 assets: player.assetsSnapshot(),
             },
-        }, { player: playerIndex + 1, timeoutMs: window.WebGameApi.SAVE_TIMEOUT_MS }).catch((error) => console.error(error));
+        }, { player: playerIndex + 1 });
 }
 
 function createPlayer(element, keyBindings, playerIndex) {
-    // 這一局每個檢查點的送出，key 是關卡。離開、中場返回與六關打完共用，
-    // 連點或離開→取消→再離開都只送一次；已送過更後面的檢查點就不再送前面的。
-    let submissions = new Map();
-    function saveRun(stage) {
-        const done = [...submissions.keys()].filter((saved) => saved >= stage);
-        if (done.length) return submissions.get(Math.max(...done));
-        const currentRun = submissions;
-        currentRun.set(stage, savePlayerRun(player, playerIndex, stage).then((response) => {
-            // 送失敗時允許下次離開再送。有 submissionId，就算上次其實已寫入，重送也不會多一列。
-            if (!response || !response.ok) {
-                currentRun.delete(stage);
-                // 連不上後端時 savePlayerRun 回 undefined，不能直接讀 status。
-                console.error(`成績送出失敗 ${response ? response.status : '連線失敗'}`);
-            }
-            return response;
-        }));
-        return currentRun.get(stage);
-    }
-    function startGame(options) {
-        submissions = new Map();
-        player.startGame(options);
-    }
+    const saveRun = (stage) => savePlayerRun(player, playerIndex, stage);
+    const startGame = (options) => player.startGame(options);
     const player = createEftPlayer({
         root: element,
         getUi: (id) => element.querySelector(`[data-ui="${id}"]`),
@@ -179,7 +159,7 @@ function saveBoth(stage) {
 // 兩人的成績都存好才算成功；給 saveBeforeLeave 用，失敗時會提示並可再試一次（只重送沒存好的那位）。
 function saveBothOk(stage) {
     if (!stage) return Promise.resolve(true);
-    return saveBoth(stage).then((responses) => responses.every((response) => response && response.ok));
+    return saveBoth(stage).then((results) => results.every(Boolean));
 }
 
 // 「再玩一次」會換新的一局；上一局兩人的第 6 關成績還沒存好就先存，失敗時提示，不直接丟掉。

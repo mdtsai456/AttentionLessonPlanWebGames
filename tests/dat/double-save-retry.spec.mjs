@@ -1,27 +1,18 @@
-// 雙人版：六關最終成績第一次送出失敗，人工重試成功後，「離開」與「返回遊戲大廳」都要能回選遊戲頁（#11）
+// 雙人版：六關最終成績只有一位第一次送出失敗，「離開」與「返回遊戲大廳」都先重送那一位，存好才回選遊戲頁（#11）。
+// 已存好的那一位不重送（shared/score-outbox.js 記得同一局送過哪一關）。
 import assert from 'node:assert/strict';
-import { test, PLAYER1 } from './helpers.mjs';
+import { test, PLAYER1, pendingScores, waitPosts } from './helpers.mjs';
 
-const SAVED = '成績已儲存';
-const FAILED = '成績儲存失敗，請重試';
+const stageOf = (post) => post.data.stats.find((stat) => stat.apiname === 'DAT_stage').value;
 
-async function waitStatus(session, p, text) {
-  await session.driver.waitFor(
-    ({ selector, text }) => document.querySelector(selector)?.textContent === text,
-    `P${p + 1} ${text}`,
-    { arg: { selector: `.player-${p + 1} [data-ui="save-status"]`, text }, maxMs: 30000 },
-  );
-}
-
-test.describe('雙人版最終存檔重試後可以離開', () => {
+test.describe('雙人版最終存檔失敗後離開', () => {
   for (const exit of ['leave-btn', 'back-home']) {
-    test(`第一次送出 500 → 重試成功 → 按 ${exit} 回選遊戲頁`, async ({ openGame }) => {
+    test(`P1 第一次送出 500 → 按 ${exit} 只重送 P1、存好才回選遊戲頁`, async ({ openGame }) => {
       const session = await openGame({
         game: 'double',
         routeOverride: async ({ route, request, url, sessionPosts }) => {
           if (request.method() !== 'POST' || !new URL(url).pathname.endsWith('/api/sessions')) return false;
           // 只讓 P1 第一次送的第 6 關最終成績失敗（中場先送的第 3 關照常成功）。
-          const stageOf = (post) => post.data.stats.find((stat) => stat.apiname === 'DAT_stage').value;
           const body = request.postDataJSON();
           const id = body.data.caseId;
           const count = sessionPosts.filter((post) => post.data.caseId === id && stageOf(post) === 6).length;
@@ -36,16 +27,19 @@ test.describe('雙人版最終存檔重試後可以離開', () => {
       });
       try {
         for (let i = 0; i < 36; i++) await session.driver.playQuestion('correct', 'correct');
-        await waitStatus(session, 0, FAILED);
-        await waitStatus(session, 1, SAVED);
-        await session.page.locator('.player-1 [data-ui="retry-save"]').click();
-        await waitStatus(session, 0, SAVED);
-        // 中場兩筆第 3 關 + 兩筆第 6 關 + P1 重試一筆。
-        assert.equal(session.sessionPosts.length, 5);
+        // 中場兩筆第 3 關 + 兩筆第 6 關；P1 的第 6 關沒存好，留在這台電腦。
+        await waitPosts(session, 4);
+        await session.driver.waitFor(() => Object.keys(localStorage).filter((key) => key.startsWith('webgame_pending_')).length === 1, 'P1 的第 6 關留在這台電腦');
+        const [kept] = await pendingScores(session.page);
+        assert.equal(kept.data.caseId, PLAYER1.caseId);
+        assert.equal(stageOf(kept), 6);
         const target = exit === 'leave-btn' ? '#leave-btn' : '.player-1 [data-ui="back-home"]';
         await session.page.locator(target).click();
         await session.page.waitForURL('**/Select/index.html', { timeout: 5000 });
-        assert.equal(session.sessionPosts.length, 5, '離開時不可重送已儲存的成績');
+        assert.equal(session.sessionPosts.length, 5, '只重送 P1 那一筆，已存好的 P2 不重送');
+        const resent = session.sessionPosts.at(-1);
+        assert.equal(resent.data.caseId, PLAYER1.caseId);
+        assert.deepEqual(resent, session.sessionPosts.find((post) => post.data.caseId === PLAYER1.caseId && stageOf(post) === 6), '重送同一筆');
         // 六關已打完：不再確認，也不可跳出瀏覽器的離開詢問
         assert.deepEqual(session.dialogs, []);
       } finally { await session.context.close(); }

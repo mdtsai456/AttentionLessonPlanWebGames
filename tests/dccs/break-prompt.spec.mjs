@@ -10,6 +10,7 @@ import {
   LEVEL_TIMEOUT,
   drive,
   reachBreak,
+  saveFailedDialog,
   recordNativeDialogs,
   screenshotPath,
   setup,
@@ -188,30 +189,38 @@ test.describe('雙人版 第 3 關後中場休息', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('返回大廳但後端失敗：成績暫存在本機，仍會回大廳', async ({ page }) => {
+  test('返回大廳但後端失敗：提示成績還沒存好，先離開時成績暫存在本機', async ({ page }) => {
     const { posts, pageErrors } = await setup(page, 'double', { fail: true });
     await reachBreak(page, 'double');
 
     await page.locator('#shared-break-lobby').click();
+    // 中場自動送的兩筆失敗後，返回大廳再存一次（同一個 submissionId 重送），仍失敗就提示（和另外四款遊戲一樣）。
+    await expect(saveFailedDialog(page)).toContainText('可能是網路不穩');
+    // 選遊戲頁載入時會替登入的學生補送，要在離開這頁之前數。
+    expect(posts).toHaveLength(4);
+    await saveFailedDialog(page).getByRole('button', { name: '先離開，之後補送', exact: true }).click();
     await page.waitForURL(/\/Select\/index\.html/, { timeout: 15_000 });
 
-    expect(posts).toHaveLength(2);
     const pendingKeys = await page.evaluate(() =>
-      Object.keys(localStorage).filter((key) => key.startsWith('dccs_pending_'))
+      Object.keys(localStorage).filter((key) => key.startsWith('webgame_pending_'))
     );
     expect(pendingKeys).toHaveLength(2);
     expect(pageErrors).toEqual([]);
   });
 
-  test('後端一直不回應：15 秒後暫存兩筆成績並回大廳', async ({ page }) => {
+  test('後端一直不回應：10 秒後提示成績還沒存好，先離開時暫存兩筆成績', async ({ page }) => {
     const { posts, pageErrors } = await setup(page, 'double', { hang: true });
     await reachBreak(page, 'double');
     await page.locator('#shared-break-lobby').click();
     await expect(page.locator('#shared-loading')).toBeVisible();
-    await page.waitForURL(/\/Select\/index\.html/, { timeout: 20_000 });
+    // 中場自動送的兩筆還在等（同一關正在送就等那一次，不另送）；逾時用原生計時器。
+    await expect(saveFailedDialog(page)).toBeVisible({ timeout: 20_000 });
+    // 選遊戲頁載入時會替登入的學生補送，要在離開這頁之前數。
     expect(posts).toHaveLength(2);
+    await saveFailedDialog(page).getByRole('button', { name: '先離開，之後補送', exact: true }).click();
+    await page.waitForURL(/\/Select\/index\.html/, { timeout: 15_000 });
     const pending = await page.evaluate(() => Object.keys(localStorage)
-      .filter((key) => key.startsWith('dccs_pending_'))
+      .filter((key) => key.startsWith('webgame_pending_'))
       .map((key) => JSON.parse(localStorage.getItem(key))));
     expect(pending.map((p) => p.data.caseId).sort()).toEqual(['S88', 'S99']);
     expect(pending.every((p) => p.data.mode === 'double' && stat(p, 'stage') === 3)).toBe(true);

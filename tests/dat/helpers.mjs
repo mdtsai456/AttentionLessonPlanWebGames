@@ -407,4 +407,30 @@ export function hintFor(remaining) {
 }
 
 // 登入的學生：單人與雙人第 1 位是 STUDENT（S99），雙人第 2 位是 DOUBLE 的 student2（S88）。
-export { PLAYER1, PLAYER2, leaveDialog, firstHalfRecord } from '../support/helpers.mjs';
+export { PLAYER1, PLAYER2, leaveDialog, saveFailedDialog as failedDialog, firstHalfRecord } from '../support/helpers.mjs';
+
+// 留在這台電腦、等著補送的成績（shared/score-outbox.js 的 webgame_pending_*）
+export function pendingScores(page) {
+  return page.evaluate(() => Object.keys(localStorage).sort()
+    .filter((key) => key.startsWith('webgame_pending_'))
+    .map((key) => JSON.parse(localStorage.getItem(key))));
+}
+
+// 推進時鐘（driver.tick：先等請求回來），等到送出的成績有 count 筆（只能在結果畫面這類遊戲不會往下打的時候用）
+export async function waitPosts(session, count, maxMs = 30000) {
+  for (let t = 0; t <= maxMs; t += 100) {
+    if (session.sessionPosts.length >= count) return;
+    await session.driver.tick(100);
+  }
+  throw new Error(`等待逾時：送出 ${count} 筆成績（目前 ${session.sessionPosts.length} 筆）`);
+}
+
+// 這一局的成績都存好了：送出前會先留在 localStorage，後端收下才刪（shared/score-outbox.js）
+export async function waitSaved(session, count, maxMs = 30000) {
+  await waitPosts(session, count, maxMs);
+  for (let t = 0; t <= maxMs; t += 100) {
+    if ((await pendingScores(session.page)).length === 0) return;
+    await session.driver.tick(100);
+  }
+  throw new Error('等待逾時：成績存好（還留在這台電腦）');
+}

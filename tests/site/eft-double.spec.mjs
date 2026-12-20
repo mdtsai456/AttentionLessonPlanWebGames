@@ -254,22 +254,26 @@ test('兩位玩家共用一個 UUID v4 的 submissionId，不送 pairId（後端
   expect(sessions.every((request) => !('pairId' in request.body.data))).toBe(true);
 });
 
-// 確定離開後不論存檔結果都會導頁，重送只能在同一頁再存一次時發生（例如中場返回失敗後再按離開）。
-test('伺服器明確拒絕（400）的檢查點，下次存檔可以重送', async ({ page }) => {
+// 被後端明確拒絕（400 等）的檢查點送幾次都會被拒：同一頁再存一次（例如中場繼續後再按離開）不再送，
+// 直接說系統沒有收下、請告訴老師（#187，WebGameOutbox.submit）。送失敗（連不上、5xx）的才會重送。
+test('伺服器明確拒絕（400）的檢查點，下次存檔不再重送，提示請告訴老師', async ({ page }) => {
   const writes = await openDouble(page);
-  let reject = true;
-  await page.route('**/api/sessions', (route) => (reject
-    ? route.fulfill({ status: 400, contentType: 'application/json', body: '{"detail":"x"}' })
-    : route.fallback()));
-  await playStages(page, 1, 3);
-  await page.evaluate(async () => {
-    const { players } = await import(document.querySelector('script[type="module"][src*="double.js"]').src);
-    await Promise.all(players.map((player) => player.saveRun(3)));
+  const rejected = [];
+  await page.route('**/api/sessions', (route) => {
+    rejected.push(route.request().postDataJSON());
+    return route.fulfill({ status: 400, contentType: 'application/json', body: '{"detail":"x"}' });
   });
-  reject = false;
+  await playStages(page, 1, 3);
+  await expect.poll(() => rejected.length).toBe(2);
   await page.click('#mid-continue');
-  await leaveAndConfirm(page);
-  expect(sessionsOf(writes).map((request) => stat(request.body, 'EFT_stage'))).toEqual([3, 3]);
+  await page.click('#leave-btn');
+  await leaveDialog(page).getByRole('button', { name: '離開', exact: true }).click();
+  const failed = page.getByRole('alertdialog', { name: '成績還沒存好' });
+  await expect(failed).toContainText('系統沒有收下這筆成績');
+  await failed.getByRole('button', { name: '先離開', exact: true }).click();
+  await page.waitForURL('**/Select/index.html');
+  expect(rejected.map((body) => stat(body, 'EFT_stage'))).toEqual([3, 3]);
+  expect(sessionsOf(writes)).toEqual([]);
 });
 
 test('R3 確定離開後存檔還在路上：兩位玩家的按鍵與按鈕都不算作答', async ({ page }) => {

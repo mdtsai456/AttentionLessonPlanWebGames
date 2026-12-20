@@ -272,14 +272,15 @@
    * timeoutMs：後端這麼久沒回應就中斷請求並 reject，呼叫端當成送出失敗（可重送，submissionId 相同不會多一列）。
    * 逾時用原生計時器（WebGameTimers）：確定離開後遊戲時鐘是暫停的，一般的 setTimeout 不會走。
    */
-  async function submitSession(payload, { player, url, signal, timeoutMs } = {}) {
+  async function submitSession(payload, { player, timeoutMs } = {}) {
     const index = sessionPlayer(payload, player);
     if (index < 0) throw Object.assign(new Error('登入未驗證或成績身分不符'), { status: 401 });
     const players = global.WebGameAuth.players();
     const headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + players[index].token };
     if (payload.data.mode === 'double') headers['X-Partner-Authorization'] = 'Bearer ' + players[1 - index].token;
+    let signal;
     let cancelTimer = null;
-    if (timeoutMs && !signal) {
+    if (timeoutMs) {
       const timers = global.WebGameTimers;
       const controller = new AbortController();
       signal = controller.signal;
@@ -290,7 +291,7 @@
       // sentAt：送出當下的裝置時間，每次送出（含補送）重新填，不存進暫存的成績。
       // 後端用它和伺服器時間的差校正裝置時鐘不準造成的起訖時間偏差（#124）。
       // WebGameRuntime 沒有改 Date.now，遊戲暫停時這個值照樣是當下的時間。
-      return checkLogin(await fetch(url || `${global.resolveApiBase()}/sessions`, {
+      return checkLogin(await fetch(`${global.resolveApiBase()}/sessions`, {
         method: 'POST', headers, body: JSON.stringify({ ...payload, sentAt: Date.now() }), signal,
       }));
     } finally {
@@ -524,8 +525,21 @@
   }
 
   /**
+   * 登入正在重新驗證（require-student.js 的 validate，例如登入到期、從上一頁返回）：WebGameAuth.active 暫時是 false，
+   * sessionPlayer 回 -1，但 payload 仍是這組登入的學生（驗證中 players() 仍是上一次驗證的結果），驗證完就能替它拿票。
+   */
+  function revalidating(payload) {
+    const auth = global.WebGameAuth;
+    const data = payload && payload.data;
+    if (!auth || auth.active || !data) return false;
+    if (data.mode === "double" && auth.mode !== "double") return false;
+    return auth.players().some((login) => sameStudent(login, data));
+  }
+
+  /**
    * 存檔時拿不到票、成績先留底之後，在背景替它拿票（#175）：拿不到就隔一陣子再試（TICKET_RETRY_MS 起加倍），
    * 網路恢復（online 事件）時馬上再試，直到拿到或超過 timeoutMs。斷線時拿票的請求會立刻失敗，只試一次等於沒有補拿。
+   * 登入重新驗證期間不拿、也不放棄，照樣隔一陣子再試（#187：斷線時登入剛好到期）。
    * 每次最多等 TICKET_WAIT_MS：卡住的請求不一直等，下一次重拿。
    * beforeTry：每次拿票之前呼叫（留底那邊用來把送出中標記重新計時：等票最久和標記的期限一樣長，不重新計時的話
    * 等票的最後幾秒別的分頁會當成過期）。
@@ -540,9 +554,11 @@
         const left = deadline - Date.now();
         if (left <= 0) return null;
         if (typeof beforeTry === "function") beforeTry();
-        const result = await ensureTicket(payload, { timeoutMs: Math.min(left, TICKET_WAIT_MS) });
-        if (result) return result;
-        if (sessionPlayer(payload) < 0) return null;
+        if (!revalidating(payload)) {
+          const result = await ensureTicket(payload, { timeoutMs: Math.min(left, TICKET_WAIT_MS) });
+          if (result) return result;
+          if (sessionPlayer(payload) < 0 && !revalidating(payload)) return null;
+        }
         const rest = deadline - Date.now();
         if (rest <= 0) return null;
         await waiter.wait(Math.min(pause, rest));
@@ -581,4 +597,7 @@
     dayProgress,
     normalizeProgress,
   };
+
+  // 比這支先載入的 shared/score-outbox.js 等這個事件才做載入時的補送（#187）。
+  if (typeof global.dispatchEvent === 'function') global.dispatchEvent(new global.Event('webgame:api-ready'));
 })(window);

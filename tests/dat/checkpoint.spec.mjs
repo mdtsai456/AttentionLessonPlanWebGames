@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test, PLAYER1 } from './helpers.mjs';
+import { test, PLAYER1, pendingScores } from './helpers.mjs';
 
 async function waitNotice(session, predicate) {
   for (let i = 0; i < 200; i++) {
@@ -10,7 +10,7 @@ async function waitNotice(session, predicate) {
 }
 
 for (const game of ['single', 'double']) {
-  test(`${game}：中場自動送第 3 關失敗時顯示可重試，按返回大廳用同一筆重送、不重送伙伴成績`, async ({ openGame }) => {
+  test(`${game}：中場自動送第 3 關失敗時留在這台電腦，按返回大廳用同一筆重送、不重送伙伴成績`, async ({ openGame }) => {
     let session;
     try {
       session = await openGame({
@@ -31,9 +31,10 @@ for (const game of ['single', 'double']) {
         const panel = document.querySelector('#mid-break, #stage-clear-modal');
         return panel && !panel.hidden;
       });
-      // 到中場就自動送第 3 關；第一次失敗，畫面提示可重試，還留在遊戲頁。
-      await waitNotice(session, () => document.querySelector('#checkpoint-save-status').textContent.includes('成績儲存失敗，請重試'));
-      assert.ok(await session.page.locator('#save-notice').isVisible());
+      // 到中場就自動送第 3 關；第一次失敗，成績留在這台電腦，還留在遊戲頁（中場不提示，按返回大廳時才問）。
+      await waitNotice(session, () => Object.keys(localStorage).filter((key) => key.startsWith('webgame_pending_')).length === 1
+        && !Object.keys(localStorage).some((key) => key.startsWith('webgame_sending_')));
+      assert.equal((await pendingScores(session.page))[0].data.caseId, PLAYER1.caseId);
       assert.ok(session.page.url().includes(`DAT/${game}.html`));
       assert.equal(session.sessionPosts.length, game === 'single' ? 1 : 2);
       const original = structuredClone(session.sessionPosts.find((post) => post.data.caseId === PLAYER1.caseId));

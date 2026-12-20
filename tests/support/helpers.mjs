@@ -138,6 +138,11 @@ export function leaveDialog(page) {
   return page.getByRole('dialog', { name: '確定要離開嗎？' });
 }
 
+/** 存檔沒成功時的「成績還沒存好」（shared/leave-confirm.js 的 saveBeforeLeave）。 */
+export function saveFailedDialog(page) {
+  return page.getByRole('alertdialog', { name: '成績還沒存好' });
+}
+
 /**
  * 這個課次只完成前半的 stage 3 紀錄。day 要和登入的課次一致：PLAYER1.day 是 3，PLAYER2.day 是 1。
  * stats 會併進 { stage: 3 }，其他欄位（startTime 等）直接覆寫。

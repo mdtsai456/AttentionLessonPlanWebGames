@@ -302,7 +302,7 @@ test.describe('雙人版 同一個課次已完成前半：兩人都符合才從�
   });
 });
 
-// #150：中場休息時第 3 關存檔失敗（dccs_pending_* 還在這台電腦），學生重新整理。賽道攔截自己的補送和
+// #150：中場休息時第 3 關存檔失敗（webgame_pending_* 還在這台電腦），學生重新整理。載入時的補送和
 // 查報表同時開始的話，報表在補送寫進去之前就回來，又從第 1 關開始。補送結束才查報表。
 test('單人版 第 3 關成績還在這台電腦：先補送完才查報表，從第 4 關開始', async ({ page }) => {
   await setup(page, 'single');
@@ -318,7 +318,7 @@ test('單人版 第 3 關成績還在這台電腦：先補送完才查報表，�
   await page.addInitScript((player) => {
     if (window.sessionStorage.getItem('seeded')) return;
     window.sessionStorage.setItem('seeded', '1');
-    window.localStorage.setItem('dccs_pending_1_seed', JSON.stringify({
+    window.localStorage.setItem('webgame_pending_1_seed', JSON.stringify({
       lessonId: 'lesson_DCCS',
       data: {
         grade: player.grade, caseId: player.caseId, school: player.school, currentDay: player.day, mode: 'single',

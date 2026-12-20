@@ -13,9 +13,11 @@ import {
   reachBreak,
   setup,
   stat,
+  trackStates,
   unloadGuardActive,
   expect,
   test,
+  watchTracks,
 } from './helpers.mjs';
 
 const V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -92,6 +94,37 @@ test.describe('單人版 中場先送第 3 關', () => {
     const [pending] = await pendingResults(page);
     expect(stat(pending, 'stage')).toBe(3);
     expect(pending.data.submissionId).toMatch(V4);
+  });
+
+  // #187：成績經 WebGameOutbox.submit 送，中場沒送成的第 3 關在離開時重新組一次再送。
+  // 組的時候已經打過第 4 關，第 3 關的成績不能把第 4 關的作答算進去，要和中場留在本機的那一份一樣。
+  test('中場那次送失敗、打完第 4 關才離開：重送的第 3 關和中場那一份一樣，不含第 4 關的作答', async ({ page }) => {
+    const { posts, pageErrors } = await setup(page, 'single');
+    let calls = 0;
+    await page.route(`**${SUBMIT_PATH}`, async (route) => {
+      calls += 1;
+      if (calls === 1) {
+        await route.abort();
+        return;
+      }
+      await route.fallback();
+    });
+    await reachBreak(page, 'single');
+    await expect.poll(() => pendingResults(page).then((list) => list.length)).toBe(1);
+    const [midway] = await pendingResults(page);
+    await page.locator('[data-break="continue"]').click();
+    await drive(page, 'single', 'level4-clear', LEVEL_TIMEOUT);
+    await page.locator('.shared-stage-clear-btn').click();
+    await watchTracks(page, 'single');
+    await expect.poll(async () => (await trackStates(page))[0].level).toBe(5);
+
+    await page.locator('#leave-btn').click();
+    await answerLeave(page, 'leave');
+    await expect(page).toHaveURL(/\/Select\/index\.html/, { timeout: 15_000 });
+    const resent = posts.find((post) => post.data.submissionId === midway.data.submissionId);
+    expect(resent.data).toEqual(midway.data);
+    expect(stat(resent, 'levelsPlayed')).toBe('1,2,3');
+    expect(pageErrors).toEqual([]);
   });
 
   // #145：送出前就先存到本機；中場不在「遊戲中」，但成績還在送時關分頁仍要先問。

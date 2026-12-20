@@ -294,7 +294,7 @@ AttentionLessonPlanWebGames/
         ├── core/{loop,input,assets}.js
         ├── render/{projection,road,hud}.js
         ├── game/{valve,target,rules,trialGen,stats,track}.js
-        └── net/{client,apiBase}.js
+        └── net/client.js
 ```
 
 前端使用 **原生 ES modules**（`<script type="module">`），無框架、無打包工具。
@@ -633,10 +633,13 @@ export function createStats() -> {
   recordTrial({ trialIndex, level, correct }): void,
   rows(): Array<Row>,
   trials(): Array<{ trialIndex, level, correct }>,
-  summary(): Summary,
+  summary(maxLevel?): Summary,
   setDuration(ms): void,
 }
 ```
+
+`summary(maxLevel)` 只算 `level <= maxLevel` 的逐題紀錄；沒給時算全部。檢查點（第 3 關）用
+`summary(3)`：中場送失敗、在第 4、5 關離開時再組一次，也和中場那一份一樣，不含之後的作答（#187）。
 
 `setDuration(ms)` 由呼叫端（`dccs.js`）在送出檢查點、場次結束或 `destroy()` 時傳入
 **遊玩時間**（算法見下面的 `duration`），即 `summary().duration` 的來源。
@@ -680,7 +683,7 @@ export function createStats() -> {
   - 每關結束當下記下遊戲時鐘。`duration` =「最後完成那一關結束時的遊戲時鐘 − 起點」，
     `endTime` = 同一個時鐘換回的真實時間。場次結束就是最後一關結束。
   - 檢查點（中場先送的第 3 關、離開時送的第 3 關）的 `endTime`／`duration` 算到
-    **第 3 關結束當下**，不算之後的中場休息或第 4、5 關。
+    **第 3 關結束當下**，不算之後的中場休息或第 4、5 關；統計也只算到第 3 關（`summary(3)`）。
   - 所以**沒中斷的一局 `endTime − startTime ≈ duration`**，差距只有暫停的時間。
   - 場次何時結束仍照賽道的模擬時間 `track.elapsed >= sessionSeconds` 判斷，
     關卡步調與玩法不變，只改回報的時長。
@@ -800,9 +803,6 @@ key）。單人模式一律 `'single'`；雙人頁傳 `null`（不畫背景，�
 
 ```js
 export function buildPayload({ lessonId, student, summary }) -> object
-export async function submitResult(payload, { url = resolveSubmitUrl() } = {}) -> { ok, detail }
-export function listPendingResults() -> Array<{ key, payload }>
-export async function flushPendingResults({ url = resolveSubmitUrl() } = {}) -> { attempted, sent, failed }
 ```
 
 - `buildPayload` 產出的物件結構必須與中介平台的 Unity payload 相同
@@ -820,50 +820,22 @@ export async function flushPendingResults({ url = resolveSubmitUrl() } = {}) -> 
   送出的 request body（另補 `submissionId` 與 `ticket`，見下方；送出當下
   `WebGameApi.submitSession` 再加 `sentAt`）；成績只送
   平台，沒有本機 TXT（見第 6 節）。
-- `submitResult` 的**預設**目標由 `js/net/apiBase.js` 的 `resolveSubmitUrl()`
-  決定（見 4.13b）。**本模組內不得寫死任何外部網址**；要送到別處由呼叫端用
-  第二個參數明示覆寫（`mountDCCS` 的 `submitUrl` 會傳進來）。
-  送出**前**就把整包 JSON 存進 `localStorage`（key 前綴 `dccs_pending_`），
-  送成功才刪掉；失敗時留著並回傳 `ok: false`。請求還在路上時關掉分頁，成績也已經在本機。
-  送出期間另存 `webgame_sending_<暫存的 key>`（開始送的毫秒，送完就刪、`pagehide` 時也刪），
-  `flushPendingResults` 與 `shared/score-outbox.js` 看到一分鐘內的標記就跳過那一筆；
-  也把這次送出交給 `window.trackSave`（`shared/leave-confirm.js`），送出期間關分頁會跳離開詢問。
-- `flushPendingResults` 重送所有暫存成績，**成功的才刪掉**，失敗就整批留到
-  下次；重送那一筆期間也留同樣的 `webgame_sending_` 標記，送完就刪。
-  遇到第一個失敗即停止（多半是伺服器仍未就緒，continue 也只是白試）。
-  它**不得**走 `submitResult`——那支每次送出都會寫一筆新的暫存，重送一旦失敗
-  會讓暫存無限增生。`listPendingResults` 順便清掉 JSON 已損毀的殘留。
-- 暫存 key 為 `dccs_pending_<毫秒>_<亂數>`；亂數是必要的，雙人模式兩位玩家
-  會在同一毫秒送出，只用時間戳會互相覆蓋。
+- 送出、留底、補送與等票都交給 `shared/score-outbox.js` 的 `window.WebGameOutbox.submit(payload)`（#187），
+  和另外四款遊戲同一條路（規則見 `shared/README.md` 的「送不出去的成績」）；本模組不送請求，也不碰
+  `localStorage`。送出位址由 `shared/api-base.js` 的 `resolveApiBase()` 決定，**遊戲內不得寫死任何網域或
+  port**——硬寫過一次正式站網址，結果是本機測雙人把成績灌進正式庫。
+  `resolveApiBase()` 一律回同一個 origin 的 `/api`。前端由中介平台後端一併提供（`backend/main.py` 把
+  各頁資料夾掛在 `/app/<資料夾>/`，見第 7 節），API 與頁面同源，後端不設 CORS；本機開發也是由後端提供頁面，
+  沒有另開靜態伺服器的方式（#198）。
+- #187 之前這裡另有 `submitResult`／`flushPendingResults` 與 `js/net/apiBase.js`（暫存在 `dccs_pending_*`、
+  被拒的在 `dccs_rejected_*`，送出逾時 15 秒，每次失敗各留一筆）。測試機上留下的舊暫存不搬、不補送。
 - 這一局的 `submissionId` 在 `mountDCCS` 開局時就用 `window.WebGameApi.newSubmissionId(student)`
   產生（UUID v4），同時在背景用這位學生的 token 拿這一局的成績開局票（#147，見
-  `docs/adr/0008-score-ticket.md`）；中場第 3 關與打完的成績共用它。
-  `submitResult` 遇到沒有 `submissionId` 的 payload 才自己補一個（`WebGameApi.uuid()`，
-  不改呼叫端傳入的物件），暫存與重送都沿用同一個值。回應逾時但伺服器其實已寫入
-  時，重送同一個 `submissionId` 由後端認出是同一筆，不會多一列。
-- `submitResult` 用 `WebGameApi.attachTicket` 把票放進 payload 最外層的 `ticket` 再暫存；開局還沒拿到票時
-  先暫存、標記送出中，用 `WebGameApi.ensureTicket` 最多等 3 秒，拿到就更新暫存再送；拿不到就不送，
-  回傳連不上（`status: null`）與 `noTicket: true`，背景用 `WebGameApi.lateTicket` 繼續補拿（失敗隔 1 秒起加倍、
-  最多 10 秒再試，`online` 事件時馬上試，最多 60 秒，#175），期間留著送出中標記，晚到就補進暫存（始終沒票的，
-  之後補送時後端回 400，移到 `dccs_rejected_`；所以 `failureMessage` 不說會補送）。交給 `trackSave` 的 promise
-  涵蓋存檔時的等票。`newSubmissionId` 在裝置說斷線時才取頁面載入時預拿的局（#175）。`flushPendingResults`
-  不拿票，只送暫存裡原本的票。上面「回傳值只能包含 `{ lessonId, data }`」指 `buildPayload`
-  的回傳值；送出與暫存的本文最外層另帶 `ticket`。
-
-### 4.13b `js/net/apiBase.js`
-
-```js
-export function resolveSubmitUrl() -> string
-```
-
-單人與雙人**共用同一套端點解析**，任何一邊都不得自己寫死網址。
-`resolveSubmitUrl()` 回傳 `window.resolveApiBase()`（`shared/api-base.js`，一律回同一個 origin 的 `/api`）
-加上 `/sessions`。API 位址的判斷只寫在那一支。測試要攔成績時用 route 攔 `/api/sessions`，不在頁面上覆寫網址。
-
-**本模組不得出現任何硬寫的網域或 port**——硬寫過一次正式站網址，結果是
-本機測雙人把成績灌進正式庫。前端由中介平台後端一併提供（`backend/main.py` 把
-各頁資料夾掛在 `/app/<資料夾>/`，見第 7 節），API 與頁面同源，後端不設 CORS；
-本機開發也是由後端提供頁面，沒有另開靜態伺服器的方式（#198）。
+  `docs/adr/0008-score-ticket.md`）；中場第 3 關與打完的成績共用它。回應逾時但伺服器其實已寫入
+  時，重送同一個 `submissionId` 由後端認出是同一筆，不會多一列。同一頁同一局已存好或正在送的關卡，
+  `WebGameOutbox.submit` 不另送。
+- 票由 `WebGameOutbox.submit` 用 `WebGameApi.attachTicket` 放進本文最外層的 `ticket`；上面「回傳值只能包含
+  `{ lessonId, data }`」指 `buildPayload` 的回傳值。
 
 ### 4.13c `js/lobby.js`
 
@@ -899,7 +871,7 @@ Home 不讓沒填的人登入；萬一缺值，單人、雙人版都回登入頁
    轉到 `double.html`，不經過這裡）。沒有登入資料，或 `grade`、`caseId`、`school`、
    `currentDay` 缺任何一項，就回登入頁（`Home/index.html`）。
 2. 用 `shared/second-half.js` 的 `startStage` 決定起始關（同一個課次已完成前半就從
-   第 4 關開始，見 README），查之前先等這台電腦的暫存補送完（`flushPendingResults`，最多 3 秒）。
+   第 4 關開始，見 README），查之前先等這台電腦的暫存補送完（`WebGameOutbox.flush()`，最多 3 秒）。
    不等它回來，先掛上遊戲。
 3. 呼叫 `mountDCCS({ container, student, startLevel, seed, showTutorial: false,
    autoStart: true, viewportAspect: null })`；`?seed=`、`?sessionSeconds=` 只在本機
@@ -908,7 +880,7 @@ Home 不讓沒填的人登入；萬一缺值，單人、雙人版都回登入頁
    自己送出，見 4.15）。
 
 **`main.js` 不得再包含**：canvas 建立、loop、Track、stats、buildPayload、
-submitResult、載入中／標題／關卡提示／結算／錯誤畫面 —— 這些全部搬進 `dccs.js`
+送出成績、載入中／標題／關卡提示／結算／錯誤畫面 —— 這些全部搬進 `dccs.js`
 與 `ui/overlays.js`，否則 main 專案掛載時就拿不到它們。
 
 ### 4.15 `js/dccs.js`（**公開 API，main 專案唯一該碰的檔**）
@@ -938,7 +910,6 @@ export function mountDCCS(options) -> DCCSHandle
 | `showResultScreen` | `true` | `false` 則結束後不顯示結算畫面（由 main 自己畫） |
 | `submit` | `true` | 是否自己送出成績（**預設照舊自己送**） |
 | `startLevel` | `1` | 起始關，數字或 resolve 成數字的 promise（直接傳 `WebGameSecondHalf.startStage` 的回傳值；載入畫面照常顯示，到第一個關卡提示前才等它，reject 視為 `1`）。是 `4` 時只玩第 4～6 關：第一個關卡提示顯示第 4 關、統計與 `duration` 只算後半、沒有中場；第 4、5 關離開不送，打完第 6 關照常送 stage 6 |
-| `submitUrl` | `resolveSubmitUrl()` | 傳給 `submitResult`，見 4.13b |
 | `showTutorial` | `true` | 開始前顯示單頁操作說明（見 4.16b）；`autoStart` 時一律不顯示 |
 | `onPhase` | `null` | `(phase) => void`，phase 為 `'loading' \| 'tutorial' \| 'title' \| 'level-prompt' \| 'playing' \| 'submitting' \| 'done' \| 'error'` |
 
@@ -962,7 +933,7 @@ DCCSResult = {
   payload: object,             // buildPayload() 的結果；固定只有 { lessonId, data }
   warnings: Array<string>,
   notes: Array<string>,
-  submitted: { ok, detail } | null,   // submit: false 時為 null
+  submitted: boolean | null,   // 成績存好了沒有（WebGameOutbox.submit 的結果）；submit: false 時為 null
 }
 ```
 
@@ -1042,7 +1013,8 @@ settle 時解除，不得殘留到遊戲中。
 
 遊戲內的「離開」按鈕不靠這個保護詢問：先用 `window.confirmLeave()` 在頁面內
 確認，取消時什麼都不送；確定後呼叫 `releaseUnloadGuard()`（之後的 `submitting`
-也不再掛回保護），送完檢查點再 `window.leaveTo()` 導頁，不會再跳瀏覽器確認。
+也不再掛回保護），用 `window.saveBeforeLeave()` 存好檢查點（沒存好時讓學生選再試一次或先離開）再
+`window.leaveTo()` 導頁，不會再跳瀏覽器確認。
 雙人版由 `double.js` 自己詢問，確定後對兩個引擎各呼叫 `handle.releaseUnloadGuard()`。
 
 兩個瀏覽器限制：提示文字**不可自訂**；使用者必須先與頁面互動過才會觸發
@@ -1147,10 +1119,10 @@ CI 重產後和 commit 裡的不同就失敗。
 ## 6. 成績去向
 
 成績 `POST` 到中介平台的 `POST /api/sessions`（見 `backend/routers/sessions.py`），
-由後端寫進 MariaDB。端點解析見 4.13b。
+由後端寫進 MariaDB。端點解析見 4.13。
 
-送出前整包 JSON 先存進瀏覽器 `localStorage`（key 前綴 `dccs_pending_`），送成功才刪；
-送不出去的下次開場由 `flushPendingResults()` 重送（見 4.13）；只有這台電腦有這筆暫存，
+送出、留底與補送走 `shared/score-outbox.js`（見 4.13）：送出前整包 JSON 先存進瀏覽器 `localStorage`
+（`webgame_pending_*`），送成功才刪；送不出去的等這位學生下次在這台電腦開任一款遊戲或選遊戲頁時補送；只有這台電腦有這筆暫存，
 選遊戲頁會列出這台電腦上還沒送出的成績（不分學生）與目前登入學生自己被拒絕的成績，可下載交給管理人員；被拒絕的也會回報給老師平台（#139）。
 **不再有本機 txt 落地**
 ——早期另有一支伺服器提供靜態檔並把成績寫成 txt，已整併進中介平台後端並移除；
@@ -1182,7 +1154,7 @@ payload 的欄位與型別要求見 4.13；遊戲端須完整輸出全部 12 筆
 - `/app/` 底下的檔案一律帶 `Cache-Control: no-cache`：瀏覽器每次載入都帶
   `If-None-Match`（ETag）問伺服器，沒變回 304、改過就拿新版（#174）。所以引用處
   的網址不帶 `?v=` 版號（#184）。
-- 頁面與 API 同源，後端不設 CORS（見 4.13b）。
+- 頁面與 API 同源，後端不設 CORS（見 4.13）。
 
 啟動：
 

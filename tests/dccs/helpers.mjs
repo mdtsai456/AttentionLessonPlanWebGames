@@ -3,9 +3,9 @@
 
 import { test as base, expect } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
-import { DOUBLE, STUDENT, checkTicket, leaveDialog, storeSession } from '../support/helpers.mjs';
+import { DOUBLE, STUDENT, checkTicket, leaveDialog, saveFailedDialog, storeSession } from '../support/helpers.mjs';
 
-export { expect, leaveDialog };
+export { expect, leaveDialog, saveFailedDialog };
 
 // 每個測試送出的成績有沒有帶本人這一局的票（setup() 記下沒帶的）。
 const badTicketsByPage = new WeakMap();
@@ -268,9 +268,9 @@ export async function pressAllValveKeys(page) {
   }
 }
 
-/** localStorage 裡等著重送的 DCCS 成績。 */
+/** localStorage 裡等著重送的成績（shared/score-outbox.js 的 webgame_pending_*）。 */
 export function pendingResults(page) {
   return page.evaluate(() => Object.keys(localStorage)
-    .filter((key) => key.startsWith('dccs_pending_'))
+    .filter((key) => key.startsWith('webgame_pending_'))
     .map((key) => JSON.parse(localStorage.getItem(key))));
 }

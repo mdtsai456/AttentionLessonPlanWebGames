@@ -175,18 +175,3 @@ test('補送超過 3 秒就不等了，照常查報表；查報表的 5 秒從�
   timers[1].fn();
   assert.equal(await result, 1);
 });
-
-test('呼叫端傳 flush（賽道攔截自己的補送）時等它，不用 WebGameOutbox', async () => {
-  const flushing = deferred();
-  let outboxCalls = 0;
-  const { SecondHalf, calls } = load({
-    reports: { G9_S99: [firstHalf({ gameType: 'DCCS' })] },
-    outbox: { flush: () => { outboxCalls += 1; return Promise.resolve(); } },
-  });
-  const result = SecondHalf.startStage('DCCS', { ...single, flush: () => flushing.promise });
-  await tick();
-  assert.equal(calls.length, 0);
-  flushing.resolve();
-  assert.equal(await result, 4);
-  assert.equal(outboxCalls, 0);
-});
