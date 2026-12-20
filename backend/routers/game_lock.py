@@ -11,10 +11,10 @@ from datetime import datetime, timedelta, timezone
 from secrets import token_urlsafe
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
 
 import writes
 from games import KNOWN_GAME_NAMES
+from models import GameLockActionRequest, GameLockRequest, GameLockResponse
 from routers.identity import Identity, require_student
 
 router = APIRouter(tags=["game-lock"])
@@ -33,18 +33,6 @@ def _lock_lost() -> HTTPException:
 
 def _unsupported_game() -> HTTPException:
     return HTTPException(status_code=400, detail="不支援的遊戲類型")
-
-
-class GameLockRequest(BaseModel):
-    gameId: str
-
-
-class GameLockActionRequest(GameLockRequest):
-    lockId: str
-
-
-class GameLockResponse(BaseModel):
-    lockId: str
 
 
 @router.post("/api/game-lock/acquire", response_model=GameLockResponse)

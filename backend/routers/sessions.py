@@ -11,7 +11,6 @@ from uuid import UUID, uuid5
 
 import pymysql
 from fastapi import APIRouter, Depends, Header, HTTPException
-from pydantic import BaseModel, ConfigDict, field_validator
 
 import queries
 import score_ticket
@@ -28,7 +27,16 @@ from games import (
     normalize_submission_id,
     parse_game_name,
 )
-from models import GameItem, GameListResponse
+from models import (
+    GameItem,
+    GameListResponse,
+    SessionAcceptResponse,
+    TicketRequest,
+    TicketResponse,
+    UnityGameDataRequest,
+    UnityGamePayload,
+    UnityStat,
+)
 from routers.identity import Identity, get_current_identity, require_student
 
 logger = logging.getLogger(__name__)
@@ -58,85 +66,6 @@ UNITY_CORE_STATS = (
     ("duration", "duration", to_float),
     ("stage", "stage", to_int),
 )
-
-
-class UnityStat(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
-    apiname: str
-    value: Any
-
-
-class UnityGamePayload(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
-    grade: str
-    caseId: str
-    school: str
-    currentDay: int
-
-    @field_validator("currentDay")
-    @classmethod
-    def current_day_in_range(cls, value: int) -> int:
-        if value < 1 or value > 24:
-            raise ValueError("第幾天必須是 1 到 24")
-        return value
-
-    startTime: int
-    endTime: int
-    stats: list[UnityStat]
-    mode: str = "single"
-    pairId: str | None = None
-    # 前端為每筆成績產生一次的 UUID；逾時後重送同一筆時沿用。後端用「學生身分 +
-    # submissionId」推導場次 UUID（見 submission_session_id），重複寫入撞主鍵就當作
-    # 已收過（見 create_session）。必填：沒帶的話每次送出都會多一列。
-    submissionId: str
-    # 這一局看到的素材圖（DAT／EFT，shared/assets-used.js 的快照，#154）。不在這裡驗證：
-    # 格式不對只存 NULL，不能讓整筆成績被 422 退回。舊前端與暫存中的舊成績沒有這個欄位。
-    assets: Any = None
-
-    @field_validator("grade", "caseId", "school")
-    @classmethod
-    def strip_required_text(cls, value: str) -> str:
-        stripped = value.strip()
-        if not stripped:
-            raise ValueError("不可為空白")
-        return stripped
-
-    @field_validator("mode")
-    @classmethod
-    def normalize_mode(cls, value: str) -> str:
-        normalized = (value or "single").strip().lower()
-        if normalized not in {"single", "double"}:
-            raise ValueError("mode 必須是 single 或 double")
-        return normalized
-
-
-class UnityGameDataRequest(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
-    lessonId: str
-    data: UnityGamePayload
-    # 送出當下的裝置時間（Unix 毫秒）。前端每次送出（含補送）都重新填，不跟著成績暫存。
-    # 後端用它和伺服器時間的差算出裝置時鐘偏差（見 device_clock_offset）。舊前端不帶，照舊處理。
-    sentAt: int | None = None
-    # 開局時向 POST /api/sessions/ticket 拿的成績票（#147，見 score_ticket.py）。
-    # 跟著成績暫存、補送時原樣送；沒有或不符時拒收（400）。
-    ticket: str | None = None
-
-
-class TicketRequest(BaseModel):
-    gameId: str
-    submissionId: str
-
-
-class TicketResponse(BaseModel):
-    ticket: str
-
-
-class SessionAcceptResponse(BaseModel):
-    sessionId: str
-    message: str = "已接收"
 
 
 class OutOfRangeError(ValueError):

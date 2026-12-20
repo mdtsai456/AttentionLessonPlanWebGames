@@ -22,7 +22,7 @@ import sys
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 
 import queries
-from models import AssetServiceLoginResponse, AssetServiceStudent, TeacherLoginRequest
+from models import AssetServiceLoginResponse, AssetServiceStudent, LoginRequest
 from routers.auth import authenticate_teacher
 from service_key import caller, configured_key, key_matches
 
@@ -58,7 +58,7 @@ def check_key(request: Request, x_asset_service_key: str | None = Header(default
     dependencies=[Depends(check_key)],
 )
 def asset_login(
-    payload: TeacherLoginRequest, request: Request, response: Response
+    payload: LoginRequest, request: Request, response: Response
 ) -> AssetServiceLoginResponse:
     response.headers["Cache-Control"] = "no-store"
     account_name = payload.account.strip()

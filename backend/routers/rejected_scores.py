@@ -23,7 +23,6 @@ from typing import Any
 
 import pymysql
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict
 
 import queries
 import writes
@@ -40,6 +39,7 @@ from games import (
 from models import (
     RejectedScoreItem,
     RejectedScoreListResponse,
+    RejectedScoreReport,
     RejectedScoreReportResponse,
     ResolveRejectedScoreResponse,
 )
@@ -62,21 +62,6 @@ if not rejection_log.handlers:
     _handler = logging.StreamHandler(sys.stderr)
     _handler.setFormatter(logging.Formatter("%(asctime)s %(name)s %(levelname)s %(message)s"))
     rejection_log.addHandler(_handler)
-
-
-class RejectedScoreReport(BaseModel):
-    """被退回的那筆成績的摘要。欄位都可省略、型別不拘：格式不對的就存 NULL。"""
-
-    model_config = ConfigDict(extra="ignore")
-
-    lessonId: Any = None
-    submissionId: Any = None
-    mode: Any = None
-    currentDay: Any = None
-    stage: Any = None
-    endTime: Any = None
-    status: Any = None
-    reason: Any = None
 
 
 _INT_TEXT = re.compile(r"-?[0-9]+")

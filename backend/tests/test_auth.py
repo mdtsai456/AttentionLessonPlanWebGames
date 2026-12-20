@@ -25,7 +25,7 @@ from auth import (
     token_digest,
     verify_password,
 )
-from models import StudentLoginRequest, TeacherLoginRequest
+from models import LoginRequest
 from routers import auth as auth_router
 from routers import identity as identity_router
 from routers.identity import (
@@ -107,10 +107,10 @@ def test_auth_errors_are_fresh_exception_objects_per_request(monkeypatch):
         "學生端點擋老師": lambda: require_student(teacher),
         "跨場域": lambda: require_same_school(teacher, "B"),
         "老師登入失敗": lambda: auth_router.teacher_login(
-            TeacherLoginRequest(account="T9999", password="secret-1")
+            LoginRequest(account="T9999", password="secret-1")
         ),
         "學生登入失敗": lambda: auth_router.student_login(
-            StudentLoginRequest(account="S9999", password="secret-2")
+            LoginRequest(account="S9999", password="secret-2")
         ),
     }
     for label, call in calls.items():

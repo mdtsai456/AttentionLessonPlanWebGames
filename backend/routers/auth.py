@@ -27,11 +27,10 @@ from auth import (
     verify_password,
 )
 from models import (
-    StudentLoginRequest,
+    LoginRequest,
     StudentLoginResponse,
     StudentPairLoginRequest,
     StudentPairLoginResponse,
-    TeacherLoginRequest,
     TeacherLoginResponse,
 )
 from routers.identity import Identity, extract_bearer_token, get_current_identity
@@ -153,7 +152,7 @@ def _student_login_response(student: dict, token: str, expires_at: datetime) -> 
 
 
 @router.post("/api/auth/teacher/login", response_model=TeacherLoginResponse)
-def teacher_login(payload: TeacherLoginRequest) -> TeacherLoginResponse:
+def teacher_login(payload: LoginRequest) -> TeacherLoginResponse:
     teacher = authenticate_teacher(payload.account.strip(), payload.password)
 
     token = generate_token()
@@ -174,7 +173,7 @@ def teacher_login(payload: TeacherLoginRequest) -> TeacherLoginResponse:
 
 
 @router.post("/api/auth/student/login", response_model=StudentLoginResponse)
-def student_login(payload: StudentLoginRequest) -> StudentLoginResponse:
+def student_login(payload: LoginRequest) -> StudentLoginResponse:
     student = authenticate_student(payload.account.strip(), payload.password)
 
     token = generate_token()
