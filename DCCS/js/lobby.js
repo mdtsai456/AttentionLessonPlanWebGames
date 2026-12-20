@@ -1,4 +1,4 @@
-// 大廳資料來自 shared/require-student.js 的 WebGameAuth：登入的學生與登入時填的「第幾天」（currentDay，見 DCCS/SPEC.md 4.13c）。
+// 大廳資料來自 shared/require-student.js 的 WebGameAuth：登入的學生與登入時填的「第幾天」（currentDay）。
 
 /**
  * 這次登入的模式與玩家（單人 1 位、雙人 2 位），每位是 WebGameAuth.players() 的一筆：

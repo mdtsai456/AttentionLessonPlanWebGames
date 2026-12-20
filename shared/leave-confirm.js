@@ -164,7 +164,8 @@
     // 每次嘗試後重新判斷：留底可能在重試時才成功，也可能一直不能用；失敗原因也可能不同。
     function showFailed() {
       const outbox = window.WebGameOutbox;
-      const queued = Boolean(outbox) && outbox.pendingCount() > 0;
+      // 這一次的成績有沒有留在這台電腦（不是這位學生有沒有任何待送，#187）。
+      const queued = Boolean(outbox) && outbox.keptLocally();
       const rejected = Boolean(outbox) && outbox.rejectedByServer();
       if (rejected) {
         text.textContent = queued ? REJECTED_QUEUED : REJECTED;
@@ -236,7 +237,7 @@
 
   /**
    * 遊戲進行中直接關掉分頁、重新整理或按上一頁時，先跳出瀏覽器的離開詢問，
-   * 避免一不小心就丟掉這一局的成績（和動物追擊令、賽道攔截一樣）。
+   * 避免一不小心就丟掉這一局的成績（和動物追擊令、賽道攔截自己的離開保護一樣）。
    * isPlaying() 回傳 true 才問。透過 leaveTo 導頁（已確認離開）不問；
    * 登入逾時登出時 sessionStorage 已清空，也不問，免得擋住登出。
    */
@@ -255,7 +256,7 @@
   /**
    * 成績送出期間（promise 還沒結束）直接關分頁、重新整理或按上一頁，也先跳瀏覽器的離開詢問，
    * 所有遊戲都適用（含動物追擊令、賽道攔截自己的離開保護沒涵蓋的時候）。
-   * 成績在送出前已經留底（shared/score-outbox.js、賽道攔截的 client.js），關掉也不會丟；
+   * 成績在送出前已經留底（shared/score-outbox.js），關掉也不會丟；
    * 問這一下是讓它這次就送到，不必等下次在這台電腦登入才補送（拿不到成績票的那筆，補送也送不進去）。
    * 透過 leaveTo 導頁與登入逾時登出（sessionStorage 已清空）不問。回傳原本的 promise。
    */

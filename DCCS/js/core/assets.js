@@ -1,4 +1,4 @@
-// 載入 manifest 並預載圖片（SPEC 4.4）。素材網址皆相對於 assetBase。
+// 載入 manifest 並預載圖片。素材網址皆相對於 assetBase。
 //
 // 每個請求都有逾時，失敗會自動重試一次：連線停住時 onload／onerror 都不會觸發，
 // 沒有逾時的話畫面會永遠停在「載入中」。重試後仍失敗才 reject，由畫面顯示重試按鈕。
@@ -57,7 +57,7 @@ export async function loadManifest(url, options = {}) {
 
 /**
  * 載入一張圖。逾時或失敗都 reject；逾時時清掉 src，讓瀏覽器放棄這個請求。
- * onload 之後還要等 decode()，但 decode() 在分頁不可見時可能永遠不 settle（SPEC 4.4）：
+ * onload 之後還要等 decode()，但 decode() 在分頁不可見時可能永遠不 settle：
  * 計時器繼續跑，到時 decode() 還沒好就直接當成載入成功，不能卡在這一步。
  */
 function loadOneImage(id, url, timeoutMs) {

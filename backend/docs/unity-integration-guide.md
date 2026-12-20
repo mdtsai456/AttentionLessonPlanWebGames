@@ -7,7 +7,7 @@ API（`POST /api/sessions`）送回中介平台。
   回報被退回的成績（`POST /api/sessions/rejections`）的欄位、狀態碼與規則以這份為準，本專案的網頁版遊戲也照這份送。
   登入等其他端點的欄位以 [`frontend-integration-guide.md`](frontend-integration-guide.md) 為準；
   完整端點清單以 [`backend-reference.md`](backend-reference.md) §1 為準。
-- 對應設計：[ADR-0008 成績開局票](adr/0008-score-ticket.md)
+- 對應設計：[ADR-0008 成績開局票](../../docs/adr/0008-score-ticket.md)
 - 契約狀態：**已在正式站生效**。Railway 的 `webgames` 服務在 `main` 合併後自動部署，學生 token、`submissionId`、
   成績開局票的規則都已在 `main`。還沒升級的 Unity build 送來的成績會被拒、不寫入（見 §4），Unity 要先升級再送。
 
@@ -18,7 +18,7 @@ API（`POST /api/sessions`）送回中介平台。
 | 你負責的 | 要不要改 Unity 送資料的程式？ |
 |---|---|
 | **單人版**（DAT / DCCS / EFT 任一款） | **要改**：headers 帶本人學生 token；`data` 加 `submissionId`（§3.5）；最外層加成績開局票 `ticket`（§3.6） |
-| **雙人版**（DAT / DCCS / EFT 任一款） | **要改**：同單人版，headers 另帶搭檔學生 token；保留 `mode: "double"` 與 `pairId`（見 §3） |
+| **雙人版**（DAT / DCCS / EFT 任一款） | **要改**：同單人版，headers 另帶搭檔學生 token；`data` 帶 `mode: "double"`，兩位共用同一個 `submissionId`，**不再送 `pairId`**（見 §3） |
 
 IM 僅有單人版；TGame 有雙人版（見 §5）。所有遊戲寫入均適用此授權契約。
 
@@ -28,6 +28,7 @@ IM 僅有單人版；TGame 有雙人版（見 §5）。所有遊戲寫入均適�
   成功回 `{token, studentKey, grade, caseId, school, expiresAt, expiresIn}`。
 - 雙人：`POST /api/auth/student/pair-login`，本文 `{"students": [{account, password}, {account, password}]}`，
   兩位都通過才登入，成功回 `{"students": [兩份同上的回應]}`。不要呼叫單人登入兩次。
+  兩位要是同一個場域的學生，否則回 `400` `{"detail":"兩位學生要是同一個場域"}`。
 - 帳號（`S001` 這種）是後端指派的登入帳號，不是 `grade_caseId`。成績 `data` 裡的 `grade`／`caseId`／`school`
   用登入回應給的值。
 - token 閒置 30 分鐘失效；使用者還在操作時用 `POST /api/auth/heartbeat`（帶 token，沒有本文）延長，最多到登入後 8 小時。
@@ -127,9 +128,9 @@ Content-Type: application/json
 ## 3. 雙人版要多做的事
 
 廠商定調：**雙人版 = 一台裝置、兩個小孩一起玩**。每位學生各記一筆自己的成績、
-各送一個 POST，兩筆用一個 `pairId` 綁在一起。
+各送一個 POST。兩筆帶同一個 `submissionId`，後端據此把兩筆配成同一局（`pair_id`，#196）。
 
-### 3.1 payload 加兩個欄位
+### 3.1 payload 加一個欄位
 
 ```json
 {
@@ -144,7 +145,6 @@ Content-Type: application/json
     "endTime":   1725000360000,
 
     "mode": "double",
-    "pairId": "6f1c8e2a-3b7d-4e11-9a52-0c9d7f2b1e44",
     "submissionId": "0b9a4c1e-5d2f-4a63-8e17-3c6f9d2a7b10",
 
     "stats": [
@@ -161,20 +161,26 @@ Content-Type: application/json
 | 新欄位 | 型別 | 說明 |
 |---|---|---|
 | `data.mode` | string | `"double"`。不送或送 `"single"` = 單人版。大小寫不拘（後端會轉小寫）；其他值回 `422` |
-| `data.pairId` | string | 這一局雙人遊戲的識別碼。**同一局的兩位學生送的 `pairId` 必須一模一樣**。長度上限 36 字元（一個標準 UUID 剛好 36）|
 
-### 3.2 pairId 怎麼產
+`data.submissionId` 單人版也要帶（§3.5）；雙人版的差別是**同一局的兩位學生送同一個**。
 
-**開局時產一次，兩位學生共用。** 建議：
+### 3.2 同一局兩位共用一個 submissionId
+
+**開局時產一次 `submissionId`，兩位學生共用。** 建議：
 
 ```csharp
 // 一場雙人局開始時，產一個 GUID
-string pairId = System.Guid.NewGuid().ToString();   // 例："6f1c8e2a-3b7d-4e11-9a52-0c9d7f2b1e44"
+string submissionId = System.Guid.NewGuid().ToString();   // 例："0b9a4c1e-5d2f-4a63-8e17-3c6f9d2a7b10"
 
-// 結束時，兩位學生各送一個 POST，兩個 payload 都帶這同一個 pairId
+// 兩位各用自己的 token 拿這個 submissionId 的成績開局票（§3.6）
+// 結束時，兩位學生各送一個 POST，兩個 payload 都帶這同一個 submissionId
 ```
 
-因為是同一台裝置，Unity 這邊自己記住這局的 `pairId` 就好，沒有跨裝置的問題。
+- 後端用「場域＋兩位學生（排序後）＋ `submissionId`」推導 `pair_id`（UUID v5）存下。兩筆要互相把對方當搭檔（§3.3）、
+  `submissionId` 相同，才會配成同一局；誰先送都一樣。
+- 同一位學生同一個 `submissionId` 只會有一列（§3.5），所以一個 `pair_id` 每位學生最多一列，
+  同一對學生玩的不同局不會被併在一起。再玩一局就換新的 `submissionId`。
+- 因為是同一台裝置，Unity 這邊自己記住這局的 `submissionId` 就好，沒有跨裝置的問題。
 
 ### 3.3 兩個 POST 各自獨立
 
@@ -188,10 +194,12 @@ string pairId = System.Guid.NewGuid().ToString();   // 例："6f1c8e2a-3b7d-4e11
 一個失敗不影響另一個，
 失敗的那個可以自己重送。**不要**想做「一次送兩個人」。
 
-### 3.4 缺 pairId 會怎樣
+搭檔要和本人是同一個場域的學生，否則回 `400`（見 §4）。
 
-如果 `mode: "double"` 但沒帶 `pairId`（或是空字串）：中介平台**還是會收**（`201`），只是那筆少了
-「跟搭檔的連結」。所以就算 `pairId` 產生邏輯出包，成績也不會掉。但請盡量帶對。
+### 3.4 不再送 pairId
+
+`pair_id` 由後端決定（#196），前端不用送 `pairId`；送了也會被忽略，不報錯。
+兩位的 `submissionId` 不同時，兩筆照收，但後端會當成兩局，配不起來。
 
 ### 3.5 重送同一筆：submissionId（單人、雙人都適用，必填）
 
@@ -212,17 +220,17 @@ string pairId = System.Guid.NewGuid().ToString();   // 例："6f1c8e2a-3b7d-4e11
   （第 4、5、6 關）。打完整局的 `stage` 6 一定有 6 個值，所以「`stage` 6 而且 `levelAccuracy` 只有
   3 個值」就是後半那一列。`/report` 的 `summaryByGame`、`trends`、學生的 `sessionCount` 會把這樣的
   一個課次算成兩場；目前前端沒有用到 `summaryByGame`、`trends`，這次不改，需要時請自己合併。
-- 不同學生就算剛好送了同一個 `submissionId`，也會得到不同的 `sessionId`，各自寫入，
-  不會互相覆蓋或被當成重送。
+- 不同學生送了同一個 `submissionId`（剛好撞到，或雙人局兩位共用一個，見 §3.2），也會得到不同的 `sessionId`，
+  各自寫入，不會互相覆蓋或被當成重送。
 - `sessionId` 的推導不含遊戲，所以**每一局用自己的 `submissionId`，不要跨遊戲沿用**。同一位學生把已經存過的
   `submissionId` 拿去送另一款遊戲，回 `409` `{"detail": "這個 submissionId 已經用在另一款遊戲的成績"}`，
   不寫入、原本那一場不動；不要重送（#192）。
 - 不是 UUID 格式回 `400` `{"detail": "submissionId 格式錯誤"}`。
-- `submissionId` 必填，不帶回 `422`。網頁版五個遊戲都會帶，同一局共用一個。
+- `submissionId` 必填，不帶回 `422`。網頁版五個遊戲都會帶，同一局的檢查點與完整成績共用一個；雙人版兩位玩家也共用。
 
 ### 3.6 成績開局票：開局先拿票，成績帶著它（單人、雙人都適用，必填）
 
-後端只收學生本人開局的成績（[ADR-0008](adr/0008-score-ticket.md)）。產生這一局的 `submissionId` 時，
+後端只收學生本人開局的成績（[ADR-0008](../../docs/adr/0008-score-ticket.md)）。產生這一局的 `submissionId` 時，
 用**這位學生的** token 拿一張票：
 
 ```
@@ -239,7 +247,7 @@ Authorization: Bearer <這位學生 token>
 
 - 把票放在成績 payload 的**最外層** `ticket`（和 `lessonId`、`data` 同層），存進待送佇列；重送、補送都原樣帶著。
   同一局的中場檢查點與完整成績共用同一張票；從第 4 關另開的那一局用新的 `submissionId`，要另拿一張。
-- 雙人兩位各用自己的 token 各拿一張，各放進自己那筆成績。
+- 雙人兩位用同一個 `submissionId`，各用自己的 token 各拿一張，各放進自己那筆成績。
 - 票從簽發起 30 天內有效（看伺服器時鐘），當成不透明字串，不要解析。開局拿不到（斷線）時，送成績前再拿一次。
 - 拿票不寫資料庫。同一局重拿會拿到新票，舊票照樣能用。
 - 後端更換簽章金鑰（環境變數 `SCORE_TICKET_KEY`）時，所有還沒送出的票都會失效（`400` 成績票無效）。
@@ -311,6 +319,7 @@ Authorization: Bearer <這筆成績那位學生的 token>
 | 雙人模式的搭檔 token 是老師的 | `403` | `{"detail":"搭檔必須是學生"}`，不寫入 |
 | `data.grade`／`caseId`／`school` 跟本人 token 不同（含 `school` 打錯字、送了 §6 表外的值） | `403` | `{"detail":"成績身分與登入學生不符"}`，**不會被儲存**。後端另有一個 `400`「找不到這位學生，成績沒有存進系統」，只在學生於送出途中被刪除時出現 |
 | 雙人模式的搭檔 token 與本人是同一位學生 | `400` | `{"detail":"搭檔不可是本人"}` |
+| 雙人模式的搭檔不是同一個場域的學生 | `400` | `{"detail":"搭檔必須是同一個場域的學生"}`，不寫入、不要重送（#196） |
 | 請求本文超過 64 KiB | `413` | `{"detail":"請求內容太大"}` |
 | `mode` 不是 single / double | `422` | Pydantic 驗證錯誤結構 |
 | `grade`／`caseId`／`school` 空白、`currentDay` 不在 1–24、少必填欄位（含 `submissionId`） | `422` | Pydantic 驗證錯誤結構 |
@@ -319,7 +328,6 @@ Authorization: Bearer <這筆成績那位學生的 token>
 | `endTime` 早於 `startTime` | `400` | `{"detail": "endTime 不可早於 startTime"}` |
 | `endTime` 減 `startTime` 超過 2 小時 | `422` | `{"detail": "單場時長超過上限"}` |
 | `mode: "double"` 但遊戲不是 DAT/DCCS/EFT/TGame | `400` | `{"detail": "雙人版僅支援 DAT／DCCS／EFT／TGame"}` |
-| `pairId` 長度 > 36 | `400` | `{"detail": "pairId 格式錯誤"}` |
 | 缺 5 個核心 stat 之一 | `400` | `{"detail": "缺少必要統計：DAT_wrong"}` |
 | 核心 stat 不是有限數字（`NaN`、`Infinity`、布林、陣列、物件、非數字文字） | `400` | `{"detail": "DAT_correct 必須是數字"}` |
 | 正確率不在 0～1、答對或答錯數為負、`stage` 不在 0～6、`duration`／`avgReactionMs`／`focusMs` 超過 2 小時 | `422` | `{"detail": "DAT_accuracy 必須是 0 到 1"}` 等，不寫入 |
@@ -337,7 +345,7 @@ Authorization: Bearer <這筆成績那位學生的 token>
 | 本文最外層帶 `sentAt`（選填，送出當下的裝置時間，Unix 毫秒，與 `lessonId` 同層） | `201` | 後端用伺服器時間減 `sentAt` 當作裝置時鐘偏差：差 1 分鐘以上就把 `start_time`／`end_time` 一起加上偏差（時鐘慢往後移、快往前移），時長不變；校正超過 5 分鐘記一筆警告。每次送出與重送都要重新填當下的時間。`sentAt` 無效、早於 `endTime`，或校正後的 `endTime` 會早於 2020 年（`sentAt` 遠在未來）時忽略，不拒收。後端另外記下收件時間與校正了幾秒（`received_at`、`clock_correction_seconds`，只在分析匯出） |
 | 中介平台/資料庫出錯 | `500` | `{"detail": "資料庫寫入失敗"}`（可重送） |
 
-`mode: "single"` 時若誤帶了 `pairId`，會被忽略（存 NULL），不報錯。
+`pairId` 不再使用：單人、雙人送了都會被忽略，不報錯（雙人的 `pair_id` 由後端推導，見 §3.2）。
 
 ---
 
@@ -345,10 +353,10 @@ Authorization: Bearer <這筆成績那位學生的 token>
 
 | 遊戲 | 單人版 | 雙人版 |
 |---|---|---|
-| **DAT** | 照 §2 | 照 §2，`data` 另加 `mode:"double"` + `pairId`（§3） |
-| **DCCS** | 照 §2 | 照 §2，`data` 另加 `mode:"double"` + `pairId`（§3） |
-| **EFT** | 照 §2 | 照 §2，`data` 另加 `mode:"double"` + `pairId`（§3） |
-| **TGame** | 照 §2 | 照 §2，`data` 另加 `mode:"double"` + `pairId`（§3） |
+| **DAT** | 照 §2 | 照 §2，`data` 另加 `mode:"double"`，兩位共用 `submissionId`（§3） |
+| **DCCS** | 照 §2 | 照 §2，`data` 另加 `mode:"double"`，兩位共用 `submissionId`（§3） |
+| **EFT** | 照 §2 | 照 §2，`data` 另加 `mode:"double"`，兩位共用 `submissionId`（§3） |
+| **TGame** | 照 §2 | 照 §2，`data` 另加 `mode:"double"`，兩位共用 `submissionId`（§3） |
 | **IM** | 照 §2 | 沒有雙人版；送 `mode:"double"` 回 `400` |
 
 DAT / DCCS / EFT 的單人版、雙人版各一位負責人，共六位。TGame、IM 不在這六位的分工裡；
@@ -393,13 +401,12 @@ DAT / DCCS / EFT 的單人版、雙人版各一位負責人，共六位。TGame�
 - [ ] 每筆 headers 帶本人 Authorization 與搭檔 X-Partner-Authorization
 - [ ] 任一學生登入失效時停止輸入、計時與送出，重新登入後才可重試
 
-- [ ] 開局時 `Guid.NewGuid()` 產一個 `pairId`，這局兩位學生共用
-- [ ] 開局時替每位學生各產一個 `submissionId`（§3.5），重送沿用
-- [ ] 開局時兩位各用自己的 token 拿成績開局票（§3.6），各放進自己那筆成績的 `ticket`
+- [ ] 開局時 `Guid.NewGuid()` 產一個 `submissionId`（§3.2、§3.5），這局兩位學生共用，重送沿用
+- [ ] 開局時兩位各用自己的 token 拿這個 `submissionId` 的成績開局票（§3.6），各放進自己那筆成績的 `ticket`
 - [ ] 每位學生結束時各送一個 `POST /api/sessions`，`data` 裡帶：
   - [ ] `mode: "double"`
-  - [ ] `pairId`: 這局的那個 GUID
-  - [ ] `submissionId`: 這位學生這局的 UUID
+  - [ ] `submissionId`: 這局兩位共用的那個 UUID
+  - [ ] 不帶 `pairId`（後端推導）
 - [ ] 5 個核心 stat 的 `apiname` 前綴 = lessonId 的遊戲代號（`DAT_correct` 等）
 - [ ] `data.school` 用 §6 表格的代碼（`KMU` / `NTHU-01`…），逐字對照連字號
 - [ ] 先送一筆 `201` 測通
@@ -435,7 +442,7 @@ curl -X POST "$BASE/api/sessions" -H "Content-Type: application/json" \
   "data": {
     "grade": "G1", "caseId": "S99", "school": "KMU",
     "currentDay": 1, "startTime": 1725000000000, "endTime": 1725000360000,
-    "mode": "double", "pairId": "test-pair-0001",
+    "mode": "double",
     "submissionId": "0b9a4c1e-5d2f-4a63-8e17-3c6f9d2a7b10",
     "stats": [
       {"apiname":"DAT_correct","value":20},{"apiname":"DAT_wrong","value":2},

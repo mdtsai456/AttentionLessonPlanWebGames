@@ -1,4 +1,4 @@
-// 鍵盤輸入（SPEC 4.3）。外部傳入 bindings，以建立互不干擾的雙人實例。
+// 鍵盤輸入。外部傳入 bindings，以建立互不干擾的雙人實例。按一下轉一格（邊緣觸發）見 SPEC 1.2。
 
 export function createInput(bindings) {
   const codeToActions = new Map();
@@ -59,6 +59,7 @@ export function createInput(bindings) {
   document.addEventListener('visibilitychange', onVisibilityChange);
 
   return {
+    // 只給除錯用：閥只看 takePresses()（邊緣觸發），按住不連續轉。
     isDown(action) {
       return down.has(action);
     },

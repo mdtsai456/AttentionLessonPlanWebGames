@@ -1,7 +1,8 @@
-// 統計彙整（SPEC 4.11）。level 是關卡序號；同一題兩列共用 trialIndex。
+// 統計彙整。level 是關卡序號；同一題兩列共用 trialIndex。
 // correct_count／accuracy 以題為單位。兩道閥皆答對才算答對。分項計數以閥為單位。
+// 送到平台的各欄位是什麼意思，見 DCCS/README.md 的「成績」。
 // duration 僅使用 dccs.js 以 setDuration() 設定的值：遊戲時鐘（WebGameRuntime）
-// 算出的遊玩時間，已扣掉暫停（SPEC 4.11）。本模組不自行讀時鐘。
+// 算出的遊玩時間，已扣掉暫停。本模組不自行讀時鐘。
 
 export function createStats() {
   const rows = [];
@@ -41,7 +42,13 @@ export function createStats() {
     trials.push({ trialIndex, level, correct: !!correct });
   }
 
-  function summary() {
+  /**
+   * maxLevel 給了就只算到那一關：第 3 關的檢查點在第 4、5 關才再存時（中場送失敗後離開），
+   * 不把之後的作答算進去，和中場組的那一份一樣（#187）。沒給時算全部。
+   */
+  function summary(maxLevel = Infinity) {
+    const countedRows = rows.filter((row) => row.level <= maxLevel);
+    const countedTrials = trials.filter((trial) => trial.level <= maxLevel);
     let frameCorrectCount = 0;
     let frameWrongCount = 0;
     let categoryCorrectCount = 0;
@@ -50,7 +57,7 @@ export function createStats() {
     let modelWrongCount = 0;
     const levelsSeen = new Set();
 
-    for (const row of rows) {
+    for (const row of countedRows) {
       levelsSeen.add(row.level);
       if (row.rule === 'frame') {
         if (row.correct) frameCorrectCount++;
@@ -64,13 +71,13 @@ export function createStats() {
       }
     }
 
-    const correct_count = trials.filter((trial) => trial.correct).length;
-    const wrong_count = trials.length - correct_count;
-    const denom = trials.length;
+    const correct_count = countedTrials.filter((trial) => trial.correct).length;
+    const wrong_count = countedTrials.length - correct_count;
+    const denom = countedTrials.length;
     const accuracy = denom === 0 ? 0 : correct_count / denom;
     const levels = Array.from(levelsSeen).sort((a, b) => a - b);
     const byLevel = new Map();
-    for (const trial of trials) {
+    for (const trial of countedTrials) {
       const bucket = byLevel.get(trial.level) || { correct: 0, total: 0 };
       bucket.total += 1;
       if (trial.correct) bucket.correct += 1;
@@ -86,7 +93,7 @@ export function createStats() {
     }
     const stage = levels.length === 0 ? 0 : levels[levels.length - 1];
     const levelsPlayed = levels.join(',');
-    const reactionSamples = rows
+    const reactionSamples = countedRows
       .map((row) => row.firstInputMs)
       .filter((value) => Number.isFinite(value));
     const avgReactionMs = reactionSamples.length

@@ -369,13 +369,6 @@ select {
   font-size: clamp(1.6rem, 3vw, 2.25rem);
 }
 
-.result-pair-id {
-  margin: 0.45rem 0 1.1rem;
-  color: #91a4c2;
-  font-size: 0.78rem;
-  overflow-wrap: anywhere;
-}
-
 .result-players {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -16,6 +16,7 @@ from fastapi.responses import JSONResponse
 
 import writes
 from auth import SESSION_IDLE_TIMEOUT, SESSION_MAX_LIFETIME, TOKEN_TTL, generate_token
+from converters import format_datetime
 from deps import Identity, extract_bearer_token, get_current_identity
 from login import authenticate_student, authenticate_teacher
 from models import (
@@ -41,7 +42,7 @@ def _student_login_response(student: dict, token: str, expires_at: datetime) -> 
         grade=grade,
         caseId=case_id,
         school=student["school"],
-        expiresAt=expires_at,
+        expiresAt=format_datetime(expires_at),
         expiresIn=_token_lifetime_seconds(),
     )
 
@@ -62,7 +63,7 @@ def teacher_login(payload: LoginRequest) -> TeacherLoginResponse:
         teacherId=teacher["teacher_id"],
         teacherName=teacher["name"],
         school=teacher["school"],
-        expiresAt=expires_at,
+        expiresAt=format_datetime(expires_at),
         expiresIn=_token_lifetime_seconds(),
     )
 
@@ -122,6 +123,10 @@ def student_pair_login(payload: StudentPairLoginRequest) -> StudentPairLoginResp
     keys = [(s["grade"], s["case_id"], s["school"]) for s in students]
     if keys[0] == keys[1]:
         raise _same_student()
+    # 雙人局的兩位要同一個場域：成績端也會擋（routers/sessions.py），在這裡先擋，
+    # 免得兩位玩完整局才發現成績送不進去（#196）。不帶 player：不是哪一位打錯。
+    if keys[0][2] != keys[1][2]:
+        raise HTTPException(status_code=400, detail="兩位學生要是同一個場域")
 
     expires_at = datetime.now(timezone.utc) + TOKEN_TTL
     tokens = [generate_token() for _ in students]
@@ -156,7 +161,7 @@ def auth_me(identity: Identity = Depends(get_current_identity)) -> dict:
     # 當到期時間，不受裝置時鐘快慢影響。
     remaining = (identity.expires_at - datetime.now(timezone.utc)).total_seconds()
     body = {"role": identity.subject_type, "school": identity.school,
-            "expiresAt": identity.expires_at, "expiresIn": max(0, int(remaining))}
+            "expiresAt": format_datetime(identity.expires_at), "expiresIn": max(0, int(remaining))}
     if identity.subject_type == "student":
         body.update(grade=identity.grade, caseId=identity.case_id,
                     studentKey=f"{identity.grade}_{identity.case_id}")
@@ -193,4 +198,4 @@ def heartbeat(response: Response, authorization: str | None = Header(default=Non
     # 防呆：資料異常（例如 created_at 被改過）時，8 小時上限可能早於現在，算出來已經過期。
     if remaining <= 0:
         raise _session_expired()
-    return {"expiresAt": expires_at, "expiresIn": remaining}
+    return {"expiresAt": format_datetime(expires_at), "expiresIn": remaining}

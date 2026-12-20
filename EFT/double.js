@@ -29,18 +29,17 @@ function getPlayerIdentity(playerIndex) {
     return { grade, school, caseId, currentDay };
 }
 
-// 同一局兩人共用 pairId；再玩一次時兩人一起開新局並換新的 pairId。
-let pairId = '';
 // 這一局的 submissionId：中場先送的第 3 關與打完的第 6 關共用，後端用較高關卡更新同一列。
-// 後端以「學生身分 + submissionId」區分，兩位玩家共用同一個值也不會撞在一起。
+// 後端以「學生身分 + submissionId」區分，兩位玩家共用同一個值也不會撞在一起；
+// 後端也用它和兩位學生推導 pair_id，把兩筆配成同一局（#196）。再玩一次時兩人一起換新的。
 let playId = '';
 // 兩人都打完六關才開放「再玩一次」，避免先打完的人把還在玩的搭檔一起重設。
 const finished = [false, false];
 // 這一局從第 4 關開始（兩人同一個課次都只完成前半）。
 let secondHalf = false;
 
-// 漂浮泡泡的成績使用 EFT 寫入。素材 API 也使用 EFT 查詢。
-// 回傳伺服器回應。連線失敗時回傳 undefined。
+// 漂浮泡泡的成績使用 EFT 寫入。素材 API 也使用 EFT 查詢。回傳是否存好（WebGameOutbox.submit）。
+// 同一關或更低的關卡已送過（或正在送）時不另送：離開、中場返回與六關打完都可以直接呼叫。
 function savePlayerRun(player, playerIndex, stage) {
     const identity = getPlayerIdentity(playerIndex);
     const state = player.getState();
@@ -53,37 +52,16 @@ function savePlayerRun(player, playerIndex, stage) {
                 startTime: window.WebGameRuntime.toWallTime(state.startTimeMs),
                 endTime: checkpoint.endTime,
                 mode: 'double',
-                pairId,
                 submissionId: playId,
                 stats: buildEftStats(checkpoint),
                 assets: player.assetsSnapshot(),
             },
-        }, { player: playerIndex + 1, timeoutMs: window.WebGameApi.SAVE_TIMEOUT_MS }).catch((error) => console.error(error));
+        }, { player: playerIndex + 1 });
 }
 
 function createPlayer(element, keyBindings, playerIndex) {
-    // 這一局每個檢查點的送出，key 是關卡。離開、中場返回與六關打完共用，
-    // 連點或離開→取消→再離開都只送一次；已送過更後面的檢查點就不再送前面的。
-    let submissions = new Map();
-    function saveRun(stage) {
-        const done = [...submissions.keys()].filter((saved) => saved >= stage);
-        if (done.length) return submissions.get(Math.max(...done));
-        const currentRun = submissions;
-        currentRun.set(stage, savePlayerRun(player, playerIndex, stage).then((response) => {
-            // 送失敗時允許下次離開再送。有 submissionId，就算上次其實已寫入，重送也不會多一列。
-            if (!response || !response.ok) {
-                currentRun.delete(stage);
-                // 連不上後端時 savePlayerRun 回 undefined，不能直接讀 status。
-                console.error(`成績送出失敗 ${response ? response.status : '連線失敗'}`);
-            }
-            return response;
-        }));
-        return currentRun.get(stage);
-    }
-    function startGame(options) {
-        submissions = new Map();
-        player.startGame(options);
-    }
+    const saveRun = (stage) => savePlayerRun(player, playerIndex, stage);
+    const startGame = (options) => player.startGame(options);
     const player = createEftPlayer({
         root: element,
         getUi: (id) => element.querySelector(`[data-ui="${id}"]`),
@@ -153,11 +131,10 @@ document.getElementById('mid-continue').addEventListener('click', () => {
     resumes.forEach((resume) => resume && resume());
 });
 
-// 開新的一局：兩人一起重來、換新的 pairId，並清掉過關與中場的等待狀態。
+// 開新的一局：兩人一起重來、換新的 submissionId，並清掉過關與中場的等待狀態。
 // startStage 是起始關；兩位都只完成前半時從第 4 關開始，這一局只玩並只送後半。
 function startSession(startStage = 1) {
     secondHalf = startStage >= MID_STAGE + 1;
-    pairId = window.WebGameApi.uuid();
     playId = window.WebGameApi.newSubmissionId();
     finished.fill(false);
     midWait.fill(false);
@@ -182,7 +159,7 @@ function saveBoth(stage) {
 // 兩人的成績都存好才算成功；給 saveBeforeLeave 用，失敗時會提示並可再試一次（只重送沒存好的那位）。
 function saveBothOk(stage) {
     if (!stage) return Promise.resolve(true);
-    return saveBoth(stage).then((responses) => responses.every((response) => response && response.ok));
+    return saveBoth(stage).then((results) => results.every(Boolean));
 }
 
 // 「再玩一次」會換新的一局；上一局兩人的第 6 關成績還沒存好就先存，失敗時提示，不直接丟掉。

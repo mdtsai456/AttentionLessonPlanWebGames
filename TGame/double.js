@@ -35,9 +35,7 @@ const session = {
   startedAt: 0,
   timerId: null,
   endReason: "",
-  // 同一局兩位玩家共用 pairId，後端用來配對兩筆成績。每次開新局時更換。
-  pairId: "",
-  // 這一局的 submissionId，每次開新局時更換。
+  // 這一局的 submissionId，兩位玩家共用，每次開新局時更換。後端用它和兩位學生推導 pair_id（#196）。
   playId: "",
 };
 
@@ -79,10 +77,6 @@ document.getElementById("mid-continue").addEventListener("click", () => {
 });
 document.getElementById("leave-btn").addEventListener("click", leaveGame);
 // 設定重新載入題目的按鈕事件。
-
-// 已送出（或正在送）的最高關卡與那次送出；同一關或更低的關卡不再另送。
-let savedStage = 0;
-let savePromise = Promise.resolve();
 
 function takeSnapshot() {
   const copy = (player) => ({
@@ -126,17 +120,12 @@ async function leaveGame() {
   }
 }
 
+// 兩人都存好才算成功。同一關或更低的關卡已送過（或正在送）時，WebGameOutbox.submit 不另送；
+// 送失敗的那位下次再存時重送（同一個 submissionId，後端只存一列）。
 function saveBoth(stage) {
-  if (!stage || stage <= savedStage) return savePromise;
-  savedStage = stage;
-  savePromise = Promise.all([players.p1, players.p2].map((player, index) => savePlayer(player, index, stage)))
-    .then((results) => {
-      // 有人送失敗時清掉紀錄，下次離開會再送兩人；同一個 submissionId 重送不會多一列。
-      const ok = results.every(Boolean);
-      if (!ok && savedStage === stage) savedStage = 0;
-      return ok;
-    });
-  return savePromise;
+  if (!stage) return Promise.resolve(true);
+  return Promise.all([players.p1, players.p2].map((player, index) => savePlayer(player, index, stage)))
+    .then((results) => results.every(Boolean));
 }
 
 function levelAccuracyText(answers, stageCount) {
@@ -170,7 +159,6 @@ async function savePlayer(player, index, stage) {
         // 快照的結束當下，endTime − startTime 才會等於 duration。
         endTime: window.WebGameRuntime.toWallTime(snapshot.endedAt),
         mode: "double",
-        pairId: session.pairId,
         // 中場先送的第 3 關與打完的第 6 關共用，後端用較高關卡更新同一列。
         // 後端以「學生身分 + submissionId」區分，兩位玩家共用同一個值也不會撞在一起。
         submissionId: session.playId,
@@ -191,10 +179,7 @@ async function savePlayer(player, index, stage) {
           { apiname: "TGame_questionCount", value: mine.answers.length },
         ],
       },
-  }, { player: index + 1, timeoutMs: window.WebGameApi.SAVE_TIMEOUT_MS }).then((response) => response.status === 201).catch((error) => {
-    console.error(error);
-    return false;
-  });
+  }, { player: index + 1 });
 }
 
 document.getElementById("mid-lobby").addEventListener("click", async () => {
@@ -320,10 +305,7 @@ function makePlayerAssets(base) {
 
 function startGame(rules = buildStageRules(), firstLevel = 1) {
   clearInterval(session.timerId);
-  savedStage = 0;
-  savePromise = Promise.resolve();
   stageSnapshots = {};
-  session.pairId = window.WebGameApi.uuid();
   session.playId = window.WebGameApi.newSubmissionId();
   session.startedAt = window.WebGameRuntime.now();
   session.endReason = "";

@@ -7,7 +7,7 @@
 - 成績寫入（`POST /api/sessions`、`POST /api/sessions/ticket`、`POST /api/sessions/rejections`）不在這份，
   契約在 [`unity-integration-guide.md`](unity-integration-guide.md)。
 - 有哪些端點、各要什麼驗證：完整清單以 [`backend-reference.md`](backend-reference.md) §1 為準。這份只寫欄位。
-- 對應設計：[`adr/0004-teacher-student-password-login.md`](adr/0004-teacher-student-password-login.md)（帳密登入）。
+- 對應設計：[`docs/adr/0004-teacher-student-password-login.md`](../../docs/adr/0004-teacher-student-password-login.md)（帳密登入）。
   單／雙人模式與雙人局（pair）的意思見 [`CONTEXT.md`](../CONTEXT.md)。
 - 狀態：下面每支端點都已實作，`backend/tests/` 有對應的測試。
 
@@ -25,12 +25,12 @@
 存活檢查：`GET {BASE_URL}/health` → `{"status":"ok"}`。
 互動式 API 文件（Swagger UI）：`/docs` 預設關閉，正式站沒有；本機在 `backend/.env` 設 `API_DOCS=1` 後看 `http://127.0.0.1:5001/docs`。
 
-`GET /` 以 `307` 轉到登入頁 `/app/Home/index.html`。舊網址（`/demo`、`/app/dms.html`、`/app/dccs/` 等）已不再轉址，回 `404`（#198）。
+`GET /` 以 `307` 轉到登入頁 `/app/Home/index.html`。舊網址（`/demo`、`/app/`、`/app/dms.html`、`/app/dccs/` 等）已不再轉址，回 `404`（#198）。2026-12 遊戲改成一款一個資料夾時（#185、#189），舊的遊戲資料夾（例如 `/app/DCCS_single/`）也沒有轉址。
 
 ### 0.2 帳密登入
 
 老師與學生都用帳號＋密碼登入，老師只能看自己場域的學生。決策脈絡見
-[`adr/0004-teacher-student-password-login.md`](adr/0004-teacher-student-password-login.md)。
+[`docs/adr/0004-teacher-student-password-login.md`](../../docs/adr/0004-teacher-student-password-login.md)。
 
 - 登入表單**只有「帳號＋密碼」兩欄**，老師、學生皆同，**沒有選場域這一步**。
 - 帳號是後端另外指派的**全域唯一**字串（老師 `T001` 這種格式、學生 `S001` 這種
@@ -64,8 +64,8 @@ Unity、分析平台這類不在瀏覽器裡的用戶端不受 CORS 影響。
 |---|---|
 | 編碼 | 一律 UTF-8，回應 `Content-Type: application/json` |
 | 路徑參數 | `school`、`studentKey` 放進網址路徑時用 `encodeURIComponent()`（場域代碼現在都是 ASCII，照樣 encode 不會錯） |
-| 時間字串 | 場次與名冊的時間（`startTime`、`endTime`、`lastPlayedAt`、trends 的 `time`、被退回成績的 `playedAt`／`reportedAt`）格式一律 `"YYYY-MM-DD HH:MM:SS"`（空格分隔、到秒）。字串本身不帶時區，但**一律是 UTC**：後端收成績時把 Unix 毫秒轉成 UTC 存，伺服器時間也用 UTC 記。顯示前要轉成本地時間，例如 `new Date(value.replace(" ", "T") + "Z")`；直接印出來在台灣會早 8 小時。同格式的 UTC 字串直接比字串就是實際先後，排序不用先轉。例外：登入相關的 `expiresAt` 是帶時區的 ISO 8601（見 §2.0） |
-| 未結束的場次 | `endTime` 會是**空字串 `""`**（不是 `null`）。要判斷「未結束」用 `endTime === ""` |
+| 時間字串 | API 回傳的時間一律是 ISO 8601 UTC、到秒、結尾帶 `Z`，例如 `"2026-09-05T12:00:00Z"`（#196）。包括場次與名冊的 `startTime`、`endTime`、`lastPlayedAt`、trends 的 `time`、被退回成績的 `playedAt`／`reportedAt`、登入的 `expiresAt`，以及分析匯出的時間欄位。直接 `new Date(value)` 就是正確的時刻，**不要再自己補 `Z`**；顯示前轉成本地時間，直接印出來在台灣會早 8 小時。同格式的字串直接比字串就是實際先後，排序不用先轉 |
+| 沒有值的時間 | 一律是 `null`，不是空字串。未結束的場次 `endTime` 是 `null`，零場次的 `lastPlayedAt` 是 `null` |
 | 零場次的欄位 | `lastPlayedAt` 是 `null`；`stats` 是 `null` |
 | 空結果 | 集合端點回 `200` + 空陣列，**不是 404**（見各端點說明） |
 | 分頁 | 目前所有端點都沒有分頁 |
@@ -133,10 +133,10 @@ GET  /api/me/rejected-scores （帶 Authorization，§2.9）
 
 **Response 200**
 ```json
-{ "token": "…", "teacherId": 1, "teacherName": "吳老師", "school": "KMU", "expiresAt": "2026-09-29T09:00:00.123456Z", "expiresIn": 1800 }
+{ "token": "…", "teacherId": 1, "teacherName": "吳老師", "school": "KMU", "expiresAt": "2026-09-29T09:00:00Z", "expiresIn": 1800 }
 ```
 
-`expiresAt` 是伺服器時鐘的到期時間（ISO 8601，UTC，帶時區）；`expiresIn` 是剩餘秒數，登入時固定 `1800`。
+`expiresAt` 是伺服器時鐘的到期時間（格式同其他時間：ISO 8601 UTC，結尾帶 `Z`）；`expiresIn` 是剩餘秒數，登入時固定 `1800`。
 前端算自動登出時間請用**「收到回應時的 `Date.now()` + `expiresIn` × 1000」**，不要拿 `expiresAt` 直接跟裝置時鐘比：
 裝置時鐘快 N 分鐘，登入就會少 N 分鐘，快超過效期會一登入就被登出。只有舊後端沒有
 `expiresIn` 時才退回用 `expiresAt`。
@@ -157,7 +157,7 @@ GET  /api/me/rejected-scores （帶 Authorization，§2.9）
 
 **Response 200**
 ```json
-{ "token": "…", "studentKey": "G1_S01", "grade": "G1", "caseId": "S01", "school": "KMU", "expiresAt": "2026-09-29T09:00:00.123456Z", "expiresIn": 1800 }
+{ "token": "…", "studentKey": "G1_S01", "grade": "G1", "caseId": "S01", "school": "KMU", "expiresAt": "2026-09-29T09:00:00Z", "expiresIn": 1800 }
 ```
 
 `studentKey`／`school` 同樣是顯示用資訊。
@@ -166,7 +166,7 @@ GET  /api/me/rejected-scores （帶 Authorization，§2.9）
 
 - 帳號前後的空白會去掉。帳號只收 ASCII 英數字，含其他字元一律當成帳號不存在。
 - 帳號超過 64 字、密碼超過 256 字回 `422`。
-- 新登入會接手：同一個帳號原本在別處的 token 立刻失效（[ADR-0005](adr/0005-block-duplicate-login.md)）。
+- 新登入會接手：同一個帳號原本在別處的 token 立刻失效（[ADR-0005](../../docs/adr/0005-block-duplicate-login.md)）。
 
 **Response 401**：`{"detail":"帳號或密碼錯誤"}`（帳號不存在或密碼錯，不分辨；帳號不存在時後端
 也會跑一次同樣成本的密碼雜湊，回應時間不會透露帳號是否存在）。
@@ -201,7 +201,10 @@ GET  /api/me/rejected-scores （帶 Authorization，§2.9）
 **失敗**：任一位失敗時兩位都**不**接手，兩位原本在別處的登入都不受影響。依序核對，學生 1 失敗就不核對學生 2。
 狀態碼和 `detail` 同單人登入（`401`、`429`、`503`、`500`），多一個 `player` 欄位（`1` 或 `2`）說是哪一位，
 例如 `{"detail":"帳號或密碼錯誤","player":2}`。兩格填同一個帳號（大小寫不分）回 `400`
-`{"detail":"兩位學生要使用不同的帳號"}`（不核對密碼）。
+`{"detail":"兩位學生要使用不同的帳號"}`（不核對密碼）。兩位密碼都對、但不是同一個場域的學生回 `400`
+`{"detail":"兩位學生要是同一個場域"}`，沒有 `player`（#196；雙人成績也只收同場域的搭檔）。
+學生 2 密碼錯時，回應等於說出學生 1 的密碼是對的；這是刻意的取捨，見
+[ADR-0005](../../docs/adr/0005-block-duplicate-login.md) 文末的補記。
 `shared/api.js` 的 `loginStudentPair()` 包好了：成功回 `{students}`，`401` 回 `{wrongPlayer}`，
 其他失敗拋出的錯誤帶 `err.player`；`Home/app.js` 據此顯示「學生 2 帳號或密碼錯誤」「學生 1：…」。
 
@@ -216,7 +219,7 @@ GET  /api/me/rejected-scores （帶 Authorization，§2.9）
 
 **Response 200**（學生）
 ```json
-{ "role": "student", "school": "KMU", "expiresAt": "2026-09-29T09:00:00+00:00", "expiresIn": 1500, "grade": "G1", "caseId": "S01", "studentKey": "G1_S01" }
+{ "role": "student", "school": "KMU", "expiresAt": "2026-09-29T09:00:00Z", "expiresIn": 1500, "grade": "G1", "caseId": "S01", "studentKey": "G1_S01" }
 ```
 
 老師是 `"role": "teacher"`，另帶 `teacherId`、`teacherName`，沒有 `grade`／`caseId`／`studentKey`。
@@ -271,7 +274,7 @@ fetch(url, { headers: { Authorization: `Bearer ${token}` } })
       "caseId": "S01",
       "school": "KMU",
       "sessionCount": 12,
-      "lastPlayedAt": "2026-09-05 14:30:00"
+      "lastPlayedAt": "2026-09-05T14:30:00Z"
     },
     {
       "studentKey": "G1_S02",
@@ -334,8 +337,8 @@ fetch(url, { headers: { Authorization: `Bearer ${token}` } })
       "gameType": "DAT",
       "mode": "double",
       "currentDay": 7,
-      "startTime": "2026-09-08 14:00:00",
-      "endTime": "2026-09-08 14:06:00",
+      "startTime": "2026-09-08T14:00:00Z",
+      "endTime": "2026-09-08T14:06:00Z",
       "stats": { "correctCount": 20, "wrongCount": 2, "accuracy": 0.90, "duration": 176000, "stage": 6, "levelAccuracy": null, "avgReactionMs": null, "questionCount": null, "aimRatio": null, "focusMs": null }
     },
     {
@@ -343,8 +346,8 @@ fetch(url, { headers: { Authorization: `Bearer ${token}` } })
       "gameType": "DAT",
       "mode": "single",
       "currentDay": 5,
-      "startTime": "2026-09-05 12:00:00",
-      "endTime": "2026-09-05 12:06:00",
+      "startTime": "2026-09-05T12:00:00Z",
+      "endTime": "2026-09-05T12:06:00Z",
       "stats": {
         "correctCount": 18,
         "wrongCount": 3,
@@ -368,9 +371,9 @@ fetch(url, { headers: { Authorization: `Bearer ${token}` } })
       "gameType": "DAT",
       "mode": "single",
       "items": [
-        { "type": "correctCount", "stats": [ { "time": "2026-09-05 12:00:00", "value": 18 } ] },
-        { "type": "wrongCount",   "stats": [ { "time": "2026-09-05 12:00:00", "value": 3 } ] },
-        { "type": "accuracy",     "stats": [ { "time": "2026-09-05 12:00:00", "value": 0.85 } ] }
+        { "type": "correctCount", "stats": [ { "time": "2026-09-05T12:00:00Z", "value": 18 } ] },
+        { "type": "wrongCount",   "stats": [ { "time": "2026-09-05T12:00:00Z", "value": 3 } ] },
+        { "type": "accuracy",     "stats": [ { "time": "2026-09-05T12:00:00Z", "value": 0.85 } ] }
       ]
     },
     { "gameType": "DAT", "mode": "double", "items": [ "…同結構…" ] }
@@ -391,7 +394,7 @@ fetch(url, { headers: { Authorization: `Bearer ${token}` } })
 | `gameType` | string | `DAT` / `DCCS` / `EFT` / `IM` / `TGame` |
 | `mode` | string | `single` / `double` |
 | `currentDay` | int | 第幾個施測日（1–24，遊戲送上來的，不是後端算的） |
-| `startTime` / `endTime` | string | UTC；未結束時 `endTime` 為 `""` |
+| `startTime` / `endTime` | string \| null | ISO 8601 UTC，結尾帶 `Z`；未結束時 `endTime` 為 `null` |
 | `stats` | object \| **null** | 沒有對應成績列時為 `null`（例如場次剛開始就中斷） |
 | `stats.correctCount` / `stats.wrongCount` | int | 答對／答錯數 |
 | `stats.accuracy` | float | **0–1 的小數**（0.85 = 85%）。要顯示百分比自己 `×100` |
@@ -496,10 +499,10 @@ fetch(url, { headers: { Authorization: `Bearer ${token}` } })
       "mode": "single",
       "currentDay": 5,
       "stage": 6,
-      "playedAt": "2026-12-18 03:21:00",
+      "playedAt": "2026-12-18T03:21:00Z",
       "status": 400,
       "reason": "成績票無效",
-      "reportedAt": "2026-12-19 01:02:03"
+      "reportedAt": "2026-12-19T01:02:03Z"
     }
   ]
 }
@@ -547,7 +550,7 @@ fetch(url, { headers: { Authorization: `Bearer ${token}` } })
 
 ### 2.10 遊戲鎖：`POST /api/game-lock/acquire`、`/heartbeat`、`/release`（學生）
 
-同一個學生帳號、同一款遊戲，一次只能在一個分頁玩（[ADR-0006](adr/0006-game-lock.md)）。
+同一個學生帳號、同一款遊戲，一次只能在一個分頁玩（[ADR-0006](../../docs/adr/0006-game-lock.md)）。
 擋的是同一個 token 被兩個分頁拿去各自開同一款遊戲；擋「兩次登入」的是 ADR-0005。
 `shared/game-lock.js` 包好了：遊戲頁載入後取鎖，每 10 秒送心跳，離開或結算時放掉。
 
@@ -642,7 +645,7 @@ fetch(url, { headers: { Authorization: `Bearer ${token}` } })
 ### 2.13 `POST /api/service/asset-login`（伺服器對伺服器：素材平台核對老師帳號）
 
 素材平台自己有登入頁，老師輸入 WebGames 的帳號密碼後，由**素材平台的伺服器**呼叫這支核對。
-瀏覽器和這個 repo 的前端都不呼叫。決策見 [ADR-0007](adr/0007-asset-platform-teacher-login.md)。
+瀏覽器和這個 repo 的前端都不呼叫。決策見 [ADR-0007](../../docs/adr/0007-asset-platform-teacher-login.md)。
 
 **Request**：標頭 `X-Asset-Service-Key: <金鑰>`（伺服器端的環境變數 `ASSET_SERVICE_KEY`，至少 32 字）；
 本文同老師登入 `{ "account": "T001", "password": "..." }`。

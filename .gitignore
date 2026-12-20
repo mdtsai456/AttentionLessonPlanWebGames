@@ -12,10 +12,10 @@ student_login.json
 .vscode/
 # 不加結尾斜線：連到別處的 node_modules 符號連結也要擋（斜線只比對資料夾）。
 **/node_modules
-# Playwright 的測試結果與報告，任何資料夾都不進 repo（裡面有本機路徑）。
+# Playwright 的測試結果與報告（根目錄 playwright.config.mjs 的輸出），任何資料夾都不進 repo（裡面有本機路徑）。
 test-results/
 playwright-report/
-# DCCS 測試的操作截圖（DCCS/tests/helpers.mjs 的 screenshotPath）。
+# 賽道攔截測試的操作截圖（tests/dccs/helpers.mjs 的 screenshotPath）。
 .context/
 # import_roster.py 印出的帳號密碼（backend/README.md「收案前」）。明碼，不能進這個公開的 repo。
 *passwords*.csv

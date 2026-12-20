@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -15,8 +14,9 @@ class SessionItem(BaseModel):
     gameType: str
     mode: str  # "single" | "double"；取自 assessment_result.mode
     currentDay: int
+    # API 回傳的時間都是 ISO 8601 UTC、結尾帶 Z（converters.format_datetime）；沒有值是 None。
     startTime: str
-    endTime: str
+    endTime: str | None = None
 
 
 class GameStats(BaseModel):
@@ -171,10 +171,11 @@ class UnityGamePayload(BaseModel):
     endTime: int
     stats: list[UnityStat]
     mode: str = "single"
-    pairId: str | None = None
-    # 前端為每筆成績產生一次的 UUID；逾時後重送同一筆時沿用。後端用「學生身分 +
+    # 前端為每一局產生一次的 UUID；逾時後重送同一筆時沿用。後端用「學生身分 +
     # submissionId」推導場次 UUID（見 submission_session_id），重複寫入撞主鍵就當作
     # 已收過（見 create_session）。必填：沒帶的話每次送出都會多一列。
+    # 雙人局兩位玩家送同一個 submissionId，後端用它和兩位學生推導 pair_id（見 derive_pair_id）。
+    # 前端不再送 pairId（#196）；舊前端送了也會被忽略。
     submissionId: str
     # 這一局看到的素材圖（DAT／EFT，shared/assets-used.js 的快照，#154）。不在這裡驗證：
     # 格式不對只存 NULL，不能讓整筆成績被 422 退回。舊前端與暫存中的舊成績沒有這個欄位。
@@ -266,7 +267,7 @@ class TeacherLoginResponse(BaseModel):
     teacherId: int
     teacherName: str
     school: str
-    expiresAt: datetime
+    expiresAt: str  # ISO 8601 UTC、結尾帶 Z
     expiresIn: int  # 登入剩餘秒數；前端以本機收到回應的時間加上它計算到期，避開裝置時鐘誤差
 
 
@@ -276,7 +277,7 @@ class StudentLoginResponse(BaseModel):
     grade: str
     caseId: str
     school: str
-    expiresAt: datetime
+    expiresAt: str  # ISO 8601 UTC、結尾帶 Z
     expiresIn: int  # 登入剩餘秒數；前端以本機收到回應的時間加上它計算到期，避開裝置時鐘誤差
 
 
@@ -331,7 +332,7 @@ class AnalysisExport(BaseModel):
 
     probeId: str  # 老師帳號+統編，例 T001+02750963
     school: str
-    generatedAt: str  # UTC，ISO 8601
+    generatedAt: str  # ISO 8601 UTC、結尾帶 Z
     studentCount: int
     totalSessions: int
     students: list[AnalysisStudent] = Field(default_factory=list)

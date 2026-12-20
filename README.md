@@ -31,7 +31,7 @@
 ├── TGame/                     勇闖迷宮（單人、雙人、說明頁）
 ├── IM/                        指令出擊（只有單人）
 ├── backend/                   FastAPI，讀寫 MariaDB
-├── docs/                      審查截圖
+├── docs/                      ADR（為什麼這樣設計）、審查截圖
 ├── tools/                     產生 DCCS 關卡清單、勇闖迷宮測試
 └── tests/                     前端單元測試與瀏覽器測試
 ```
@@ -52,8 +52,8 @@
 | `TGame/` | 勇闖迷宮 | 單人 `single.html`、雙人 `double.html`、兩種模式共用的說明頁 `tutorial.html`。說明見 `TGame/README.md`。 |
 | `IM/` | 指令出擊 | 只有單人版 `single.html` 與說明頁 `tutorial.html`。說明見 `IM/README.md` |
 | `backend/` | — | 登入、成績、學生報告 API。說明見 `backend/README.md`。 |
-| `tools/` | — | `build_manifest.py` 依 `DCCS/` 的關卡表與素材產生 `manifest.json`。`tools/tgame-tests/` 是勇闖迷宮的瀏覽器測試。 |
-| `tests/` | — | 遊戲規則與全站登入、流程、存檔的自動化測試。說明見 `tests/README.md`。 |
+| `tools/` | — | `build_manifest.py` 依 `DCCS/` 的關卡表與素材產生 `manifest.json`。 |
+| `tests/` | — | 前端的自動化測試：單元測試、全站流程與各遊戲的瀏覽器測試，共用一個假後端。說明見 `tests/README.md`。 |
 
 選單代號、資料夾和成績代號一致：動物追擊令送 `DAT`，漂浮泡泡送 `EFT`，指令出擊送 `IM`。前端的遊戲清單只有 `shared/games.js` 一份。
 
@@ -79,16 +79,16 @@
 | 資料表與欄位 | [`backend/docs/database-schema.md`](backend/docs/database-schema.md) |
 | 資料庫帳號與權限、Railway 站帳號、備份與還原 | [`backend/README.md`](backend/README.md) |
 | 名詞：Session、pair、成績票、被退回的成績…… | [`backend/CONTEXT.md`](backend/CONTEXT.md) |
-| 為什麼這樣設計 | [`backend/docs/adr/`](backend/docs/adr/) |
+| 為什麼這樣設計 | [`docs/adr/`](docs/adr/) |
 | 給分析平台的匯出 | [`backend/docs/analysis-export.md`](backend/docs/analysis-export.md) |
 | 場域名錄怎麼維護 | [`backend/docs/school-directory.md`](backend/docs/school-directory.md) |
 | 前端共用模組 | [`shared/README.md`](shared/README.md) |
-| 各遊戲的玩法與實作 | 各遊戲資料夾的 README；賽道攔截另有 [`DCCS/SPEC.md`](DCCS/SPEC.md) |
+| 各遊戲的玩法、成績欄位與實作 | 各遊戲資料夾的 README；賽道攔截的遊戲規則另寫在 [`DCCS/SPEC.md`](DCCS/SPEC.md) |
 | 怎麼跑測試 | 下面的「測試」與各測試資料夾的 README |
 
 `unity-integration-guide.md` 是給 repo 以外的人看的，所以保留他們用得到的端點，並註明以哪份為準。
 
-ADR 的本文是寫下當時的紀錄，不跟著程式更新；被推翻的部分寫在各 ADR 文末的補記。已完成的計畫與規格（原本的 `backend/docs/superpowers/`、`docs/superpowers/`）和過期的進度快照（`backend/docs/next-steps.md`、`backend/docs/progress-2026-09-08.md`、`tests/EVALUATION.md`）在 #199 刪掉了，要查就看 git 歷史，例如 commit `6da0836`。
+ADR 的本文是寫下當時的紀錄，不跟著程式更新；被推翻的部分寫在各 ADR 文末的補記。已完成的計畫與規格（原本的 `backend/docs/superpowers/`、`docs/superpowers/`）和過期的進度快照（`backend/docs/next-steps.md`、`backend/docs/progress-2026-09-08.md`、`tests/EVALUATION.md`）在 #199 刪掉了，要查就看 git 歷史，例如 commit `6da0836`。`DCCS/SPEC.md` 也在 #199 只留下遊戲規則，原本的模組 API、`manifest.json` 格式與驗收條件刪掉了（程式、`DCCS/README.md` 與測試都已寫了），舊版見 commit `14a4a1b`。
 
 ## 本機啟動
 
@@ -139,7 +139,7 @@ python tools/build_manifest.py
 - 登入帳號與維運方式見 [`backend/README.md`](backend/README.md) 的「Railway 站登入帳號」。
 - 動物追擊令、漂浮泡泡的學生素材放在另一個服務：[素材平台](https://attentionlessonplan-production.up.railway.app/)（Railway 專案 `AttentionLessonPlan`，原始碼 `mdtsai456/AttentionLessonPlan`）。後端 `/api/assets/me` 用學生的登入帳號向它查，位址設在 `webgames` 服務的環境變數 `ASSET_API_BASE`，沒設就一律用內建圖片。
 - 上傳素材：老師打開素材平台，用老師平台的帳號密碼登入，從下拉選單選自己學校的學生。選單寫成「S017（G1_S01）」：前面是學生的**登入帳號**，括號裡是年級和個案編號，素材存在登入帳號底下。老師只看得到、只能上傳和刪除自己學校的學生；剛新增的學生要重新登入素材平台才會出現。維護者用素材平台自己的 `admin` 帳號，可以動所有學生。
-  - 素材平台把帳號密碼送到這裡的 `POST /api/service/asset-login` 核對，不會建立登入，所以不會把老師從老師平台踢出去；錯太多次和老師平台共用同一把鎖。兩個 Railway 專案的環境變數 `ASSET_SERVICE_KEY` 要設同一個值，見 [ADR 0007](backend/docs/adr/0007-asset-platform-teacher-login.md)。
+  - 素材平台把帳號密碼送到這裡的 `POST /api/service/asset-login` 核對，不會建立登入，所以不會把老師從老師平台踢出去；錯太多次和老師平台共用同一把鎖。兩個 Railway 專案的環境變數 `ASSET_SERVICE_KEY` 要設同一個值，見 [ADR 0007](docs/adr/0007-asset-platform-teacher-login.md)。
   - 誰在什麼時候上傳、刪除了哪張圖，記在素材平台的 `/data/audit.jsonl`；刪除的圖搬進 `/data/trash/`，可以手動還原。查看方式見素材平台的 README。
 
 ## 測試
@@ -148,9 +148,10 @@ python tools/build_manifest.py
 | --- | --- | --- |
 | 後端 API 與資料庫 | `backend/` | `uv run pytest -q`（須設定名稱以 `_test` 結尾的 `TEST_DB_NAME`） |
 | 前端 ESLint | 根目錄 | `npm ci && npm run lint`（規則與跨檔案的全域名稱在 `eslint.config.mjs`；新增 `window.WebGameXxx` 這類全域名稱時要一起加） |
-| 動物追擊令規則與流程 | `tests/` | `cd tests && npm install && npx playwright-core install chromium && npm test` |
-| 登入、選遊戲、存檔、老師平台 | `tests/frontend/` | `cd tests/frontend && npm install && npx playwright install chromium && npm test` |
-| 賽道攔截 | `DCCS/tests/` | `cd DCCS/tests && npm ci && npx playwright install chromium && npm test` |
-| 勇闖迷宮 | `tools/tgame-tests/` | `npm ci --prefix tools/tgame-tests && npm --prefix tools/tgame-tests test` |
+| 前端單元測試（共用程式、動物追擊令、賽道攔截） | `tests/unit/`、`tests/dccs/` | 在根目錄 `npm run test:unit` |
+| 登入、選遊戲、存檔、老師平台 | `tests/site/` | 在根目錄 `npx playwright test --project=site` |
+| 賽道攔截 | `tests/dccs/` | 在根目錄 `npx playwright test --project=dccs` |
+| 動物追擊令 | `tests/dat/` | 在根目錄 `npx playwright test --project=dat` |
+| 勇闖迷宮 | `tests/tgame/` | 在根目錄 `npx playwright test --project=tgame` |
 
-各套測試的環境變數與覆蓋範圍寫在對應 README，不在這份重複。
+瀏覽器測試全部用根目錄的 `package.json` 與 `playwright.config.mjs`，第一次先在根目錄 `npm ci && npx playwright install chromium`。環境變數、共用的假後端與 helpers 寫在 [`tests/README.md`](tests/README.md)，不在這份重複。

@@ -21,7 +21,7 @@
 
 共 6 關，第 3 關結束是中場。主題和單人讀同一份 `asset/主題資料.csv`，讀不到時同樣用預設題。
 
-兩人各送自己的成績，`mode` 為 `double`，並帶同一個 `pairId`（UUID v4，由 `WebGameApi.uuid()` 產生；區網 http 網址沒有 `crypto.randomUUID` 時改用 `getRandomValues`）讓後端配對；每次開新局（含重玩）換新。
+兩人各送自己的成績，`mode` 為 `double`，並帶同一個 `submissionId`（UUID v4，由 `WebGameApi.newSubmissionId()` 產生；區網 http 網址沒有 `crypto.randomUUID` 時改用 `getRandomValues`），後端用它和兩位學生推導 `pair_id` 配對兩筆（#196）；每次開新局（含重玩）換新。
 
 ## 後半（第 4～6 關）
 
@@ -31,7 +31,7 @@
 
 雙人：兩位玩家在各自的課次都已完成前半（各自有同課次、雙人的 stage 3 紀錄，且沒有 stage 4 以上）時，下次進遊戲直接從第 4 關開始，不出現中場畫面；只有一人完成就從第 1 關開始。兩人不必是同一組搭檔。判定在 `shared/second-half.js`（`startStage('TGame', …)`），先等這台電腦的待送成績補送完（最多 3 秒），再查報表；讀取失敗或查報表超過 5 秒一律從第 1 關開始。
 
-這一局換新的 `submissionId` 與 `pairId`，統計只算第 4～6 關。第 4、5 關中途離開兩人都不送，下次進來仍從第 4 關開始；打完第 6 關才各送一筆 stage 6，`levelAccuracy` 只有 3 個值（第 4、5、6 關）。打完後離開時 stage 6 的重送照舊。「再玩一次」是新的一局，從第 1 關開始。
+這一局換新的 `submissionId`，統計只算第 4～6 關。第 4、5 關中途離開兩人都不送，下次進來仍從第 4 關開始；打完第 6 關才各送一筆 stage 6，`levelAccuracy` 只有 3 個值（第 4、5、6 關）。打完後離開時 stage 6 的重送照舊。「再玩一次」是新的一局，從第 1 關開始。
 
 ## 題目
 
@@ -66,4 +66,4 @@ CSV 每一列是一個主題，分成正確項目與錯誤項目。畫面上的�
 | `asset/主題資料.csv` | 主題與正確／錯誤項目 |
 | `img/` | 場景與物品；`img/player1/` 是單人與雙人玩家 1 的角色，`img/player2/` 是雙人玩家 2 的角色 |
 
-瀏覽器回歸測試在 `tools/tgame-tests/`。
+瀏覽器測試在 [`tests/tgame/`](../tests/tgame/)，執行方式見 [`tests/README.md`](../tests/README.md)。

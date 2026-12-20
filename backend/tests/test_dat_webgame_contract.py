@@ -47,7 +47,7 @@ def write_calls(monkeypatch):
     return calls
 
 
-def webgame_payload(case_id="S03", mode="single", pair_id=None):
+def webgame_payload(case_id="S03", mode="single", submission_id=None):
     data = {
         "grade": "G1",
         "caseId": case_id,
@@ -56,7 +56,7 @@ def webgame_payload(case_id="S03", mode="single", pair_id=None):
         "startTime": 1782877200000,
         "endTime": 1782877560000,
         "mode": mode,
-        "submissionId": str(uuid4()),
+        "submissionId": submission_id or str(uuid4()),
         "stats": [
             {"apiname": "DAT_correct", "value": 27},
             {"apiname": "DAT_wrong", "value": 9},
@@ -70,8 +70,6 @@ def webgame_payload(case_id="S03", mode="single", pair_id=None):
             {"apiname": "DAT_focusMs", "value": 288000},
         ],
     }
-    if pair_id is not None:
-        data["pairId"] = pair_id
     return {"lessonId": "1140908_DAT", "data": data}
 
 
@@ -107,12 +105,13 @@ def test_dat_single_webgame_is_accepted_as_dat(write_calls):
 
 
 def test_dat_double_webgame_stores_each_player_with_shared_pair_id(write_calls):
-    pair_id = "6f1c8e2a-3b7d-4e11-9a52-0c9d7f2b1e44"
+    """雙人一局兩位共用一個 submissionId（#196），後端推導出同一個 pair_id。"""
+    submission_id = str(uuid4())
     with TestClient(main.app) as client:
         responses = [
             client.post(
                 "/api/sessions",
-                json=with_ticket(webgame_payload(case_id, "double", pair_id)),
+                json=with_ticket(webgame_payload(case_id, "double", submission_id)),
                 headers=bearer(case_id, partner),
             )
             for case_id, partner in (("S01", "S02"), ("S02", "S01"))
@@ -121,7 +120,8 @@ def test_dat_double_webgame_stores_each_player_with_shared_pair_id(write_calls):
     assert [response.status_code for response in responses] == [201, 201]
     assert len({response.json()["sessionId"] for response in responses}) == 2
     assert [call["case_id"] for call in write_calls] == ["S01", "S02"]
+    assert write_calls[0]["pair_id"] is not None
     for call in write_calls:
         assert call["mode"] == "double"
-        assert call["pair_id"] == pair_id
+        assert call["pair_id"] == write_calls[0]["pair_id"]
         assert_six_stage_dat_write(call)
