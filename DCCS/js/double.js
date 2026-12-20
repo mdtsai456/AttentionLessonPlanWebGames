@@ -3,9 +3,6 @@ import { AssetLoadError } from './core/assets.js';
 import { readLobbySession } from './lobby.js';
 import { readSessionSecondsOverride, markDebugSession } from './debugParams.js';
 
-const form =
-  document.getElementById('setup-form');
-
 const doubleGame =
   document.getElementById('double-game');
 
@@ -17,9 +14,6 @@ const sharedOverlay =
 
 const sharedLoading =
   document.getElementById('shared-loading');
-
-const sharedTitle =
-  document.getElementById('shared-title');
 
 const sharedLevel =
   document.getElementById('shared-level');
@@ -35,9 +29,6 @@ const sharedBreakLobby =
 
 const sharedError =
   document.getElementById('shared-error');
-
-const sharedPlayerInfo =
-  document.getElementById('shared-player-info');
 
 const sharedLevelBadge =
   document.getElementById('shared-level-badge');
@@ -60,7 +51,6 @@ sharedErrorRetry.addEventListener('click', () => window.location.reload());
 function showSharedScreen(target) {
   const screens = [
     sharedLoading,
-    sharedTitle,
     sharedLevel,
     sharedBreak,
     sharedError,
@@ -140,23 +130,12 @@ async function startSession(player1, player2, startLevel = 1) {
     const submissionId =
       window.WebGameApi.newSubmissionId();
 
-    form.hidden = true;
-    const setupShell = document.getElementById('setup-shell');
-    if (setupShell) setupShell.classList.add('is-hidden');
     finalResult.hidden = true;
     doubleGame.hidden = false;
 
     showSharedScreen(sharedLoading);
 
-    // 進入遊戲前，由 DCCS/tutorial.html 顯示操作說明。
-
-    if (sharedPlayerInfo) {
-      sharedPlayerInfo.textContent =
-        `玩家 1：${player1.caseId}　｜　` +
-        `玩家 2：${player2.caseId}`;
-    }
-
-    // 標題畫面在雙人版不會出現，所以兩側面板各自標出是哪位學生。
+    // 雙人版沒有標題畫面，所以兩側面板各自標出是哪位學生。
     for (const [playerNumber, player] of [[1, player1], [2, player2]]) {
       const label =
         document.getElementById(`player${playerNumber}-case`);
@@ -168,13 +147,12 @@ async function startSession(player1, player2, startLevel = 1) {
       }
     }
 
+    // 玩家已在教學頁（DCCS/tutorial.html）看過操作說明、選擇開始：兩側載入後直接顯示第 1 關提示。
     const playerPhases = {
       1: 'loading',
       2: 'loading',
     };
 
-    // 玩家已在教學頁選擇開始。兩側載入後，直接顯示第 1 關提示。
-    let bothPlayersReady = true;
     let continueLocked = false;
     let lobbyChosen = false;
 
@@ -316,20 +294,6 @@ async function startSession(player1, player2, startLevel = 1) {
         phase;
 
       if (
-        playerPhases[1] === 'title' &&
-        playerPhases[2] === 'title'
-      ) {
-        bothPlayersReady = true;
-        canContinueWithSpace = false;
-
-        showSharedScreen(
-          sharedTitle
-        );
-
-        return;
-      }
-
-      if (
         playerPhases[1] === 'continue-or-lobby' &&
         playerPhases[2] === 'continue-or-lobby'
       ) {
@@ -370,24 +334,6 @@ async function startSession(player1, player2, startLevel = 1) {
       }
     }
 
-    function blockEarlySpace(event) {
-      if (
-        event.code !== 'Space' ||
-        bothPlayersReady
-      ) {
-        return;
-      }
-
-      event.preventDefault();
-      event.stopImmediatePropagation();
-    }
-
-    window.addEventListener(
-      'keydown',
-      blockEarlySpace,
-      true
-    );
-
     function handleSharedSpaceDown(event) {
       if (event.code !== 'Space') {
         return;
@@ -400,16 +346,7 @@ async function startSession(player1, player2, startLevel = 1) {
 
       spaceDown = true;
 
-      if (!bothPlayersReady) {
-        return;
-      }
-
       event.preventDefault();
-
-      // 標題畫面由兩個遊戲實例自行接收同一個空白鍵。
-      if (!sharedTitle.hidden) {
-        return;
-      }
 
       if (
         !sharedLevel.hidden &&
@@ -481,12 +418,6 @@ async function startSession(player1, player2, startLevel = 1) {
     );
 
     function removeSharedEvents() {
-      window.removeEventListener(
-        'keydown',
-        blockEarlySpace,
-        true
-      );
-
       window.removeEventListener(
         'keydown',
         handleSharedSpaceDown
