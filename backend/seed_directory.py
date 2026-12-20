@@ -1,6 +1,5 @@
 """插入場域 school 與老師 teacher 的名錄資料。
 
-分工見 docs/superpowers/specs/2026-09-08-teacher-directory-login-design.md。
 seed.py 先清空遊戲資料，再插入可重現的模擬成績。
 seed_directory.py 以冪等操作補齊名錄，不清空既有資料。
 
