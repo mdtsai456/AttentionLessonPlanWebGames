@@ -97,9 +97,9 @@ test('登入後開新分頁直接進遊戲頁，不用重新登入', async ({ co
   await loginStudent(await context.newPage());
 
   const game = await context.newPage();
-  await game.goto('TGame_single/index.html');
+  await game.goto('TGame/single.html');
 
-  await expect(game).toHaveURL(/\/TGame_single\/index\.html$/);
+  await expect(game).toHaveURL(/\/TGame\/single\.html$/);
   await expectVisible(game);
 });
 
@@ -190,7 +190,7 @@ test('登出時遊戲中的分頁也回登入頁，不跳「確定離開」', as
   const first = await context.newPage();
   await loginStudent(first);
   const game = await context.newPage();
-  await game.goto('TGame_single/index.html');
+  await game.goto('TGame/single.html');
   await expectVisible(game);
 
   await logoutFromSelect(first);
