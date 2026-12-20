@@ -7,7 +7,7 @@ API（`POST /api/sessions`）送回中介平台。
   回報被退回的成績（`POST /api/sessions/rejections`）的欄位、狀態碼與規則以這份為準，本專案的網頁版遊戲也照這份送。
   登入等其他端點的欄位以 [`frontend-integration-guide.md`](frontend-integration-guide.md) 為準；
   完整端點清單以 [`backend-reference.md`](backend-reference.md) §1 為準。
-- 對應設計：[ADR-0008 成績開局票](adr/0008-score-ticket.md)
+- 對應設計：[ADR-0008 成績開局票](../../docs/adr/0008-score-ticket.md)
 - 契約狀態：**已在正式站生效**。Railway 的 `webgames` 服務在 `main` 合併後自動部署，學生 token、`submissionId`、
   成績開局票的規則都已在 `main`。還沒升級的 Unity build 送來的成績會被拒、不寫入（見 §4），Unity 要先升級再送。
 
@@ -230,7 +230,7 @@ string submissionId = System.Guid.NewGuid().ToString();   // 例："0b9a4c1e-5d2
 
 ### 3.6 成績開局票：開局先拿票，成績帶著它（單人、雙人都適用，必填）
 
-後端只收學生本人開局的成績（[ADR-0008](adr/0008-score-ticket.md)）。產生這一局的 `submissionId` 時，
+後端只收學生本人開局的成績（[ADR-0008](../../docs/adr/0008-score-ticket.md)）。產生這一局的 `submissionId` 時，
 用**這位學生的** token 拿一張票：
 
 ```

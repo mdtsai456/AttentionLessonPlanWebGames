@@ -7,7 +7,7 @@ MariaDB。12 張表：3 張「參照 / 名冊」+ 1 張「登入憑證」+ 1 張
   [`migrations/`](../migrations/) 的 SQL 改的；兩邊是否一致用 [`schema_diff.py`](../schema_diff.py) 查。
   見下方「改資料表結構」。
 - 2026-11-13：新增 `game_lock`（同帳號兩個分頁不能同時玩同一款遊戲），**已在測試庫與正式庫建立**。
-  見下方「2026-11-13：新增 `game_lock`」；決策脈絡見 [`adr/0006`](adr/0006-game-lock.md)。
+  見下方「2026-11-13：新增 `game_lock`」；決策脈絡見 [`adr/0006`](../../docs/adr/0006-game-lock.md)。
 - API 層的濃縮總覽（含端點）：[`backend-reference.md`](backend-reference.md)
 - 2026-12-20：`dccs_result` 的 7 個細項欄位開始寫入；其他四張 `*_result` 刪掉 35 個從來沒寫過的舊欄位（#195）。
   SQL 與上線順序見下方「2026-12-20：存 DCCS 細項、刪掉沒在用的欄位」。
@@ -21,8 +21,8 @@ MariaDB。12 張表：3 張「參照 / 名冊」+ 1 張「登入憑證」+ 1 張
   見下方「2026-09-29：五張 `*_result` 各加 5 欄」。
 - 2026-09-11：`teacher`/`student` 各加 `account`（全域唯一登入帳號）/
   `password_hash`；`student` 另加代理鍵 `student_id`；新增 `login_session`
-  （登入 token）。決策脈絡見 [`adr/0004`](adr/0004-teacher-student-password-login.md)。
-- 2026-09-09：`student.school` 加外鍵 `fk_student_school`（見 [`adr/0003`](adr/0003-student-school-foreign-key.md)）。
+  （登入 token）。決策脈絡見 [`adr/0004`](../../docs/adr/0004-teacher-student-password-login.md)。
+- 2026-09-09：`student.school` 加外鍵 `fk_student_school`（見 [`adr/0003`](../../docs/adr/0003-student-school-foreign-key.md)）。
 - 2026-09-08：`assessment_result` 加 `mode` / `pair_id`（單雙人版）；新增 `school` / `teacher`（選單登入）。
   這三項的細節見最下方「較早的結構變更」。
 - 2026-12-20：`pair_id` 改由後端推導（#196），欄位不變、沒有遷移。見 [`CONTEXT.md`](../CONTEXT.md) 的 pair。
@@ -167,7 +167,7 @@ erDiagram
 | `student` → `assessment_result` | 一位學生有多場遊玩紀錄。學生唯一鍵是 `(grade, case_id, school)` 三欄複合 —— **不同場域的 `G1_S03` 是不同的學生** |
 | `assessment_result` → 五張 `*_result` | 一場 = 一列 `assessment_result`（索引 + 共同欄位）+ 一列對應遊戲的細部表。`game_type` 決定掛哪張。刪 `assessment_result` 會連帶刪細部列（`ON DELETE CASCADE`） |
 | `student` → `rejected_score` | 被後端退回的成績的回報（#139）：誰、哪一款、為什麼，不含成績內容。學生被刪會連帶刪掉（`ON DELETE CASCADE`） |
-| `student` → `game_lock` | 同一位學生每款遊戲最多一列，記下正在玩的分頁（2026-11-13，見 [`adr/0006`](adr/0006-game-lock.md)）。學生被刪會連帶刪掉（`ON DELETE CASCADE`） |
+| `student` → `game_lock` | 同一位學生每款遊戲最多一列，記下正在玩的分頁（2026-11-13，見 [`adr/0006`](../../docs/adr/0006-game-lock.md)）。學生被刪會連帶刪掉（`ON DELETE CASCADE`） |
 | `teacher`／`student` → `login_session` | 帳密登入後發的 token（2026-09）。一筆 `login_session` 只填其中一組外鍵（`teacher_id` 或 `grade`+`case_id`+`school`），另一組全 NULL——MySQL/MariaDB 的複合外鍵只要有一欄 NULL 就不檢查該筆，所以兩種登入共用一張表不用拆開。登出時刪掉那一筆；帳號被刪會連帶清掉 token（`ON DELETE CASCADE`） |
 
 > `school → teacher → student` 是「大到小」的階層，三者靠 `school` 字串（`KMU`、`NTHU-01`…`07`）串起來。
@@ -333,7 +333,7 @@ railway ssh --project 4dd5ada5-d73e-4e52-ad1c-02b04945a52a --environment product
 ## 2026-11-13：新增 `game_lock`
 
 同一位學生在兩個分頁玩同一款遊戲時，只有先進入的那個分頁能繼續（見
-[`adr/0006`](adr/0006-game-lock.md)）。主鍵 `(grade, case_id, school, game_id)`：每位學生每款遊戲
+[`adr/0006`](../../docs/adr/0006-game-lock.md)）。主鍵 `(grade, case_id, school, game_id)`：每位學生每款遊戲
 最多一列；`lock_id` 是持有中分頁的隨機代碼，`heartbeat_at` 超過 30 秒沒更新就可被別的分頁接手。
 學生被刪除時一併刪除（`ON DELETE CASCADE`）。
 
@@ -347,7 +347,7 @@ railway ssh --project 4dd5ada5-d73e-4e52-ad1c-02b04945a52a --environment product
 ## 2026-09-11：帳密登入加的結構
 
 廠商改口，老師/學生都要帳號+密碼登入（原本是選單式免密碼），且老師只能查自己
-場域的學生。決策脈絡見 [`adr/0004`](adr/0004-teacher-student-password-login.md)。
+場域的學生。決策脈絡見 [`adr/0004`](../../docs/adr/0004-teacher-student-password-login.md)。
 
 ### `teacher`／`student` 各加 `password_hash`、`account`
 
@@ -399,7 +399,7 @@ ER 圖，關係見「關係說明」表。
 原本 `student.school` 只是一段自由字串，跟 `school` 表沒有資料庫層級的關聯，
 所以 ER 圖上 `school` 與 `student` 之間沒有連線、打錯場域字串也不會報錯（那位學生
 會從所有老師的清單裡消失）。2026-09-09 補上外鍵 `fk_student_school`（`ON UPDATE CASCADE`，定義見
-[`schema.sql`](../schema.sql)；決策見 [`adr/0003`](adr/0003-student-school-foreign-key.md)）。
+[`schema.sql`](../schema.sql)；決策見 [`adr/0003`](../../docs/adr/0003-student-school-foreign-key.md)）。
 
 影響：
 

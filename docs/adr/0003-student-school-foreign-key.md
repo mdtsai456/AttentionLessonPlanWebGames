@@ -13,7 +13,7 @@
 
 到 2026-09-09，情況變了：
 
-- 場域字串**定案**為 `KMU` / `NTHU-01`…`NTHU-07`（[docs/school-directory.md](../school-directory.md)），
+- 場域字串**定案**為 `KMU` / `NTHU-01`…`NTHU-07`（[docs/school-directory.md](../../backend/docs/school-directory.md)），
   三方共用的唯一真實來源。
 - 正式庫 `AttentionLessonPlan` 重建過，`student` 目前 **0 筆**，沒有舊的 `"測試場域"` 資料。
 - 測試庫 `_test` 的 18 筆學生，`school` 值全部落在已登記的 8 個場域內（查證無孤兒）。
@@ -70,5 +70,5 @@ ALTER TABLE student
 ## 補記（2026-12-20）
 
 上面的 `ALTER TABLE` 與「依新 `tests/schema.sql` 重建」是當時的做法。現在資料庫結構只有一份定義
-[`backend/schema.sql`](../../schema.sql)（#194 從 `tests/` 搬出來），`fk_student_school` 以它為準。
-之後改正式庫要在 `migrations/` 附遷移，步驟見 [`database-schema.md`](../database-schema.md)「改資料表結構」。
+[`backend/schema.sql`](../../backend/schema.sql)（#194 從 `tests/` 搬出來），`fk_student_school` 以它為準。
+之後改正式庫要在 `migrations/` 附遷移，步驟見 [`database-schema.md`](../../backend/docs/database-schema.md)「改資料表結構」。

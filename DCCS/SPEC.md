@@ -832,7 +832,7 @@ export function buildPayload({ lessonId, student, summary }) -> object
   被拒的在 `dccs_rejected_*`，送出逾時 15 秒，每次失敗各留一筆）。測試機上留下的舊暫存不搬、不補送。
 - 這一局的 `submissionId` 在 `mountDCCS` 開局時就用 `window.WebGameApi.newSubmissionId(student)`
   產生（UUID v4），同時在背景用這位學生的 token 拿這一局的成績開局票（#147，見
-  `backend/docs/adr/0008-score-ticket.md`）；中場第 3 關與打完的成績共用它。回應逾時但伺服器其實已寫入
+  `docs/adr/0008-score-ticket.md`）；中場第 3 關與打完的成績共用它。回應逾時但伺服器其實已寫入
   時，重送同一個 `submissionId` 由後端認出是同一筆，不會多一列。同一頁同一局已存好或正在送的關卡，
   `WebGameOutbox.submit` 不另送。
 - 票由 `WebGameOutbox.submit` 用 `WebGameApi.attachTicket` 放進本文最外層的 `ticket`；上面「回傳值只能包含
