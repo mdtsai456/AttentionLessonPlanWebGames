@@ -46,8 +46,6 @@ async function main() {
     startLevel,
     // ?seed=、?sessionSeconds= 只在本機開發時生效（debugParams.js）。
     seed: readSeedOverride(),
-    showTutorial: false,
-    autoStart: true,
     viewportAspect: null,
     ...(sessionSeconds !== null ? { sessionSeconds } : {}),
   });

@@ -9,59 +9,6 @@ import { createStats } from './game/stats.js';
 import { buildPayload } from './net/client.js';
 import { createOverlays } from './ui/overlays.js';
 
-/**
- * 單頁操作說明。依 SPEC 1.4，不顯示答題規則。
- *
- * @param {object} manifest
- * @param {string} assetBase manifest 相對路徑的基準網址
- * @returns {object} 傳給 overlays.showTutorial 的內容
- */
-export function buildTutorialContent(manifest, assetBase) {
-  const toSrc = (item) =>
-    new URL(item.src, assetBase).href;
-
-  const shapes =
-    Array.isArray(manifest.shapes)
-      ? manifest.shapes.slice(0, 3).map((item) => ({
-          src: toSrc(item),
-          framed: true,
-        }))
-      : [];
-
-  const firstCategory =
-    Array.isArray(manifest.categories) && manifest.categories.length > 0
-      ? manifest.categories[0]
-      : null;
-
-  const objects =
-    firstCategory && Array.isArray(firstCategory.images)
-      ? firstCategory.images.slice(0, 3).map((item) => ({
-          src: toSrc(item),
-        }))
-      : [];
-
-  return {
-    title: '先學會怎麼操作',
-    lead: '遊戲裡有上、下兩排選項，請用不同的按鍵轉動它們。',
-    rows: [
-      {
-        label: '控制上排',
-        keys: ['←', 'A'],
-        note: '每按一下，上排會轉動一格。',
-        images: shapes,
-      },
-      {
-        label: '控制下排',
-        keys: ['→', 'D'],
-        note: '每按一下，下排會轉動一格。',
-        images: objects,
-      },
-    ],
-    answer: '物件通過兩排選項時，停在正中間的圖案，就是你的答案。',
-    reassurance: '別緊張，答錯不扣分，遊戲也不會重來。',
-  };
-}
-
 export const DCCS_DEFAULT_BINDINGS = {
   rotateShape: ['ArrowLeft', 'KeyA'],
   rotateObject: ['ArrowRight', 'KeyD'],
@@ -182,11 +129,6 @@ export function mountDCCS(options) {
       () => 1
     );
   let startLevel = 1;
-
-  const autoStart = !!opts.autoStart;
-
-  const showTutorial =
-    opts.showTutorial !== false;
 
   const showResultScreen =
     opts.showResultScreen !== false;
@@ -632,21 +574,6 @@ export function mountDCCS(options) {
       sessionId =
         `${Date.now().toString(36)}-` +
         `${Math.floor(rng() * 1e9).toString(36)}`;
-
-      const tutorialStartsSession =
-        showTutorial && !autoStart;
-
-      if (tutorialStartsSession) {
-        emitPhase('tutorial');
-
-        await overlays.showTutorial(
-          buildTutorialContent(manifest, assetBase)
-        );
-
-        if (destroyed) {
-          return;
-        }
-      }
 
       let levelPromptActive = false;
       let completedLevel = 0;
