@@ -1182,12 +1182,9 @@ payload 的欄位與型別要求見 4.13；遊戲端須完整輸出全部 12 筆
 - 本遊戲是 `/app/DCCS_single/index.html`，雙人版是 `/app/DCCS_double/index.html`；
   登入頁 `/app/Home/index.html`，選遊戲頁 `/app/Select/index.html`，共用腳本在
   `/app/shared/`。
-- 舊網址由 `_LEGACY_REDIRECTS` 以 307 轉到現行頁，轉址優先於靜態掛載：
-  `/app`、`/app/`、`/app/index.html` → 登入頁；`/app/games.html` → 選遊戲頁；
-  `/app/dccs/`、`/app/dccs/index.html` → `/app/DCCS_single/index.html`；
-  `/app/dccs/double.html` → `/app/DCCS_double/index.html`。
-- 掛載點都在 `/app/` 底下，**不得改掛在 `/`**：那會遮蔽 `/api/*`、`/health`、
-  `/demo`，也會跟日後新增的 API 路由相撞。
+- 舊網址（`/app/dccs/` 等）不再轉址，一律 404；後端的 `/` 以 307 轉到登入頁（#198）。
+- 掛載點都在 `/app/` 底下，**不得改掛在 `/`**：那會遮蔽 `/api/*`、`/health`，
+  也會跟日後新增的 API 路由相撞。
 - **只掛白名單裡的資料夾**，不掛 repo 根目錄、`backend/`、`.env`、`tests/`、
   `tools/`；白名單本來就比「伺服整個 repo 再擋掉 backend/」可靠。資料夾不存在就
   略過，只部署 `backend/` 時照樣能啟動。新增頁面資料夾要加進 `_SITE_DIRECTORIES`。
