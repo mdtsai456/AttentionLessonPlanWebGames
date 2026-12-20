@@ -1,7 +1,7 @@
 // 漂浮泡泡、指令出擊離開時的存檔：送失敗或後端 10 秒沒回應要出現「成績還沒存好」，
 // 可以再試一次（同一個 submissionId）或放棄離開；不能卡在按鈕停用的畫面，也不能默默丟掉成績。
 // 勇闖迷宮的同一組情境在 tools/tgame-tests/suite.mjs。
-/* global passStage, state -- IM_single/app.js 的頂層變數與函式，在 page.evaluate 裡讀 */
+/* global passStage, state -- IM/app.js 的頂層變數與函式，在 page.evaluate 裡讀 */
 import { test, expect } from '@playwright/test';
 import { DOUBLE, STUDENT, loginAs, recordWrites } from './helpers.mjs';
 
@@ -47,7 +47,7 @@ async function openEft(page, mode) {
   const control = await controlSaves(page, mode);
   await loginAs(page, STUDENT);
   await page.clock.install();
-  await page.goto('EFT_single/EFT_single.html');
+  await page.goto('EFT/single.html');
   await expect(page.locator('#bubble-field .bubble')).toHaveCount(3);
   return { writes, control };
 }
@@ -69,7 +69,7 @@ test('EFT 單人：離開時存檔失敗會提示，再試一次成功才回選�
 
   await confirmLeave(page);
   await expect(failedDialog(page)).toBeVisible();
-  expect(page.url()).toContain('EFT_single');
+  expect(page.url()).toContain('EFT/single.html');
   expect(await page.evaluate(() => window.WebGameRuntime.paused)).toBe(true);
   expect(control.attempts).toHaveLength(2);
 
@@ -166,7 +166,7 @@ test('EFT 雙人：離開時兩人存檔失敗會提示，再試一次成功才�
   const control = await controlSaves(page, 'fail');
   await loginAs(page, DOUBLE);
   await page.clock.install();
-  await page.goto('EFT_double/EFT_double.html');
+  await page.goto('EFT/double.html');
   await expect(page.locator('.player-1 [data-ui="bubble-field"] .bubble')).toHaveCount(3);
   await expect(page.locator('.player-2 [data-ui="bubble-field"] .bubble')).toHaveCount(3);
   for (let stage = 1; stage <= 3; stage++) {
@@ -178,7 +178,7 @@ test('EFT 雙人：離開時兩人存檔失敗會提示，再試一次成功才�
 
   await page.click('#mid-lobby');
   await expect(failedDialog(page)).toBeVisible();
-  expect(page.url()).toContain('EFT_double');
+  expect(page.url()).toContain('EFT/double.html');
 
   control.mode = 'ok';
   await retryButton(page).click();
@@ -196,7 +196,7 @@ async function openIm(page, mode) {
   const writes = await recordWrites(page);
   const control = await controlSaves(page, mode);
   await loginAs(page, STUDENT);
-  await page.goto('IM_single/index.html');
+  await page.goto('IM/single.html');
   await page.waitForFunction(() => typeof state !== 'undefined' && state.task && state.rooms.length);
   return { writes, control };
 }
@@ -221,7 +221,7 @@ test('IM：離開時存檔失敗會提示，再試一次成功才回選遊戲頁
 
   await confirmLeave(page);
   await expect(failedDialog(page)).toBeVisible();
-  expect(page.url()).toContain('IM_single');
+  expect(page.url()).toContain('IM/single.html');
 
   control.mode = 'ok';
   await retryButton(page).click();

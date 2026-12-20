@@ -68,7 +68,7 @@ test('抄來的票換一局不能用', async ({ page }) => {
 /** 漂浮泡泡單人打到中場（第 3 關存檔）。要先 loginAs。afterStart：開局（第 1 關出現泡泡）之後要做的事。 */
 async function playEftToMidBreak(page, { afterStart } = {}) {
   await page.clock.install();
-  await page.goto('EFT_single/EFT_single.html');
+  await page.goto('EFT/single.html');
   await waitForPageScripts(page);
   await expect(page.locator('#bubble-field .bubble')).toHaveCount(3);
   if (afterStart) await afterStart();
