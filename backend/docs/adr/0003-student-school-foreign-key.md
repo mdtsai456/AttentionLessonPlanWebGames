@@ -4,7 +4,7 @@
 
 ## 脈絡
 
-選單式登入（[spec](../superpowers/specs/2026-09-08-teacher-directory-login-design.md)）當初
+選單式登入（[spec](https://github.com/mdtsai456/AttentionLessonPlanWebGames/blob/6da0836dbbd92709d5c43af6f58cffd754577386/backend/docs/superpowers/specs/2026-09-08-teacher-directory-login-design.md)）當初
 **刻意不在 `student.school` 上加外鍵**，把 `school` 表當「軟性名單」，並把收緊成硬約束
 列為「日後的獨立決定」。當時的兩個顧慮：
 
@@ -66,3 +66,9 @@ ALTER TABLE student
 2. 對 `AttentionLessonPlan` 執行上面的 `ALTER TABLE`（`student` 為空，秒完成）。
 3. `_test` 庫 DROP + 依新 `tests/schema.sql` 重建，或同樣跑一次 `ALTER`。
 4. `uv run pytest` 全綠。
+
+## 補記（2026-12-20）
+
+上面的 `ALTER TABLE` 與「依新 `tests/schema.sql` 重建」是當時的做法。現在資料庫結構只有一份定義
+[`backend/schema.sql`](../../schema.sql)（#194 從 `tests/` 搬出來），`fk_student_school` 以它為準。
+之後改正式庫要在 `migrations/` 附遷移，步驟見 [`database-schema.md`](../database-schema.md)「改資料表結構」。

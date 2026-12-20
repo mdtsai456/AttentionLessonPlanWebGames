@@ -166,5 +166,3 @@ uv run --with fastapi --with httpx --with pytest pytest tests/unit/test_dat_loca
 ```
 
 涵蓋 `levelAccuracy` 字串、同源 `/app/` 前端、轉送登入，以及 `submissionId` 冪等（同一位學生重送回同一個 sessionId、不同學生各一列、格式錯誤 422）。
-
-評估依據及未驗證範圍見 [EVALUATION.md](EVALUATION.md)。
