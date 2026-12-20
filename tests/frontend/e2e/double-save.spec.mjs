@@ -15,7 +15,7 @@ for (const name of ['DAT', 'EFT', 'TGame', 'DCCS']) {
       await page.evaluate(async () => {
         // 用頁面實際載入的 double.js 網址，才會拿到同一個模組實例；
         // 網址不同會另外載入一份從未開局的 players。
-        const { players } = await import(document.querySelector('script[type="module"][src*="DAT/double.js"]').src);
+        const { players } = await import(document.querySelector('script[type="module"][src="double.js"]').src);
         await Promise.all(players.map((player) => player.saveRun(3)));
       });
     } else if (name === 'EFT') {

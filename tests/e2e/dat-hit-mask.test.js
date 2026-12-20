@@ -89,7 +89,7 @@ describe('命中遮罩跟著目前的動物圖', () => {
       const session = await openGame(browser, server.origin, { game, realAim: true, routeOverride });
       const imageSelector = game === 'single' ? '#animal-image' : '.player-1 [data-ui="animal-image"]';
       try {
-        const points = await findPoints(session.page, `/DAT_${game}/assets/animals/bird.png`);
+        const points = await findPoints(session.page, '/DAT/assets/animals/bird.png');
         assert.ok(points.rabbitOnly, '找得到兔子遮罩有、鳥透明的檢查點');
         assert.ok(points.birdOnly, '找得到鳥不透明、兔子遮罩沒有的檢查點');
 
@@ -128,7 +128,7 @@ describe('命中遮罩跟著目前的動物圖', () => {
         assert.equal(await hitAt(center), true);
 
         // 沒有 CORS 標頭的跨來源圖：仍要顯示（不可退回備援圖），命中只用中央圓
-        const noCorsBird = `${noCorsServer.origin}/DAT_${game}/assets/animals/bird.png`;
+        const noCorsBird = `${noCorsServer.origin}/DAT/assets/animals/bird.png`;
         assert.equal(await setImage(session.page, imageSelector, noCorsBird), noCorsBird, '沒有 CORS 的圖片仍顯示原圖');
         assert.equal(await hitAt(points.rabbitOnly), false, '讀不到透明度的上傳圖不可退回兔子遮罩');
         assert.equal(await hitAt(points.birdOnly), false, '讀不到透明度時只用中央圓');
