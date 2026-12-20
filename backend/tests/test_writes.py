@@ -303,6 +303,10 @@ class RecordingConnection:
         self.statements.append((" ".join(sql.split()), list(params)))
         return 1
 
+    def fetchone(self) -> None:
+        # upgrade_session_stats 先查已存那一場的遊戲；查無資料就照常更新。
+        return None
+
     def commit(self) -> None:
         pass
 
@@ -346,7 +350,7 @@ def test_upgrade_keeps_stored_assets_when_new_value_is_missing(recording_connect
         "11111111-1111-4111-8111-111111111111", "G1", "S03", SCHOOL, "EFT", END, {**STATS, "stage": 6}
     )
 
-    sql, params = recording_connection.statements[0]
+    sql, params = recording_connection.statements[1]
     assert "r.assets_used = COALESCE(%s, r.assets_used)" in sql
     assert None in params
 
@@ -356,7 +360,7 @@ def test_upgrade_leaves_assets_used_out_for_other_games(recording_connection):
         "11111111-1111-4111-8111-111111111111", "G1", "S03", SCHOOL, "DCCS", END, {**STATS, "stage": 6}
     )
 
-    sql, _ = recording_connection.statements[0]
+    sql, _ = recording_connection.statements[1]
     assert "assets_used" not in sql
 
 
@@ -391,7 +395,7 @@ def test_upgrade_updates_receipt_and_fills_missing_ticket_time(recording_connect
         {**STATS, "stage": 6}, receipt=RECEIPT,
     )
 
-    sql, params = recording_connection.statements[0]
+    sql, params = recording_connection.statements[1]
     assert "a.received_at = COALESCE(%s, a.received_at)" in sql
     assert "a.clock_correction_seconds = COALESCE(%s, a.clock_correction_seconds)" in sql
     assert "a.ticket_issued_at = COALESCE(a.ticket_issued_at, %s)" in sql

@@ -87,14 +87,17 @@ def export_records(probe_id: str, request: Request, response: Response) -> Analy
         )
         raise
 
-    teacher = queries.fetch_teacher_by_account(account)
-    if teacher is None:
-        access_log.warning("拒絕：查無老師 ip=%s account=%s", _caller(request), account)
-        raise _hidden()
-    school = teacher["school"]
-    roster = queries.fetch_students(school)
-    rows = queries.fetch_school_session_rows(school)
-    grouped = group_by_student(rows, queries.fetch_stats_for_rows(rows))
+    # 整份匯出在同一個快照裡讀：名冊、場次與各關統計是同一個時間點的資料（#192）。
+    with queries.read_snapshot() as snapshot:
+        teacher = queries.fetch_teacher_by_account(account, connection=snapshot)
+        if teacher is None:
+            access_log.warning("拒絕：查無老師 ip=%s account=%s", _caller(request), account)
+            raise _hidden()
+        school = teacher["school"]
+        roster = queries.fetch_students(school, connection=snapshot)
+        rows = queries.fetch_school_session_rows(school, connection=snapshot)
+        stats_by_uuid = queries.fetch_stats_for_rows(rows, connection=snapshot)
+    grouped = group_by_student(rows, stats_by_uuid)
 
     # 名冊在前（含沒玩過的）；有場次但不在名冊的學生接在後面，不讓資料無聲消失。
     keys = [(s["grade"], s["case_id"]) for s in roster]

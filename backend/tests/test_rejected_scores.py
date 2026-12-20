@@ -38,7 +38,7 @@ def report_body(**overrides):
 
 SESSIONS = {
     "student": {"subject_type": "student", "grade": "G1", "case_id": "S03", "school": "測試場域"},
-    "teacher": {"subject_type": "teacher", "teacher_id": 7, "teacher_name": "吳老師", "school": "測試場域"},
+    "teacher": {"subject_type": "teacher", "teacher_id": 7, "teacher_name": "吳老師", "teacher_school": "測試場域"},
 }
 
 
@@ -49,9 +49,6 @@ def api(monkeypatch):
         return {**row, "expires_at": datetime.now(timezone.utc) + timedelta(hours=1)} if row else None
 
     monkeypatch.setattr(queries, "fetch_login_session", fetch_login_session)
-    monkeypatch.setattr(queries, "fetch_teacher", lambda teacher_id: {
-        "teacher_id": 7, "name": "吳老師", "school": "測試場域",
-    } if teacher_id == 7 else None)
     monkeypatch.setattr(queries, "count_open_rejected_scores", lambda *args: 0)
     with TestClient(main.app) as client:
         yield client

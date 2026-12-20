@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 import pymysql
 import pytest
 
+import queries
 import writes
 from auth import SESSION_IDLE_TIMEOUT, SESSION_MAX_LIFETIME, TOKEN_TTL, token_digest
 
@@ -135,6 +136,24 @@ def test_back_to_back_heartbeats_both_succeed(client, db, login_as_student):
 
     assert first.status_code == 200
     assert second.status_code == 200
+
+
+def test_heartbeat_reads_the_login_only_once(client, login_as_student, monkeypatch):
+    """延長時直接拿到新的到期時間，不再另外查一次登入（#192）；那一次是驗證身分的。"""
+    _, headers = login_as_student()
+    real_fetch = queries.fetch_login_session
+    calls = []
+
+    def counting_fetch(token):
+        calls.append(token)
+        return real_fetch(token)
+
+    monkeypatch.setattr(queries, "fetch_login_session", counting_fetch)
+
+    response = client.post("/api/auth/heartbeat", headers=headers)
+
+    assert response.status_code == 200
+    assert len(calls) == 1
 
 
 def test_heartbeat_after_eight_hours_ends_login(client, db, login_as_student):

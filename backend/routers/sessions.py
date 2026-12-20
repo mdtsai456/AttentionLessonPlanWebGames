@@ -12,7 +12,6 @@ from uuid import UUID, uuid5
 import pymysql
 from fastapi import APIRouter, Depends, Header, HTTPException
 
-import queries
 import score_ticket
 import writes
 from assets_used import normalize_assets_used
@@ -70,10 +69,6 @@ UNITY_CORE_STATS = (
 
 class OutOfRangeError(ValueError):
     """數值是數字，但超出這個欄位可能出現的範圍。"""
-
-
-class TooManySessionsError(Exception):
-    """同一位學生同一天同一款遊戲的場次已達上限。"""
 
 
 def shift_future_times(
@@ -310,13 +305,8 @@ def persist_unity_session(payload: UnityGameDataRequest) -> SessionAcceptRespons
             "慢" if correction > timedelta(0) else "快", abs(correction).total_seconds(),
             derived_session_id, data.school, data.grade, data.caseId,
         )
-    session_count, already_stored = queries.count_day_game_sessions(
-        data.grade, data.caseId, data.school, data.currentDay, db_game_type, derived_session_id
-    )
-    # 已寫入的那一場重送或由第 3 關更新為第 6 關，不算新的一場。
-    if not already_stored and session_count >= MAX_SESSIONS_PER_DAY_GAME:
-        raise TooManySessionsError
     try:
+        # 場次上限在寫入的同一個交易裡檢查（#192）；已寫入的那一場重送或由第 3 關更新為第 6 關，不算新的一場。
         session_id = writes.insert_session_with_stats(
             session_id=derived_session_id,
             grade=data.grade,
@@ -330,12 +320,14 @@ def persist_unity_session(payload: UnityGameDataRequest) -> SessionAcceptRespons
             mode=mode,
             pair_id=pair_id,
             receipt=receipt,
+            day_limit=MAX_SESSIONS_PER_DAY_GAME,
         )
     except pymysql.IntegrityError as exc:
         if not (exc.args and exc.args[0] == 1062):
             raise
-        # 場次 UUID 由學生身分 + submissionId 推導，撞到的一定是這位學生同一場已寫入的列：
+        # 場次 UUID 由學生身分 + submissionId 推導，撞到的是這位學生同一個 submissionId 已寫入的列：
         # 中場先送的第 3 關（現在送來第 6 關就更新），或回應逾時後重送的同一筆（不動）。
+        # UUID 不含遊戲：那一列是另一款遊戲時，upgrade_session_stats 丟 SubmissionGameMismatch（#192）。
         upgraded = writes.upgrade_session_stats(
             session_id=derived_session_id,
             grade=data.grade,
@@ -386,9 +378,18 @@ def create_session(
             exc, data.school, data.grade, data.caseId, data.submissionId,
         )
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except TooManySessionsError as exc:
+    except writes.DayLimitReached as exc:
         # 用 409 而不是 429：DCCS 補送佇列把 429 當成暫時失敗，會一直重送並卡住後面的成績。
         raise HTTPException(status_code=409, detail="這一天這款遊戲的場次已達上限") from exc
+    except writes.SubmissionGameMismatch as exc:
+        # 409：前端（shared/score-outbox.js、DCCS 的 client.js）把它當成永久拒絕，移到被退回清單，不會重送。
+        logger.warning(
+            "submissionId 已用在另一款遊戲，拒收：lessonId=%s school=%s grade=%s caseId=%s submissionId=%s",
+            payload.lessonId, data.school, data.grade, data.caseId, data.submissionId,
+        )
+        raise HTTPException(
+            status_code=409, detail="這個 submissionId 已經用在另一款遊戲的成績"
+        ) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except pymysql.IntegrityError as exc:
