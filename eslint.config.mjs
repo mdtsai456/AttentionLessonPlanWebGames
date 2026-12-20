@@ -26,8 +26,6 @@ const pageGlobals = {
   WebGameOutbox: 'readonly',
   // shared/second-half.js
   WebGameSecondHalf: 'readonly',
-  // shared/session-timeout.js
-  WebGameSession: 'readonly',
   // shared/image-wait.js
   WebGameImageWait: 'readonly',
   // shared/audio.js
@@ -47,8 +45,9 @@ const pageGlobals = {
   showStageClear: 'readonly',
   // shared/fireworks.js
   showFireworks: 'readonly',
-  // shared/dat-assets.js、shared/dat-save.js
+  // shared/dat-assets.js、shared/dat-questions.js、shared/dat-save.js
   DatAssets: 'readonly',
+  DatQuestions: 'readonly',
   DatSave: 'readonly',
   // DAT_*/assets/animals/rabbit-hit-mask.js（頂層 const，不在 window 上）
   RABBIT_HIT_MASK: 'readonly',

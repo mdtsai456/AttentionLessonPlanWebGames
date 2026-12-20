@@ -1,6 +1,6 @@
-"""POST /api/auth/heartbeat 的測試資料庫測試：驗證真的 SQL。
+"""POST /api/auth/heartbeat 的測試資料庫測試：驗證真的 SQL 與端點的判斷。
 
-需要 TEST_DB_NAME（見 conftest.py）；沒設定時整份略過。
+需要 TEST_DB_NAME（見 conftest.py）；沒設定時，除了規則常數以外整份略過。
 規則：延到「現在 + 30 分鐘」、不超過「登入後 8 小時」、不縮短、已過期不復活。
 """
 
@@ -8,6 +8,11 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
+import pymysql
+import pytest
+
+import queries
+import writes
 from auth import SESSION_IDLE_TIMEOUT, SESSION_MAX_LIFETIME, TOKEN_TTL, token_digest
 
 # 測試執行與資料庫 datetime 秒數截斷的誤差。
@@ -41,6 +46,11 @@ def set_times(db, headers: dict, *, created_at: datetime, expires_at: datetime) 
 
 def assert_close(actual: datetime, expected: datetime) -> None:
     assert abs(actual - expected) <= TOLERANCE, f"{actual} != {expected}"
+
+
+def test_idle_timeout_is_30_minutes_and_cap_is_8_hours():
+    assert SESSION_IDLE_TIMEOUT == timedelta(minutes=30)
+    assert SESSION_MAX_LIFETIME == timedelta(hours=8)
 
 
 # 登入時寫入的 created_at
@@ -126,6 +136,24 @@ def test_back_to_back_heartbeats_both_succeed(client, db, login_as_student):
 
     assert first.status_code == 200
     assert second.status_code == 200
+
+
+def test_heartbeat_reads_the_login_only_once(client, login_as_student, monkeypatch):
+    """延長時直接拿到新的到期時間，不再另外查一次登入（#192）；那一次是驗證身分的。"""
+    _, headers = login_as_student()
+    real_fetch = queries.fetch_login_session
+    calls = []
+
+    def counting_fetch(token):
+        calls.append(token)
+        return real_fetch(token)
+
+    monkeypatch.setattr(queries, "fetch_login_session", counting_fetch)
+
+    response = client.post("/api/auth/heartbeat", headers=headers)
+
+    assert response.status_code == 200
+    assert len(calls) == 1
 
 
 def test_heartbeat_after_eight_hours_ends_login(client, db, login_as_student):
@@ -214,3 +242,57 @@ def test_logged_out_token_cannot_heartbeat(client, db, login_as_student):
     response = client.post("/api/auth/heartbeat", headers=headers)
 
     assert response.status_code == 401
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [{}, {"Authorization": "Basic tok"}, {"Authorization": "Bearer not-a-real-token"}],
+    ids=["沒有 token", "不是 Bearer", "查無 token"],
+)
+def test_heartbeat_without_valid_token_is_rejected(client, headers):
+    response = client.post("/api/auth/heartbeat", headers=headers)
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "請重新登入"}
+
+
+def test_deleted_teacher_cannot_heartbeat(client, db, login_as_teacher):
+    teacher_id, headers = login_as_teacher()
+    db.execute("DELETE FROM teacher WHERE teacher_id = %s", [teacher_id])
+
+    assert client.post("/api/auth/heartbeat", headers=headers).status_code == 401
+
+
+def test_get_method_is_not_allowed(client, login_as_student):
+    """heartbeat 會改資料，只接受 POST。"""
+    _, headers = login_as_student()
+
+    assert client.get("/api/auth/heartbeat", headers=headers).status_code == 405
+
+
+# 回應
+
+
+def test_heartbeat_response_is_not_cached(client, login_as_student):
+    _, headers = login_as_student()
+
+    response = client.post("/api/auth/heartbeat", headers=headers)
+
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
+
+
+def test_database_error_returns_generic_500(client, login_as_student, monkeypatch):
+    """不把 PyMySQL 的錯誤訊息（可能含主機、帳號）回給前端。"""
+    _, headers = login_as_student()
+
+    def broken(*args):
+        raise pymysql.OperationalError(2003, "secret-host user=game_writer")
+
+    monkeypatch.setattr(writes, "extend_login_session", broken)
+
+    response = client.post("/api/auth/heartbeat", headers=headers)
+
+    assert response.status_code == 500
+    assert response.json() == {"detail": "資料庫查詢失敗"}
+    assert "secret-host" not in response.text

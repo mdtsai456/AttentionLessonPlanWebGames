@@ -2,7 +2,7 @@
 // 曾發生：心跳請求用 nativeSetTimeout 設逾時、卻用 clearTimeout 清除，原生計時器編號與 game-runtime
 // 的排程編號重疊，誤刪其中一位玩家的 requestAnimationFrame，那一側停在「剩餘 60 秒」、按鍵也沒反應。
 import { test, expect } from '@playwright/test';
-import { DOUBLE, loginAs, recordWrites, mockReport, firstHalfRecord } from './helpers.mjs';
+import { DOUBLE, STUDENT_KEY, PARTNER_KEY, loginAs, recordWrites, mockReport, firstHalfRecord } from './helpers.mjs';
 
 const canvases = (page) => page.evaluate(() =>
   ['player1-game', 'player2-game'].map((id) => document.querySelector(`#${id} canvas`).toDataURL()));
@@ -12,8 +12,8 @@ for (const secondHalf of [false, true]) {
     await recordWrites(page);
     if (secondHalf) {
       await mockReport(page, {
-        [DOUBLE.student1_key]: [firstHalfRecord('DCCS', { mode: 'double', day: 3 })],
-        [DOUBLE.student2_key]: [firstHalfRecord('DCCS', { mode: 'double', day: 1 })],
+        [STUDENT_KEY]: [firstHalfRecord('DCCS', { mode: 'double', day: 3 })],
+        [PARTNER_KEY]: [firstHalfRecord('DCCS', { mode: 'double', day: 1 })],
       });
     }
     await loginAs(page, DOUBLE);

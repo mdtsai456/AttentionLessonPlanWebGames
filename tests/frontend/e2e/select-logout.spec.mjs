@@ -1,6 +1,6 @@
 // Select 的登出先跳確認框，按「取消」不登出；雙人提醒兩位會一起登出。
 import { test, expect } from '@playwright/test';
-import { STUDENT, DOUBLE, HOME_URL, loginAs } from './helpers.mjs';
+import { STUDENT, DOUBLE, HOME_URL, loginAs, storedIdentity } from './helpers.mjs';
 
 async function trackLogout(page) {
   const calls = [];
@@ -30,7 +30,7 @@ test('按登出先問，按「取消」留在 Select 也不登出', async ({ pag
   await expect(dialog).toHaveCount(0);
   await expect(page).toHaveURL(/\/Select\/index\.html$/);
   expect(calls).toEqual([]);
-  expect(await page.evaluate(() => sessionStorage.getItem('user_role'))).toBe('student');
+  expect((await storedIdentity(page)).role).toBe('student');
 });
 
 test('Esc 等於取消', async ({ page }) => {

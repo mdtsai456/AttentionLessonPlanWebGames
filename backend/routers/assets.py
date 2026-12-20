@@ -29,9 +29,9 @@ import urllib.request
 from fastapi import APIRouter, Depends
 
 import queries
-from errors import db_error
+from games import ASSET_GAMES
 from models import StudentAssetsResponse
-from routers.identity import Identity, require_student
+from deps import Identity, require_student
 
 logger = logging.getLogger(__name__)
 
@@ -39,7 +39,6 @@ router = APIRouter(tags=["assets"])
 
 # 比前端的 5 秒短：素材服務沒回應時，前端拿到的是後端的空清單，而不是自己逾時。
 _TIMEOUT_SECONDS = 3
-GAMES = ("DAT", "EFT")
 
 
 class AssetServiceNotConfigured(Exception):
@@ -86,7 +85,7 @@ def _response(body: object = None, available: bool = True) -> StudentAssetsRespo
     base = _asset_api_base()
     return StudentAssetsResponse(
         available=available,
-        **{game: {"assets": {"files": _game_files(body, game, base)}} for game in GAMES},
+        **{game: {"assets": {"files": _game_files(body, game, base)}} for game in ASSET_GAMES},
     )
 
 
@@ -97,10 +96,7 @@ def _unavailable() -> StudentAssetsResponse:
 @router.get("/api/assets/me", response_model=StudentAssetsResponse)
 def my_assets(identity: Identity = Depends(require_student)) -> StudentAssetsResponse:
     """目前登入學生的素材清單。失敗時回傳空清單，不阻止遊戲開始。"""
-    try:
-        account = queries.fetch_student_account(identity.grade, identity.case_id, identity.school)
-    except Exception as exc:
-        raise db_error(exc) from exc
+    account = queries.fetch_student_account(identity.grade, identity.case_id, identity.school)
     account = (account or "").strip()
     if not account:
         return _unavailable()

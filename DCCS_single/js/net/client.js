@@ -107,11 +107,9 @@ export function buildPayload({ lessonId, student, summary }) {
 async function postPayload(payload, url, player) {
   // 逾時用原生計時器：確定離開後遊戲時鐘會暫停到導頁，包過的 setTimeout 也跟著停，
   // 後端不回應時就永遠等不到逾時（shared/game-runtime.js）。
-  const runtime = window.WebGameRuntime;
-  const startTimer = runtime ? runtime.nativeSetTimeout : setTimeout;
-  const stopTimer = runtime ? runtime.nativeClearTimeout : clearTimeout;
+  const timers = window.WebGameTimers;
   const controller = new AbortController();
-  const timeout = startTimer(() => controller.abort(), SUBMIT_TIMEOUT_MS);
+  const timeout = timers.setTimeout(() => controller.abort(), SUBMIT_TIMEOUT_MS);
 
   try {
     const res = window.WebGameApi?.submitSession
@@ -137,7 +135,7 @@ async function postPayload(payload, url, player) {
     return text;
   } finally {
     // 逾時範圍包含回應本文的讀取，避免收到 headers 後持續等待。
-    stopTimer(timeout);
+    timers.clearTimeout(timeout);
   }
 }
 

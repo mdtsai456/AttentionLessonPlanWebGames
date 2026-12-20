@@ -1,8 +1,8 @@
 """既有端點的行為測試。
 
-保留重構前的行為，包括 endTime 使用空字串，讓 Task 3–6 的重構變更行為時，測試失敗。
+鎖住既有行為，包括 endTime 使用空字串：重構改到行為時，這裡的測試會失敗。
 
-/api/students、/sessions、/report 需要 Authorization header。
+/report 需要 Authorization header。
 各請求使用 login_as_teacher fixture 登入「測試場域」的老師並取得 headers。
 測試驗證回應結構、篩選與排序。帳號與密碼登入設計見 docs/adr/0004-teacher-student-password-login.md。
 """
@@ -10,6 +10,8 @@
 from __future__ import annotations
 
 from datetime import datetime
+
+import pytest
 
 
 def test_root_redirects_to_login_page(client):
@@ -19,6 +21,22 @@ def test_root_redirects_to_login_page(client):
     assert response.headers["location"] == "/app/Home/index.html"
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/schools",
+        "/api/schools/A/teachers",
+        "/api/teachers/1/students",
+        "/api/students",
+        "/api/students/G1_S03/sessions",
+        "/api/games",
+    ],
+)
+def test_removed_endpoints_are_gone(client, path):
+    """這幾支沒有人用，#198 刪掉了；不要悄悄長回來。"""
+    assert client.get(path).status_code == 404
+
+
 def test_health_returns_ok(client):
     response = client.get("/health")
 
@@ -26,7 +44,7 @@ def test_health_returns_ok(client):
     assert response.json() == {"status": "ok"}
 
 
-def test_sessions_returns_student_sessions(client, db, login_as_teacher):
+def test_report_record_carries_session_fields(client, db, login_as_teacher):
     _, headers = login_as_teacher(school="測試場域")
     db.insert_student("G1", "S03", "測試場域")
     db.insert_session(
@@ -41,53 +59,50 @@ def test_sessions_returns_student_sessions(client, db, login_as_teacher):
     )
 
     response = client.get(
-        "/api/students/G1_S03/sessions", params={"school": "測試場域"}, headers=headers
+        "/api/students/G1_S03/report", params={"school": "測試場域"}, headers=headers
     )
 
     assert response.status_code == 200
-    assert response.json() == {
-        "studentKey": "G1_S03",
-        "grade": "G1",
-        "caseId": "S03",
-        "school": "測試場域",
-        "sessions": [
-            {
-                "sessionId": "u1",
-                "gameType": "DCCS",
-                "mode": "single",
-                "currentDay": 1,
-                "startTime": "2026-07-01 09:00:00",
-                "endTime": "2026-07-01 09:30:00",
-            }
-        ],
-    }
+    body = response.json()
+    assert (body["studentKey"], body["grade"], body["caseId"], body["school"]) == (
+        "G1_S03", "G1", "S03", "測試場域"
+    )
+    assert body["records"] == [
+        {
+            "sessionId": "u1",
+            "gameType": "DCCS",
+            "mode": "single",
+            "currentDay": 1,
+            "startTime": "2026-07-01 09:00:00",
+            "endTime": "2026-07-01 09:30:00",
+            "stats": None,
+        }
+    ]
 
 
-def test_sessions_rejects_malformed_student_key(client, db, login_as_teacher):
+def test_report_rejects_malformed_student_key(client, db, login_as_teacher):
     _, headers = login_as_teacher(school="測試場域")
     response = client.get(
-        "/api/students/G1/sessions", params={"school": "測試場域"}, headers=headers
+        "/api/students/G1/report", params={"school": "測試場域"}, headers=headers
     )
 
     assert response.status_code == 400
     assert "studentKey" in response.json()["detail"]
 
 
-def test_sessions_of_unknown_student_is_empty_not_404(client, db, login_as_teacher):
+def test_report_of_unknown_student_is_empty_not_404(client, db, login_as_teacher):
     _, headers = login_as_teacher(school="測試場域")
     response = client.get(
-        "/api/students/G9_S99/sessions", params={"school": "測試場域"}, headers=headers
+        "/api/students/G9_S99/report", params={"school": "測試場域"}, headers=headers
     )
 
     assert response.status_code == 200
-    assert response.json()["sessions"] == []
+    assert response.json()["totalSessions"] == 0
+    assert response.json()["records"] == []
 
 
 def test_unfinished_session_end_time_is_empty_string(client, db, login_as_teacher):
-    """end_time 為 NULL 時，既有端點回傳空字串。
-
-    新端點的 lastPlayedAt 使用 null。
-    """
+    """end_time 為 NULL 時，報表的 endTime 回傳空字串（學生清單的 lastPlayedAt 則用 null）。"""
     _, headers = login_as_teacher(school="測試場域")
     db.insert_student("G1", "S03", "測試場域")
     db.insert_session(
@@ -100,13 +115,13 @@ def test_unfinished_session_end_time_is_empty_string(client, db, login_as_teache
     )
 
     response = client.get(
-        "/api/students/G1_S03/sessions", params={"school": "測試場域"}, headers=headers
+        "/api/students/G1_S03/report", params={"school": "測試場域"}, headers=headers
     )
 
-    assert response.json()["sessions"][0]["endTime"] == ""
+    assert response.json()["records"][0]["endTime"] == ""
 
 
-def test_sessions_filters_by_game_type_and_normalizes_tgame(client, db, login_as_teacher):
+def test_report_filters_by_game_type_and_normalizes_tgame(client, db, login_as_teacher):
     """Unity 傳入 TGame，資料庫儲存為 TGAME，回應使用 TGame。"""
     _, headers = login_as_teacher(school="測試場域")
     db.insert_student("G1", "S03", "測試場域")
@@ -120,12 +135,12 @@ def test_sessions_filters_by_game_type_and_normalizes_tgame(client, db, login_as
     )
 
     response = client.get(
-        "/api/students/G1_S03/sessions",
+        "/api/students/G1_S03/report",
         params={"school": "測試場域", "game_type": "TGame"},
         headers=headers,
     )
 
-    sessions = response.json()["sessions"]
+    sessions = response.json()["records"]
     assert len(sessions) == 1
     assert sessions[0]["sessionId"] == "u1"
     assert sessions[0]["gameType"] == "TGame"
@@ -205,7 +220,7 @@ def test_report_session_without_stats_row_has_null_stats(client, db, login_as_te
     ]
 
 
-def test_sessions_are_ordered_by_start_time_descending(client, db, login_as_teacher):
+def test_report_records_are_ordered_by_start_time_descending(client, db, login_as_teacher):
     _, headers = login_as_teacher(school="測試場域")
     db.insert_student("G1", "S03", "測試場域")
     db.insert_session(
@@ -218,27 +233,11 @@ def test_sessions_are_ordered_by_start_time_descending(client, db, login_as_teac
     )
 
     response = client.get(
-        "/api/students/G1_S03/sessions", params={"school": "測試場域"}, headers=headers
+        "/api/students/G1_S03/report", params={"school": "測試場域"}, headers=headers
     )
 
-    ids = [s["sessionId"] for s in response.json()["sessions"]]
+    ids = [s["sessionId"] for s in response.json()["records"]]
     assert ids == ["new", "old"]
-
-
-def test_sessions_db_error_returns_500_without_leaking_exception(
-    client, db, login_as_teacher, break_query
-):
-    _, headers = login_as_teacher(school="測試場域")
-    break_query("fetch_assessment_rows")
-
-    response = client.get(
-        "/api/students/G1_S03/sessions", params={"school": "測試場域"}, headers=headers
-    )
-
-    assert response.status_code == 500
-    assert response.json() == {"detail": "資料庫查詢失敗"}
-    assert "203.0.113.10" not in response.text
-    assert "root" not in response.text
 
 
 def test_report_db_error_returns_500_without_leaking_exception(
@@ -250,139 +249,6 @@ def test_report_db_error_returns_500_without_leaking_exception(
     response = client.get(
         "/api/students/G1_S03/report", params={"school": "測試場域"}, headers=headers
     )
-
-    assert response.status_code == 500
-    assert response.json() == {"detail": "資料庫查詢失敗"}
-    assert "203.0.113.10" not in response.text
-
-
-# --- GET /api/students ---
-#
-# 老師只能查詢自己的場域，見 routers/students.py 的 list_students。
-# 未提供 school 時，使用老師的場域。提供其他場域時，回傳 403。不支援查詢全部場域。
-
-
-def test_list_students_without_school_defaults_to_own_school(client, db, login_as_teacher):
-    _, headers = login_as_teacher(school="SchoolA")
-    db.insert_student("G1", "S03", "SchoolA")
-    db.insert_student("G1", "S03", "SchoolB")
-
-    response = client.get("/api/students", headers=headers)
-
-    assert response.status_code == 200
-    body = response.json()
-    assert body["school"] == "SchoolA"
-    assert body["studentCount"] == 1
-    assert [(s["studentKey"], s["school"]) for s in body["students"]] == [
-        ("G1_S03", "SchoolA"),
-    ]
-
-
-def test_list_students_rejects_other_school(client, db, login_as_teacher):
-    _, headers = login_as_teacher(school="SchoolA")
-    db.insert_student("G1", "S03", "SchoolB")
-
-    response = client.get(
-        "/api/students", params={"school": "SchoolB"}, headers=headers
-    )
-
-    assert response.status_code == 403
-
-
-def test_list_students_with_school_filters_and_echoes_it(client, db, login_as_teacher):
-    _, headers = login_as_teacher(school="SchoolA")
-    db.insert_student("G1", "S03", "SchoolA")
-    db.insert_student("G1", "S03", "SchoolB")
-
-    response = client.get(
-        "/api/students", params={"school": "SchoolA"}, headers=headers
-    )
-
-    body = response.json()
-    assert body["school"] == "SchoolA"
-    assert body["studentCount"] == 1
-    assert body["students"][0]["school"] == "SchoolA"
-
-
-def test_list_students_includes_zero_session_students(client, db, login_as_teacher):
-    _, headers = login_as_teacher(school="測試場域")
-    db.insert_student("G1", "S03", "測試場域")
-    db.insert_student("G1", "S04", "測試場域")
-    db.insert_session(
-        "G1", "S03", "測試場域", uuid="u1",
-        start_time=datetime(2026, 7, 8, 14, 30, 0),
-    )
-
-    response = client.get(
-        "/api/students", params={"school": "測試場域"}, headers=headers
-    )
-
-    assert response.json()["students"] == [
-        {
-            "studentKey": "G1_S03",
-            "grade": "G1",
-            "caseId": "S03",
-            "school": "測試場域",
-            "sessionCount": 1,
-            "lastPlayedAt": "2026-07-08 14:30:00",
-        },
-        {
-            "studentKey": "G1_S04",
-            "grade": "G1",
-            "caseId": "S04",
-            "school": "測試場域",
-            "sessionCount": 0,
-            "lastPlayedAt": None,
-        },
-    ]
-
-
-def test_list_students_blank_school_is_treated_as_not_given(client, db, login_as_teacher):
-    _, headers = login_as_teacher(school="SchoolA")
-    db.insert_student("G1", "S03", "SchoolA")
-
-    response = client.get(
-        "/api/students", params={"school": "   "}, headers=headers
-    )
-
-    body = response.json()
-    assert body["school"] == "SchoolA"  # 空白值視為未提供，使用老師的場域。
-    assert body["studentCount"] == 1
-
-
-def test_list_students_of_own_empty_school_is_200_with_empty_list(client, db, login_as_teacher):
-    """老師所屬場域沒有學生時，回傳 200 與空陣列。"""
-    _, headers = login_as_teacher(school="空場域")
-
-    response = client.get(
-        "/api/students", params={"school": "空場域"}, headers=headers
-    )
-
-    assert response.status_code == 200
-    assert response.json() == {
-        "school": "空場域",
-        "studentCount": 0,
-        "students": [],
-    }
-
-
-def test_list_students_student_count_matches_list_length(client, db, login_as_teacher):
-    _, headers = login_as_teacher(school="測試場域")
-    for index in range(3):
-        db.insert_student("G1", f"S0{index}", "測試場域")
-
-    body = client.get("/api/students", headers=headers).json()
-
-    assert body["studentCount"] == len(body["students"]) == 3
-
-
-def test_list_students_db_error_returns_500_without_leaking_exception(
-    client, db, login_as_teacher, break_query
-):
-    _, headers = login_as_teacher(school="測試場域")
-    break_query("fetch_students")
-
-    response = client.get("/api/students", headers=headers)
 
     assert response.status_code == 500
     assert response.json() == {"detail": "資料庫查詢失敗"}
@@ -536,19 +402,6 @@ def test_report_game_type_and_mode_filters_combine(client, db, login_as_teacher)
     assert {(s["gameType"], s["mode"]) for s in body["summaryByGame"]} == {
         ("DAT", "single")
     }
-
-
-def test_sessions_mode_filter(client, db, login_as_teacher):
-    _, headers = login_as_teacher(school="測試場域")
-    _seed_single_and_double_dat(db)
-
-    body = client.get(
-        "/api/students/G1_S03/sessions",
-        params={"school": "測試場域", "mode": "double"},
-        headers=headers,
-    ).json()
-
-    assert [s["mode"] for s in body["sessions"]] == ["double", "double"]
 
 
 def test_report_session_without_stats_has_empty_trends(client, db, login_as_teacher):

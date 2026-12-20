@@ -68,6 +68,7 @@ CREATE TABLE IF NOT EXISTS `dccs_result` (
   `question_count` int(11) DEFAULT NULL,
   `aim_ratio` double DEFAULT NULL,
   `focus_ms` double DEFAULT NULL,
+  -- 以下 7 欄是 DCCS 前端另送的細項（#195，queries.DCCS_DETAIL_COLUMNS）。
   `levelsPlayed` varchar(255) DEFAULT NULL,
   `frameWrongCount` int(11) DEFAULT NULL,
   `categoryWrongCount` int(11) DEFAULT NULL,
@@ -96,19 +97,6 @@ CREATE TABLE IF NOT EXISTS `dat_result` (
   `question_count` int(11) DEFAULT NULL,
   `aim_ratio` double DEFAULT NULL,
   `focus_ms` double DEFAULT NULL,
-  `DAT_avgReactionTime` double DEFAULT NULL,
-  `levelsPlayed` varchar(255) DEFAULT NULL,
-  `DAT_outOfTarget` int(11) DEFAULT NULL,
-  `DAT_wrongClickWhenShouldNot` int(11) DEFAULT NULL,
-  `DAT_missedClickWhenShouldClick` int(11) DEFAULT NULL,
-  `DAT_wrongMathAnswer` int(11) DEFAULT NULL,
-  `DAT_wrongColorMatch` int(11) DEFAULT NULL,
-  `DAT_wrongColorText` int(11) DEFAULT NULL,
-  `DAT_correctClickWhenShouldNot` int(11) DEFAULT NULL,
-  `DAT_correctClickWhenShouldClick` int(11) DEFAULT NULL,
-  `DAT_correctMathAnswer` int(11) DEFAULT NULL,
-  `DAT_correctColorMatch` int(11) DEFAULT NULL,
-  `DAT_correctColorText` int(11) DEFAULT NULL,
   `assets_used` text DEFAULT NULL,
   PRIMARY KEY (`grade`,`case_id`,`school`,`uuid`),
   CONSTRAINT `fk_dat_assessment` FOREIGN KEY (`grade`, `case_id`, `school`, `uuid`)
@@ -131,16 +119,6 @@ CREATE TABLE IF NOT EXISTS `eft_result` (
   `question_count` int(11) DEFAULT NULL,
   `aim_ratio` double DEFAULT NULL,
   `focus_ms` double DEFAULT NULL,
-  `EFT_avgReactionTime` double DEFAULT NULL,
-  `levelsPlayed` varchar(255) DEFAULT NULL,
-  `EFT_wrongDirectionCount` int(11) DEFAULT NULL,
-  `EFT_wrongColorDistractionCount` int(11) DEFAULT NULL,
-  `EFT_wrongDottedLineCount` int(11) DEFAULT NULL,
-  `EFT_wrongMovingBubbleCount` int(11) DEFAULT NULL,
-  `EFT_correctDirectionCount` int(11) DEFAULT NULL,
-  `EFT_correctColorDistractionCount` int(11) DEFAULT NULL,
-  `EFT_correctDottedLineCount` int(11) DEFAULT NULL,
-  `EFT_correctMovingBubbleCount` int(11) DEFAULT NULL,
   `assets_used` text DEFAULT NULL,
   PRIMARY KEY (`grade`,`case_id`,`school`,`uuid`),
   CONSTRAINT `fk_eft_assessment` FOREIGN KEY (`grade`, `case_id`, `school`, `uuid`)
@@ -163,17 +141,6 @@ CREATE TABLE IF NOT EXISTS `im_result` (
   `question_count` int(11) DEFAULT NULL,
   `aim_ratio` double DEFAULT NULL,
   `focus_ms` double DEFAULT NULL,
-  `levelsPlayed` varchar(255) DEFAULT NULL,
-  `take_played` int(11) DEFAULT NULL,
-  `take_passed` int(11) DEFAULT NULL,
-  `take_failed` int(11) DEFAULT NULL,
-  `place_played` int(11) DEFAULT NULL,
-  `place_passed` int(11) DEFAULT NULL,
-  `place_failed` int(11) DEFAULT NULL,
-  `goto_played` int(11) DEFAULT NULL,
-  `goto_passed` int(11) DEFAULT NULL,
-  `goto_failed` int(11) DEFAULT NULL,
-  `IM_stages` longtext DEFAULT NULL,
   PRIMARY KEY (`grade`,`case_id`,`school`,`uuid`),
   CONSTRAINT `fk_im_assessment` FOREIGN KEY (`grade`, `case_id`, `school`, `uuid`)
     REFERENCES `assessment_result` (`grade`, `case_id`, `school`, `uuid`)
@@ -195,7 +162,6 @@ CREATE TABLE IF NOT EXISTS `tgame_result` (
   `question_count` int(11) DEFAULT NULL,
   `aim_ratio` double DEFAULT NULL,
   `focus_ms` double DEFAULT NULL,
-  `TGame_obstacleHitCount` int(11) DEFAULT NULL,
   PRIMARY KEY (`grade`,`case_id`,`school`,`uuid`),
   CONSTRAINT `fk_tgame_assessment` FOREIGN KEY (`grade`, `case_id`, `school`, `uuid`)
     REFERENCES `assessment_result` (`grade`, `case_id`, `school`, `uuid`)
@@ -209,7 +175,7 @@ CREATE TABLE IF NOT EXISTS `teacher` (
   `school` varchar(100) NOT NULL,
   `password_hash` varchar(255) NOT NULL DEFAULT '',
   -- account 是全域唯一的登入帳號，見 student.account 說明。teacher.name 僅在同一場域內唯一，
-  -- 無法作為登入帳號。seed_directory.py 指派 T001 格式的帳號。
+  -- 無法作為登入帳號。import_roster.py 匯入時指派 T001 格式的帳號。
   `account` varchar(20) DEFAULT NULL,
   PRIMARY KEY (`teacher_id`),
   UNIQUE KEY `uq_teacher_school_name` (`school`, `name`),

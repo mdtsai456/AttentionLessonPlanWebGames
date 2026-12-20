@@ -44,15 +44,14 @@ const state = {
 
 init();
 
-/** 進入頁面後讀取學生名單。老師身分已由 shared/require-student.js 驗過。 */
+/** 進入頁面後讀取學生名單。require-student.js 已驗證過老師登入。 */
 async function init() {
-  document.getElementById("view-teacher-name").textContent =
-    `${sessionStorage.getItem("teacher_name") || "--"} 老師`;
-  document.getElementById("view-teacher-school").textContent =
-    sessionStorage.getItem("teacher_school") || "--";
+  const { token, teacherName, school } = WebGameAuth.teacher();
+  document.getElementById("view-teacher-name").textContent = `${teacherName} 老師`;
+  document.getElementById("view-teacher-school").textContent = school;
 
   // 被退回的成績（#139，rejected.js）和學生名單各自讀，誰慢都不拖住誰。
-  window.WebGameRejected?.init(teacherToken());
+  window.WebGameRejected?.init(token);
   const students = await fetchTeacherStudents();
   state.students = students || [];
   renderStudents();
@@ -420,11 +419,11 @@ function formatAccuracy(value) {
 }
 
 function teacherToken() {
-  return sessionStorage.getItem("token");
+  return WebGameAuth.teacher().token;
 }
 
 function teacherSchool() {
-  return sessionStorage.getItem("teacher_school") || "";
+  return WebGameAuth.teacher().school;
 }
 
 async function fetchStudentReport(studentKey) {

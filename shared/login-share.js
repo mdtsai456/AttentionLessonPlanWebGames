@@ -1,6 +1,7 @@
 // 同一個瀏覽器的分頁共用一組登入。
 //
-// 登入資料仍存在各分頁自己的 sessionStorage，遊戲照舊讀它；另外在 localStorage 放一份副本：
+// 登入身分存在各分頁自己的 sessionStorage（一個物件，見 save），頁面一律透過 require-student.js 的
+// WebGameAuth 讀；另外在 localStorage 放一份副本：
 // - 新分頁開啟時，把副本複製到自己的 sessionStorage，不用重新登入。
 // - 登出、登入失效或換帳號時，副本會被刪除或換掉。其他分頁收到 storage 事件後清掉自己的
 //   登入並回登入頁，避免繼續用舊帳號作答、成績記到別人名下。
@@ -16,6 +17,8 @@
 // 登入頁加 data-restore="manual"：不自動複製，由 Home/app.js 決定要不要直接進入。
 (function (global) {
   const SHARED_KEY = "webgame_login";
+  // 這個分頁的登入身分（Home 登入時由 save 寫入）。內容只有 require-student.js 讀（identity()）。
+  const IDENTITY_KEY = "webgame_identity";
   // 這個分頁目前用的是哪一次登入；和副本的 id 不同，代表別的分頁已登出或換了帳號。
   const ID_KEY = "login_share_id";
   // 還開著的分頁：{ id: 副本 id, tabs: { 分頁 id: 最後回報時間 } }。和副本分開存，
@@ -28,15 +31,6 @@
   // 多久沒有分頁回報才刪除副本並登出。比 ALIVE_WINDOW_MS 長很多：瀏覽器會把背景分頁的計時器
   // 放慢到一分鐘一次，同一個分頁換頁時也有一小段沒人回報，這些都不能被當成已經離開。
   const ABANDONED_AFTER_MS = 3 * 60 * 1000;
-  // Home/app.js 登入時寫入的欄位。煙火是否顯示過、到期時間等各分頁自己的狀態不共用。
-  const SLOT_FIELDS = ["token", "account", "key", "case", "grade", "school", "day"];
-  const LOGIN_KEYS = [
-    "user_role", "login_role", "game_mode", "token",
-    "grade", "caseId", "school", "current_day", "currentDay",
-    "teacher_id", "teacher_name", "teacher_school",
-    ...SLOT_FIELDS.map((field) => `student1_${field}`),
-    ...SLOT_FIELDS.map((field) => `student2_${field}`),
-  ];
 
   const entry = document.currentScript;
   const homeHref = new URL("../Home/index.html", entry.src).href;
@@ -50,16 +44,36 @@
   // 先記住原生的計時器：遊戲頁之後會由 game-runtime.js 換成可暫停的版本，暫停時不能停止回報。
   const nativeSetInterval = typeof global.setInterval === "function" ? global.setInterval.bind(global) : null;
 
+  function isIdentity(value) {
+    return Boolean(value) && typeof value.role === "string" && Array.isArray(value.logins);
+  }
+
+  /** 這個分頁的登入身分；沒有登入、內容壞掉或 sessionStorage 不能用時回傳 null。 */
+  function identity() {
+    try {
+      const value = JSON.parse(sessionStorage.getItem(IDENTITY_KEY));
+      return isIdentity(value) ? value : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function hasLogin() {
+    return sessionStorage.getItem(IDENTITY_KEY) !== null;
+  }
+
   // 隱私模式等情況下 localStorage 可能無法使用：一律視為沒有副本，退回各分頁各自登入。
   function readShared() {
     try {
       const value = JSON.parse(global.localStorage.getItem(SHARED_KEY));
-      return value && typeof value.id === "string" && value.data && typeof value.data === "object"
-        ? value
-        : null;
+      return value && typeof value.id === "string" && isIdentity(value.identity) ? value : null;
     } catch {
       return null;
     }
+  }
+
+  function tokensOf(value) {
+    return value ? value.logins.map((login) => login && login.token) : [];
   }
 
   function removeShared() {
@@ -115,7 +129,7 @@
   /** 這個分頁用的是副本那組登入時，回報自己還開著；順便清掉太久沒回報的分頁。 */
   function beat() {
     const mine = sessionStorage.getItem(ID_KEY);
-    if (!mine || !sessionStorage.getItem("user_role")) return;
+    if (!mine || !hasLogin()) return;
     const shared = readShared();
     if (!shared || shared.id !== mine) return;
     const now = Date.now();
@@ -152,6 +166,7 @@
     return times.length ? Math.max(...times) : 0;
   }
 
+  /** 向後端登出這個 token，不等回應；離開頁面後照樣送出（keepalive）。 */
   function revoke(token) {
     if (typeof global.fetch !== "function" || typeof global.resolveApiBase !== "function") return;
     try {
@@ -174,9 +189,9 @@
   function purgeAbandoned() {
     const shared = readShared();
     if (!shared) return;
-    if (shared.id === sessionStorage.getItem(ID_KEY) && sessionStorage.getItem("user_role")) return;
+    if (shared.id === sessionStorage.getItem(ID_KEY) && hasLogin()) return;
     if (Date.now() - lastSeen(shared) < ABANDONED_AFTER_MS) return;
-    const tokens = sharedTokens();
+    const tokens = tokensOf(shared.identity);
     removeShared();
     try {
       global.localStorage.removeItem(ALIVE_KEY);
@@ -186,20 +201,22 @@
     tokens.forEach(revoke);
   }
 
-  /** 登入成功、sessionStorage 寫好之後呼叫：把這次登入存成副本，給其他分頁使用。 */
-  function save() {
-    const data = {};
-    LOGIN_KEYS.forEach((key) => {
-      const value = sessionStorage.getItem(key);
-      if (value !== null) data[key] = value;
-    });
+  /**
+   * Home 登入成功時呼叫：把這次登入的身分存進這個分頁，並存成副本給其他分頁使用。
+   * 學生 { role: "student", mode: "single" | "double", logins: [{ token, account, currentDay }] }（雙人兩筆），
+   * 老師 { role: "teacher", mode: "teacher", logins: [{ token }] }。
+   * 只存後端給不了的：年級、個案編號、場域、老師名字等由 require-student.js 向 /auth/me 拿。
+   * sessionStorage 寫不進去時 throw，由登入頁顯示錯誤。
+   */
+  function save(login) {
+    sessionStorage.setItem(IDENTITY_KEY, JSON.stringify(login));
     const id = newId();
     try {
       // 先記「這組登入有分頁開著」，再寫副本：其他分頁收到副本的 storage 事件時，
       // 要能同時讀到這筆紀錄，停在登入頁的分頁才會跟著進入。
       const now = Date.now();
       global.localStorage.setItem(ALIVE_KEY, JSON.stringify({ id, tabs: { [tabId()]: now }, last: now }));
-      global.localStorage.setItem(SHARED_KEY, JSON.stringify({ id, data }));
+      global.localStorage.setItem(SHARED_KEY, JSON.stringify({ id, identity: login }));
     } catch {
       // 存不了副本時，這個分頁仍可正常使用，只是新分頁要重新登入。
       // 不記 ID_KEY：否則下一頁會因為「找不到副本」被當成已在別處登出，永遠進不去。
@@ -217,9 +234,7 @@
     const tab = sessionStorage.getItem(TAB_KEY);
     sessionStorage.clear();
     if (tab) sessionStorage.setItem(TAB_KEY, tab);
-    Object.entries(shared.data).forEach(([key, value]) => {
-      if (LOGIN_KEYS.includes(key)) sessionStorage.setItem(key, String(value));
-    });
+    sessionStorage.setItem(IDENTITY_KEY, JSON.stringify(shared.identity));
     sessionStorage.setItem(ID_KEY, shared.id);
     beat();
     return true;
@@ -227,22 +242,20 @@
 
   /** 這個分頁還沒登入、但已有副本時複製過來（新分頁）。有複製回傳 true。 */
   function restore() {
-    if (sessionStorage.getItem("user_role")) return false;
+    if (hasLogin()) return false;
     return copyShared(readShared());
   }
 
   /** 登入頁用：改用副本的登入（不論這個分頁原本是什麼），回傳角色；沒有可用的副本回傳 null。 */
   function adopt() {
     const shared = readShared();
-    return copyShared(shared) ? sessionStorage.getItem("user_role") : null;
+    return copyShared(shared) ? shared.identity.role : null;
   }
 
-  /** 副本裡的 token，登入新帳號前要一起登出，維持一個瀏覽器只有一組登入。 */
-  function sharedTokens() {
+  /** 這個分頁和副本裡的 token（去重）。登出、登入新帳號前全部登出，維持一個瀏覽器只有一組登入。 */
+  function tokens() {
     const shared = readShared();
-    if (!shared) return [];
-    const { data } = shared;
-    return [data.student1_token, data.student2_token, data.token].filter(
+    return [...tokensOf(identity()), ...tokensOf(shared && shared.identity)].filter(
       (value, index, list) => value && list.indexOf(value) === index
     );
   }
@@ -261,11 +274,11 @@
 
   /**
    * 這個分頁的登入是否已被別的分頁登出或換掉。
-   * 沒有 ID_KEY 的分頁（本功能上線前就登入的）不判斷，維持原本行為。
+   * 沒有 ID_KEY 的分頁（登入時 localStorage 存不了副本）不判斷。
    */
   function isStale() {
     const mine = sessionStorage.getItem(ID_KEY);
-    if (!mine || !sessionStorage.getItem("user_role")) return false;
+    if (!mine || !hasLogin()) return false;
     const shared = readShared();
     return !shared || shared.id !== mine;
   }
@@ -290,7 +303,7 @@
       leave();
       return;
     }
-    if (!sessionStorage.getItem("user_role") && readShared() && onSharedLogin) onSharedLogin();
+    if (!hasLogin() && readShared() && onSharedLogin) onSharedLogin();
   });
   global.addEventListener("pageshow", (event) => {
     if (!event.persisted) return;
@@ -303,9 +316,11 @@
 
   global.WebGameLogin = {
     save,
+    identity,
     adopt,
-    sharedTokens,
+    tokens,
     forget,
+    revoke,
     /** 登入頁用：這個分頁還沒登入時，別的分頁登入成功就呼叫 callback。 */
     onSharedLogin(callback) {
       onSharedLogin = callback;
