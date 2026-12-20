@@ -18,14 +18,13 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 @pytest.mark.parametrize(
     "path",
     [
-        "DCCS_single/SPEC.md",
-        "DCCS_single/README.md",
-        "DCCS_single/levels.json",
-        "DCCS_double/levels.json",
-        "DCCS_single/tests/package.json",
-        "DCCS_single/tests/package-lock.json",
-        "DCCS_single/tests/helpers.mjs",
-        "DCCS_single/tests/.gitignore",
+        "DCCS/SPEC.md",
+        "DCCS/README.md",
+        "DCCS/levels.json",
+        "DCCS/tests/package.json",
+        "DCCS/tests/package-lock.json",
+        "DCCS/tests/helpers.mjs",
+        "DCCS/tests/.gitignore",
         "shared/README.md",
         "Teacher_platform/README.md",
     ],
@@ -51,8 +50,8 @@ def test_missing_site_directories_still_start(tmp_path):
         "Home/index.html",
         "Select/index.html",
         "Teacher_platform/index.html",
-        "DCCS_single/index.html",
-        "DCCS_double/index.html",
+        "DCCS/single.html",
+        "DCCS/double.html",
         "DAT_single/DAT_single.html",
         "DAT_double/DAT_double.html",
         "EFT/single.html",
@@ -63,8 +62,7 @@ def test_missing_site_directories_still_start(tmp_path):
         "IM/single.html",
         "IM/tutorial.html",
         "shared/require-student.js",
-        "DCCS_single/manifest.json",
-        "DCCS_double/manifest.json",
+        "DCCS/manifest.json",
         "shared/fonts/MaokenAssortedSans-TC.woff2",
         "TGame_single/asset/主題資料.csv",
         "TGame_double/asset/主題資料.csv",
@@ -77,8 +75,8 @@ def test_game_files_are_still_served(path):
 
 def test_tests_directory_is_not_listed_or_redirected():
     with TestClient(main.app) as client:
-        assert client.get("/app/DCCS_single/tests/").status_code == 404
-        assert client.get("/app/DCCS_single/tests", follow_redirects=False).status_code == 404
+        assert client.get("/app/DCCS/tests/").status_code == 404
+        assert client.get("/app/DCCS/tests", follow_redirects=False).status_code == 404
 
 
 @pytest.mark.parametrize(
@@ -155,7 +153,7 @@ def test_every_tracked_game_file_is_served():
         "shared/api.js",
         "Home/style.css",
         "Home/img/HomeBack.png",
-        "DCCS_single/manifest.json",
+        "DCCS/manifest.json",
     ],
 )
 def test_site_files_are_revalidated_on_every_load(path):
