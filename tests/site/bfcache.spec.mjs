@@ -2,7 +2,7 @@
 /* global authProbe -- 測試自己掛在頁面 window 上的計數器，在 page.evaluate 裡讀 */
 import { test, expect } from "@playwright/test";
 import { DCCS_PAGE } from "../support/site.mjs";
-import { DOUBLE, HOME_URL, STUDENT, TEACHER, loginAs, waitForPageScripts, withLogin, storedTokens, storedIdentity } from "../support/helpers.mjs";
+import { DOUBLE, HOME_URL, STUDENT, TEACHER, loginAs, waitForPageScripts, storedTokens, storedIdentity } from "../support/helpers.mjs";
 
 // Playwright 預設使用 --disable-back-forward-cache。舊版 headless 也不支援 bfcache。
 test.use({
@@ -103,25 +103,36 @@ for (const path of ['Select/index.html', DCCS_PAGE, 'DAT/double.html', 'Teacher_
   });
 }
 
-test('bfcache 等待後端驗證時凍結輸入、計時與成績，成功後保留狀態', async ({ page }) => {
+// 頁面時間用假時鐘，只在 runFor 時前進；返回後的重新驗證由假後端擋住，等測試 release 才回。
+// 量到的遊戲時間只取決於測試推進多少，不受機器快慢影響（#229）。
+test('bfcache 等待後端驗證時凍結輸入、計時與成績，成功後保留狀態', async ({ page, request }) => {
   const shows = await trackPageshow(page);
-  await loginAs(page, withLogin(STUDENT, 0, { token: 'delayed' }));
+  // 要在開遊戲頁之前裝：game-runtime.js 一載入就記下當時的 performance.now 與 setTimeout。
+  await page.clock.install();
+  await loginAs(page, STUDENT);
   await page.goto('DAT/single.html');
-  await expect.poll(() => page.evaluate(() => !!window.WebGameRuntime && !!window.WebGameApi)).toBe(true);
-  await page.evaluate(() => {
+  await waitForPageScripts(page);
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  const start = await page.evaluate(() => {
     window.authProbe = { count: 0, input: 0, time: 0, clicks: 0 };
     setInterval(() => { authProbe.count++; authProbe.time = WebGameRuntime.now(); }, 20);
     addEventListener('keydown', () => authProbe.input++);
     addEventListener('click', () => authProbe.clicks++);
+    return WebGameRuntime.now();
   });
-  await page.waitForTimeout(100);
-  const snapshot = await page.evaluate(() => ({ ...authProbe }));
+  const probe = () => page.evaluate(() => ({ ...authProbe }));
+  await page.clock.runFor(100);
+  const snapshot = await probe();
+  // 遊戲的排程與時鐘都跟著假時鐘走。
+  expect(snapshot).toMatchObject({ count: 5, time: start + 100 });
+
+  const token = (await storedTokens(page)).at(-1);
   await page.goto('Home/index.html');
-  await page.waitForTimeout(300);
+  await request.get(`/__test/hold?token=${encodeURIComponent(token)}`);
   await page.goBack({ waitUntil: 'commit' });
   await expect.poll(() => shows).toContainEqual({ path: '/DAT/single.html', persisted: true });
   expect(await page.evaluate(() => document.documentElement.style.visibility)).toBe('hidden');
-  const frozen = await page.evaluate(() => ({ ...authProbe }));
+  const frozen = await probe();
   await page.keyboard.press('ArrowRight');
   const blocked = await page.evaluate(async () => {
     document.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -129,13 +140,18 @@ test('bfcache 等待後端驗證時凍結輸入、計時與成績，成功後保
     catch { return true; }
   });
   expect(blocked).toBe(true);
-  await page.waitForTimeout(400);
-  expect(await page.evaluate(() => ({ ...authProbe }))).toEqual(frozen);
+  // 驗證還沒回來：時間過了 400 ms，排程一次都不跑，遊戲時鐘停在離開時。
+  await page.clock.runFor(400);
+  expect(await probe()).toEqual(frozen);
+  expect(await page.evaluate(() => WebGameRuntime.now())).toBe(snapshot.time);
+
+  await request.get(`/__test/release?token=${encodeURIComponent(token)}`);
   await expect.poll(() => page.evaluate(() => !!window.WebGameAuth.active)).toBe(true);
-  await page.waitForTimeout(100);
-  const resumed = await page.evaluate(() => ({ ...authProbe }));
-  expect(resumed.count).toBeGreaterThan(snapshot.count);
-  expect(resumed.time - snapshot.time).toBeLessThan(600);
+  await page.clock.runFor(100);
+  const resumed = await probe();
+  // 驗證完成後照常計時：等驗證的 400 ms 不算進遊戲時間。
+  expect(resumed.count).toBe(snapshot.count + 5);
+  expect(resumed.time - snapshot.time).toBe(100);
   expect(resumed.input).toBe(0);
   expect(resumed.clicks).toBe(0);
 });
