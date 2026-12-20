@@ -21,9 +21,6 @@ const sharedLoading =
 const sharedTitle =
   document.getElementById('shared-title');
 
-const sharedTutorial =
-  document.getElementById('shared-tutorial');
-
 const sharedLevel =
   document.getElementById('shared-level');
 
@@ -63,7 +60,6 @@ sharedErrorRetry.addEventListener('click', () => window.location.reload());
 function showSharedScreen(target) {
   const screens = [
     sharedLoading,
-    sharedTutorial,
     sharedTitle,
     sharedLevel,
     sharedBreak,
@@ -89,16 +85,6 @@ function showSharedScreen(target) {
     levelStyle
   );
 
-  sharedOverlay.classList.toggle(
-    'tutorial-mode',
-    target === sharedTutorial
-  );
-
-  sharedOverlay.classList.toggle(
-    'dccs-overlay-tutorial',
-    target === sharedTutorial
-  );
-
   sharedOverlay.hidden = false;
 }
 
@@ -107,9 +93,7 @@ function hideSharedOverlay() {
 
   sharedOverlay.classList.remove(
     'level-mode',
-    'dccs-overlay-level',
-    'tutorial-mode',
-    'dccs-overlay-tutorial'
+    'dccs-overlay-level'
   );
 }
 
@@ -561,8 +545,6 @@ async function startSession(player1, player2, startLevel = 1) {
 
         submit: false,
         showResultScreen: false,
-        showTutorial: false,
-        autoStart: true,
         startLevel,
         ...sessionSecondsOption,
       });
@@ -664,8 +646,6 @@ async function startSession(player1, player2, startLevel = 1) {
 
         submit: false,
         showResultScreen: false,
-        showTutorial: false,
-        autoStart: true,
         startLevel,
         ...sessionSecondsOption,
       });
