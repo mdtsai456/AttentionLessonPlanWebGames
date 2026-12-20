@@ -99,13 +99,17 @@ npm run test:e2e
 
 ## 測試內容
 
-### `unit/dat-double-questions.test.js`
+### `unit/dat-questions.test.js`
 
-直接 import `DAT_double/js/questions.js`：
+在 `vm` 裡載入 `shared/dat-questions.js`（單人、雙人共用的出題規則，#188），照單人原本的規則釘住：
 
-- 練習模式 2 題固定為顏色、數學各 1 題。
-- 正式模式每題隨機出題，遊戲實際的呼叫方式 `generateQuestionSet(1, false)` 兩種題型都會出現（修正 `795a7ad` 以來只出顏色題的問題）。
-- 顏色題、數學題的 `answer` 與題目內容一致。
+- 六色與色碼（有黑色、沒有橘色）；顏色題的 `answer` 等於字色是否就是色名的顏色。
+- 數學題加法 1–10 加 1–10、減法被減數 5–19 減 1 到被減數，錯的答案差 1–3 且不小於 1；`answer` 與算式一致。
+- 正式模式每題隨機，兩種題型各半（修正 `795a7ad` 以來只出顏色題的問題）；練習 2 題固定為顏色、數學各 1 題。
+
+### `e2e/dat-question-rules.test.js`
+
+單人、雙人頁面在同一個固定亂數下，正式與練習出的題目（題型、題目、字色）一字不差，雙人兩位玩家都一樣（#188）。
 
 ### `e2e/dat-double.test.js`、`e2e/dat-single.test.js`
 

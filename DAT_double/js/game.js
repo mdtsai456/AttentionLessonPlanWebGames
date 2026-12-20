@@ -1,5 +1,3 @@
-import { generateQuestionSet } from './questions.js?v=2';
-
 export const ROUND_MS = 10000;
 export const AIM_SPEED = 45;
 export const ANIMAL_SPEED = 4;
@@ -7,8 +5,14 @@ export const TOTAL_STAGES = 6;
 const STAGE_MS = 60000;
 const PRACTICE_STAGES = 1;
 const PRACTICE_QUESTIONS = 2;
-const GAME_QUESTIONS = 3;
 const STREAK_TO_EVOLVE = 5; // 每次動物升級所需的連續答對題數
+
+// 出題規則在 shared/dat-questions.js，和單人同一份（#188）。
+// 練習題的題型前面加「【練習 1/2】」，只是標示。
+function practiceQuestions(count) {
+  return window.DatQuestions.practiceQuestions(count)
+    .map((q, i) => ({ ...q, type: `【練習 ${i + 1}/${count}】${q.type}` }));
+}
 
 export function createPlayer(element, bindings, answerCodes, answerLabel, playerIndex, getState) {
   const $ = (id) => element.querySelector(`[data-ui="${id}"]`);
@@ -50,7 +54,6 @@ export function createPlayer(element, bindings, answerCodes, answerLabel, player
   let aim = { x: 25, y: 50 }, animal = { x: 55, y: 50, vx: 1, vy: .7 };
 
   let stageCount = TOTAL_STAGES;
-  let questionsPerStage = GAME_QUESTIONS;
   let stageHits = [];
   let levelAccuracies = [];
   let reactionSamples = [];
@@ -112,16 +115,15 @@ export function createPlayer(element, bindings, answerCodes, answerLabel, player
   }
 
   function loadStageQuestions() {
-    questions = generateQuestionSet(isPractice ? questionsPerStage : 1, isPractice);
+    questions = isPractice ? practiceQuestions(PRACTICE_QUESTIONS) : [window.DatQuestions.randomQuestion()];
   }
 
   function startPractice() {
     isPractice = true;
     stageCount = PRACTICE_STAGES;
-    questionsPerStage = PRACTICE_QUESTIONS;
     currentStage = 1;
     getState().playerPracticeFinished[playerIndex] = false;
-    questions = generateQuestionSet(questionsPerStage, true);
+    questions = practiceQuestions(PRACTICE_QUESTIONS);
     stageDeadline = 0;
 
     resetPlayerState(true);
@@ -153,7 +155,6 @@ export function createPlayer(element, bindings, answerCodes, answerLabel, player
 
     isPractice = false;
     stageCount = TOTAL_STAGES;
-    questionsPerStage = GAME_QUESTIONS;
     currentStage = startStage;
     clearedMidBreak = false;
     startTimeMs = window.WebGameRuntime.now();
@@ -415,7 +416,7 @@ export function createPlayer(element, bindings, answerCodes, answerLabel, player
     const stageOver = !isPractice && stageDeadline && window.WebGameRuntime.now() >= stageDeadline - 20;
     if (!stageOver && (isPractice ? index < questions.length : true)) {
       if (!isPractice && index >= questions.length) {
-        questions.push(...generateQuestionSet(1, false));
+        questions.push(window.DatQuestions.randomQuestion());
       }
       if (index < questions.length) {
         showQuestion();
