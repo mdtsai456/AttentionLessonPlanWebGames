@@ -837,7 +837,7 @@ export async function flushPendingResults({ url = resolveSubmitUrl() } = {}) -> 
   會在同一毫秒送出，只用時間戳會互相覆蓋。
 - 這一局的 `submissionId` 在 `mountDCCS` 開局時就用 `window.WebGameApi.newSubmissionId(student)`
   產生（UUID v4），同時在背景用這位學生的 token 拿這一局的成績開局票（#147，見
-  `backend/docs/adr/0008-score-ticket.md`）；中場第 3 關與打完的成績共用它。
+  `docs/adr/0008-score-ticket.md`）；中場第 3 關與打完的成績共用它。
   `submitResult` 遇到沒有 `submissionId` 的 payload 才自己補一個（`WebGameApi.uuid()`，
   不改呼叫端傳入的物件），暫存與重送都沿用同一個值。回應逾時但伺服器其實已寫入
   時，重送同一個 `submissionId` 由後端認出是同一筆，不會多一列。

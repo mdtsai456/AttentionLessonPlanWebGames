@@ -43,7 +43,7 @@ QA 回報：同一帳號可以同時在兩個分頁各自進入同一款遊戲�
 ## 部署
 
 `game_lock` 不會由後端自動建立。2026-11-13 已在測試庫與正式庫建立；新開的資料庫要執行
-[`database-schema.md` 的「2026-11-13：新增 `game_lock`」](../database-schema.md) 裡的 SQL。
+[`database-schema.md` 的「2026-11-13：新增 `game_lock`」](../../backend/docs/database-schema.md) 裡的 SQL。
 沒建表時遊戲鎖的 API 回 500，前端會略過、遊戲照常，但同帳號雙分頁不會被擋。
 
 ## 風險與範圍
@@ -56,7 +56,7 @@ API、所有遊戲都要掛上心跳模組。實際測試需要同時開兩個�
 ## 補記（2026-12-20）
 
 - 「部署」段說新開的資料庫要執行 `database-schema.md` 裡的 SQL。那段 SQL 已拿掉：`game_lock` 的定義只在
-  [`backend/schema.sql`](../../schema.sql)，新開的資料庫照它建表就有（#194）。
+  [`backend/schema.sql`](../../backend/schema.sql)，新開的資料庫照它建表就有（#194）。
 - 學生登入時清掉舊鎖（`writes.py` 的 `_take_over`）原本容忍「`game_lock` 表不存在」（errno 1146），
   讓還沒建表的庫照常登入。兩個庫早已建表，#194 拿掉了這個容忍：表不存在時學生登入會失敗，不會悄悄略過。
   庫裡有沒有這張表，用 `schema_diff.py` 查。

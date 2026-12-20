@@ -1,4 +1,4 @@
-// 同帳號雙分頁玩同一款遊戲的鎖定：見 backend/docs/adr/0006-game-lock.md。
+// 同帳號雙分頁玩同一款遊戲的鎖定：見 docs/adr/0006-game-lock.md。
 /* global session, state -- 遊戲頁的頂層變數，在 page.evaluate 裡讀 */
 import { test, expect } from "@playwright/test";
 import { STUDENT, DOUBLE, loginAs } from "../support/helpers.mjs";

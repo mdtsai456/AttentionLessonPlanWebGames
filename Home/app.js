@@ -295,7 +295,7 @@ async function submitLogin() {
 
     // 新登入成功後，才登出這台瀏覽器原本的 token（包含按上一頁返回後的再次登入）。
     // 不在登入前先登出：密碼打錯時，同一瀏覽器另一個分頁正在進行的遊戲會被作廢。
-    // 同帳號的舊登入後端已經接手作廢（見 backend/docs/adr/0005-block-duplicate-login.md）。
+    // 同帳號的舊登入後端已經接手作廢（見 docs/adr/0005-block-duplicate-login.md）。
     const newTokens = results.map((result) => result.token);
     window.WebGameLogin.tokens()
       .filter((token) => !newTokens.includes(token))
