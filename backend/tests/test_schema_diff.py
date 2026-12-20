@@ -103,22 +103,22 @@ def test_changes_to_the_database_are_reported(db):
     db.execute(
         "ALTER TABLE tgame_result ADD COLUMN extra_col int DEFAULT 7, "
         "ADD KEY idx_extra (extra_col, stage), "
-        "MODIFY TGame_obstacleHitCount bigint DEFAULT NULL"
+        "MODIFY stage bigint DEFAULT NULL"
     )
     try:
         assert _check(db) == [
+            "tgame_result：多了欄位 extra_col：int NULL DEFAULT 7",
             (
-                "tgame_result：欄位 TGame_obstacleHitCount 不同\n"
+                "tgame_result：欄位 stage 不同\n"
                 "    schema.sql：int NULL\n"
                 "    資料庫：    bigint NULL"
             ),
-            "tgame_result：多了欄位 extra_col：int NULL DEFAULT 7",
             "tgame_result：多了索引 idx_extra：(extra_col, stage)",
         ]
     finally:
         db.execute(
             "ALTER TABLE tgame_result DROP KEY idx_extra, DROP COLUMN extra_col, "
-            "MODIFY TGame_obstacleHitCount int(11) DEFAULT NULL"
+            "MODIFY stage int(11) DEFAULT NULL"
         )
     assert _check(db) == []
 
