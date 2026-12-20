@@ -90,7 +90,7 @@ function loginIn(tab, values = STUDENT) {
 test('登入後存成副本：只存登入欄位，不存各分頁自己的狀態', () => {
   const b = browser();
   const home = b.open({ page: 'Home' });
-  loginIn(home, { ...STUDENT, login_expires_at: '123', attention_fireworks_shown: '1' });
+  loginIn(home, { ...STUDENT, attention_fireworks_shown: '1' });
 
   const saved = JSON.parse(b.shared.getItem(SHARED_KEY));
   assert.deepEqual(saved.data, STUDENT);

@@ -1,4 +1,5 @@
 // 所有功能頁共用登入驗證。在 head 同步執行，驗證成功後才依序載入功能腳本。
+// 登入的到期也只在這裡處理：到期時重新向後端驗證；有操作時送 heartbeat 延長登入。
 (function (global) {
   const entry = document.currentScript;
   const root = new URL('../', entry.src);
@@ -18,8 +19,10 @@
   let checking = false;
   let generation = 0;
   let expiryTimer;
-  // setTimeout 延遲上限約 24.8 天；超過會溢位成立刻觸發，所以分段等待。
-  const MAX_TIMEOUT = 2 ** 31 - 1;
+  // 這組登入在本機時鐘的到期時間（雙人取較早的）。
+  let expiresAt = NaN;
+  // 到期計時每次最多等這麼久就對一次裝置時間（見 armExpiry）。
+  const EXPIRY_CHECK_MS = 15 * 1000;
   // 每個 /auth/me 回應換算成本機時鐘的到期時間（不放進 body，避免影響身分比對）。
   const localExpiry = new WeakMap();
 
@@ -71,15 +74,55 @@
     return Date.parse(body.expiresAt);
   }
 
-  // 本機到期時重新向後端驗證，不直接登出：heartbeat 或別的分頁可能已經延長登入。
+  // 本機到期時重新向後端驗證，不直接登出：別的分頁可能已經延長登入。
   // 後端說已失效（401）時，validate 會清除登入並回 Home。
-  function armExpiry(expires) {
+  // 分段等，每次最多 EXPIRY_CHECK_MS 就對一次裝置時間：電腦睡眠時計時器也停，一次排到到期那一刻的話，
+  // 睡多久就晚多久才發現已到期。
+  function armExpiry() {
     nativeClear(expiryTimer);
-    const remaining = expires - realNow();
-    expiryTimer = nativeTimeout(() => {
-      if (expires - realNow() > 0) armExpiry(expires);
-      else validate('expiry');
-    }, Math.min(MAX_TIMEOUT, Math.max(0, remaining)));
+    const remaining = expiresAt - realNow();
+    if (remaining <= 0) { validate('expiry'); return; }
+    expiryTimer = nativeTimeout(armExpiry, Math.min(EXPIRY_CHECK_MS, remaining));
+  }
+
+  // 有操作時延長登入：最多每分鐘送一次 /auth/heartbeat（雙人兩個 token 都送），依回應的剩餘秒數重排到期。
+  // 沒有操作就不送：閒置 30 分鐘後後端讓登入失效，到期計時重新驗證時收到 401，回登入頁。
+  const HEARTBEAT_INTERVAL_MS = 60 * 1000;
+  // 卡住的 heartbeat 最多等這麼久：一直等的話之後都不會再送，登入就不會再延長。
+  const HEARTBEAT_TIMEOUT_MS = 15 * 1000;
+  const ACTIVITY_EVENTS = ['keydown', 'pointerdown', 'pointermove', 'touchstart', 'wheel', 'scroll'];
+  let lastHeartbeat = 0;
+  let heartbeatInFlight = false;
+
+  async function heartbeat(session) {
+    heartbeatInFlight = true;
+    const controller = new AbortController();
+    const timer = nativeTimeout(() => controller.abort(), HEARTBEAT_TIMEOUT_MS);
+    try {
+      const replies = await Promise.all(session.tokens.map(async (token) => {
+        const res = await fetch(global.resolveApiBase() + '/auth/heartbeat', {
+          method: 'POST', headers: { Authorization: 'Bearer ' + token }, cache: 'no-store', signal: controller.signal,
+        });
+        const receivedAt = realNow();
+        return { status: res.status, expires: res.ok ? expiryOf(await res.json(), receivedAt) : NaN };
+      }));
+      if (authenticated !== session) return;
+      // 401：登入已失效（例如已達 8 小時上限、或在別處登出）。
+      if (replies.some((reply) => reply.status === 401)) { global.WebGameAuth.invalidate(); return; }
+      const expires = Math.min(...replies.map((reply) => reply.expires));
+      if (expires > realNow()) { expiresAt = expires; armExpiry(); }
+    } catch (_err) {
+      // 連不上或逾時：不處理，到期時還會再問後端一次。
+    } finally {
+      nativeClear(timer);
+      heartbeatInFlight = false;
+    }
+  }
+
+  function onActivity() {
+    if (!authenticated || checking || heartbeatInFlight || realNow() - lastHeartbeat < HEARTBEAT_INTERVAL_MS) return;
+    lastHeartbeat = realNow();
+    heartbeat(authenticated);
   }
 
   function checkStudent(body, slot, mode) {
@@ -117,7 +160,7 @@
 
   }
 
-  // 到期重新驗證時連不上後端：隔這麼久再問一次（同 session-timeout.js 的 OFFLINE_RETRY_MS）。
+  // 到期重新驗證時連不上後端：隔這麼久再問一次，不因為暫時斷線就登出。
   const OFFLINE_RETRY_MS = 30 * 1000;
   let offlineRetry = null;
 
@@ -172,16 +215,11 @@
         /** 後端回 401（登入已失效）時呼叫。每支 API 都走這裡（shared/api.js 的 checkLogin）。 */
         invalidate() { authenticated = null; home('expired', true); },
         revalidate: () => validate('expiry'),
-        /** session-timeout.js 送 heartbeat 拿到新的到期時間後呼叫，重排到期計時。 */
-        extend(expires) {
-          if (!authenticated || !Number.isFinite(expires)) return;
-          sessionStorage.setItem('login_expires_at', String(expires));
-          armExpiry(expires);
-        },
+        /** 這組登入在本機時鐘的到期時間（毫秒）。heartbeat 會延長它。 */
+        get expiresAt() { return expiresAt; },
       };
-      const expires = Math.min(...bodies.map((body) => localExpiry.get(body)));
-      sessionStorage.setItem('login_expires_at', String(expires));
-      armExpiry(expires);
+      expiresAt = Math.min(...bodies.map((body) => localExpiry.get(body)));
+      armExpiry();
       if (expectedRole === 'teacher') {
         sessionStorage.setItem('teacher_id', String(bodies[0].teacherId));
         sessionStorage.setItem('teacher_name', bodies[0].teacherName);
@@ -222,6 +260,8 @@
       if (document.documentElement.inert) { event.preventDefault(); event.stopImmediatePropagation(); }
     }, true);
   }
+  // capture：捲動事件不會冒泡。掛在上面的輸入攔截之後：驗證中（inert）被攔下的操作不算。
+  ACTIVITY_EVENTS.forEach((name) => global.addEventListener(name, onActivity, { capture: true, passive: true }));
   global.addEventListener('pagehide', () => { away = true; hide(); });
   global.addEventListener('pageshow', (event) => { away = false; if (event.persisted) validate(); });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', validate, { once: true });

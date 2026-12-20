@@ -155,7 +155,7 @@ test("裝置時鐘快 2 小時：登入後仍留在 Select，到期時間以 exp
 
   await page.waitForURL(/\/Select\/index\.html/);
   await expect(page.locator("html")).not.toHaveAttribute("style", /visibility: hidden/);
-  const remaining = await page.evaluate(() => Number(sessionStorage.getItem("login_expires_at")) - Date.now());
+  const remaining = await page.evaluate(() => window.WebGameAuth.expiresAt - Date.now());
   expect(remaining).toBeGreaterThan(3500000);
   await expect(page).toHaveURL(/\/Select\/index\.html/);
 });

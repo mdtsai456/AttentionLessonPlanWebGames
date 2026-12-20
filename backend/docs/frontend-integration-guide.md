@@ -231,7 +231,7 @@ GET  /api/me/rejected-scores （帶 Authorization，§2.9）
 
 **Response 401**：token 無效或已過期，`{"detail":"請重新登入"}`。
 
-雙人模式兩個 token 都要各送一次。`shared/session-timeout.js` 在使用者有操作時最多每分鐘送一次。
+雙人模式兩個 token 都要各送一次。`shared/require-student.js` 在使用者有操作時最多每分鐘送一次。
 
 #### 之後怎麼用 `token`
 
@@ -977,7 +977,7 @@ Windows PowerShell 環境用 curl 傳中文/JSON body 容易被殼層引號吃�
 `GET /api/auth/me`（§2.0）驗證，成功後才載入原有腳本；雙人驗證兩個學生，老師頁僅接受老師。
 模式不符回 Select（DCCS 單人入口保留雙人轉址）。
 5 秒內無法驗證回 Home 提示重試；401 清除本機登入。bfcache 返回時重新驗證並暫停遊戲排程及輸入。
-使用者還在操作時，`shared/session-timeout.js` 用 `POST /api/auth/heartbeat`（§2.0）延長登入。
+使用者還在操作時，`shared/require-student.js` 用 `POST /api/auth/heartbeat`（§2.0）延長登入。
 
 成績寫入的三支端點——開局拿票 `POST /api/sessions/ticket`、送成績 `POST /api/sessions`、回報被退回的成績
 `POST /api/sessions/rejections`——的欄位、狀態碼與規則都在 [Unity 串接指南](unity-integration-guide.md)，

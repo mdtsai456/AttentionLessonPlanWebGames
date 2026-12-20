@@ -61,7 +61,7 @@ function trackPageScripts() {
 
 /**
  * 等 require-student.js 把功能腳本都載完。它驗證通過就先顯示頁面，之後才依序載入遊戲、
- * leave-confirm.js、session-timeout.js 等腳本，最後一支跑完才呼叫 WebGameRuntime.resume()。
+ * leave-confirm.js 等腳本，最後一支跑完才呼叫 WebGameRuntime.resume()。
  * 所以頁面看得到、或前面某支腳本的函式已經有了，都不代表載完：這時按鍵、滑鼠可能還沒人接，
  * 用預設原因的 WebGameRuntime.pause() 也會被那次 resume() 解除。
  * 本機 /auth/me 通常比 load 事件早回，腳本會延後 load，page.goto 返回時已經載完；

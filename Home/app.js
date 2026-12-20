@@ -226,8 +226,6 @@ function storeTeacherSession(result) {
   sessionStorage.setItem("teacher_id", String(result.teacherId));
   sessionStorage.setItem("teacher_name", result.teacherName);
   sessionStorage.setItem("teacher_school", result.school);
-  // 傳整個登入回應：有 expiresIn 時以本機時間計算到期，避開裝置時鐘誤差。
-  window.WebGameSession?.stampLoginExpiry(result);
   // 存成共用副本：同一個瀏覽器開新分頁不用重新登入；其他分頁的舊登入會回登入頁。
   window.WebGameLogin?.save();
 }
@@ -256,7 +254,6 @@ function storeStudentSession(mode, results, days, accounts) {
   sessionStorage.setItem("school", results[0].school);
   sessionStorage.setItem("current_day", String(days[0]));
   sessionStorage.setItem("currentDay", String(days[0]));
-  window.WebGameSession?.stampLoginExpiry(results);
   window.WebGameLogin?.save();
 }
 

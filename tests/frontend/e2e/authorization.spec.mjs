@@ -28,7 +28,7 @@ for (const pagePath of all) {
       await page.goto(pagePath);
       await expect(page).toHaveURL(HOME_URL);
       // login-share.js 在驗證前載入，只負責把共用的登入帶進 sessionStorage，不含功能。
-      const functional = scripts.filter((url) => !/\/Home\/|\/shared\/(?:api-base|login-share|require-student|api|session-timeout)\.js/.test(url));
+      const functional = scripts.filter((url) => !/\/Home\/|\/shared\/(?:api-base|login-share|require-student|api)\.js/.test(url));
       expect(functional).toEqual([]);
       // 登入失效時 require-student.js 向後端登出這組 token（WebGameAuth.invalidate），不是功能腳本的寫入。
       expect(writes.filter((write) => !/\/api\/auth\/logout$/.test(write.url))).toEqual([]);

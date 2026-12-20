@@ -50,7 +50,6 @@ export async function setup(page, mode, submitOptions = {}) {
       s.setItem('student2_day', '1');
       s.setItem('student2_token', 'token-2');
     }
-    s.setItem('login_expires_at', String(Date.now() + 3600e3));
     window.DCCS_SUBMIT_URL = submitPath;
   }, { mode, submitPath: SUBMIT_PATH });
 

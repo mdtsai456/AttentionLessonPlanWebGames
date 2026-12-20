@@ -85,14 +85,14 @@ test('裝置時鐘快 2 小時：依 expiresIn 以本機時間計算到期，不
   const result = await guard({ response, DateImpl });
   assert.deepEqual(result.replaced, []);
   assert.equal(result.window.WebGameAuth.active, true);
-  const stored = Number(result.storage.login_expires_at);
-  assert.ok(Math.abs(stored - (DateImpl.now() + 3600000)) < 2000, `login_expires_at=${stored}`);
+  const expiresAt = result.window.WebGameAuth.expiresAt;
+  assert.ok(Math.abs(expiresAt - (DateImpl.now() + 3600000)) < 2000, `expiresAt=${expiresAt}`);
 });
 test('裝置時鐘快 30 分鐘：剩餘時間仍是完整的 expiresIn', async () => {
   const DateImpl = skewedDate(30 * 60000);
   const response = { ...body, expiresAt: new Date(Date.now() + 3600000).toISOString(), expiresIn: 3600 };
   const result = await guard({ response, DateImpl });
-  const remaining = Number(result.storage.login_expires_at) - DateImpl.now();
+  const remaining = result.window.WebGameAuth.expiresAt - DateImpl.now();
   assert.ok(remaining > 3590000, `remaining=${remaining}`);
 });
 test('expiresIn 為 0 視同已過期', async () => {
@@ -103,7 +103,7 @@ test('舊後端沒有 expiresIn 時沿用 expiresAt', async () => {
   const expiresAt = Date.now() + 1800000;
   const result = await guard({ response: { ...body, expiresAt: new Date(expiresAt).toISOString() } });
   assert.equal(result.window.WebGameAuth.active, true);
-  assert.equal(Number(result.storage.login_expires_at), expiresAt);
+  assert.equal(result.window.WebGameAuth.expiresAt, expiresAt);
 });
 test('expiresIn 每次 /auth/me 都不同，不算身分改變', async () => {
   let remaining = 3600;

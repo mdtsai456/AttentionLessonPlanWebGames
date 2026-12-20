@@ -89,27 +89,6 @@ test('require-student：驗證成功不刪共用副本', async () => {
   assert.deepEqual(run.replaced, []);
 });
 
-test('session-timeout：到期登出時刪除共用副本，且在清空 sessionStorage 之前', () => {
-  const sessionStorage = memoryStorage({ ...STUDENT, student1_token: 't1' });
-  const login = fakeLogin(sessionStorage);
-  const replaced = [];
-  const window = {
-    WebGameLogin: login,
-    location: { href: 'https://example.test/Select/index.html', pathname: '/Select/index.html', hostname: 'example.test', origin: 'https://example.test', replace: (url) => replaced.push(url) },
-    setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0,
-  };
-  const document = { currentScript: { src: 'https://example.test/shared/session-timeout.js' }, addEventListener: () => {} };
-  vm.runInNewContext(API_BASE, { window });
-  vm.runInNewContext(read('shared/session-timeout.js'), { window, document, sessionStorage, URL, Date, fetch: async () => ({}) });
-
-  window.WebGameSession.expireSession(true);
-
-  assert.equal(login.calls.length, 1);
-  assert.equal(login.calls[0].idStillThere, 'id-1');
-  assert.equal(sessionStorage.getItem('user_role'), null);
-  assert.equal(replaced.length, 1);
-});
-
 function loadApi({ session = {}, shared } = {}) {
   const sessionStorage = memoryStorage(session);
   const window = { location: { pathname: '/', hostname: 'example.test' } };
