@@ -246,12 +246,12 @@ export function unloadGuardActive(page) {
 }
 
 /**
- * 頁面上 dccs.js 載入的 track.js 網址。版號要和 dccs.js 的 import 一致，
+ * 頁面上 dccs.js 載入的 track.js 網址。要和 dccs.js 的 import 完全一致，
  * 不然瀏覽器會載入另一份模組，改它的 prototype 觀察不到遊戲裡的 Track。
  * @param {'single' | 'double'} mode
  */
 export function trackModuleUrl(mode) {
-  return `/DCCS_${mode}/js/game/track.js?v=2`;
+  return `/DCCS_${mode}/js/game/track.js`;
 }
 
 /**

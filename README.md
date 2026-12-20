@@ -127,7 +127,7 @@ Windows PowerShell 同樣使用上面的指令；複製環境檔可改成 `Copy-
 
 `/app/` 底下掛的是白名單裡的頁面目錄（`Home`、`Select`、各遊戲、`shared`、`Tutorial` 等）。在 `localhost` 或 `127.0.0.1` 另開靜態伺服器、從根目錄 `index.html` 進入時，前端會把 API 打到同一台機器的 `5001` port。
 
-`/app/` 的檔案都帶 `Cache-Control: no-cache`：瀏覽器每次載入都先問伺服器，沒變回 `304`、改過就拿新版。改了 HTML、JS 或 CSS 不必再把各頁、各 import 的 `?v=` 版號加一；現有的 `?v=` 留著不影響（#174）。
+`/app/` 的檔案都帶 `Cache-Control: no-cache`：瀏覽器每次載入都先問伺服器，沒變回 `304`、改過就拿新版。所以各頁與各 import 的網址都不帶 `?v=` 版號（#174、#184）。
 
 改過 `DCCS_single/` 或 `DCCS_double/` 的 `levels.json`、`assets/` 後，要重產關卡清單：
 

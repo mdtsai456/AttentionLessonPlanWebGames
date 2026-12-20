@@ -4,7 +4,7 @@
 
 功能頁在 `<head>` 先載入 `api-base.js` 與 `require-student.js`。驗證通過後，它才依序執行標成 `type="application/x-webgame-script"` 的腳本。驗證完成前頁面不可見、不可操作。
 
-改了這裡的檔案，不必再把引用它的頁面與 import 的 `?v=` 加一：後端對 `/app/` 一律送 `Cache-Control: no-cache`，瀏覽器每次載入都會向伺服器確認是否有新版（#174）。
+引用這裡的檔案時網址不帶 `?v=` 版號：後端對 `/app/` 一律送 `Cache-Control: no-cache`，瀏覽器每次載入都會向伺服器確認是否有新版（#174、#184）。
 
 ## 檔案
 

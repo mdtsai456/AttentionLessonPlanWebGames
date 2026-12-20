@@ -1,7 +1,6 @@
 // 前端 E2E：用 tests/frontend/server.mjs 提供專案根目錄，以及登入、成績、素材等假的 /api。
 import { defineConfig } from "@playwright/test";
 import { fileURLToPath } from "node:url";
-import { SITE_ROOT } from "../site.mjs";
 
 // 避免預設使用 8000／8765 等常用連接埠，以免連至其他工作區的伺服器。
 const PORT = Number(process.env.E2E_PORT || 18931);

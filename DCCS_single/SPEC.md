@@ -1198,8 +1198,8 @@ payload 的欄位與型別要求見 4.13；遊戲端須完整輸出全部 12 筆
   與 `manifest.json`）；`README.md`、`SPEC.md`、`levels.json`、`tests/`、`.py`
   與點開頭的檔案回 404（`is_site_file`，#158）。
 - `/app/` 底下的檔案一律帶 `Cache-Control: no-cache`：瀏覽器每次載入都帶
-  `If-None-Match`（ETag）問伺服器，沒變回 304、改過就拿新版（#174）。改了 JS、
-  CSS 不必再把引用處的 `?v=` 加一。
+  `If-None-Match`（ETag）問伺服器，沒變回 304、改過就拿新版（#174）。所以引用處
+  的網址不帶 `?v=` 版號（#184）。
 - 頁面與 API 同源，瀏覽器端不需要任何 CORS 放行（見 4.13b）。
 
 啟動：

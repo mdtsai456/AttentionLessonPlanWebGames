@@ -600,26 +600,6 @@ function buildOverlay(extraClassName, innerHTML) {
   return overlay;
 }
 
-function renderSummaryFields(dl, summary) {
-  dl.innerHTML = '';
-  const fields = [
-    ['得分', summary.correct_count],
-    ['正確率', `${((summary.accuracy || 0) * 100).toFixed(1)}%`],
-    ['錯誤數', summary.wrong_count],
-    ['到達關卡', summary.stage],
-    ['玩過關卡', summary.levelsPlayed],
-    ['時長(秒)', Math.round((summary.duration || 0) / 1000)],
-  ];
-  for (const [label, value] of fields) {
-    const dt = document.createElement('dt');
-    dt.textContent = label;
-    const dd = document.createElement('dd');
-    dd.textContent = String(value);
-    dl.appendChild(dt);
-    dl.appendChild(dd);
-  }
-}
-
 /** 供雙人模式等外部畫面使用，確保已注入 .dccs-* 樣式。 */
 export function ensureOverlayStyles() {
   injectStyleOnce();

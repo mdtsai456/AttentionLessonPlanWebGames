@@ -335,7 +335,7 @@ async function submitLogin() {
         const days = accounts.map((item) => item.currentDay);
         storeStudentSession(mode, results, days, accounts.map((item) => item.username));
       }
-    } catch (_err) {
+    } catch {
       // 寫入登入狀態失敗時，清除已登出 token 的狀態，並避免將錯誤顯示為後端錯誤。
       sessionStorage.clear();
       throw new Error("無法儲存登入狀態，請重新整理頁面後再試");
