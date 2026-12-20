@@ -306,7 +306,7 @@ def test_takeover_failing_on_the_second_student_rolls_back_the_first(client, db,
     def fail_on_second(cursor, *args, **kwargs):
         calls.append(kwargs.get("case_id"))
         if len(calls) == 2:
-            raise RuntimeError("寫入第二位時斷線")
+            raise pymysql.OperationalError(2013, "Lost connection to MySQL server during query")
         return real_take_over(cursor, *args, **kwargs)
 
     monkeypatch.setattr(writes, "_take_over", fail_on_second)
@@ -314,6 +314,7 @@ def test_takeover_failing_on_the_second_student_rolls_back_the_first(client, db,
     response = client.post(PATH, json=body(first=("S001", "pw-1"), second=("S002", "pw-2")))
 
     assert response.status_code == 500
+    assert response.json() == {"detail": "資料庫查詢失敗"}
     assert calls == ["S01", "S02"]
     assert _still_logged_in(client, first)
     assert _still_logged_in(client, second)
