@@ -47,8 +47,6 @@
   `POST /api/service/asset-login`（素材平台的伺服器帶金鑰呼叫，§2.13）。其他回應的欄位一律用 `studentKey`／`teacherId`
   識別人，新增端點也照這個規則。另外注意：`GET /api/assets/me` 回的圖片網址由素材服務決定，素材服務用學生帳號當資料夾名稱，
   所以網址路徑裡看得到學生自己的帳號（§2.12）。
-- `GET /api/schools`、`GET /api/schools/{school}/teachers` **不是登入流程的一部分**，
-  登入頁不用呼叫。這兩支要帶老師 token，後者只能查自己的場域。
 
 登入端點見 §2.0，畫面流程見 §6。
 
@@ -81,8 +79,8 @@ Unity、分析平台這類不在瀏覽器裡的用戶端不受 CORS 影響。
 
 登入後的回應（`TeacherLoginResponse.school`／`StudentLoginResponse.school`）給的是
 **代碼**（例如 `KMU`），不是 `displayName`。目前的老師頁（`Teacher_platform/`）直接顯示代碼，
-沒有另外轉成中文顯示名稱——要顯示更友善的名稱，就呼叫 `GET /api/schools`
-（須老師 token）把代碼對照成 `displayName`，**不要在前端寫死對照表**，場域字串之前就
+沒有另外轉成中文顯示名稱。後端目前沒有回傳 `displayName` 的端點（原本的 `GET /api/schools`
+沒有人用，#198 刪掉了）；真的要顯示中文名稱時再請後端加，**不要在前端寫死對照表**，場域字串之前就
 翻過一次盤，別重演。
 
 ---
@@ -120,6 +118,9 @@ GET  /api/me/rejected-scores （帶 Authorization，§2.9）
 ---
 
 ## 2. 端點詳規
+
+§2.1、§2.2、§2.4、§2.5、§2.7 原本是場域清單、老師清單、學生清單、場次清單與遊戲清單，30 天內只有測試工具在打，
+#198 刪掉了。節號不重排，別的文件引用的 §2.6、§2.8 以後都不變。
 
 ### 2.0 登入
 
@@ -235,7 +236,7 @@ GET  /api/me/rejected-scores （帶 Authorization，§2.9）
 
 #### 之後怎麼用 `token`
 
-學生與老師的端點都要帶 token。不用帶的只有三支登入、`/api/games`、`/health`；`/api/auth/logout`
+學生與老師的端點都要帶 token。不用帶的只有三支登入與 `/health`；`/api/auth/logout`
 帶了才有作用；分析匯出與素材平台核對用各自的金鑰標頭（§2.13、§2.14）。
 
 ```js
@@ -249,87 +250,12 @@ fetch(url, { headers: { Authorization: `Bearer ${token}` } })
 
 ---
 
-### 2.1 `GET /api/schools`
-
-場域清單。**不是登入流程的一部分**（登入表單只有帳號＋密碼），留著給你需要把
-`school` 代碼轉成中文顯示名稱時用（見 §0.5）。
-
-**Request**：無參數，header 帶老師的 `Authorization: Bearer <token>`。沒帶回 `401`，學生 token 回 `403`。
-
-**Response 200**
-```json
-{
-  "schools": [
-    { "school": "KMU",     "displayName": "高雄醫學大學" },
-    { "school": "NTHU-01", "displayName": "清華大學（第一場）" }
-  ]
-}
-```
-
-| 欄位 | 型別 | 說明 |
-|---|---|---|
-| `schools[].school` | string | 場域識別字串。**後續呼叫原樣帶回** |
-| `schools[].displayName` | string | 顯示文字 |
-
-- 已依後端排序好（`sort_order`），前端**照順序顯示即可**，不要再自己排。
-- 沒有任何場域時 `schools` 為 `[]`（仍是 200）。
-
----
-
-### 2.2 `GET /api/schools/{school}/teachers`
-
-自己場域的老師清單，要帶老師 token。**不是登入流程的一部分**——登入不用選老師姓名，
-直接輸入帳號密碼即可。`teacherId` 就是老師的登入帳號編號（`T001` 的 `1`），所以不對沒登入的人公開。
-
-**Request**：`{school}` 是**路徑參數**，要 encode。
-
-```js
-const url = `${BASE}/api/schools/${encodeURIComponent(school)}/teachers`;
-```
-
-**Response 200**
-```json
-{
-  "school": "KMU",
-  "teachers": [
-    { "teacherId": 1, "name": "吳老師" },
-    { "teacherId": 2, "name": "林老師" }
-  ]
-}
-```
-
-| 欄位 | 型別 | 說明 |
-|---|---|---|
-| `school` | string | 回顯你傳的路徑參數（去掉前後空白） |
-| `teachers[].teacherId` | int | 老師識別碼 |
-| `teachers[].name` | string | 顯示名稱 |
-
-- 已依 `teacherId`（＝建立順序）排序。
-- **`{school}` 不是自己的場域（包含不存在的場域）回 `403`**。沒帶 token 回 `401`，學生 token 回 `403`。
-
----
-
 ### 2.3 `GET /api/me/students` ★ 老師登入後用這支
 
 老師登入後名下的學生清單（＝該老師所屬場域的**全部**學生）。老師檢視頁的第一畫面。
 **身份完全來自 `token`**，不用（也不能）自己指定 `teacherId`。
 
 **Request**：帶老師的 `Authorization` header，無其他參數。
-
-**Response 200**：形狀跟下面 2.3.1 的 `/api/teachers/{teacherId}/students` 完全一樣。
-
-**Response 401**：沒帶 token / token 無效或過期。**Response 403**：學生 token。
-
----
-
-### 2.3.1 `GET /api/teachers/{teacherId}/students`（舊端點，相容用）
-
-跟 2.3 資料形狀相同，差別是路徑帶 `teacherId`。**新前端請直接用 2.3
-的 `/api/me/students`**，不用查自己的 `teacherId` 再組這支 URL。保留這支只是
-不讓舊呼叫端（既有測試）馬上壞掉。
-
-**Request**：`{teacherId}` 是路徑參數（整數），**且必須帶老師 token、且 token 的
-`teacherId` 要等於這個路徑參數**——查別人的 `teacherId` 會 `403`，不是查到別人資料。
 
 **Response 200**
 ```json
@@ -361,6 +287,7 @@ const url = `${BASE}/api/schools/${encodeURIComponent(school)}/teachers`;
 
 | 欄位 | 型別 | 說明 |
 |---|---|---|
+| `teacherId` | int | 登入老師的識別碼 |
 | `teacherName` | string | 顯示用 |
 | `school` | string | 該老師的場域；點進學生時 `/report` 要帶這個 |
 | `studentCount` | int | 等同 `students.length` |
@@ -370,68 +297,16 @@ const url = `${BASE}/api/schools/${encodeURIComponent(school)}/teachers`;
 
 - **零場次的學生也會列出**（`sessionCount: 0`）—— 這是名冊，不是「玩過的人」。
 - 排序：`school, grade, caseId`。
-- **`teacherId` 不是登入老師自己的（包含不存在的 `teacherId`）回 `403`**：`{"detail": "無權查看其他場域資料"}`。
-  後端另有一個 `404`「查無此老師」，只在老師於請求途中被刪除時才會出現，實際上碰不到。
+- 名冊沒有「學生姓名」欄位，只有 `studentKey`（`G1_S01` 這種）。
 
----
-
-### 2.4 `GET /api/students?school={school}`（老師專用，須登入）
-
-自己場域的學生清單。只收老師 token，只能查自己場域。學生不會走這條路（學生登入後直接進遊戲大廳）。
-
-**Request**：帶 `Authorization`（老師 token）。
-
-| 參數 | 位置 | 必填 | 說明 |
-|---|---|---|---|
-| `school` | query | 否 | 不給（或空白）預設為登入老師自己的場域。**帶了跟自己場域不同的值會 403**，不會回別人的資料，也不會回「所有場域」 |
-
-**Response 200**：`{school, studentCount, students}`。`school` 一律是登入老師的場域（沒帶參數時也是）；
-`students[]` 的欄位與 2.3.1 相同；沒有 `teacherId`、`teacherName`。
-**Response 403**：`school` 跟登入老師的場域不同，或學生 token。
-
-> 名冊沒有「學生姓名」欄位，只有 `studentKey`（`G1_S01` 這種）。
-
----
-
-### 2.5 `GET /api/students/{studentKey}/sessions?school={school}`
-
-單一學生的**場次清單**（輕量版，只有時間，沒有成績數字）。適合做「歷程時間軸」。
-**須登入**：老師 token 只能查自己場域的學生；學生 token 只能查自己。
-
-**Request**：帶 `Authorization`。
-
-| 參數 | 位置 | 必填 | 說明 |
-|---|---|---|---|
-| `studentKey` | path | ✅ | `grade_caseId`，例 `G1_S01` |
-| `school` | query | ✅ | |
-| `game_type` | query | 否 | `DAT` / `DCCS` / `EFT` / `IM` / `TGame`（大小寫不拘） |
-| `mode` | query | 否 | `single` / `double`（大小寫不拘） |
-
-**Response 403**：老師查別場域的學生，或學生查別人。
-
-**Response 200**
-```json
-{
-  "studentKey": "G1_S01",
-  "grade": "G1",
-  "caseId": "S01",
-  "school": "KMU",
-  "sessions": [
-    { "sessionId": "6f1c…", "gameType": "DAT", "mode": "single", "currentDay": 5, "startTime": "2026-09-05 12:00:00", "endTime": "2026-09-05 12:06:00" },
-    { "sessionId": "9a2b…", "gameType": "DAT", "mode": "double", "currentDay": 7, "startTime": "2026-09-08 14:00:00", "endTime": "2026-09-08 14:06:00" }
-  ]
-}
-```
-
-- `sessions` 依 `startTime` **由新到舊**。欄位意義同 §2.6 的 `records[]`（少了 `stats`）。
-- 自己場域內的未知學生回 `200` + `sessions: []`。
+**Response 401**：沒帶 token / token 無效或過期。**Response 403**：學生 token。
 
 ---
 
 ### 2.6 `GET /api/students/{studentKey}/report?school={school}` ★ 主要端點
 
 單一學生的**完整進度報告**：場次明細 + 各遊戲彙總 + 趨勢序列。老師檢視頁靠這支。
-**須登入**，授權規則同 2.5。
+**須登入**：老師 token 只能查自己場域的學生；學生 token 只能查自己。老師查別場域的學生、學生查別人都回 `403`。
 
 > 學生登入後的落地頁是遊戲大廳（§1.1）。大廳（`Select/`）用學生自己的 token 叫這支，
 > 算同一個課次各遊戲的進度；遊戲頁也用它判斷要不要從第 4 關開始（`shared/second-half.js`）。
@@ -564,32 +439,6 @@ const url = `${BASE}/api/schools/${encodeURIComponent(school)}/teachers`;
 - `/report?school=KMU&mode=double` → 只回雙人版；`summaryByGame` / `trends` 只剩 double。
 - 可與 `game_type` 併用：`/report?school=KMU&game_type=DAT&mode=single`。
 - 傳非法值（如 `mode=foo`）→ **不報錯**，只是查不到、回空結果（跟 `game_type` 亂打行為一致）。
-
----
-
-### 2.7 `GET /api/games`（遊戲大廳用）
-
-靜態遊戲清單，公開端點，不用登入、不含任何學生資料。
-
-**Response 200**
-```json
-{
-  "games": [
-    { "gameType": "DAT",   "doubleCapable": true },
-    { "gameType": "DCCS",  "doubleCapable": true },
-    { "gameType": "EFT",   "doubleCapable": true },
-    { "gameType": "IM",    "doubleCapable": false },
-    { "gameType": "TGame", "doubleCapable": true }
-  ]
-}
-```
-
-- 依 `gameType` 字母序排列，固定 5 項。
-- `doubleCapable: false` 的遊戲（`IM`）在雙人模式下**不要顯示**卡片
-  （目前沒有雙人版）。
-- 現行前端沒有呼叫這支：遊戲清單寫在 `shared/api.js` 的 `GAMES`，雙人選單在
-  `Select/app.js` 排除指令出擊。新增或下架遊戲時，後端（`games.py` 的 `GAMES`）和
-  `shared/api.js` 要一起改。
 
 ---
 
@@ -837,7 +686,7 @@ const url = `${BASE}/api/schools/${encodeURIComponent(school)}/teachers`;
 - 每位學生記自己一筆，所以在「單一學生」的報告頁裡，一場雙人局也只看到這位學生那筆。
 - 對前端的唯一影響：**凡是標示遊戲的地方都多一個 `mode`**，`summaryByGame` / `trends`
   的元素數量可能變多（同一遊戲拆 single/double 兩份）。
-- `pair_id`（雙人局搭檔連結）不會出現在 `/report`、`/sessions` 的回應裡，前端用不到；只有分析匯出（`analysis-export.md`）會回 `pairId`。
+- `pair_id`（雙人局搭檔連結）不會出現在 `/report` 的回應裡，前端用不到；只有分析匯出（`analysis-export.md`）會回 `pairId`。
 
 ---
 
@@ -931,9 +780,6 @@ const url = `${BASE}/api/schools/${encodeURIComponent(school)}/teachers`;
 
 ```bash
 BASE=http://127.0.0.1:5001
-
-# 公開端點，不用登入
-curl "$BASE/api/games"
 
 # 登入（把下面換成 seed_directory.py 印出來的帳號/密碼，不是姓名）
 TOKEN=$(curl -s -X POST "$BASE/api/auth/teacher/login" \
