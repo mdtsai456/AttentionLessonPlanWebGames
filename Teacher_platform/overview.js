@@ -2,6 +2,7 @@
 // 整體趨勢、每位學生的小卡、五款遊戲第一個月對第二個月。數字都由 overview-stats.js 算。
 (function (global) {
   const Stats = global.WebGameOverviewStats;
+  const { escapeHtml } = global.WebGameTeacherFormat;
   const { ALL_GAMES, WEEKS, WEEKS_PER_CYCLE, TOTAL_DAYS } = Stats;
 
   /** 同時最多抓幾位學生的成績。名冊很長時不要一次全部送出。 */
@@ -24,12 +25,6 @@
     loadedAt: null,
   };
 
-  function escapeHtml(value) {
-    return String(value).replace(/[&<>"']/g, (ch) => (
-      { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]
-    ));
-  }
-
   function gameName(gameId) {
     const game = options.games.find((item) => item.id === gameId);
     return game ? game.name : gameId;
@@ -37,7 +32,7 @@
 
   /** 指令出擊量的是完成一個任務的時間，不是按鍵反應。 */
   function reactionLabel(gameId) {
-    return gameId === "InstructionGame" ? "平均任務用時" : "平均反應時間";
+    return gameId === "IM" ? "平均任務用時" : "平均反應時間";
   }
 
   function formatPercent(value, digits = 0) {

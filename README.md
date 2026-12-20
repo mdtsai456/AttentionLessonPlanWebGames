@@ -8,7 +8,7 @@
 
 1. 開啟網站根目錄 `/`，會轉到登入頁 `Home/`。頁面都由後端提供，見「本機啟動」。
 2. `Home/` 選擇學生或老師。學生再選單人或雙人。
-3. 學生進入 `Select/` 選遊戲。選完先到 `Tutorial/` 的說明頁，再進對應遊戲。
+3. 學生進入 `Select/` 選遊戲。選完先到該遊戲資料夾的說明頁 `tutorial.html`（還沒搬進單一資料夾的遊戲仍在 `Tutorial/`），再進遊戲。
 4. 老師進入 `Teacher_platform/` 看學生進度。
 5. 遊戲結束後，頁面透過 `shared/` 把成績送到 `backend/`。
 
@@ -24,17 +24,15 @@
 ├── Home/                      登入：身份、單人／雙人
 ├── Select/                    學生選遊戲、看當天進度
 ├── Teacher_platform/          老師看學生進度
-├── Tutorial/                  各遊戲開始前的說明頁
+├── Tutorial/                  還沒搬進遊戲資料夾的說明頁
 ├── shared/                    登入守門、API、計時與共用畫面
-├── DCCS_single/               賽道攔截・單人（引擎、關卡、素材）
-├── DCCS_double/               賽道攔截・雙人入口
+├── DCCS/                      賽道攔截（單人、雙人共用引擎、關卡、素材）
 ├── DAT_single/                動物追擊令・單人
 ├── DAT_double/                動物追擊令・雙人
-├── EFT_single/                漂浮泡泡・單人
-├── EFT_double/                漂浮泡泡・雙人
+├── EFT/                       漂浮泡泡（單人、雙人、說明頁）
 ├── TGame_single/              勇闖迷宮・單人
 ├── TGame_double/              勇闖迷宮・雙人
-├── IM_single/                 指令出擊（只有單人）
+├── IM/                        指令出擊（只有單人）
 ├── backend/                   FastAPI，讀寫 MariaDB
 ├── docs/                      ADR（為什麼這樣設計）、審查截圖
 ├── tools/                     產生 DCCS 關卡清單、勇闖迷宮測試
@@ -50,30 +48,28 @@
 | `Home/` | 登入 | 學生或老師登入。學生接著選單人／雙人。說明見 `Home/README.md`|
 | `Select/` | 選擇遊戲 | 列出可玩的遊戲與當天進度。雙人要兩人選同一個遊戲才進入。 說明見 `Select/README.md`|
 | `Teacher_platform/` | 學生進度 | 老師查看自己場域學生的場次與報告。說明見 `Teacher_platform/README.md` |
-| `Tutorial/` | 遊戲說明 | 選完遊戲後的規則頁，確認後才進入遊戲本體。說明見 `Tutorial/README.md` |
+| `Tutorial/` | 遊戲說明 | 還沒搬進遊戲資料夾的說明頁。說明見 `Tutorial/README.md` |
 | `shared/` | — | 各頁共用的登入檢查、後端位址、成績送出、離開確認、計時與過關畫面。說明見 `shared/README.md` |
-| `DCCS_single/` | 賽道攔截 | 單人。說明見 `DCCS_single/README.md`、`DCCS_single/SPEC.md`。 |
-| `DCCS_double/` | 賽道攔截・雙人 | 雙人。自己有一份引擎、關卡表與素材，擺法和單人相同。說明見 `DCCS_double/README.md` |
+| `DCCS/` | 賽道攔截 | 單人頁 `single.html`、雙人頁 `double.html`，共用一份引擎、關卡表與素材。說明見 `DCCS/README.md`、`DCCS/SPEC.md`。 |
 | `DAT_single/` | 動物追擊令 | 單人。說明見 `DAT_single/README.md`。 |
 | `DAT_double/` | 動物追擊令・雙人 | 雙人。說明見 `DAT_double/README.md`。 |
-| `EFT_single/` | 漂浮泡泡 | 單人。說明見 `EFT_single/README.md`。 |
-| `EFT_double/` | 漂浮泡泡・雙人 | 雙人。與單人共用 `shared/` 裡的玩家流程。說明見 `EFT_double/README.md` |
+| `EFT/` | 漂浮泡泡 | 單人 `single.html`、雙人 `double.html`、兩種模式共用的說明頁 `tutorial.html`。說明見 `EFT/README.md`。 |
 | `TGame_single/` | 勇闖迷宮 | 單人。 說明見 `TGame_single/README.md`|
 | `TGame_double/` | 勇闖迷宮・雙人 | 雙人。 說明見 `TGame_double/README.md`|
-| `IM_single/` | 指令出擊 | 只有單人版。說明見 `IM_single/README.md` |
+| `IM/` | 指令出擊 | 只有單人版 `single.html` 與說明頁 `tutorial.html`。說明見 `IM/README.md` |
 | `backend/` | — | 登入、成績、學生報告 API。說明見 `backend/README.md`。 |
-| `tools/` | — | `build_manifest.py` 依 `DCCS_single/`、`DCCS_double/` 各自的關卡表產生 `manifest.json`。`tools/tgame-tests/` 是勇闖迷宮的瀏覽器測試。 |
+| `tools/` | — | `build_manifest.py` 依 `DCCS/` 的關卡表與素材產生 `manifest.json`。`tools/tgame-tests/` 是勇闖迷宮的瀏覽器測試。 |
 | `tests/` | — | 遊戲規則與全站登入、流程、存檔的自動化測試。說明見 `tests/README.md`。 |
 
-選單代號、資料夾和成績代號一致：動物追擊令送 `DAT`，漂浮泡泡送 `EFT`。
+選單代號、資料夾和成績代號一致：動物追擊令送 `DAT`，漂浮泡泡送 `EFT`，指令出擊送 `IM`。前端的遊戲清單只有 `shared/games.js` 一份。
 
 | 選單代號 | 畫面名稱 | 資料夾 |
 | --- | --- | --- |
-| `DCCS` | 賽道攔截 | `DCCS_single/`、`DCCS_double/` |
+| `DCCS` | 賽道攔截 | `DCCS/` |
 | `DAT` | 動物追擊令 | `DAT_single/`、`DAT_double/` |
-| `EFT` | 漂浮泡泡 | `EFT_single/`、`EFT_double/` |
+| `EFT` | 漂浮泡泡 | `EFT/` |
 | `TGame` | 勇闖迷宮 | `TGame_single/`、`TGame_double/` |
-| `InstructionGame` | 指令出擊 | `IM_single/` |
+| `IM` | 指令出擊 | `IM/` |
 
 成績怎麼送、素材怎麼抓，寫在各遊戲資料夾的 README。
 
@@ -93,7 +89,7 @@
 | 給分析平台的匯出 | [`backend/docs/analysis-export.md`](backend/docs/analysis-export.md) |
 | 場域名錄怎麼維護 | [`backend/docs/school-directory.md`](backend/docs/school-directory.md) |
 | 前端共用模組 | [`shared/README.md`](shared/README.md) |
-| 各遊戲的玩法與實作 | 各遊戲資料夾的 README；賽道攔截另有 [`DCCS_single/SPEC.md`](DCCS_single/SPEC.md) |
+| 各遊戲的玩法與實作 | 各遊戲資料夾的 README；賽道攔截另有 [`DCCS/SPEC.md`](DCCS/SPEC.md) |
 | 怎麼跑測試 | 下面的「測試」與各測試資料夾的 README |
 
 `unity-integration-guide.md` 是給 repo 以外的人看的，所以保留他們用得到的端點，並註明以哪份為準。
@@ -127,11 +123,11 @@ uv run uvicorn main:app --reload --host 127.0.0.1 --port 5001
 
 Windows PowerShell 同樣使用上面的指令；複製環境檔可改成 `Copy-Item .env.example .env`。
 
-`/app/` 底下掛的是白名單裡的頁面目錄（`Home`、`Select`、各遊戲、`shared`、`Tutorial` 等），例如賽道攔截是 <http://127.0.0.1:5001/app/DCCS_single/index.html>。
+`/app/` 底下掛的是白名單裡的頁面目錄（`Home`、`Select`、各遊戲、`shared`、`Tutorial` 等），例如賽道攔截是 <http://127.0.0.1:5001/app/DCCS/single.html>。
 
 `/app/` 的檔案都帶 `Cache-Control: no-cache`：瀏覽器每次載入都先問伺服器，沒變回 `304`、改過就拿新版。所以各頁與各 import 的網址都不帶 `?v=` 版號（#174、#184）。
 
-改過 `DCCS_single/` 或 `DCCS_double/` 的 `levels.json`、`assets/` 後，要重產關卡清單：
+改過 `DCCS/levels.json` 或 `DCCS/assets/` 後，要重產關卡清單並一起 commit（CI 會檢查）：
 
 ```bash
 python tools/build_manifest.py
@@ -160,7 +156,7 @@ python tools/build_manifest.py
 | 前端 ESLint | 根目錄 | `npm ci && npm run lint`（規則與跨檔案的全域名稱在 `eslint.config.mjs`；新增 `window.WebGameXxx` 這類全域名稱時要一起加） |
 | 動物追擊令規則與流程 | `tests/` | `cd tests && npm install && npx playwright-core install chromium && npm test` |
 | 登入、選遊戲、存檔、老師平台 | `tests/frontend/` | `cd tests/frontend && npm install && npx playwright install chromium && npm test` |
-| 賽道攔截 | `DCCS_single/tests/` | `cd DCCS_single/tests && npm ci && npx playwright install chromium && npm test` |
+| 賽道攔截 | `DCCS/tests/` | `cd DCCS/tests && npm ci && npx playwright install chromium && npm test` |
 | 勇闖迷宮 | `tools/tgame-tests/` | `npm ci --prefix tools/tgame-tests && npm --prefix tools/tgame-tests test` |
 
 各套測試的環境變數與覆蓋範圍寫在對應 README，不在這份重複。

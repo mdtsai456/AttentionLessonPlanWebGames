@@ -7,6 +7,7 @@ import vm from 'node:vm';
 import { SITE_ROOT } from '../site.mjs';
 
 const window = {};
+vm.runInNewContext(fs.readFileSync(path.join(SITE_ROOT, 'shared', 'games.js'), 'utf8'), { window });
 vm.runInNewContext(
   fs.readFileSync(path.join(SITE_ROOT, 'Teacher_platform', 'overview-stats.js'), 'utf8'),
   { window },
@@ -77,7 +78,7 @@ test('指令出擊沒有總題數，分段合併時用答對加答錯', () => {
     { gameType: 'IM', mode: 'single', currentDay: 1, startTime: '2026-09-28 04:20:00',
       stats: { stage: 6, accuracy: 1 / 3, correctCount: 1, wrongCount: 2, levelAccuracy: '1,0,0' } },
   ];
-  near(Stats.summarizeStudent(records).days[1].games.InstructionGame.single.accuracy, 4 / 6);
+  near(Stats.summarizeStudent(records).days[1].games.IM.single.accuracy, 4 / 6);
 });
 
 test('只玩了前半就用前半的成績，而且不算玩完', () => {
@@ -159,7 +160,7 @@ test('場域的前後比較只算兩個月都有成績的學生', () => {
 test('五款遊戲各自比較，沒有人玩的那款是空的', () => {
   const jia = Stats.summarizeStudent([whole('DCCS', 1, 0.6), whole('DCCS', 13, 0.8), whole('IM', 1, 0.5), whole('IM', 13, 0.5)]);
   const games = Stats.schoolGames([jia]);
-  assert.deepEqual(Array.from(games, (game) => game.gameId), ['DCCS', 'DAT', 'EFT', 'TGame', 'InstructionGame']);
+  assert.deepEqual(Array.from(games, (game) => game.gameId), ['DCCS', 'DAT', 'EFT', 'TGame', 'IM']);
   near(games[0].change, 0.2);
   assert.equal(games[1].first, null);
   assert.equal(games[1].students, 0);
@@ -176,7 +177,8 @@ test('反應時間同樣只算單人，沒有紀錄的不當成 0', () => {
 });
 
 test('第 25 次以後或不認得的遊戲直接略過', () => {
-  const summary = Stats.summarizeStudent([whole('DCCS', 25, 1), whole('PACMAN', 1, 1), whole('TGAME', 1, 0.5)]);
+  // TGAME 是資料庫裡的寫法；API 一律回 TGame（backend/converters.py），遊戲代號照 shared/games.js。
+  const summary = Stats.summarizeStudent([whole('DCCS', 25, 1), whole('PACMAN', 1, 1), whole('TGAME', 2, 1), whole('TGame', 1, 0.5)]);
   assert.deepEqual(Object.keys(summary.days), ['1']);
   near(summary.days[1].games.TGame.single.accuracy, 0.5);
 });
@@ -217,4 +219,57 @@ test('單獨顯示某個月的正確率時用那個月所有成績，進步幅�
   near(cycles.secondAll, 0.7);
   near(cycles.firstAll, 0.5);
   near(cycles.change, 0);
+});
+
+// 逐日頁面的卡片和總覽都用 playDetail 挑列。同分時挑哪一列只看資料，不看後端回傳的順序（#191）。
+test('同分時取開始時間較晚的一列，和列的順序無關', () => {
+  const early = { gameType: 'EFT', mode: 'single', currentDay: 1, sessionId: 'b', startTime: '2026-09-28 04:00:00',
+    stats: { stage: 6, accuracy: 0.4, levelAccuracy: [1, 1, 1, 1, 1, 1] } };
+  const late = { gameType: 'EFT', mode: 'double', currentDay: 1, sessionId: 'a', startTime: '2026-09-28 05:00:00',
+    stats: { stage: 6, accuracy: 0.9, levelAccuracy: [1, 1, 1, 1, 1, 1] } };
+  near(Stats.playDetail([early, late]).accuracy, 0.9);
+  near(Stats.playDetail([late, early]).accuracy, 0.9);
+  // 總覽一次只看一種模式，同樣取較晚的。
+  const lateSingle = { ...late, mode: 'single' };
+  near(Stats.summarizeStudent([early, lateSingle]).days[1].games.EFT.single.accuracy, 0.9);
+  near(Stats.summarizeStudent([lateSingle, early]).days[1].games.EFT.single.accuracy, 0.9);
+});
+
+test('同一秒開始又同分時比 sessionId，和列的順序無關', () => {
+  const row = (sessionId, accuracy) => ({ gameType: 'DCCS', mode: 'single', currentDay: 1, sessionId,
+    startTime: '2026-09-28 04:00:00', stats: { stage: 3, accuracy } });
+  const a = row('0b6f1c2e-0000-4000-8000-000000000001', 0.3);
+  const b = row('0b6f1c2e-0000-4000-8000-000000000002', 0.7);
+  near(Stats.playDetail([a, b]).accuracy, 0.7);
+  near(Stats.playDetail([b, a]).accuracy, 0.7);
+  near(Stats.summarizeStudent([b, a]).days[1].games.DCCS.single.accuracy, 0.7);
+});
+
+test('同一秒開始的兩筆前半，後半配 sessionId 較大的那筆', () => {
+  const first = (sessionId, correctCount) => ({ gameType: 'EFT', mode: 'single', currentDay: 1, sessionId,
+    startTime: '2026-09-28 04:00:00', stats: { stage: 3, correctCount, questionCount: 10, levelAccuracy: [0.5, 0.5, 0.5] } });
+  const second = { gameType: 'EFT', mode: 'single', currentDay: 1, sessionId: 'z', startTime: '2026-09-28 04:30:00',
+    stats: { stage: 6, correctCount: 10, questionCount: 10, levelAccuracy: [1, 1, 1] } };
+  const rows = [first('a', 0), first('b', 10), second];
+  near(Stats.playDetail(rows).accuracy, 1);              // (10 + 10) ÷ 20
+  near(Stats.playDetail(rows.slice().reverse()).accuracy, 1);
+});
+
+test('逐日卡片：前後半合併成第 1～6 關；配不到前半的後半，各關正確率對到第 4～6 關', () => {
+  const first = { mode: 'single', startTime: '2026-09-28 04:00:00',
+    stats: { stage: 3, correctCount: 9, questionCount: 10, duration: 1000, levelAccuracy: [0.9, 0.8, 0.7] } };
+  const second = { mode: 'single', startTime: '2026-09-28 05:00:00',
+    stats: { stage: 6, correctCount: 15, questionCount: 30, duration: 2000, levelAccuracy: [0.6, 0.5, 0.4] } };
+  const merged = Stats.playDetail([second, first]);
+  assert.equal(merged.reached, 6);
+  assert.deepEqual(Array.from(merged.levelAccuracy), [0.9, 0.8, 0.7, 0.6, 0.5, 0.4]);
+  assert.equal(merged.duration, 3000);
+  assert.equal(merged.questionCount, 40);
+  near(merged.accuracy, 24 / 40);
+
+  // 前半是雙人，配不起來：後半單獨被選中，前 3 關不知道。
+  const lone = Stats.playDetail([{ ...first, mode: 'double' }, second]);
+  assert.deepEqual(Array.from(lone.levelAccuracy), [null, null, null, 0.6, 0.5, 0.4]);
+  assert.equal(Stats.isSecondHalf(second), true);
+  assert.equal(Stats.playDetail([]), null);
 });

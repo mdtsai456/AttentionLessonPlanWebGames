@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { GUARDED_PAGES, DOUBLE_PAGES } from '../site.mjs';
+import { GUARDED_PAGES, DOUBLE_PAGES, SHARED_TUTORIALS } from '../site.mjs';
 import { STUDENT, DOUBLE, TEACHER, HOME_URL, loginAs, recordWrites, withLogin, storedIdentity, storedTokens } from './helpers.mjs';
 const all = [...GUARDED_PAGES, ...DOUBLE_PAGES, 'Teacher_platform/index.html'];
 for (const pagePath of all) {
@@ -69,12 +69,13 @@ for (const token of ['offline', 'slow']) {
   });
 }
 
-for (const path of [...GUARDED_PAGES.filter((path) => !path.startsWith('Select/')), ...DOUBLE_PAGES]) {
+// Select 與兩種模式共用的說明頁，單人、雙人都進得去。
+for (const path of [...GUARDED_PAGES.filter((path) => !path.startsWith('Select/') && !SHARED_TUTORIALS.includes(path)), ...DOUBLE_PAGES]) {
   test(`${path} 合法登入進錯模式回選單`, async ({ page }) => {
     const doublePage = DOUBLE_PAGES.includes(path);
     await loginAs(page, doublePage ? STUDENT : DOUBLE);
     await page.goto(path);
-    await expect(page).toHaveURL(path === 'DCCS_single/index.html' ? /DCCS_double\/index.html$/ : /Select\/index.html$/);
+    await expect(page).toHaveURL(path === 'DCCS/single.html' ? /DCCS\/double.html$/ : /Select\/index.html$/);
     expect((await storedIdentity(page)).role).toBe('student');
   });
 }

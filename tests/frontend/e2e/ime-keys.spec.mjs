@@ -41,7 +41,7 @@ test('勇闖迷宮雙人：注音輸入法下玩家 1 按 A／D 也會選方向'
 test('指令出擊：注音輸入法下按住 A／D 也會走動，放開就停', async ({ page }) => {
   await recordWrites(page);
   await loginAs(page, STUDENT);
-  await page.goto('IM_single/index.html');
+  await page.goto('IM/single.html');
   await page.waitForFunction(() => typeof state !== 'undefined' && state.task && state.rooms.length, null, { timeout: 30000 });
   await page.locator('#start-stage-btn').click();
   await page.waitForFunction(() => state.stageLive && !state.busy);

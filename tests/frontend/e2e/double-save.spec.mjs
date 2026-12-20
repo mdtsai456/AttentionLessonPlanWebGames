@@ -5,7 +5,7 @@ for (const name of ['DAT', 'EFT', 'TGame', 'DCCS']) {
   test(`${name} 雙人各送正確學生及搭檔 token`, async ({ page }) => {
     const writes = await recordWrites(page);
     await loginAs(page, DOUBLE);
-    const path = name === 'DAT' ? 'DAT_double/DAT_double.html?mode=game' : name === 'EFT' ? 'EFT_double/EFT_double.html' : name === 'TGame' ? 'TGame_double/index.html' : 'DCCS_double/index.html?sessionSeconds=5';
+    const path = name === 'DAT' ? 'DAT_double/DAT_double.html?mode=game' : name === 'EFT' ? 'EFT/double.html' : name === 'TGame' ? 'TGame_double/index.html' : 'DCCS/double.html?sessionSeconds=5';
     await page.goto(path);
     await expect.poll(() => page.evaluate(() => !!window.WebGameApi && !!window.WebGameRuntime)).toBe(true);
     const tokens = await storedTokens(page);
@@ -20,7 +20,7 @@ for (const name of ['DAT', 'EFT', 'TGame', 'DCCS']) {
       });
     } else if (name === 'EFT') {
       await page.evaluate(async () => {
-        const { players } = await import(document.querySelector('script[type="module"][src*="EFT_double.js"]').src);
+        const { players } = await import(document.querySelector('script[type="module"][src*="double.js"]').src);
         await Promise.all(players.map((player) => player.saveRun(3)));
       });
     } else if (name === 'TGame') {

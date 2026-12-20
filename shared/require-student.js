@@ -190,6 +190,8 @@
         global.location.replace(target.href); return;
       }
       authenticated = { signature, mode, tokens, logins: login.logins, bodies };
+      // 說明頁兩種模式共用，依這個屬性只顯示這個模式的操作說明（shared/tutorial.css）。
+      document.documentElement.dataset.gameMode = mode;
       expiresAt = Math.min(...bodies.map((body) => localExpiry.get(body)));
       armExpiry();
       // 首次載入時，可使用已驗證的登入狀態。從 bfcache 返回時，須等待驗證完成。

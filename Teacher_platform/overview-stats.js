@@ -1,22 +1,16 @@
-// 場域總覽的計算。只有純函式，不碰畫面與網路，單元測試直接載入這個檔。
+// 場域總覽的計算，以及逐日頁面也用的「同一天同一款挑哪一列、前後半怎麼合併」（playDetail）。
+// 只有純函式，不碰畫面與網路，單元測試直接載入這個檔（先載 shared/games.js）。
 //
 // 療程：做一個月、休一個月、做一個月，每週 3 次，共 24 次。
 // 每 3 次算一個訓練週（共 8 週）；第 1～12 次是第一個月，第 13～24 次是第二個月。
 // 平均只算單人場：雙人是兩人合作，正確率的意義不同。
 (function (global) {
-  const GAME_IDS = ["DCCS", "DAT", "EFT", "TGame", "InstructionGame"];
+  const GAME_IDS = global.WebGameGames.map((game) => game.id);
   const TOTAL_DAYS = 24;
   const DAYS_PER_WEEK = 3;
   const WEEKS = TOTAL_DAYS / DAYS_PER_WEEK;
   const WEEKS_PER_CYCLE = WEEKS / 2;
   const ALL_GAMES = "all";
-
-  function gameIdOf(gameType) {
-    const text = String(gameType || "");
-    if (text === "IM" || text === "InstructionGame") return "InstructionGame";
-    if (text.toUpperCase() === "TGAME") return "TGame";
-    return text;
-  }
 
   function finiteOrNull(value) {
     // Number(null) 是 0，要先排除，才不會把沒有紀錄當成 0。
@@ -39,93 +33,160 @@
     return day <= TOTAL_DAYS / 2 ? 1 : 2;
   }
 
-  function levelCount(stats) {
+  /** 各關正確率。後端給數字陣列；舊資料可能是逗號分隔的字串。沒有時是 null。 */
+  function parseLevelAccuracy(stats) {
     const value = stats && stats.levelAccuracy;
-    if (Array.isArray(value)) return value.length;
-    if (typeof value === "string" && value.trim()) return value.split(",").length;
-    return 0;
+    const parts = Array.isArray(value) ? value
+      : typeof value === "string" && value.trim() ? value.split(",")
+        : [];
+    const numbers = parts.map(Number).filter((number) => Number.isFinite(number));
+    return numbers.length ? numbers : null;
   }
 
   function modeOf(record) {
     return String(record.mode || "single").toLowerCase();
   }
 
-  /** 後半那一列：從第 4 關開始的一局，送 stage 6，各關正確率只有 3 個值。 */
+  /** 打到第幾關（1～6）。舊資料的 stage 可能大於 6，一律當成打完 6 關。沒有 stage 時是 null。 */
+  function reachOf(record) {
+    const stage = finiteOrNull(record.stats && record.stats.stage);
+    return stage != null && stage > 0 ? Math.min(stage, 6) : null;
+  }
+
+  /**
+   * 後半那一列：從第 4 關開始的一局，送 stage 6，各關正確率只有第 4～6 關這 3 個值。
+   * 打完整局的 stage 6 一定有 6 個值，不會認錯。
+   */
   function isSecondHalf(record) {
-    return Number(record.stats && record.stats.stage) === 6 && levelCount(record.stats) === 3;
+    const levels = parseLevelAccuracy(record.stats);
+    return Number(record.stats && record.stats.stage) === 6 && levels != null && levels.length === 3;
   }
 
-  function questionsOf(stats) {
-    const total = finiteOrNull(stats.questionCount);
-    if (total != null) return total;
-    // 指令出擊不送總題數，改用答對加答錯。
-    return (finiteOrNull(stats.correctCount) || 0) + (finiteOrNull(stats.wrongCount) || 0);
+  function compareText(a, b) {
+    const x = String(a ?? "");
+    const y = String(b ?? "");
+    return x < y ? -1 : x > y ? 1 : 0;
   }
 
-  function rowResult(record) {
+  /**
+   * 兩列的先後：先比開始時間（後端給固定寬度的 UTC 字串，比字串就是先後），
+   * 同一秒開始時再比 sessionId。只看資料本身，不看後端回傳的順序。
+   */
+  function compareStart(a, b) {
+    return compareText(a.startTime, b.startTime) || compareText(a.sessionId, b.sessionId);
+  }
+
+  /** 一列的數字。沒有紀錄的欄位是 null，不是 0。 */
+  function rowDetail(record) {
     const stats = record.stats || {};
-    const stage = finiteOrNull(stats.stage);
     return {
-      complete: stage != null && stage > 3,
+      reached: reachOf(record),
       accuracy: finiteOrNull(stats.accuracy),
-      reactionMs: finiteOrNull(stats.avgReactionMs),
+      levelAccuracy: parseLevelAccuracy(stats),
+      duration: finiteOrNull(stats.duration),
+      avgReactionMs: finiteOrNull(stats.avgReactionMs),
+      questionCount: finiteOrNull(stats.questionCount),
+      aimRatio: finiteOrNull(stats.aimRatio),
+      focusMs: finiteOrNull(stats.focusMs),
+      correctCount: finiteOrNull(stats.correctCount),
+      wrongCount: finiteOrNull(stats.wrongCount),
     };
   }
 
-  /** 合併前後半：正確率是合計答對 ÷ 合計題數，反應時間依題數加權。與逐日頁面的算法相同。 */
-  function mergeHalves(first, second) {
-    const parts = [first.stats || {}, second.stats || {}];
-    const questions = parts.reduce((sum, stats) => sum + questionsOf(stats), 0);
-    const correct = parts.every((stats) => finiteOrNull(stats.correctCount) == null)
-      ? null
-      : parts.reduce((sum, stats) => sum + (finiteOrNull(stats.correctCount) || 0), 0);
-    const timed = parts.filter((stats) => finiteOrNull(stats.avgReactionMs) != null && questionsOf(stats) > 0);
-    const weight = timed.reduce((sum, stats) => sum + questionsOf(stats), 0);
+  /**
+   * 合併前後半兩列：次數、時長相加；正確率是合計答對 ÷ 合計題數；反應時間依題數加權，
+   * 準心對準時長比依遊玩時間加權；各關正確率前 3 個接後 3 個。
+   */
+  function mergeHalves(firstRow, secondRow) {
+    const first = rowDetail(firstRow);
+    const second = rowDetail(secondRow);
+    const sum = (key) => (first[key] == null && second[key] == null ? null : (first[key] || 0) + (second[key] || 0));
+    // 指令出擊不送總題數，改用答對加答錯。
+    const questions = (part) => (part.questionCount != null ? part.questionCount : (part.correctCount || 0) + (part.wrongCount || 0));
+    const weighted = (key, weight) => {
+      const parts = [first, second].filter((part) => part[key] != null && weight(part) > 0);
+      const total = parts.reduce((acc, part) => acc + weight(part), 0);
+      return total > 0 ? parts.reduce((acc, part) => acc + part[key] * weight(part), 0) / total : null;
+    };
+    const totalQuestions = questions(first) + questions(second);
+    const correct = sum("correctCount");
+    // 前半沒有各關正確率時，第 1～3 關是 null（畫面顯示「尚無各關紀錄」）。
+    const firstLevels = Array.from({ length: 3 }, (_, index) => (first.levelAccuracy || [])[index] ?? null);
     return {
-      complete: true,
-      accuracy: questions > 0 && correct != null ? correct / questions : null,
-      reactionMs: weight > 0
-        ? timed.reduce((sum, stats) => sum + Number(stats.avgReactionMs) * questionsOf(stats), 0) / weight
-        : null,
+      reached: 6,
+      accuracy: totalQuestions > 0 && correct != null ? correct / totalQuestions : null,
+      levelAccuracy: firstLevels.concat(second.levelAccuracy),
+      duration: sum("duration"),
+      avgReactionMs: weighted("avgReactionMs", questions),
+      questionCount: sum("questionCount"),
+      aimRatio: weighted("aimRatio", (part) => part.duration || 0),
+      focusMs: sum("focusMs"),
+      correctCount: correct,
+      wrongCount: sum("wrongCount"),
     };
   }
 
-  function stageOf(record) {
-    return finiteOrNull(record.stats && record.stats.stage) || 0;
-  }
-
-  /** 幾列裡挑一列：關卡高的優先，其次有各關正確率的，再其次較晚的。與逐日頁面的 furthestRow 相同。 */
+  /**
+   * 幾列裡挑一列：關卡高的優先；同關卡時有各關正確率的優先；再相同時取較晚開始的（compareStart）。
+   * 同分時挑哪一列只由資料決定，逐日頁面和總覽才會一致。
+   */
   function pickRow(rows) {
+    const reach = (row) => reachOf(row) || 0;
+    const hasLevels = (row) => Number(parseLevelAccuracy(row.stats) != null);
     return rows.reduce((best, row) => {
       if (!best) return row;
-      // 舊資料的 stage 可能大於 6，一律當成打完 6 關。
-      const reach = (item) => Math.min(stageOf(item), 6);
-      if (reach(row) !== reach(best)) return reach(row) > reach(best) ? row : best;
-      const levels = (item) => Number(levelCount(item.stats) > 0);
-      if (levels(row) !== levels(best)) return levels(row) > levels(best) ? row : best;
-      return String(row.startTime) >= String(best.startTime) ? row : best;
+      const order = reach(row) - reach(best) || hasLevels(row) - hasLevels(best) || compareStart(row, best);
+      return order > 0 ? row : best;
     }, null);
   }
 
   /**
-   * 同一次、同一款、同一模式的幾列，算成一個結果。規則與逐日頁面（app.js）相同：
-   * 有完整 6 關的一列就用它；否則後半配較早的最後一筆前半後合併；都沒有就取關卡最高的一列。
+   * 同一個課次分兩次玩完的前後半。後半配同模式、開始時間比它早的最後一筆 stage 3；
+   * 有好幾組（例如單人、雙人各一組）時取後半較晚的那組。配不到回 null。
+   * @param ordered 已用 compareStart 排好的列
    */
-  function playResult(rows) {
-    const byTime = rows.slice().sort((a, b) => String(a.startTime).localeCompare(String(b.startTime)));
-    const whole = byTime.filter((row) => stageOf(row) >= 6 && !isSecondHalf(row));
-    if (whole.length) return rowResult(pickRow(whole));
-
+  function halvesPair(ordered) {
     let pair = null;
-    byTime.forEach((second) => {
+    ordered.forEach((second) => {
       if (!isSecondHalf(second)) return;
-      const firsts = byTime.filter((row) =>
-        Number(row.stats && row.stats.stage) === 3 && String(row.startTime) < String(second.startTime));
+      const firsts = ordered.filter((row) =>
+        modeOf(row) === modeOf(second)
+        && Number(row.stats && row.stats.stage) === 3
+        && compareText(row.startTime, second.startTime) < 0);
       if (firsts.length) pair = { first: firsts[firsts.length - 1], second };
     });
+    return pair;
+  }
+
+  /**
+   * 同一天、同一款的幾列算成一個結果。逐日頁面的卡片（各模式一起）與總覽（一次一種模式）都用這個：
+   * 有完整 6 關的一列就用它；否則把前後半合併；都沒有就取關卡最高的一列。
+   * 回傳 rowDetail 的欄位，levelAccuracy 對齊第 1～6 關，不知道的關是 null。沒有任何一列時回 null。
+   */
+  function playDetail(rows) {
+    const ordered = rows.slice().sort(compareStart);
+    const whole = ordered.filter((row) => reachOf(row) === 6 && !isSecondHalf(row));
+    if (whole.length) return rowDetail(pickRow(whole));
+
+    const pair = halvesPair(ordered);
     if (pair) return mergeHalves(pair.first, pair.second);
 
-    return rowResult(pickRow(byTime));
+    const best = pickRow(ordered);
+    if (!best) return null;
+    const detail = rowDetail(best);
+    // 配不到前半的後半只有第 4～6 關的值，前面補 3 個 null 對到第 4～6 關。
+    if (isSecondHalf(best)) detail.levelAccuracy = [null, null, null, ...detail.levelAccuracy];
+    return detail;
+  }
+
+  /** 總覽要的三個數字。stage 4 以上（含合併後的前後半）才算玩完。 */
+  function playResult(rows) {
+    const detail = playDetail(rows);
+    return {
+      complete: detail.reached != null && detail.reached > 3,
+      accuracy: detail.accuracy,
+      reactionMs: detail.avgReactionMs,
+    };
   }
 
   /**
@@ -138,7 +199,7 @@
     const grouped = {};
     (records || []).forEach((record) => {
       const day = Number(record.currentDay);
-      const gameId = gameIdOf(record.gameType);
+      const gameId = record.gameType;
       if (!Number.isInteger(day) || day < 1 || day > TOTAL_DAYS || !GAME_IDS.includes(gameId)) return;
       const byGame = (grouped[day] = grouped[day] || {});
       const byMode = (byGame[gameId] = byGame[gameId] || {});
@@ -248,6 +309,10 @@
     WEEKS_PER_CYCLE,
     weekOf,
     cycleOf,
+    finiteOrNull,
+    isSecondHalf,
+    compareStart,
+    playDetail,
     summarizeStudent,
     studentWeekly,
     studentCycles,

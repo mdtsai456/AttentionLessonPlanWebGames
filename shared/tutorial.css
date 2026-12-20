@@ -1,0 +1,191 @@
+@font-face {
+  font-family: "MaokenAssortedSans";
+  src: url("fonts/MaokenAssortedSans-TC.woff2") format("woff2");
+  font-weight: 400 800;
+  font-display: swap;
+  size-adjust: 120%;
+}
+
+* {
+  box-sizing: border-box;
+  user-select: none;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0.38)),
+    url("../Home/img/HomeBack.png") center / cover no-repeat,
+    #8ecff0;
+  font-family: "MaokenAssortedSans", "Microsoft JhengHei", sans-serif;
+  color: #2f5d3a;
+}
+
+.tutorial-container {
+  width: min(94vw, 900px);
+  min-height: min(86vh, 620px);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: clamp(12px, 2.4vw, 28px);
+}
+
+.tutorial-card {
+  position: relative;
+  width: 100%;
+  min-height: min(78vh, 560px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: clamp(56px, 8vh, 80px) clamp(1.2rem, 4vw, 2.5rem) clamp(1.2rem, 3vh, 2rem);
+  background: rgba(255, 255, 255, 0.78);
+  border: 3px solid rgba(255, 255, 255, 0.95);
+  border-radius: 32px;
+  box-shadow:
+    0 10px 0 rgba(90, 170, 210, 0.22),
+    0 22px 36px rgba(80, 140, 90, 0.18);
+  backdrop-filter: blur(6px);
+}
+
+.header-badge {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translate(-50%, -38%);
+  min-width: clamp(160px, 42%, 260px);
+  padding: clamp(10px, 1.8vh, 16px) clamp(22px, 4vw, 36px);
+  border-radius: 999px;
+  background: linear-gradient(#8ed8f6, #57b8e8);
+  box-shadow: 0 6px 0 #3494c4, 0 10px 14px rgba(60, 140, 180, 0.28);
+  color: #fff;
+  font-size: clamp(1.15rem, 2.6vw, 1.7rem);
+  font-weight: 800;
+  text-align: center;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.card-content {
+  width: 100%;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1rem;
+  color: #3f5d48;
+  font-size: clamp(1rem, 2vw, 1.15rem);
+  line-height: 1.6;
+}
+
+.player-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.9rem;
+  width: 100%;
+}
+
+.player-card,
+.rule-box {
+  padding: 1rem 1.15rem;
+  border-radius: 20px;
+  background: #eef5ff;
+  border: 2px solid #dce9fb;
+  text-align: left;
+}
+
+.player-card h2,
+.rule-box h3 {
+  margin: 0 0 0.45rem;
+  color: #3f8f4e;
+  font-size: clamp(1.05rem, 2.1vw, 1.3rem);
+  font-weight: 800;
+}
+
+.player-card p,
+.rule-list {
+  margin: 0.2rem 0;
+}
+
+.rule-list {
+  padding-left: 1.3rem;
+}
+
+.action-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  width: min(70%, 320px);
+  margin-top: 0.6rem;
+}
+
+.btn-green,
+.btn-outline {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  padding: 0.65rem 1.4rem;
+  border-radius: 999px;
+  color: #fff;
+  font-size: clamp(1.05rem, 2.2vw, 1.3rem);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+}
+
+.btn-green {
+  background: linear-gradient(#9ee36a, #6ec94a);
+  box-shadow: 0 6px 0 #4aa43a, 0 10px 14px rgba(70, 140, 60, 0.28);
+}
+
+.btn-outline {
+  background: linear-gradient(#8ed8f6, #57b8e8);
+  box-shadow: 0 6px 0 #3494c4, 0 10px 14px rgba(60, 140, 180, 0.28);
+}
+
+.btn-green:hover,
+.btn-outline:hover {
+  filter: brightness(1.04);
+}
+
+/* 選錯遊戲時回到 Select，不必按瀏覽器的上一頁。比開始按鈕低調，避免誤按。 */
+.btn-back {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  padding: 0.45rem 1.4rem;
+  border: 2px solid #a9d6a0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.85);
+  color: #3f8f4e;
+  font-size: clamp(0.95rem, 2vw, 1.1rem);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+}
+
+.btn-back:hover {
+  background: #fff;
+}
+
+.btn-green:active {
+  transform: translateY(4px);
+  background: linear-gradient(#4fbe3c, #3a9a2c);
+  box-shadow: none;
+}
+
+/* 兩種模式共用的說明頁：require-student.js 驗證後在 <html> 設 data-game-mode，
+   data-only 標記的幾行只在那個模式顯示。驗證完成前整頁本來就隱藏，不會閃過另一種模式。 */
+html:not([data-game-mode="single"]) [data-only="single"],
+html:not([data-game-mode="double"]) [data-only="double"] {
+  display: none;
+}
+
+@media (max-width: 680px) {
+  .player-grid {
+    grid-template-columns: 1fr;
+  }
+}

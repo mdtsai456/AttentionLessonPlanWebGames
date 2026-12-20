@@ -59,10 +59,17 @@ jobs:
         working-directory: tests
         run: npm run test:unit
 
-      - name: 賽道攔截（DCCS_single/tests）
+      - name: 賽道攔截（DCCS/tests）
         if: ${{ !cancelled() }}
-        working-directory: DCCS_single/tests
+        working-directory: DCCS/tests
         run: npm run test:unit
+
+      # manifest.json 是 levels.json 與 assets/ 產生的。改了其中一個卻沒重產，遊戲讀到的是舊關卡（#185）。
+      - name: 賽道攔截的 manifest.json 與 levels.json、assets/ 一致
+        if: ${{ !cancelled() }}
+        run: |
+          python3 tools/build_manifest.py
+          git diff --exit-code -- DCCS/manifest.json
 
   e2e-site:
     name: Playwright：全站流程（tests/frontend/e2e）
@@ -92,12 +99,12 @@ jobs:
         run: npm run test:e2e
 
   e2e-dccs:
-    name: Playwright：賽道攔截（DCCS_single/tests）
+    name: Playwright：賽道攔截（DCCS/tests）
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
       run:
-        working-directory: DCCS_single/tests
+        working-directory: DCCS/tests
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -105,7 +112,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
-          cache-dependency-path: DCCS_single/tests/package-lock.json
+          cache-dependency-path: DCCS/tests/package-lock.json
 
       - run: npm ci
 
@@ -121,7 +128,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dccs-test-results
-          path: DCCS_single/tests/test-results
+          path: DCCS/tests/test-results
           retention-days: 7
 
   e2e-dat:
