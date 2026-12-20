@@ -14,12 +14,12 @@ export const GUARDED_PAGES = [
   "Tutorial/DCCS_tutorial.html",
   "Tutorial/DAT_tutorial.html",
   "EFT/tutorial.html",
-  "Tutorial/TGame_tutorial.html",
+  "TGame/tutorial.html",
   "IM/tutorial.html",
   DCCS_PAGE,
   "DAT_single/DAT_single.html",
   "EFT/single.html",
-  "TGame_single/index.html",
+  "TGame/single.html",
   "IM/single.html",
 ];
 
@@ -29,6 +29,6 @@ export const SHARED_TUTORIALS = ["EFT/tutorial.html"];
 
 // 只有雙人登入打得開的頁面。
 export const DOUBLE_PAGES = [
-  'Tutorial/DCCS_double_tutorial.html', 'Tutorial/DAT_double_tutorial.html', 'Tutorial/TGame_double_tutorial.html',
-  'DCCS_double/index.html', 'DAT_double/DAT_double.html', 'EFT/double.html', 'TGame_double/index.html',
+  'Tutorial/DCCS_double_tutorial.html', 'Tutorial/DAT_double_tutorial.html', 'TGame/tutorial.html',
+  'DCCS_double/index.html', 'DAT_double/DAT_double.html', 'EFT/double.html', 'TGame/double.html',
 ];

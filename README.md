@@ -31,8 +31,8 @@
 ├── DAT_single/                動物追擊令・單人
 ├── DAT_double/                動物追擊令・雙人
 ├── EFT/                       漂浮泡泡（單人、雙人、說明頁）
-├── TGame_single/              勇闖迷宮・單人
-├── TGame_double/              勇闖迷宮・雙人
+├── TGame/              勇闖迷宮・單人
+├── TGame/              勇闖迷宮・雙人
 ├── IM/                        指令出擊（只有單人）
 ├── backend/                   FastAPI，讀寫 MariaDB
 ├── docs/                      審查截圖
@@ -56,8 +56,8 @@
 | `DAT_single/` | 動物追擊令 | 單人。說明見 `DAT_single/README.md`。 |
 | `DAT_double/` | 動物追擊令・雙人 | 雙人。說明見 `DAT_double/README.md`。 |
 | `EFT/` | 漂浮泡泡 | 單人 `single.html`、雙人 `double.html`、兩種模式共用的說明頁 `tutorial.html`。說明見 `EFT/README.md`。 |
-| `TGame_single/` | 勇闖迷宮 | 單人。 說明見 `TGame_single/README.md`|
-| `TGame_double/` | 勇闖迷宮・雙人 | 雙人。 說明見 `TGame_double/README.md`|
+| `TGame/` | 勇闖迷宮 | 單人。 說明見 `TGame/README.md`|
+| `TGame/` | 勇闖迷宮・雙人 | 雙人。 說明見 `TGame/README.md`|
 | `IM/` | 指令出擊 | 只有單人版 `single.html` 與說明頁 `tutorial.html`。說明見 `IM/README.md` |
 | `backend/` | — | 登入、成績、學生報告 API。說明見 `backend/README.md`。 |
 | `tools/` | — | `build_manifest.py` 依 `DCCS_single/`、`DCCS_double/` 各自的關卡表產生 `manifest.json`。`tools/tgame-tests/` 是勇闖迷宮的瀏覽器測試。 |
@@ -70,7 +70,7 @@
 | `DCCS` | 賽道攔截 | `DCCS_single/`、`DCCS_double/` |
 | `DAT` | 動物追擊令 | `DAT_single/`、`DAT_double/` |
 | `EFT` | 漂浮泡泡 | `EFT/` |
-| `TGame` | 勇闖迷宮 | `TGame_single/`、`TGame_double/` |
+| `TGame` | 勇闖迷宮 | `TGame/`、`TGame/` |
 | `IM` | 指令出擊 | `IM/` |
 
 成績怎麼送、素材怎麼抓，寫在各遊戲資料夾的 README。

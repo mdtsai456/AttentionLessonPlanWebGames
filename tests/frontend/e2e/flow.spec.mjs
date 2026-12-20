@@ -10,8 +10,8 @@ const GAMES = [
     doubleTutorial: "/Tutorial/DAT_double_tutorial.html", double: "/DAT_double/DAT_double.html" },
   { label: "漂浮泡泡", tutorial: "/EFT/tutorial.html", game: "/EFT/single.html",
     doubleTutorial: "/EFT/tutorial.html", double: "/EFT/double.html" },
-  { label: "勇闖迷宮", tutorial: "/Tutorial/TGame_tutorial.html", game: "/TGame_single/index.html",
-    doubleTutorial: "/Tutorial/TGame_double_tutorial.html", double: "/TGame_double/index.html" },
+  { label: "勇闖迷宮", tutorial: "/TGame/tutorial.html", game: "/TGame/single.html",
+    doubleTutorial: "/TGame/tutorial.html", double: "/TGame/double.html" },
   { label: "指令出擊", tutorial: "/IM/tutorial.html", game: "/IM/single.html" },
 ];
 

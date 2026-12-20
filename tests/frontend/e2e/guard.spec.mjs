@@ -80,7 +80,7 @@ test("功能腳本載入中重新驗證登入：驗證完成前遊戲時鐘不�
   await page.route("**/api/auth/me", (route) => (auth.hold ? auth.held.push(route) : route.fallback()));
   await loginAs(page, STUDENT);
   // 攔著的腳本會延後 load 事件，只等 DOM。
-  await page.goto("TGame_single/index.html", { waitUntil: "domcontentloaded" });
+  await page.goto("TGame/single.html", { waitUntil: "domcontentloaded" });
   // 第一次驗證已通過、開始載功能腳本：game-runtime.js 已經插入，被攔著還沒載完。
   await expect.poll(() => page.evaluate(() => window.WebGameAuth.mode !== null
     && !document.querySelector('script[type="application/x-webgame-script"][data-src*="game-runtime.js"]'))).toBe(true);

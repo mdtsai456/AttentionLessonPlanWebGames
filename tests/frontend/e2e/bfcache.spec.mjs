@@ -147,12 +147,12 @@ test('bfcache 等待後端驗證時凍結輸入、計時與成績，成功後保
 test('功能腳本還沒載完就離開、從 bfcache 回來：重新驗證完成前，前一次載入不會讓遊戲繼續跑', async ({ page }) => {
   let releaseScript;
   const scriptGate = new Promise((resolve) => { releaseScript = resolve; });
-  await page.route('**/TGame_single/app.js', async (route) => { await scriptGate; await route.continue(); });
+  await page.route('**/TGame/single.js', async (route) => { await scriptGate; await route.continue(); });
   const auth = { hold: false, held: [] };
   await page.route('**/api/auth/me', (route) => (auth.hold ? auth.held.push(route) : route.fallback()));
   await loginAs(page, STUDENT);
   // 攔著的腳本會延後 load 事件，只等 DOM。
-  await page.goto('TGame_single/index.html', { waitUntil: 'domcontentloaded' });
+  await page.goto('TGame/single.html', { waitUntil: 'domcontentloaded' });
   // 最後一支 app.js 已經插入，被攔著還沒載完。
   await expect.poll(() => page.evaluate(() => !!window.WebGameRuntime
     && !document.querySelector('script[type="application/x-webgame-script"]'))).toBe(true);
