@@ -11,12 +11,17 @@ const SOURCE = fs.readFileSync(`${SITE_ROOT}/shared/login-share.js`, 'utf8');
 const SHARED_KEY = 'webgame_login';
 const ALIVE_KEY = 'webgame_login_alive';
 
-const STUDENT = {
-  user_role: 'student', login_role: 'student', game_mode: 'single', token: 's-token',
-  student1_token: 's-token', student1_key: 'G1_S01', student1_case: 'S01',
-  student1_grade: 'G1', student1_school: 'A', student1_day: '3',
-  grade: 'G1', caseId: 'S01', school: 'A', current_day: '3', currentDay: '3',
-};
+const IDENTITY_KEY = 'webgame_identity';
+
+// Home 登入時存的身分（save 的參數）。
+const STUDENT = { role: 'student', mode: 'single', logins: [{ token: 's-token', account: 'S0001', currentDay: 3 }] };
+/** 另一個帳號的單人登入。 */
+const another = (account) => ({ ...STUDENT, logins: [{ token: `${account}-token`, account, currentDay: 3 }] });
+const duo = (partnerToken) => ({ ...STUDENT, mode: 'double', logins: [...STUDENT.logins, { token: partnerToken, account: 'S0002', currentDay: 1 }] });
+
+/** 這個分頁 sessionStorage 裡的登入身分；沒有時是 null。 */
+const identityOf = (tab) => JSON.parse(tab.session.getItem(IDENTITY_KEY));
+const roleOf = (tab) => (identityOf(tab) ? identityOf(tab).role : null);
 
 function memoryStorage(initial = {}) {
   const data = { ...initial };
@@ -78,22 +83,25 @@ function browser({ localThrows = false } = {}) {
   return { open, shared, requests };
 }
 
-/** 模擬 Home 登入成功：寫好 sessionStorage 後呼叫 save()。 */
-function loginIn(tab, values = STUDENT) {
+/** 模擬 Home 登入成功：清空 sessionStorage 後呼叫 save(identity)。 */
+function loginIn(tab, identity = STUDENT) {
   tab.session.clear();
-  Object.entries(values).forEach(([key, value]) => tab.session.setItem(key, value));
-  tab.login.save();
+  tab.login.save(identity);
 }
 
 // 存副本與新分頁
 
-test('登入後存成副本：只存登入欄位，不存各分頁自己的狀態', () => {
+test('登入後存進這個分頁並存成副本：只存身分，不存各分頁自己的狀態', () => {
   const b = browser();
   const home = b.open({ page: 'Home' });
-  loginIn(home, { ...STUDENT, login_expires_at: '123', attention_fireworks_shown: '1' });
+  home.session.setItem('attention_fireworks_shown', '1');
+  home.login.save(STUDENT);
 
   const saved = JSON.parse(b.shared.getItem(SHARED_KEY));
-  assert.deepEqual(saved.data, STUDENT);
+  assert.deepEqual(saved.identity, STUDENT);
+  assert.deepEqual(Object.keys(saved).sort(), ['id', 'identity']);
+  assert.deepEqual(identityOf(home), STUDENT);
+  assert.deepEqual(home.login.identity(), STUDENT);
   assert.equal(typeof saved.id, 'string');
   assert.equal(home.session.getItem('login_share_id'), saved.id);
 });
@@ -104,42 +112,34 @@ test('新分頁直接帶入登入，不用重新登入', () => {
 
   const tab = b.open({ page: 'Select' });
 
-  for (const [key, value] of Object.entries(STUDENT)) assert.equal(tab.session.getItem(key), value);
+  assert.deepEqual(identityOf(tab), STUDENT);
   assert.deepEqual(tab.replaced, []);
 });
 
-test('雙人登入兩位學生的欄位都會帶入', () => {
+test('雙人登入兩位學生都會帶入', () => {
   const b = browser();
-  const duo = {
-    ...STUDENT, game_mode: 'double',
-    student2_token: 's2-token', student2_key: 'G2_S02', student2_case: 'S02',
-    student2_grade: 'G2', student2_school: 'B', student2_day: '1', student2_account: 'S002',
-  };
-  loginIn(b.open({ page: 'Home' }), duo);
+  loginIn(b.open({ page: 'Home' }), duo('s2-token'));
 
   const tab = b.open({ page: 'DCCS_double' });
 
-  assert.equal(tab.session.getItem('student2_token'), 's2-token');
-  assert.equal(tab.session.getItem('student2_school'), 'B');
-  assert.equal(tab.session.getItem('game_mode'), 'double');
+  assert.deepEqual(identityOf(tab), duo('s2-token'));
 });
 
 test('老師登入也會帶入', () => {
   const b = browser();
-  const teacher = { user_role: 'teacher', login_role: 'teacher', token: 't-token', teacher_id: '7', teacher_name: '吳老師', teacher_school: 'A' };
+  const teacher = { role: 'teacher', mode: 'teacher', logins: [{ token: 't-token' }] };
   loginIn(b.open({ page: 'Home' }), teacher);
 
   const tab = b.open({ page: 'Teacher_platform' });
 
-  assert.equal(tab.session.getItem('teacher_name'), '吳老師');
-  assert.equal(tab.session.getItem('token'), 't-token');
+  assert.deepEqual(identityOf(tab), teacher);
 });
 
 test('沒有副本時新分頁維持未登入（交給 require-student 導回登入頁）', () => {
   const b = browser();
   const tab = b.open({ page: 'Select' });
 
-  assert.equal(tab.session.getItem('user_role'), null);
+  assert.equal(roleOf(tab), null);
   assert.deepEqual(tab.replaced, []);
 });
 
@@ -158,17 +158,17 @@ test('副本內容損毀時視為沒有登入', () => {
   b.shared.setItem(SHARED_KEY, '{not json');
   const tab = b.open({ page: 'Select' });
 
-  assert.equal(tab.session.getItem('user_role'), null);
+  assert.equal(roleOf(tab), null);
 });
 
-test('副本不會寫入登入欄位以外的 key', () => {
+test('副本只寫入登入身分，不會寫入其他 key', () => {
   const b = browser();
-  b.shared.setItem(SHARED_KEY, JSON.stringify({ id: 'x', data: { ...STUDENT, evil: '1' } }));
+  b.shared.setItem(SHARED_KEY, JSON.stringify({ id: 'x', identity: STUDENT, evil: '1' }));
   b.shared.setItem(ALIVE_KEY, JSON.stringify({ id: 'x', tabs: { other: Date.now() } }));
   const tab = b.open({ page: 'Select' });
 
   assert.equal(tab.session.getItem('evil'), null);
-  assert.equal(tab.session.getItem('user_role'), 'student');
+  assert.equal(roleOf(tab), 'student');
 });
 
 // 登出、失效、換帳號
@@ -184,7 +184,7 @@ test('一個分頁登出，其他分頁回登入頁並清掉登入', () => {
 
   assert.equal(b.shared.getItem(SHARED_KEY), null);
   assert.deepEqual(other.replaced, ['https://example.test/Home/index.html']);
-  assert.equal(other.session.getItem('user_role'), null);
+  assert.equal(roleOf(other), null);
 });
 
 test('別的分頁換了帳號，舊分頁回登入頁', () => {
@@ -193,10 +193,10 @@ test('別的分頁換了帳號，舊分頁回登入頁', () => {
   loginIn(home);
   const game = b.open({ page: 'EFT_single' });
 
-  loginIn(b.open({ page: 'Home' }), { ...STUDENT, caseId: 'S02', student1_case: 'S02' });
+  loginIn(b.open({ page: 'Home' }), another('S0002'));
 
   assert.equal(game.replaced.length, 1);
-  assert.equal(game.session.getItem('caseId'), null);
+  assert.equal(identityOf(game), null);
 });
 
 test('副本已被別的分頁換掉時，舊分頁的 forget 不能刪掉新登入', () => {
@@ -205,13 +205,13 @@ test('副本已被別的分頁換掉時，舊分頁的 forget 不能刪掉新登
   loginIn(old);
   const oldSession = { ...old.session.data };
   const fresh = b.open({ page: 'Home' });
-  loginIn(fresh, { ...STUDENT, caseId: 'S02' });
+  loginIn(fresh, another('S0002'));
   // 舊分頁在背景沒收到事件（例如被凍結），之後才發現登入失效。
   const stale = b.open({ page: 'Select', session: oldSession, manual: true });
 
   stale.login.forget();
 
-  assert.equal(JSON.parse(b.shared.getItem(SHARED_KEY)).data.caseId, 'S02');
+  assert.equal(JSON.parse(b.shared.getItem(SHARED_KEY)).identity.logins[0].account, 'S0002');
 });
 
 test('forget({ force: true }) 一律刪除副本', () => {
@@ -235,13 +235,13 @@ test('沒登入的分頁收到登出事件時不導頁', () => {
   assert.deepEqual(idle.replaced, []);
 });
 
-test('本功能上線前就登入的分頁（沒有登入 id）維持原本行為', () => {
+test('沒有登入 id 的分頁（登入時存不了副本）不判斷是否被換掉', () => {
   const b = browser();
-  const legacy = b.open({ page: 'Select', session: { ...STUDENT } });
-  loginIn(b.open({ page: 'Home' }), { ...STUDENT, caseId: 'S02' });
+  const legacy = b.open({ page: 'Select', session: { [IDENTITY_KEY]: JSON.stringify(STUDENT) } });
+  loginIn(b.open({ page: 'Home' }), another('S0002'));
 
   assert.deepEqual(legacy.replaced, []);
-  assert.equal(legacy.session.getItem('caseId'), 'S01');
+  assert.equal(identityOf(legacy).logins[0].account, 'S0001');
 });
 
 test('整個 localStorage 被清空（key 為 null）也視為登出', () => {
@@ -278,7 +278,7 @@ test('分頁重新載入時發現登入已在別處登出，回登入頁', () =>
   const reopened = b.open({ page: 'Select', session: saved });
 
   assert.equal(reopened.replaced.length, 1);
-  assert.equal(reopened.session.getItem('user_role'), null);
+  assert.equal(roleOf(reopened), null);
 });
 
 test('從 bfcache 返回時發現帳號已換，回登入頁', () => {
@@ -287,7 +287,7 @@ test('從 bfcache 返回時發現帳號已換，回登入頁', () => {
   loginIn(a);
   const cached = b.open({ page: 'Select' });
   cached.closed = true; // 在 bfcache 裡收不到 storage 事件
-  loginIn(b.open({ page: 'Home' }), { ...STUDENT, caseId: 'S02' });
+  loginIn(b.open({ page: 'Home' }), another('S0002'));
   assert.deepEqual(cached.replaced, []);
 
   cached.closed = false;
@@ -313,10 +313,10 @@ test('登入頁不自動帶入，由 adopt() 決定', () => {
   loginIn(b.open({ page: 'Home' }));
 
   const home = b.open({ page: 'Home' });
-  assert.equal(home.session.getItem('user_role'), null);
+  assert.equal(roleOf(home), null);
 
   assert.equal(home.login.adopt(), 'student');
-  assert.equal(home.session.getItem('token'), 's-token');
+  assert.deepEqual(identityOf(home), STUDENT);
 });
 
 test('adopt() 沒有副本時回傳 null，不動 sessionStorage', () => {
@@ -338,16 +338,23 @@ test('登入頁停留時，別的分頁登入成功會通知', () => {
   assert.equal(notified, 1);
 });
 
-test('sharedTokens() 回傳副本中的 token（去重）', () => {
+test('tokens() 回傳這個分頁與副本中的 token（去重）', () => {
   const b = browser();
-  loginIn(b.open({ page: 'Home' }), { ...STUDENT, game_mode: 'double', student2_token: 's2-token' });
-  const tab = b.open({ page: 'Home' });
+  loginIn(b.open({ page: 'Home' }), duo('s2-token'));
+  const tab = b.open({ page: 'Home', session: { [IDENTITY_KEY]: JSON.stringify(another('S0009')) } });
 
-  assert.deepEqual([...tab.login.sharedTokens()], ['s-token', 's2-token']);
+  assert.deepEqual([...tab.login.tokens()], ['S0009-token', 's-token', 's2-token']);
+  assert.deepEqual([...b.open({ page: 'Select' }).login.tokens()], ['s-token', 's2-token']);
 });
 
-test('sharedTokens() 沒有副本時回傳空陣列', () => {
-  assert.deepEqual([...browser().open({ page: "Home" }).login.sharedTokens()], []);
+test('tokens() 沒有登入也沒有副本時回傳空陣列', () => {
+  assert.deepEqual([...browser().open({ page: "Home" }).login.tokens()], []);
+});
+
+test('identity()：沒有登入或內容壞掉時是 null', () => {
+  assert.equal(browser().open({ page: 'Home' }).login.identity(), null);
+  assert.equal(browser().open({ page: 'Home', session: { [IDENTITY_KEY]: '{' } }).login.identity(), null);
+  assert.equal(browser().open({ page: 'Home', session: { [IDENTITY_KEY]: '{"role":"student"}' } }).login.identity(), null);
 });
 
 // localStorage 無法使用
@@ -357,8 +364,9 @@ test('localStorage 無法使用時，登入仍可在原分頁使用', () => {
   const home = b.open({ page: 'Home' });
 
   assert.doesNotThrow(() => loginIn(home));
-  assert.equal(home.session.getItem('user_role'), 'student');
-  assert.deepEqual([...home.login.sharedTokens()], []);
+  assert.equal(roleOf(home), 'student');
+  // 沒有副本，只有這個分頁自己的。
+  assert.deepEqual([...home.login.tokens()], ['s-token']);
   assert.doesNotThrow(() => home.login.forget());
 });
 
@@ -366,7 +374,7 @@ test('localStorage 無法使用時，新分頁維持未登入且不報錯', () =
   const b = browser({ localThrows: true });
   const tab = b.open({ page: 'Select' });
 
-  assert.equal(tab.session.getItem('user_role'), null);
+  assert.equal(roleOf(tab), null);
   assert.deepEqual(tab.replaced, []);
 });
 
@@ -381,7 +389,7 @@ test('登入的分頁都關閉（pagehide）後，新分頁不沿用登入', () 
   home.closed = true;
   const first = b.open({ page: 'Select', session: { ...home.session.data } });
   const select = b.open({ page: 'Select' }); // 新分頁：自動沿用登入，有自己的分頁 id
-  assert.equal(select.session.getItem('user_role'), 'student');
+  assert.equal(roleOf(select), 'student');
   first.fire('pagehide', {});
   first.closed = true;
   select.fire('pagehide', {});
@@ -389,7 +397,7 @@ test('登入的分頁都關閉（pagehide）後，新分頁不沿用登入', () 
 
   const next = b.open({ page: 'Select' });
 
-  assert.equal(next.session.getItem('user_role'), null);
+  assert.equal(roleOf(next), null);
   assert.equal(next.replaced.length, 0);
 });
 
@@ -410,13 +418,13 @@ test('還有一個分頁開著時，新分頁照常沿用', () => {
   const home = b.open({ page: 'Home' });
   loginIn(home);
   const select = b.open({ page: 'Select' }); // 新分頁：自動沿用登入，有自己的分頁 id
-  assert.equal(select.session.getItem('user_role'), 'student');
+  assert.equal(roleOf(select), 'student');
   home.fire('pagehide', {});
   home.closed = true;
 
   const next = b.open({ page: 'Select' });
 
-  assert.equal(next.session.getItem('user_role'), 'student');
+  assert.equal(roleOf(next), 'student');
   assert.equal(select.replaced.length, 0);
 });
 
@@ -432,7 +440,7 @@ test('瀏覽器當掉（沒有 pagehide）時，超過 30 秒沒回報就不再�
   const next = b.open({ page: 'Select' });
   const login = b.open({ page: 'Home' });
 
-  assert.equal(next.session.getItem('user_role'), null);
+  assert.equal(roleOf(next), null);
   assert.equal(login.login.adopt(), null);
 });
 
@@ -458,7 +466,7 @@ test('localStorage 寫不進去時，換到下一頁也不會被當成已在別�
   const next = b.open({ page: 'Select', session: { ...home.session.data } });
 
   assert.equal(next.replaced.length, 0);
-  assert.equal(next.session.getItem('user_role'), 'student');
+  assert.equal(roleOf(next), 'student');
 });
 
 test('載入時發現已被換帳號：只回登入頁，不把新帳號複製進這個分頁', () => {
@@ -467,12 +475,12 @@ test('載入時發現已被換帳號：只回登入頁，不把新帳號複製�
   loginIn(first);
   const oldSession = { ...first.session.data };
   const other = b.open({ page: 'Home' });
-  loginIn(other, { ...STUDENT, token: 'other', student1_token: 'other', student1_key: 'G1_S02' });
+  loginIn(other, another('S0002'));
 
   const stale = b.open({ page: 'Select', session: oldSession });
 
   assert.equal(stale.replaced.length, 1);
-  assert.equal(stale.session.getItem('user_role'), null);
+  assert.equal(roleOf(stale), null);
 });
 
 // 被丟下的副本：刪除並向後端登出
@@ -508,10 +516,10 @@ test('分頁都關掉很久以後，下一位打開登入頁：副本刪除，to
   assert.equal(next.login.adopt(), null);
 });
 
-test('被丟下的雙人登入：兩位學生的 token 都登出，重複的只送一次', () => {
+test('被丟下的雙人登入：兩位學生的 token 都登出', () => {
   const b = browser();
   const home = b.open({ page: 'Home' });
-  loginIn(home, { ...STUDENT, game_mode: 'double', student2_token: 'p-token' });
+  loginIn(home, duo('p-token'));
   home.closed = true;
   silentFor(b, 4 * 60 * 1000);
 
@@ -532,7 +540,7 @@ test('剛關掉分頁不久：副本留著、不登出，只是新分頁不沿�
 
   assert.ok(b.shared.getItem(SHARED_KEY));
   assert.deepEqual(loggedOutTokens(b), []);
-  assert.equal(next.session.getItem('user_role'), null);
+  assert.equal(roleOf(next), null);
 });
 
 test('同一個分頁換到下一頁：上一頁已移除自己，仍不會把自己的登入刪掉', () => {

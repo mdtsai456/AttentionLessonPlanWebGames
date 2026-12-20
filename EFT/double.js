@@ -25,22 +25,8 @@ function handlePlayerStageEnd(playerIndex, { stage, setPhase, setFeedback, resum
 }
 
 function getPlayerIdentity(playerIndex) {
-    const isP1 = playerIndex === 0;
-    const studentKey = sessionStorage.getItem(isP1 ? 'student1_key' : 'student2_key') || '';
-    const caseId =
-        sessionStorage.getItem(isP1 ? 'student1_case' : 'student2_case') ||
-        (studentKey.includes('_') ? studentKey.slice(studentKey.indexOf('_') + 1) : studentKey);
-    return {
-        grade: sessionStorage.getItem(isP1 ? 'student1_grade' : 'student2_grade'),
-        school: sessionStorage.getItem(isP1 ? 'student1_school' : 'student2_school'),
-        caseId,
-        currentDay: parseInt(
-            sessionStorage.getItem(isP1 ? 'student1_day' : 'student2_day')
-            || (isP1 ? sessionStorage.getItem('current_day') || sessionStorage.getItem('currentDay') : '')
-            || '1',
-            10
-        ),
-    };
+    const { grade, school, caseId, currentDay } = window.WebGameAuth.players()[playerIndex];
+    return { grade, school, caseId, currentDay };
 }
 
 // 同一局兩人共用 pairId；再玩一次時兩人一起開新局並換新的 pairId。

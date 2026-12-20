@@ -18,7 +18,7 @@
 | `TGame` | 勇闖迷宮 | `Tutorial/TGame_tutorial.html` | `Tutorial/TGame_double_tutorial.html` |
 | `IM` | 指令出擊 | `Tutorial/InstructionGame_tutorial.html` | 雙人沒有這個遊戲 |
 
-模式看 `sessionStorage` 的 `game_mode`（`single` 或 `double`）。
+模式看 `WebGameAuth.mode`（`single` 或 `double`），只在 `app.js` 開頭讀一次。
 
 ## 當天進度
 
