@@ -68,7 +68,7 @@ test('EFT 單人：離開時存檔失敗會提示，再試一次成功才回選�
 
   await confirmLeave(page);
   await expect(failedDialog(page)).toBeVisible();
-  expect(page.url()).toContain('EFT_single');
+  expect(page.url()).toContain('EFT/single.html');
   expect(await page.evaluate(() => window.WebGameRuntime.paused)).toBe(true);
   expect(control.attempts).toHaveLength(2);
 
@@ -177,7 +177,7 @@ test('EFT 雙人：離開時兩人存檔失敗會提示，再試一次成功才�
 
   await page.click('#mid-lobby');
   await expect(failedDialog(page)).toBeVisible();
-  expect(page.url()).toContain('EFT_double');
+  expect(page.url()).toContain('EFT/double.html');
 
   control.mode = 'ok';
   await retryButton(page).click();
