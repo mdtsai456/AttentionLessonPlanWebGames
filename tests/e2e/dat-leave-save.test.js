@@ -185,7 +185,7 @@ describe('確定離開後的存檔與暫停', () => {
         }
         if (game === 'double') {
           const ids = new Set(session.sessionPosts.map((post) => post.data.submissionId));
-          assert.equal(ids.size, 2, '兩位玩家各自一個 submissionId');
+          assert.equal(ids.size, 1, '兩位玩家共用這一局的 submissionId（#196）');
         }
         assert.deepEqual(session.dialogs, []);
         assert.deepEqual(session.pageErrors, []);

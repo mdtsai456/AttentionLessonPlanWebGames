@@ -35,9 +35,7 @@ const session = {
   startedAt: 0,
   timerId: null,
   endReason: "",
-  // 同一局兩位玩家共用 pairId，後端用來配對兩筆成績。每次開新局時更換。
-  pairId: "",
-  // 這一局的 submissionId，每次開新局時更換。
+  // 這一局的 submissionId，兩位玩家共用，每次開新局時更換。後端用它和兩位學生推導 pair_id（#196）。
   playId: "",
 };
 
@@ -170,7 +168,6 @@ async function savePlayer(player, index, stage) {
         // 快照的結束當下，endTime − startTime 才會等於 duration。
         endTime: window.WebGameRuntime.toWallTime(snapshot.endedAt),
         mode: "double",
-        pairId: session.pairId,
         // 中場先送的第 3 關與打完的第 6 關共用，後端用較高關卡更新同一列。
         // 後端以「學生身分 + submissionId」區分，兩位玩家共用同一個值也不會撞在一起。
         submissionId: session.playId,
@@ -323,7 +320,6 @@ function startGame(rules = buildStageRules(), firstLevel = 1) {
   savedStage = 0;
   savePromise = Promise.resolve();
   stageSnapshots = {};
-  session.pairId = window.WebGameApi.uuid();
   session.playId = window.WebGameApi.newSubmissionId();
   session.startedAt = window.WebGameRuntime.now();
   session.endReason = "";

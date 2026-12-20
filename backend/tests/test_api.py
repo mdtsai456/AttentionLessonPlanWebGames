@@ -1,6 +1,6 @@
 """既有端點的行為測試。
 
-鎖住既有行為，包括 endTime 使用空字串：重構改到行為時，這裡的測試會失敗。
+鎖住既有行為：重構改到行為時，這裡的測試會失敗。時間是 ISO 8601 UTC、結尾帶 Z，缺結束時間是 null（#196）。
 
 /report 需要 Authorization header。
 各請求使用 login_as_teacher fixture 登入「測試場域」的老師並取得 headers。
@@ -73,8 +73,8 @@ def test_report_record_carries_session_fields(client, db, login_as_teacher):
             "gameType": "DCCS",
             "mode": "single",
             "currentDay": 1,
-            "startTime": "2026-07-01 09:00:00",
-            "endTime": "2026-07-01 09:30:00",
+            "startTime": "2026-07-01T09:00:00Z",
+            "endTime": "2026-07-01T09:30:00Z",
             "stats": None,
         }
     ]
@@ -101,8 +101,8 @@ def test_report_of_unknown_student_is_empty_not_404(client, db, login_as_teacher
     assert response.json()["records"] == []
 
 
-def test_unfinished_session_end_time_is_empty_string(client, db, login_as_teacher):
-    """end_time 為 NULL 時，報表的 endTime 回傳空字串（學生清單的 lastPlayedAt 則用 null）。"""
+def test_unfinished_session_end_time_is_null(client, db, login_as_teacher):
+    """end_time 為 NULL 時，報表的 endTime 是 null（#196）。"""
     _, headers = login_as_teacher(school="測試場域")
     db.insert_student("G1", "S03", "測試場域")
     db.insert_session(
@@ -118,7 +118,7 @@ def test_unfinished_session_end_time_is_empty_string(client, db, login_as_teache
         "/api/students/G1_S03/report", params={"school": "測試場域"}, headers=headers
     )
 
-    assert response.json()["records"][0]["endTime"] == ""
+    assert response.json()["records"][0]["endTime"] is None
 
 
 def test_report_filters_by_game_type_and_normalizes_tgame(client, db, login_as_teacher):
@@ -287,22 +287,22 @@ def test_report_includes_trends_ascending_by_time(client, db, login_as_teacher):
                 {
                     "type": "correctCount",
                     "stats": [
-                        {"time": "2026-07-01 09:00:00", "value": 8},
-                        {"time": "2026-07-08 09:00:00", "value": 15},
+                        {"time": "2026-07-01T09:00:00Z", "value": 8},
+                        {"time": "2026-07-08T09:00:00Z", "value": 15},
                     ],
                 },
                 {
                     "type": "wrongCount",
                     "stats": [
-                        {"time": "2026-07-01 09:00:00", "value": 2},
-                        {"time": "2026-07-08 09:00:00", "value": 1},
+                        {"time": "2026-07-01T09:00:00Z", "value": 2},
+                        {"time": "2026-07-08T09:00:00Z", "value": 1},
                     ],
                 },
                 {
                     "type": "accuracy",
                     "stats": [
-                        {"time": "2026-07-01 09:00:00", "value": 0.8},
-                        {"time": "2026-07-08 09:00:00", "value": 0.95},
+                        {"time": "2026-07-01T09:00:00Z", "value": 0.8},
+                        {"time": "2026-07-08T09:00:00Z", "value": 0.95},
                     ],
                 },
             ],

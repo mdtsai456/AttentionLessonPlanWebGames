@@ -135,7 +135,7 @@ def test_double_each_own_ticket(client, db, login_as_student):
     _, second = login_as_student(grade="G2", case_id="S04", school=SCHOOL)
     first_headers = {**first, "X-Partner-Authorization": second["Authorization"]}
     second_headers = {**second, "X-Partner-Authorization": first["Authorization"]}
-    double = {"mode": "double", "pairId": "pair-1"}
+    double = {"mode": "double"}
     own_first = payload(ticket_for(), **double)
     own_second = payload(ticket_for(grade="G2", case_id="S04"), grade="G2", caseId="S04", **double)
     assert client.post("/api/sessions", json=own_first, headers=first_headers).status_code == 201

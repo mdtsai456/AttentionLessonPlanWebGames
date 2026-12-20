@@ -235,7 +235,7 @@ test.describe('單人版 同一個課次已完成前半：從第 4 關開始', (
 });
 
 test.describe('雙人版 同一個課次已完成前半：兩人都符合才從第 4 關開始', () => {
-  test('兩人都只完成前半：第 4 關開始、沒有中場；打完各送一筆 stage 6，同一個新的 pairId', async ({ page }) => {
+  test('兩人都只完成前半：第 4 關開始、沒有中場；打完各送一筆 stage 6，兩人共用一個新的 submissionId', async ({ page }) => {
     const { posts, pageErrors } = await setup(page, 'double');
     const reports = await mockReport(page, { 1: [firstHalf('double')], 2: [firstHalf('double')] });
     await page.goto(`/DCCS/double.html${QUERY}`);
@@ -260,8 +260,7 @@ test.describe('雙人版 同一個課次已完成前半：兩人都符合才從�
       expectSecondHalfPayload(payload);
       expect(payload.data.mode).toBe('double');
     }
-    expect(new Set(posts.map((payload) => payload.data.pairId)).size).toBe(1);
-    expect(posts[0].data.submissionId).not.toBe(posts[1].data.submissionId);
+    expect(new Set(posts.map((payload) => payload.data.submissionId)).size).toBe(1);
     expect(pageErrors).toEqual([]);
   });
 

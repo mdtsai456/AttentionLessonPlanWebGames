@@ -142,7 +142,9 @@ test.describe('雙人版 第 3 關後中場休息', () => {
       const own = midway.find((p) => p.data.caseId === payload.data.caseId);
       expect(payload.data.submissionId).toBe(own.data.submissionId);
     }
-    expect(finals[0].data.pairId).toBe(finals[1].data.pairId);
+    // 兩位共用這一局的 submissionId，後端用它推導 pair_id；前端不送 pairId（#196）。
+    expect(finals[0].data.submissionId).toBe(finals[1].data.submissionId);
+    expect(finals[0].data.pairId).toBeUndefined();
     expect(pageErrors).toEqual([]);
   });
 

@@ -5,17 +5,17 @@ import { TEACHER, loginAs } from "./helpers.mjs";
 const TEACHER_PAGE = "Teacher_platform/index.html";
 
 const STUDENTS = [
-  { studentKey: "G9_A01", caseId: "A01", school: "TEST", sessionCount: 1, lastPlayedAt: "2026-07-01 03:40:00" },
-  { studentKey: "G9_B02", caseId: "B02", school: "TEST", sessionCount: 1, lastPlayedAt: "2026-07-02 03:40:00" },
+  { studentKey: "G9_A01", caseId: "A01", school: "TEST", sessionCount: 1, lastPlayedAt: "2026-07-01T03:40:00Z" },
+  { studentKey: "G9_B02", caseId: "B02", school: "TEST", sessionCount: 1, lastPlayedAt: "2026-07-02T03:40:00Z" },
 ];
 
 // A 第 1 天只玩賽道攔截（DCCS），B 第 1 天只玩漂浮泡泡（EFT），兩人一眼就分得出來。
 const RECORDS = {
   G9_A01: [
-    { gameType: "DCCS", mode: "single", currentDay: 1, startTime: "2026-07-01 03:40:00", stats: { stage: 6, accuracy: 0.9 } },
+    { gameType: "DCCS", mode: "single", currentDay: 1, startTime: "2026-07-01T03:40:00Z", stats: { stage: 6, accuracy: 0.9 } },
   ],
   G9_B02: [
-    { gameType: "EFT", mode: "single", currentDay: 1, startTime: "2026-07-02 03:40:00", stats: { stage: 6, accuracy: 0.8 } },
+    { gameType: "EFT", mode: "single", currentDay: 1, startTime: "2026-07-02T03:40:00Z", stats: { stage: 6, accuracy: 0.8 } },
   ],
 };
 
@@ -59,13 +59,13 @@ const metricValue = (page, gameName, label) =>
   }, label);
 
 test("沒有平均反應時間/正確率紀錄（null）時顯示「—」，不是「0.0秒」或「0%」", async ({ page }) => {
-  const students = [{ studentKey: "G9_C03", caseId: "C03", school: "TEST", sessionCount: 1, lastPlayedAt: "2026-07-03 03:40:00" }];
+  const students = [{ studentKey: "G9_C03", caseId: "C03", school: "TEST", sessionCount: 1, lastPlayedAt: "2026-07-03T03:40:00Z" }];
   const records = {
     G9_C03: [
       {
         // accuracy 刻意不給（undefined），對應「這款沒有正確率紀錄」；
         // avgReactionMs 刻意給 null，對應「沒有反應時間紀錄」，兩種來源路徑都測到。
-        gameType: "DCCS", mode: "single", currentDay: 1, startTime: "2026-07-03 03:40:00",
+        gameType: "DCCS", mode: "single", currentDay: 1, startTime: "2026-07-03T03:40:00Z",
         stats: { stage: 6, avgReactionMs: null },
       },
     ],
@@ -194,9 +194,9 @@ test.describe("台北時區", () => {
     const records = {
       G9_A01: [
         // UTC 隔天 00:10 = 台北 08:10，比 UTC 前一天 23:30（台北 07:30）晚。
-        { gameType: "EFT", mode: "single", currentDay: 1, startTime: "2026-07-02 00:10:00", stats: { stage: 6 } },
-        { gameType: "DCCS", mode: "single", currentDay: 1, startTime: "2026-07-01 03:40:00", stats: { stage: 6 } },
-        { gameType: "DAT", mode: "single", currentDay: 1, startTime: "2026-07-01 23:30:00", stats: { stage: 6 } },
+        { gameType: "EFT", mode: "single", currentDay: 1, startTime: "2026-07-02T00:10:00Z", stats: { stage: 6 } },
+        { gameType: "DCCS", mode: "single", currentDay: 1, startTime: "2026-07-01T03:40:00Z", stats: { stage: 6 } },
+        { gameType: "DAT", mode: "single", currentDay: 1, startTime: "2026-07-01T23:30:00Z", stats: { stage: 6 } },
       ],
     };
     await openTeacher(page, { records });
@@ -218,7 +218,7 @@ test.describe("裝置時區不是台灣（例如美東）", () => {
   test("一律顯示台灣時間（UTC+8），不跟著裝置時區", async ({ page }) => {
     const records = {
       G9_A01: [
-        { gameType: "DCCS", mode: "single", currentDay: 1, startTime: "2026-07-01 03:40:00", stats: { stage: 6 } },
+        { gameType: "DCCS", mode: "single", currentDay: 1, startTime: "2026-07-01T03:40:00Z", stats: { stage: 6 } },
       ],
     };
     await openTeacher(page, { records });
@@ -245,29 +245,29 @@ async function openDay(page, rows) {
 
 test("前半 stage 3 加後半 stage 6（3 個值）：卡片合併成第 1～6 關，合計數字正確", async ({ page }) => {
   await openDay(page, [
-    play("EFT", "2026-07-01 03:00:00", {
+    play("EFT", "2026-07-01T03:00:00Z", {
       stage: 3, levelAccuracy: [0.9, 0.8, 0.7], correctCount: 9, wrongCount: 1, questionCount: 10,
       accuracy: 0.9, duration: 180000, avgReactionMs: 400,
     }),
-    play("EFT", "2026-07-01 05:00:00", {
+    play("EFT", "2026-07-01T05:00:00Z", {
       stage: 6, levelAccuracy: [0.6, 0.5, 0.4], correctCount: 15, wrongCount: 15, questionCount: 30,
       accuracy: 0.5, duration: 170000, avgReactionMs: 800,
     }),
     // 動物追擊令：準心對準時長比依兩列時長加權，專心時間相加。
-    play("DAT", "2026-07-01 03:10:00", {
+    play("DAT", "2026-07-01T03:10:00Z", {
       stage: 3, levelAccuracy: [1, 1, 1], correctCount: 10, wrongCount: 0, questionCount: 10,
       accuracy: 1, duration: 100000, avgReactionMs: 500, aimRatio: 0.5, focusMs: 50000,
     }),
-    play("DAT", "2026-07-01 05:10:00", {
+    play("DAT", "2026-07-01T05:10:00Z", {
       stage: 6, levelAccuracy: [0.5, 0.5, 0.5], correctCount: 5, wrongCount: 5, questionCount: 10,
       accuracy: 0.5, duration: 300000, avgReactionMs: 500, aimRatio: 0.9, focusMs: 270000,
     }),
     // 指令出擊沒有 questionCount：題數改用答對加答錯。
-    play("IM", "2026-07-01 03:20:00", {
+    play("IM", "2026-07-01T03:20:00Z", {
       stage: 3, levelAccuracy: [1, 0.9, 0.8], correctCount: 9, wrongCount: 1,
       accuracy: 0.9, duration: 60000, avgReactionMs: 400,
     }),
-    play("IM", "2026-07-01 05:20:00", {
+    play("IM", "2026-07-01T05:20:00Z", {
       stage: 6, levelAccuracy: [0.7, 0.6, 0.5], correctCount: 15, wrongCount: 15,
       accuracy: 0.5, duration: 90000, avgReactionMs: 800,
     }),
@@ -301,7 +301,7 @@ test("前半 stage 3 加後半 stage 6（3 個值）：卡片合併成第 1～6 
 
 test("一列完整 6 關的 stage 6：照舊顯示，不標成後半", async ({ page }) => {
   await openDay(page, [
-    play("EFT", "2026-07-01 03:00:00", {
+    play("EFT", "2026-07-01T03:00:00Z", {
       stage: 6, levelAccuracy: [0.9, 0.8, 0.7, 0.6, 0.5, 0.4], correctCount: 30, wrongCount: 10, questionCount: 40,
       accuracy: 0.75, duration: 360000, avgReactionMs: 600,
     }),
@@ -315,13 +315,13 @@ test("一列完整 6 關的 stage 6：照舊顯示，不標成後半", async ({ 
 
 test("同一個課次有完整 6 關的一列時，卡片顯示完整那一列，不合併前後半", async ({ page }) => {
   await openDay(page, [
-    play("EFT", "2026-07-01 03:00:00", {
+    play("EFT", "2026-07-01T03:00:00Z", {
       stage: 3, levelAccuracy: [0.1, 0.1, 0.1], correctCount: 1, wrongCount: 9, questionCount: 10, accuracy: 0.1, duration: 1000,
     }),
-    play("EFT", "2026-07-01 04:00:00", {
+    play("EFT", "2026-07-01T04:00:00Z", {
       stage: 6, levelAccuracy: [0.2, 0.2, 0.2], correctCount: 2, wrongCount: 8, questionCount: 10, accuracy: 0.2, duration: 2000,
     }),
-    play("EFT", "2026-07-01 02:00:00", {
+    play("EFT", "2026-07-01T02:00:00Z", {
       stage: 6, levelAccuracy: [0.9, 0.8, 0.7, 0.6, 0.5, 0.4], correctCount: 30, wrongCount: 10, questionCount: 40,
       accuracy: 0.75, duration: 360000,
     }),
@@ -333,13 +333,13 @@ test("同一個課次有完整 6 關的一列時，卡片顯示完整那一列�
 
 test("後半配不到前半（前半在後、或是別的模式）：後半那一列照舊當一般候選，各關正確率顯示在第 4～6 關", async ({ page }) => {
   await openDay(page, [
-    play("EFT", "2026-07-01 03:00:00", {
+    play("EFT", "2026-07-01T03:00:00Z", {
       stage: 3, levelAccuracy: [0.1, 0.1, 0.1], correctCount: 1, wrongCount: 9, questionCount: 10, accuracy: 0.1, duration: 1000,
     }, "double"),
-    play("EFT", "2026-07-01 04:00:00", {
+    play("EFT", "2026-07-01T04:00:00Z", {
       stage: 6, levelAccuracy: [0.6, 0.5, 0.4], correctCount: 15, wrongCount: 15, questionCount: 30, accuracy: 0.5, duration: 170000,
     }),
-    play("EFT", "2026-07-01 05:00:00", {
+    play("EFT", "2026-07-01T05:00:00Z", {
       stage: 3, levelAccuracy: [0.2, 0.2, 0.2], correctCount: 2, wrongCount: 8, questionCount: 10, accuracy: 0.2, duration: 2000,
     }),
   ]);
@@ -351,10 +351,10 @@ test("後半配不到前半（前半在後、或是別的模式）：後半那�
 
 test("前半沒有各關正確率：第 1～3 關顯示「尚無各關紀錄」，不是 0%", async ({ page }) => {
   await openDay(page, [
-    play("EFT", "2026-07-01 03:00:00", {
+    play("EFT", "2026-07-01T03:00:00Z", {
       stage: 3, correctCount: 9, wrongCount: 1, questionCount: 10, accuracy: 0.9, duration: 180000,
     }),
-    play("EFT", "2026-07-01 05:00:00", {
+    play("EFT", "2026-07-01T05:00:00Z", {
       stage: 6, levelAccuracy: [0.6, 0.5, 0.4], correctCount: 15, wrongCount: 15, questionCount: 30, accuracy: 0.5, duration: 170000,
     }),
   ]);
@@ -365,20 +365,20 @@ test("前半沒有各關正確率：第 1～3 關顯示「尚無各關紀錄」�
 test("前半玩了兩次、單人雙人各有一組：配最近的前半，取後半較晚的那一組", async ({ page }) => {
   await openDay(page, [
     // 單人：兩次前半，後半配較晚的那次（0.3）。
-    play("EFT", "2026-07-01 01:00:00", {
+    play("EFT", "2026-07-01T01:00:00Z", {
       stage: 3, levelAccuracy: [0.1, 0.1, 0.1], correctCount: 1, wrongCount: 9, questionCount: 10, accuracy: 0.1, duration: 1000,
     }),
-    play("EFT", "2026-07-01 02:00:00", {
+    play("EFT", "2026-07-01T02:00:00Z", {
       stage: 3, levelAccuracy: [0.3, 0.3, 0.3], correctCount: 3, wrongCount: 7, questionCount: 10, accuracy: 0.3, duration: 1000,
     }),
-    play("EFT", "2026-07-01 06:00:00", {
+    play("EFT", "2026-07-01T06:00:00Z", {
       stage: 6, levelAccuracy: [0.4, 0.4, 0.4], correctCount: 4, wrongCount: 6, questionCount: 10, accuracy: 0.4, duration: 1000,
     }),
     // 雙人那一組的後半比較早，不採用。
-    play("EFT", "2026-07-01 03:00:00", {
+    play("EFT", "2026-07-01T03:00:00Z", {
       stage: 3, levelAccuracy: [0.7, 0.7, 0.7], correctCount: 7, wrongCount: 3, questionCount: 10, accuracy: 0.7, duration: 1000,
     }, "double"),
-    play("EFT", "2026-07-01 04:00:00", {
+    play("EFT", "2026-07-01T04:00:00Z", {
       stage: 6, levelAccuracy: [0.8, 0.8, 0.8], correctCount: 8, wrongCount: 2, questionCount: 10, accuracy: 0.8, duration: 1000,
     }, "double"),
   ]);

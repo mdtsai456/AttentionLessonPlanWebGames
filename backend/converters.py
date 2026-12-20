@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
 
@@ -20,12 +20,17 @@ def normalize_mode_for_db(mode: str | None) -> str | None:
     return mode.strip().lower()
 
 
-def format_datetime(value: Any) -> str:
+def format_datetime(value: datetime | None) -> str | None:
+    """API 回傳的時間一律用這個格式：ISO 8601 UTC，到秒，結尾帶 Z（例如 2026-12-21T01:00:00Z）。
+
+    沒有值回 None（JSON 的 null）。資料庫的 DATETIME 都存不帶時區的 UTC；帶時區的值先換成 UTC。
+    同一個格式的字串，字典序就是時間序。
+    """
     if value is None:
-        return ""
-    if isinstance(value, datetime):
-        return value.isoformat(sep=" ", timespec="seconds")
-    return str(value)
+        return None
+    if value.tzinfo is not None:
+        value = value.astimezone(timezone.utc).replace(tzinfo=None)
+    return value.isoformat(timespec="seconds") + "Z"
 
 
 def _finite_number(value: Any, cast: Callable[[Any], Any]) -> Any:
@@ -62,16 +67,6 @@ def to_int(value: Any) -> int:
 
 def to_float(value: Any) -> float:
     return _finite_number(value, float)
-
-
-def format_optional_datetime(value: Any) -> str | None:
-    """格式化可為空的日期欄位。
-
-    輸入為 None 時，回傳 None，讓呼叫端識別日期不存在。format_datetime 則回傳空字串。
-    """
-    if value is None:
-        return None
-    return format_datetime(value)
 
 
 def normalize_school(school: str | None) -> str | None:
