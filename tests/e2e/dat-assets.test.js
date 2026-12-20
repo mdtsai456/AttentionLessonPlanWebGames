@@ -1,3 +1,4 @@
+/* global saveGameDataToBackend, startGame, updateAnimalImage -- DAT_single.js 的頂層函式，在 page.evaluate 裡讀 */
 import { describe, test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startStaticServer, launchBrowser, openGame, ASSET_HOST as assetHost } from './helpers.js';

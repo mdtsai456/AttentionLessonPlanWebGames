@@ -15,7 +15,7 @@
     unknownRetryable: '存檔結果未確認，請按重試（不會重複記錄）',
   };
 
-  // 有 submissionId 才能安全重送結果不明的成績；沒有 WebGameApi.uuid 時維持舊行為（不重送）。
+  // 有 submissionId 才能安全重送結果不明的成績；沒有 submissionId 時（例如成績沒有 data）不重送。
   function withSubmissionId(payload, submissionId) {
     if (!submissionId || !payload?.data || typeof payload.data !== 'object') return { body: payload, submissionId: null };
     return { body: { ...payload, data: { ...payload.data, submissionId } }, submissionId };
@@ -50,17 +50,11 @@
       return await Promise.race([
         (async () => {
           // 經過 WebGameOutbox：送失敗或逾時就留在 localStorage，離開頁面後下次載入再補送。
-          const submit = window.WebGameOutbox?.submit || window.WebGameApi?.submitSession;
-          const response = submit
-            ? await submit(payload, { url, player, signal: controller.signal })
-            : await fetch(url, {
-              method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body, signal: controller.signal,
-            });
+          const response = await window.WebGameOutbox.submit(payload, { url, player, signal: controller.signal });
           if (!response.ok) {
             // 代理層可能在後端完成寫入後才回傳錯誤。
             if (response.status === 408 || response.status >= 502) return 'unknown';
-            if (window.WebGameOutbox?.isPermanentRejection?.(response.status)) return 'rejected';
+            if (window.WebGameOutbox.isPermanentRejection(response.status)) return 'rejected';
             return 'failed';
           }
           const data = await response.json();
@@ -81,9 +75,8 @@
   function create({ url, onChange = () => {}, timeoutMs = 10000, player }) {
     const records = new Map();
     // 這一局的 submissionId，saver 每局重建一次；同時在背景拿這一局的成績票（#147，見 shared/api.js）。
-    const api = window.WebGameApi;
     const student = player ? window.WebGameAuth?.session?.bodies?.[player - 1] : undefined;
-    const playId = (api?.newSubmissionId ? api.newSubmissionId(student) : api?.uuid?.()) || null;
+    const playId = window.WebGameApi.newSubmissionId(student);
     let latestStage = 0;
     let savedStage = 0;
     let status = 'idle';

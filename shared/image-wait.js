@@ -56,8 +56,7 @@
     });
     overlay.querySelector('.webgame-image-wait-back').addEventListener('click', () => {
       // 還沒開局，沒有成績要送，直接回選遊戲頁。
-      if (typeof global.leaveTo === 'function') global.leaveTo('../Select/index.html');
-      else global.location.href = '../Select/index.html';
+      global.leaveTo('../Select/index.html');
     });
     document.body.appendChild(overlay);
     return {
