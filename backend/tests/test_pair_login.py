@@ -14,12 +14,12 @@ import pymysql
 import pytest
 from fastapi.testclient import TestClient
 
+import login
 import login_throttle
 import main
 import queries
 import writes
 from auth import hash_password
-from routers import auth as auth_router
 
 PATH = "/api/auth/student/pair-login"
 PASSWORD = "right-password"
@@ -195,7 +195,7 @@ def test_many_pairs_at_once_all_log_in(api, fake_db, monkeypatch):
     hashing_now = 0
     peak = 0
     counter_lock = threading.Lock()
-    real_verify = auth_router.verify_password
+    real_verify = login.verify_password
 
     def slow_verify(password, stored):
         nonlocal hashing_now, peak
@@ -207,7 +207,7 @@ def test_many_pairs_at_once_all_log_in(api, fake_db, monkeypatch):
             hashing_now -= 1
         return real_verify(password, stored)
 
-    monkeypatch.setattr(auth_router, "verify_password", slow_verify)
+    monkeypatch.setattr(login, "verify_password", slow_verify)
     pairs = login_throttle.HASHING_SLOTS * 2
 
     def log_in(i):

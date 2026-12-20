@@ -6,7 +6,7 @@
 - 金鑰在請求標頭 X-Asset-Service-Key，伺服器端只存在環境變數 ASSET_SERVICE_KEY。
 - 環境變數沒設、太短，或金鑰不對：一律 404，看起來像沒有這個端點。金鑰錯不回 401，
   素材平台才分得出「金鑰設定錯」和「帳號密碼錯」。
-- 帳號密碼和 WebGames 老師登入一樣核對（routers/auth.py 的 authenticate_teacher）：
+- 帳號密碼和 WebGames 老師登入一樣核對（login.py 的 authenticate_teacher）：
   錯了回 401，失敗次數算進同一把鎖，被鎖回 429。
 - 核對成功不建立 WebGames 的登入，所以不會把老師從老師平台踢出去（ADR 0005）。
 - 成功時回傳老師的場域和該場域學生的登入帳號：素材平台只讓老師替自己場域的學生上傳。
@@ -22,8 +22,8 @@ import sys
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 
 import queries
+from login import authenticate_teacher
 from models import AssetServiceLoginResponse, AssetServiceStudent, LoginRequest
-from routers.auth import authenticate_teacher
 from service_key import caller, configured_key, key_matches
 
 router = APIRouter(tags=["asset-service"])
