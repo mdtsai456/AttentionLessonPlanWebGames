@@ -203,6 +203,30 @@ def test_different_plays_stay_separate_rows(owner_client, db):
     assert db.query("SELECT COUNT(*) AS n FROM assessment_result") == [{"n": 2}]
 
 
+def as_dccs(body: dict) -> dict:
+    """同一筆成績改成指令出擊送：lessonId 與統計名稱換成 DCCS，submissionId 不變。"""
+    body = json.loads(json.dumps(body))
+    body["lessonId"] = "1140908_DCCS"
+    for stat in body["data"]["stats"]:
+        stat["apiname"] = stat["apiname"].replace("EFT_", "DCCS_")
+    return body
+
+
+def test_same_submission_id_for_another_game_is_rejected_not_dropped(owner_client, db):
+    """場次 UUID 不含遊戲，另一款遊戲送同一個 submissionId 會撞到這一列（#192）。
+
+    以前這時更新 0 列卻回 201，那筆成績無聲遺失；現在回 409，前端移到被退回清單，原本那一場不動。
+    """
+    eft = owner_client.post("/api/sessions", json=with_ticket(payload(6, FINAL_END_MS, correct=30)))
+    dccs = owner_client.post("/api/sessions", json=with_ticket(as_dccs(payload(6, FINAL_END_MS, correct=7))))
+
+    assert eft.status_code == 201
+    assert dccs.status_code == 409
+    assert dccs.json() == {"detail": "這個 submissionId 已經用在另一款遊戲的成績"}
+    assert stored(db, eft.json()["sessionId"])["correct_count"] == 30
+    assert db.query("SELECT COUNT(*) AS n FROM dccs_result") == [{"n": 0}]
+
+
 # 素材紀錄（#154）：中場先記到第 3 關看過的圖，打完用第 6 關的紀錄更新同一列。
 MIDWAY_ASSETS = {"shown": ["a.png"], "fallback": None}
 FINAL_ASSETS = {"shown": ["a.png", "b.png"], "fallback": None}

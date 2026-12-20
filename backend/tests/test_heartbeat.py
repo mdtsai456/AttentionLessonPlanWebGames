@@ -28,24 +28,31 @@ def student_row(expires_at):
 
 
 class FakeStore:
-    """記住 extend_login_session 的呼叫；extend 後 fetch 會讀到新的到期時間。"""
+    """記住 extend_login_session 與 fetch_login_session 的呼叫。
+
+    extend 跟真的一樣回傳延長後的到期時間；extend_result=False 表示 token 已失效，回傳 None。
+    """
 
     def __init__(self, expires_at, extended_to=None, extend_result=True):
         self.expires_at = expires_at
         self.extended_to = extended_to
         self.extend_result = extend_result
         self.extend_calls = []
+        self.fetch_calls = 0
 
     def fetch(self, token):
+        self.fetch_calls += 1
         if token != "tok" or self.expires_at is None:
             return None
         return student_row(self.expires_at)
 
     def extend(self, token, now, idle_timeout, max_lifetime):
         self.extend_calls.append((token, now, idle_timeout, max_lifetime))
-        if self.extend_result and self.extended_to is not None:
+        if not self.extend_result:
+            return None
+        if self.extended_to is not None:
             self.expires_at = self.extended_to
-        return self.extend_result
+        return self.expires_at
 
 
 @pytest.fixture
@@ -86,6 +93,17 @@ def test_valid_token_is_extended_and_returns_new_lifetime(store):
     assert 30 * 60 - 5 <= body["expiresIn"] <= 30 * 60
     expires_at = datetime.fromisoformat(body["expiresAt"])
     assert abs((expires_at - (now + timedelta(minutes=30))).total_seconds()) < 1
+
+
+def test_heartbeat_reads_the_login_only_once(store):
+    """延長時直接拿到新的到期時間，不再另外查一次登入（#192）；那一次是驗證身分的。"""
+    now = datetime.now(timezone.utc)
+    fake = store(expires_at=now + timedelta(minutes=5), extended_to=now + timedelta(minutes=30))
+
+    response = post()
+
+    assert response.status_code == 200
+    assert fake.fetch_calls == 1
 
 
 def test_extend_receives_token_current_time_and_rules(store):
@@ -177,23 +195,6 @@ def test_token_expiring_between_check_and_update_is_rejected(store):
     assert response.json() == {"detail": "請重新登入"}
 
 
-def test_token_deleted_after_update_is_rejected(store, monkeypatch):
-    """UPDATE 之後 token 被登出刪掉，重新讀取讀不到，回 401。"""
-    now = datetime.now(timezone.utc)
-    fake = store(expires_at=now + timedelta(minutes=5))
-
-    def extend_then_logout(*args):
-        fake.extend_calls.append(args)
-        fake.expires_at = None
-        return True
-
-    monkeypatch.setattr(writes, "extend_login_session", extend_then_logout)
-
-    response = post()
-
-    assert response.status_code == 401
-
-
 def test_extended_time_already_in_the_past_is_rejected(store):
     """8 小時上限早於現在（資料異常）時，不回傳負的 expiresIn，而是 401。"""
     now = datetime.now(timezone.utc)
@@ -205,13 +206,12 @@ def test_extended_time_already_in_the_past_is_rejected(store):
 
 
 def test_deleted_teacher_cannot_extend(monkeypatch):
-    """老師帳號已刪除時，get_current_identity 先擋下，不延長。"""
+    """老師帳號已刪除時（登入查詢的 LEFT JOIN 拿到 NULL），get_current_identity 先擋下，不延長。"""
     calls = []
     monkeypatch.setattr(queries, "fetch_login_session", lambda token: {
-        "subject_type": "teacher", "teacher_id": 7,
+        "subject_type": "teacher", "teacher_id": 7, "teacher_name": None, "teacher_school": None,
         "expires_at": datetime.now(timezone.utc) + timedelta(minutes=5),
     })
-    monkeypatch.setattr(queries, "fetch_teacher", lambda teacher_id: None)
     monkeypatch.setattr(writes, "extend_login_session", lambda *args: calls.append(args))
 
     response = post()
@@ -223,13 +223,10 @@ def test_deleted_teacher_cannot_extend(monkeypatch):
 def test_teacher_token_can_extend(monkeypatch):
     now = datetime.now(timezone.utc)
     monkeypatch.setattr(queries, "fetch_login_session", lambda token: {
-        "subject_type": "teacher", "teacher_id": 7,
+        "subject_type": "teacher", "teacher_id": 7, "teacher_name": "吳老師", "teacher_school": "A",
         "expires_at": now + timedelta(minutes=30),
     })
-    monkeypatch.setattr(queries, "fetch_teacher", lambda teacher_id: {
-        "teacher_id": 7, "name": "吳老師", "school": "A",
-    })
-    monkeypatch.setattr(writes, "extend_login_session", lambda *args: True)
+    monkeypatch.setattr(writes, "extend_login_session", lambda *args: now + timedelta(minutes=30))
 
     response = post()
 
@@ -267,6 +264,9 @@ def test_get_method_is_not_allowed():
 # writes.extend_login_session（假連線，檢查 SQL 參數順序）
 
 
+STORED_EXPIRES_AT = datetime(2026, 11, 12, 8, 30)  # 資料庫讀回來的 DATETIME 沒有時區
+
+
 class RecordingCursor:
     """rowcount 是 UPDATE 回傳的「值有改變」列數；alive 是之後 SELECT 查到的 token 是否仍有效。"""
 
@@ -286,7 +286,7 @@ class RecordingCursor:
         return self.rowcount
 
     def fetchone(self):
-        return {"1": 1} if self.alive else None
+        return {"expires_at": STORED_EXPIRES_AT} if self.alive else None
 
 
 class RecordingConnection:
@@ -323,7 +323,7 @@ def test_extend_sql_uses_idle_deadline_cap_and_only_live_tokens(monkeypatch):
         "tok", now, timedelta(minutes=30), timedelta(hours=8)
     )
 
-    assert result is True
+    assert result == STORED_EXPIRES_AT
     assert connection.committed
     sql, params = cursor.calls[0]
     assert "GREATEST(expires_at, CAST(%s AS DATETIME))" in sql  # 不縮短
@@ -332,25 +332,25 @@ def test_extend_sql_uses_idle_deadline_cap_and_only_live_tokens(monkeypatch):
     assert params == [now + timedelta(minutes=30), 8 * 3600, token_digest("tok"), now]
 
 
-def test_extend_returns_false_when_token_is_not_alive(monkeypatch):
+def test_extend_returns_none_when_token_is_not_alive(monkeypatch):
     install_connection(monkeypatch, rowcount=0, alive=False)
     now = datetime.now(timezone.utc)
 
     assert writes.extend_login_session(
         "tok", now, timedelta(minutes=30), timedelta(hours=8)
-    ) is False
+    ) is None
 
 
-def test_extend_returns_true_when_update_changes_nothing_but_token_is_alive(monkeypatch):
+def test_extend_returns_expiry_when_update_changes_nothing_but_token_is_alive(monkeypatch):
     """同一秒送兩次、已到 8 小時上限時，UPDATE 算出的值不變、影響列數是 0，登入仍有效。"""
     cursor, _ = install_connection(monkeypatch, rowcount=0, alive=True)
     now = datetime(2026, 11, 12, 8, 0, tzinfo=timezone.utc)
 
     assert writes.extend_login_session(
         "tok", now, timedelta(minutes=30), timedelta(hours=8)
-    ) is True
+    ) == STORED_EXPIRES_AT
     sql, params = cursor.calls[1]
-    assert sql.startswith("SELECT 1 FROM login_session")
+    assert sql.startswith("SELECT expires_at FROM login_session")
     assert "expires_at > %s" in sql
     assert params == [token_digest("tok"), now]
 

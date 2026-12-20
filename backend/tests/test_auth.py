@@ -119,6 +119,40 @@ def test_auth_errors_are_fresh_exception_objects_per_request(monkeypatch):
         assert _traceback_depth(second) == _traceback_depth(first), label
 
 
+def test_teacher_identity_comes_from_the_login_query_alone(monkeypatch):
+    """老師的姓名與場域跟登入一起查出來，每次請求不再另外查一次 teacher 表（#192）。"""
+    expires_at = datetime.now(timezone.utc) + timedelta(minutes=10)
+    monkeypatch.setattr(queries, "fetch_login_session", lambda token: {
+        "subject_type": "teacher", "teacher_id": 7, "grade": None, "case_id": None, "school": None,
+        "teacher_name": "吳老師", "teacher_school": "A", "expires_at": expires_at,
+    })
+
+    def second_query(teacher_id):
+        raise AssertionError("老師的身分不該再查一次 teacher 表")
+
+    monkeypatch.setattr(queries, "fetch_teacher", second_query)
+
+    identity = get_current_identity("Bearer tok")
+
+    assert identity == Identity(
+        subject_type="teacher", teacher_id=7, teacher_name="吳老師", school="A", expires_at=expires_at
+    )
+
+
+def test_login_of_a_deleted_teacher_is_rejected(monkeypatch):
+    """登入還在、老師列已不在（查詢的 LEFT JOIN 拿到 NULL）：401。"""
+    monkeypatch.setattr(queries, "fetch_login_session", lambda token: {
+        "subject_type": "teacher", "teacher_id": 7, "grade": None, "case_id": None, "school": None,
+        "teacher_name": None, "teacher_school": None,
+        "expires_at": datetime.now(timezone.utc) + timedelta(minutes=10),
+    })
+
+    with pytest.raises(HTTPException) as info:
+        get_current_identity("Bearer tok")
+
+    assert info.value.status_code == 401
+
+
 def test_auth_me_failures_do_not_grow_shared_traceback():
     """經過 FastAPI 的真實請求路徑：多次 401 之後，模組層級不得留下帶 traceback 的例外。"""
     with TestClient(main.app) as client:
