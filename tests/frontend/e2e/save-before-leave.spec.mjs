@@ -25,6 +25,10 @@ async function openPage(page, { status, stored = {} }) {
       SAVE_TIMEOUT_MS: 10000,
       sessionPlayer: (payload) => (payload && payload.data && same(payload.data, me) ? 0 : -1),
       submitSession: async () => new Response('{"detail":"測試"}', { status, headers: { 'Content-Type': 'application/json' } }),
+      // 這一局沒有票，也不能替它拿（真的 ensureTicket 遇到這種成績回傳原物件），照樣送出。
+      attachTicket: (payload) => payload,
+      ensureTicket: (payload) => Promise.resolve(payload),
+      lateTicket: () => Promise.resolve(null),
     };
   }, { me: ME, status, stored });
   for (const src of ['/shared/leave-confirm.js', '/shared/score-outbox.js']) await page.addScriptTag({ url: src });
