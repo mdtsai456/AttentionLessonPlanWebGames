@@ -36,7 +36,8 @@ const ROUTES = {
   },
 };
 
-const isDouble = ["double", "dual"].includes(sessionStorage.getItem("game_mode") || "single");
+// 模式只在這裡讀一次。require-student.js 驗證過，只會是 single 或 double。
+const isDouble = sessionStorage.getItem("game_mode") === "double";
 
 const singleStage = document.getElementById("single-stage");
 const dualStage = document.getElementById("dual-stage");
@@ -342,7 +343,6 @@ async function celebrateAttention() {
   const SHOWN_KEY = "attention_fireworks_shown";
   if (sessionStorage.getItem(SHOWN_KEY) || !window.showFireworks) return;
 
-  const isDouble = sessionStorage.getItem("game_mode") === "double";
   const tokens = isDouble
     ? [sessionStorage.getItem("student1_token"), sessionStorage.getItem("student2_token")]
     : [sessionStorage.getItem("student1_token") || sessionStorage.getItem("token")];
