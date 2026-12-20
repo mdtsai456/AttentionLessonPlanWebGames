@@ -716,6 +716,30 @@ test('被退回時記下後端給的原因：detail 字串，或 422 的欄位�
   }
 });
 
+// 從賽道攔截（DCCS_*/js/net/client.js）的測試移過來（#187）：回應本文卡住也要有個盡頭。
+// 讀退回原因時 submitSession 的逾時已經結束（它在拿到回應標頭就停表），所以讀原因要自己限時（不受遊戲暫停影響的計時器）。
+test('被退回的回應本文一直讀不完：限時放棄讀原因，照樣移到被退回、回 false，不會一直等', async () => {
+  const timers = [];
+  const stuck = { status: 422, ok: false, clone: () => ({ json: () => new Promise(() => {}) }), json: () => new Promise(() => {}) };
+  const { instance, rejected, pending } = outbox({
+    api: { submitSession: async () => stuck },
+    extra: { WebGameRuntime: { nativeSetTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, nativeClearTimeout() {} } },
+  });
+  let settled = null;
+  const saving = instance.submit(score(ME, 3)).then((saved) => { settled = saved; });
+  for (let i = 0; i < 20 && timers.length === 0; i += 1) await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(timers.length, 1, '讀原因時開始計時');
+  assert.ok(timers[0].ms > 0 && timers[0].ms <= 10000);
+  assert.equal(settled, null, '時間還沒到就還在讀');
+  timers[0].fn();
+  await saving;
+  assert.equal(settled, false);
+  assert.equal(pending().length, 0);
+  assert.equal(rejected().length, 1);
+  assert.equal(rejected()[0].rejection.status, 422);
+  assert.equal(rejected()[0].rejection.reason, null);
+});
+
 test('listOwnRejected／clearOwnRejected：只看得到、只清得掉目前登入學生自己的；待補送的不動', () => {
   const mineEft = score(ME, 3, { submissionId: 'a' });
   const mineDccs = { lessonId: 'lesson_DCCS', data: { ...ME, mode: 'double', submissionId: 'b', stats: [] } };

@@ -381,10 +381,24 @@
     return failures.length > 0 && failures.every((failure) => failure.kept);
   }
 
-  /** 後端退回時給的原因：detail 字串，或 422 的欄位錯誤清單。讀不到回 null。 */
+  // 讀退回原因最多等這麼久。submitSession 拿到回應標頭就停表，回應本文卡住時不限時的話，存檔就一直等。
+  const REASON_WAIT_MS = 3000;
+
+  /** 在 ms 毫秒內讀完 promise 的結果，讀不完回 null。用不受遊戲暫停影響的計時器（確定離開後遊戲時鐘會停）。 */
+  function within(promise, ms) {
+    const runtime = global.WebGameRuntime;
+    const set = runtime && runtime.nativeSetTimeout ? runtime.nativeSetTimeout : global.setTimeout;
+    const clear = runtime && runtime.nativeClearTimeout ? runtime.nativeClearTimeout : global.clearTimeout;
+    if (typeof set !== 'function') return promise;
+    let timer;
+    const expired = new Promise((resolve) => { timer = set(() => resolve(null), ms); });
+    return Promise.race([promise, expired]).finally(() => { if (typeof clear === 'function') clear(timer); });
+  }
+
+  /** 後端退回時給的原因：detail 字串，或 422 的欄位錯誤清單。讀不到（或 REASON_WAIT_MS 內讀不完）回 null。 */
   async function rejectionReason(res) {
     try {
-      const body = await res.clone().json();
+      const body = await within(res.clone().json(), REASON_WAIT_MS);
       const detail = body && body.detail;
       if (typeof detail === 'string') return detail;
       if (Array.isArray(detail)) {
