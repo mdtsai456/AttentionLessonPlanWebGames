@@ -231,16 +231,13 @@ export function unloadGuardActive(page) {
 }
 
 /**
- * 頁面上 dccs.js 載入的 track.js 網址。要和 dccs.js 的 import 完全一致，
+ * 頁面上 dccs.js 載入的 track.js 網址（單人、雙人同一份）。要和 dccs.js 的 import 完全一致，
  * 不然瀏覽器會載入另一份模組，改它的 prototype 觀察不到遊戲裡的 Track。
- * @param {'single' | 'double'} mode
  */
-export function trackModuleUrl(mode) {
-  return `/DCCS_${mode}/js/game/track.js`;
-}
+export const TRACK_MODULE_URL = '/DCCS/js/game/track.js';
 
 /**
- * 開始收集頁面上的 Track 實例（雙人頁要用 DCCS_double 那份引擎），之後用 trackStates 讀進度。
+ * 開始收集頁面上的 Track 實例，之後用 trackStates 讀進度。
  * 只包一層 render 記下實例，不改題目、計時或判定。
  * @param {import('@playwright/test').Page} page
  * @param {'single' | 'double'} mode
@@ -254,7 +251,7 @@ export async function watchTracks(page, mode) {
       window.watchedTracks.add(this);
       return render.apply(this, args);
     };
-  }, trackModuleUrl(mode));
+  }, TRACK_MODULE_URL);
   await expect.poll(() => page.evaluate(() => window.watchedTracks.size))
     .toBe(mode === 'double' ? 2 : 1);
 }
