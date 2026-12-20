@@ -209,8 +209,8 @@ def test_teacher_lists_open_rejections_of_own_school(api, monkeypatch):
         "total": 7,
         "rejected": [{
             "id": 5, "studentKey": "G1_S03", "gameType": "TGame", "mode": "double",
-            "currentDay": 3, "stage": 3, "playedAt": "2026-12-18 04:00:00", "status": 400,
-            "reason": "缺少成績票", "reportedAt": "2026-12-19 01:02:03",
+            "currentDay": 3, "stage": 3, "playedAt": "2026-12-18T04:00:00Z", "status": 400,
+            "reason": "缺少成績票", "reportedAt": "2026-12-19T01:02:03Z",
         }],
     }
 

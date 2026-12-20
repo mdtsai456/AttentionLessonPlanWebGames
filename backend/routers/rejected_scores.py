@@ -31,7 +31,6 @@ from converters import (
     INT_MAX,
     INT_MIN,
     format_datetime,
-    format_optional_datetime,
     normalize_game_type_for_db,
     normalize_game_type_from_db,
 )
@@ -200,7 +199,7 @@ def list_rejected_scores(identity: Identity = Depends(require_teacher)) -> Rejec
                 mode=row["mode"],
                 currentDay=row["current_day"],
                 stage=row["stage"],
-                playedAt=format_optional_datetime(row["played_at"]),
+                playedAt=format_datetime(row["played_at"]),
                 status=row["status"],
                 reason=row["reason"],
                 reportedAt=format_datetime(row["reported_at"]),

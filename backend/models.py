@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import datetime
-
 from pydantic import BaseModel, Field
 
 
@@ -12,8 +10,9 @@ class SessionItem(BaseModel):
     gameType: str
     mode: str  # "single" | "double"；取自 assessment_result.mode
     currentDay: int
+    # API 回傳的時間都是 ISO 8601 UTC、結尾帶 Z（converters.format_datetime）；沒有值是 None。
     startTime: str
-    endTime: str
+    endTime: str | None = None
 
 
 class SessionsResponse(BaseModel):
@@ -199,7 +198,7 @@ class TeacherLoginResponse(BaseModel):
     teacherId: int
     teacherName: str
     school: str
-    expiresAt: datetime
+    expiresAt: str  # ISO 8601 UTC、結尾帶 Z
     expiresIn: int  # 登入剩餘秒數；前端以本機收到回應的時間加上它計算到期，避開裝置時鐘誤差
 
 
@@ -209,7 +208,7 @@ class StudentLoginResponse(BaseModel):
     grade: str
     caseId: str
     school: str
-    expiresAt: datetime
+    expiresAt: str  # ISO 8601 UTC、結尾帶 Z
     expiresIn: int  # 登入剩餘秒數；前端以本機收到回應的時間加上它計算到期，避開裝置時鐘誤差
 
 
@@ -264,7 +263,7 @@ class AnalysisExport(BaseModel):
 
     probeId: str  # 老師帳號+統編，例 T001+02750963
     school: str
-    generatedAt: str  # UTC，ISO 8601
+    generatedAt: str  # ISO 8601 UTC、結尾帶 Z
     studentCount: int
     totalSessions: int
     students: list[AnalysisStudent] = Field(default_factory=list)

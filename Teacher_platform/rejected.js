@@ -20,10 +20,10 @@
   let token = null;
   let loading = null;
 
-  /** 後端的 UTC「YYYY-MM-DD HH:MM:SS」轉成台灣時間。 */
+  /** 後端的 ISO 8601 UTC 時間（結尾帶 Z）轉成台灣時間。 */
   function taipeiTime(value) {
     if (typeof value !== "string" || !value) return "--";
-    const date = new Date(`${value.trim().replace(" ", "T")}Z`);
+    const date = new Date(value);
     if (Number.isNaN(date.getTime())) return value;
     const part = Object.fromEntries(TAIPEI.formatToParts(date).map(({ type, value: text }) => [type, text]));
     return `${part.year}-${part.month}-${part.day} ${part.hour}:${part.minute}`;

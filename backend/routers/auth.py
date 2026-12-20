@@ -26,6 +26,7 @@ from auth import (
     is_usable_password_hash,
     verify_password,
 )
+from converters import format_datetime
 from errors import db_error
 from models import (
     StudentLoginRequest,
@@ -152,7 +153,7 @@ def _student_login_response(student: dict, token: str, expires_at: datetime) -> 
         grade=grade,
         caseId=case_id,
         school=student["school"],
-        expiresAt=expires_at,
+        expiresAt=format_datetime(expires_at),
         expiresIn=_token_lifetime_seconds(),
     )
 
@@ -176,7 +177,7 @@ def teacher_login(payload: TeacherLoginRequest) -> TeacherLoginResponse:
         teacherId=teacher["teacher_id"],
         teacherName=teacher["name"],
         school=teacher["school"],
-        expiresAt=expires_at,
+        expiresAt=format_datetime(expires_at),
         expiresIn=_token_lifetime_seconds(),
     )
 
@@ -278,7 +279,7 @@ def auth_me(response: Response, identity: Identity = Depends(get_current_identit
     # 當到期時間，不受裝置時鐘快慢影響。
     remaining = (identity.expires_at - datetime.now(timezone.utc)).total_seconds()
     body = {"role": identity.subject_type, "school": identity.school,
-            "expiresAt": identity.expires_at, "expiresIn": max(0, int(remaining))}
+            "expiresAt": format_datetime(identity.expires_at), "expiresIn": max(0, int(remaining))}
     if identity.subject_type == "student":
         body.update(grade=identity.grade, caseId=identity.case_id,
                     studentKey=f"{identity.grade}_{identity.case_id}")
@@ -320,4 +321,4 @@ def heartbeat(response: Response, authorization: str | None = Header(default=Non
     # 防呆：資料異常（例如 created_at 被改過）時，8 小時上限可能早於現在，算出來已經過期。
     if remaining <= 0:
         raise _session_expired()
-    return {"expiresAt": expires_at, "expiresIn": remaining}
+    return {"expiresAt": format_datetime(expires_at), "expiresIn": remaining}

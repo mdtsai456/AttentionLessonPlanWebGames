@@ -4,7 +4,7 @@ import { TEACHER, loginAs, routeStudents, waitForPageScripts } from './helpers.m
 
 const ITEM = {
   id: 5, studentKey: 'G1_S001', gameType: 'TGame', mode: 'double', currentDay: 3, stage: 3,
-  playedAt: '2026-12-18 04:00:00', status: 400, reason: '缺少成績票', reportedAt: '2026-12-19 01:02:03',
+  playedAt: '2026-12-18T04:00:00Z', status: 400, reason: '缺少成績票', reportedAt: '2026-12-19T01:02:03Z',
 };
 
 /** 攔截清單與「已處理」：list 是每次 GET 依序回的內容（最後一個重複用）；回傳記下的 POST 路徑。 */

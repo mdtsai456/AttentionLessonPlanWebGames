@@ -173,7 +173,7 @@ def test_exports_whole_school_roster_with_sessions(api, db):
 
     old = first["records"][1]
     assert old["gameType"] == "DAT"
-    assert old["startTime"] == "2026-12-01 02:00:00"
+    assert old["startTime"] == "2026-12-01T02:00:00Z"
     assert old["stats"]["levelAccuracy"] == [1.0, 0.8, 0.9]
     assert old["stats"]["focusMs"] == 30000
     assert first["records"][0]["stats"] is None  # 沒有明細列的舊場次
@@ -201,9 +201,9 @@ def test_server_receipt_times_are_exported_and_null_for_older_sessions(api):
     by_session = {r["sessionId"]: r for s in students for r in s["records"]}
 
     new = by_session["a-new"]
-    assert new["receivedAt"] == "2026-12-01 05:06:03"
+    assert new["receivedAt"] == "2026-12-01T05:06:03Z"
     assert new["clockCorrectionSeconds"] == -1800
-    assert new["ticketIssuedAt"] == "2026-12-01 04:59:58"
+    assert new["ticketIssuedAt"] == "2026-12-01T04:59:58Z"
     old = by_session["a-old"]
     assert (old["receivedAt"], old["clockCorrectionSeconds"], old["ticketIssuedAt"]) == (None, None, None)
 

@@ -88,10 +88,10 @@ function taipeiDateKey(date) {
   return TAIPEI_DATE.format(date);
 }
 
-/** 將後端的 "YYYY-MM-DD HH:MM:SS" 格式 UTC naive 時間轉為 Date。 */
+/** 將後端的 ISO 8601 UTC 時間（"YYYY-MM-DDTHH:MM:SSZ"）轉為 Date。 */
 function parseUtcTimestamp(value) {
   if (typeof value !== 'string' || !value) return null;
-  const date = new Date(`${value.replace(' ', 'T')}Z`);
+  const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : date;
 }
 

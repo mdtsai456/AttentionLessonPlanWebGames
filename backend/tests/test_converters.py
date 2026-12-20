@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
 
 from converters import (
     format_datetime,
-    format_optional_datetime,
     normalize_game_type_for_db,
     normalize_game_type_from_db,
     normalize_mode_for_db,
@@ -19,21 +18,25 @@ from converters import (
 )
 
 
-def test_format_datetime_of_none_is_empty_string():
-    """既有行為，新端點不使用這個函式處理可空的日期。"""
-    assert format_datetime(None) == ""
+def test_format_datetime_of_none_is_none():
+    """沒有值時給 null，不給空字串（#196）。"""
+    assert format_datetime(None) is None
 
 
-def test_format_datetime_uses_space_separator_and_second_precision():
-    assert format_datetime(datetime(2026, 7, 1, 9, 0, 0)) == "2026-07-01 09:00:00"
+def test_format_datetime_is_iso_utc_with_z_and_second_precision():
+    """資料庫存不帶時區的 UTC，回傳時補上 Z（#196）。"""
+    assert format_datetime(datetime(2026, 7, 1, 9, 0, 0)) == "2026-07-01T09:00:00Z"
 
 
 def test_format_datetime_drops_microseconds():
-    assert format_datetime(datetime(2026, 7, 1, 9, 0, 0, 123456)) == "2026-07-01 09:00:00"
+    assert format_datetime(datetime(2026, 7, 1, 9, 0, 0, 123456)) == "2026-07-01T09:00:00Z"
 
 
-def test_format_datetime_of_string_passes_through():
-    assert format_datetime("2026-07-01") == "2026-07-01"
+def test_format_datetime_converts_aware_values_to_utc():
+    """登入到期時間是帶時區的值：一律換成 UTC，格式和成績時間相同。"""
+    taipei = timezone(timedelta(hours=8))
+    assert format_datetime(datetime(2026, 7, 1, 17, 0, 0, tzinfo=taipei)) == "2026-07-01T09:00:00Z"
+    assert format_datetime(datetime(2026, 7, 1, 9, 0, 0, tzinfo=timezone.utc)) == "2026-07-01T09:00:00Z"
 
 
 @pytest.mark.parametrize(
@@ -103,15 +106,6 @@ def test_to_int_and_to_float_still_accept_db_numeric_types():
     assert to_float(Decimal("0.83")) == 0.83
     assert to_float(-1) == -1.0
     assert to_int(7.9) == 7
-
-
-def test_format_optional_datetime_of_none_is_none():
-    """缺少日期時，回傳 None。format_datetime 則回傳空字串。"""
-    assert format_optional_datetime(None) is None
-
-
-def test_format_optional_datetime_formats_like_format_datetime():
-    assert format_optional_datetime(datetime(2026, 7, 8, 14, 30, 0)) == "2026-07-08 14:30:00"
 
 
 @pytest.mark.parametrize(

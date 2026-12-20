@@ -442,12 +442,12 @@ const TAIPEI_TIME = new Intl.DateTimeFormat("en-CA", {
 });
 
 /**
- * 後端時間字串是 UTC（"YYYY-MM-DD HH:MM:SS"，不帶時區），
- * 換成台灣時間後用同樣格式顯示。空值回空字串；看不懂的字串原樣顯示。
+ * 後端時間字串是 ISO 8601 UTC（"YYYY-MM-DDTHH:MM:SSZ"），
+ * 換成台灣時間後用 "YYYY-MM-DD HH:MM:SS" 顯示。空值回空字串；看不懂的字串原樣顯示。
  */
 function formatUtcTimestamp(value) {
   if (typeof value !== "string" || !value) return "";
-  const date = new Date(`${value.trim().replace(" ", "T")}Z`);
+  const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   const part = Object.fromEntries(TAIPEI_TIME.formatToParts(date).map(({ type, value: text }) => [type, text]));
   return `${part.year}-${part.month}-${part.day} ${part.hour}:${part.minute}:${part.second}`;

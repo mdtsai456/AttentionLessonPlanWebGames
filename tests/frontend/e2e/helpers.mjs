@@ -136,7 +136,7 @@ export async function mockReport(page, recordsByKey = {}) {
  */
 export function firstHalfRecord(gameType, { mode = "single", day = 3, stats = {}, ...rest } = {}) {
   return {
-    gameType, mode, currentDay: day, startTime: "2026-07-01 03:40:00",
+    gameType, mode, currentDay: day, startTime: "2026-07-01T03:40:00Z",
     ...rest,
     stats: { stage: 3, ...stats },
   };

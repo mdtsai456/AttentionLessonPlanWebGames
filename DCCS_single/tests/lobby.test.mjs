@@ -26,7 +26,7 @@ for (const mode of ['single', 'double']) {
     // 現在：UTC 7/1 17:00 = 台灣 7/2 01:00 = 美東 7/1 13:00。
     freezeNow('2026-07-01T17:00:00Z');
     // 場次：UTC 7/1 15:00 = 台灣 7/1 23:00（台灣的昨天）= 美東 7/1 11:00（美東的今天）。
-    const day = await dayFor(mode, [{ currentDay: 5, startTime: '2026-07-01 15:00:00' }]);
+    const day = await dayFor(mode, [{ currentDay: 5, startTime: '2026-07-01T15:00:00Z' }]);
     globalThis.Date = RealDate;
     assert.equal(day, 6);
   });
@@ -34,7 +34,7 @@ for (const mode of ['single', 'double']) {
   test(`${mode}：台灣同一天玩過的場次沿用那一天`, async () => {
     // 現在：台灣 7/2 01:00；場次：UTC 7/1 16:30 = 台灣 7/2 00:30。
     freezeNow('2026-07-01T17:00:00Z');
-    const day = await dayFor(mode, [{ currentDay: 5, startTime: '2026-07-01 16:30:00' }]);
+    const day = await dayFor(mode, [{ currentDay: 5, startTime: '2026-07-01T16:30:00Z' }]);
     globalThis.Date = RealDate;
     assert.equal(day, 5);
   });

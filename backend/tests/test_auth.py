@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -237,6 +238,8 @@ def test_login_response_includes_relative_lifetime(monkeypatch, path, fetch_name
     assert response.status_code == 200
     body = response.json()
     assert body["expiresIn"] == int(TOKEN_TTL.total_seconds()) == 30 * 60
+    # 和成績時間同一個格式：ISO 8601 UTC，到秒，結尾帶 Z（#196）。
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", body["expiresAt"])
     expires_at = datetime.fromisoformat(body["expiresAt"])
     assert abs((expires_at - before).total_seconds() - body["expiresIn"]) < 5
 
@@ -255,6 +258,7 @@ def test_auth_me_includes_remaining_lifetime(monkeypatch):
     assert response.status_code == 200
     remaining = response.json()["expiresIn"]
     assert isinstance(remaining, int)
+    assert response.json()["expiresAt"].endswith("Z")
     assert 20 * 60 - 5 <= remaining <= 20 * 60
 
 

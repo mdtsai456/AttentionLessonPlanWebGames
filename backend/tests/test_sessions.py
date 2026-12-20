@@ -544,8 +544,8 @@ def test_post_session_writes_session_retrievable_by_existing_api(
             "gameType": "DCCS",
             "mode": "single",
             "currentDay": 1,
-            "startTime": "2026-07-01 03:40:00",
-            "endTime": "2026-07-01 03:46:00",
+            "startTime": "2026-07-01T03:40:00Z",
+            "endTime": "2026-07-01T03:46:00Z",
         }
     ]
 

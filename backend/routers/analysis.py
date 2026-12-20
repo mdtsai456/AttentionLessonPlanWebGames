@@ -21,7 +21,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 
 import queries
 from errors import db_error
-from converters import format_optional_datetime
+from converters import format_datetime
 from models import AnalysisExport, AnalysisRecord, AnalysisStudent
 from routers.students import build_game_stats, session_fields_from_row
 from service_key import caller as _caller
@@ -70,9 +70,9 @@ def group_by_student(rows: list[dict], stats_by_uuid: dict) -> dict[tuple[str, s
         record = AnalysisRecord(
             **session_fields_from_row(row),
             pairId=row["pair_id"],
-            receivedAt=format_optional_datetime(row.get("received_at")),
+            receivedAt=format_datetime(row.get("received_at")),
             clockCorrectionSeconds=row.get("clock_correction_seconds"),
-            ticketIssuedAt=format_optional_datetime(row.get("ticket_issued_at")),
+            ticketIssuedAt=format_datetime(row.get("ticket_issued_at")),
             stats=build_game_stats(stats_by_uuid.get(row["uuid"])),
         )
         grouped.setdefault((row["grade"], row["case_id"]), []).append(record)
@@ -130,7 +130,7 @@ def export_records(probe_id: str, request: Request, response: Response) -> Analy
     return AnalysisExport(
         probeId=f"{account}+{TAX_ID}",
         school=school,
-        generatedAt=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        generatedAt=format_datetime(datetime.now(timezone.utc)),
         studentCount=len(students),
         totalSessions=len(rows),
         students=students,

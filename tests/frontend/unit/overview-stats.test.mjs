@@ -38,7 +38,7 @@ test('五款都玩完才算做完一次；只做一部分的另外計', () => {
     ...fullDay(2, 0.8).slice(0, 4),
     // 第 3 次五款都有，但賽道攔截只玩了前 3 關
     ...fullDay(3, 0.8).slice(1),
-    { gameType: 'DCCS', mode: 'single', currentDay: 3, startTime: '2026-10-02 04:00:00', stats: { stage: 3, accuracy: 0.5 } },
+    { gameType: 'DCCS', mode: 'single', currentDay: 3, startTime: '2026-10-02T04:00:00Z', stats: { stage: 3, accuracy: 0.5 } },
   ];
   const summary = Stats.summarizeStudent(records);
   assert.equal(summary.completedDays, 1);
@@ -59,9 +59,9 @@ test('雙人場也算玩完，但不進平均', () => {
 
 test('分兩段玩：正確率是合計答對 ÷ 合計題數，反應時間依題數加權', () => {
   const records = [
-    { gameType: 'DCCS', mode: 'single', currentDay: 1, startTime: '2026-09-28 04:00:00',
+    { gameType: 'DCCS', mode: 'single', currentDay: 1, startTime: '2026-09-28T04:00:00Z',
       stats: { stage: 3, accuracy: 0.9, correctCount: 27, wrongCount: 3, questionCount: 30, levelAccuracy: '0.9,0.9,0.9', avgReactionMs: 1000 } },
-    { gameType: 'DCCS', mode: 'single', currentDay: 1, startTime: '2026-09-28 04:20:00',
+    { gameType: 'DCCS', mode: 'single', currentDay: 1, startTime: '2026-09-28T04:20:00Z',
       stats: { stage: 6, accuracy: 0.5, correctCount: 5, wrongCount: 5, questionCount: 10, levelAccuracy: '0.5,0.5,0.5', avgReactionMs: 2000 } },
   ];
   const single = Stats.summarizeStudent(records).days[1].games.DCCS.single;
@@ -72,16 +72,16 @@ test('分兩段玩：正確率是合計答對 ÷ 合計題數，反應時間依�
 
 test('指令出擊沒有總題數，分段合併時用答對加答錯', () => {
   const records = [
-    { gameType: 'IM', mode: 'single', currentDay: 1, startTime: '2026-09-28 04:00:00',
+    { gameType: 'IM', mode: 'single', currentDay: 1, startTime: '2026-09-28T04:00:00Z',
       stats: { stage: 3, accuracy: 1, correctCount: 3, wrongCount: 0, levelAccuracy: '1,1,1' } },
-    { gameType: 'IM', mode: 'single', currentDay: 1, startTime: '2026-09-28 04:20:00',
+    { gameType: 'IM', mode: 'single', currentDay: 1, startTime: '2026-09-28T04:20:00Z',
       stats: { stage: 6, accuracy: 1 / 3, correctCount: 1, wrongCount: 2, levelAccuracy: '1,0,0' } },
   ];
   near(Stats.summarizeStudent(records).days[1].games.InstructionGame.single.accuracy, 4 / 6);
 });
 
 test('只玩了前半就用前半的成績，而且不算玩完', () => {
-  const records = [{ gameType: 'EFT', mode: 'single', currentDay: 1, startTime: '2026-09-28 04:00:00',
+  const records = [{ gameType: 'EFT', mode: 'single', currentDay: 1, startTime: '2026-09-28T04:00:00Z',
     stats: { stage: 3, accuracy: 0.7, levelAccuracy: '0.7,0.7,0.7' } }];
   const game = Stats.summarizeStudent(records).days[1].games.EFT;
   near(game.single.accuracy, 0.7);
@@ -90,7 +90,7 @@ test('只玩了前半就用前半的成績，而且不算玩完', () => {
 
 test('同一次有完整的一列時，不拿前後半來合併', () => {
   const records = [
-    { gameType: 'EFT', mode: 'single', currentDay: 1, startTime: '2026-09-28 04:00:00', stats: { stage: 3, accuracy: 0.2, correctCount: 2, questionCount: 10 } },
+    { gameType: 'EFT', mode: 'single', currentDay: 1, startTime: '2026-09-28T04:00:00Z', stats: { stage: 3, accuracy: 0.2, correctCount: 2, questionCount: 10 } },
     whole('EFT', 1, 0.9),
   ];
   near(Stats.summarizeStudent(records).days[1].games.EFT.single.accuracy, 0.9);
@@ -184,10 +184,10 @@ test('第 25 次以後或不認得的遊戲直接略過', () => {
 // 以下三個是舊資料才會出現的情形，總覽要和逐日頁面（app.js）挑同一列。
 test('舊資料的 stage 4、5 不算完整的一列，不會擋住前後半合併', () => {
   const records = [
-    { gameType: 'DCCS', mode: 'single', currentDay: 1, startTime: '2026-09-28 03:00:00', stats: { stage: 5, accuracy: 0.4 } },
-    { gameType: 'DCCS', mode: 'single', currentDay: 1, startTime: '2026-09-28 04:00:00',
+    { gameType: 'DCCS', mode: 'single', currentDay: 1, startTime: '2026-09-28T03:00:00Z', stats: { stage: 5, accuracy: 0.4 } },
+    { gameType: 'DCCS', mode: 'single', currentDay: 1, startTime: '2026-09-28T04:00:00Z',
       stats: { stage: 3, correctCount: 27, wrongCount: 3, questionCount: 30, levelAccuracy: '0.9,0.9,0.9' } },
-    { gameType: 'DCCS', mode: 'single', currentDay: 1, startTime: '2026-09-28 04:20:00',
+    { gameType: 'DCCS', mode: 'single', currentDay: 1, startTime: '2026-09-28T04:20:00Z',
       stats: { stage: 6, correctCount: 5, wrongCount: 5, questionCount: 10, levelAccuracy: '0.5,0.5,0.5' } },
   ];
   near(Stats.summarizeStudent(records).days[1].games.DCCS.single.accuracy, 32 / 40);
@@ -195,8 +195,8 @@ test('舊資料的 stage 4、5 不算完整的一列，不會擋住前後半合�
 
 test('沒有完整的一列也配不成對時，取關卡最高的一列，不是最晚的一列', () => {
   const records = [
-    { gameType: 'EFT', mode: 'single', currentDay: 1, startTime: '2026-09-28 04:00:00', stats: { stage: 3, accuracy: 0.7 } },
-    { gameType: 'EFT', mode: 'single', currentDay: 1, startTime: '2026-09-28 04:30:00', stats: null },
+    { gameType: 'EFT', mode: 'single', currentDay: 1, startTime: '2026-09-28T04:00:00Z', stats: { stage: 3, accuracy: 0.7 } },
+    { gameType: 'EFT', mode: 'single', currentDay: 1, startTime: '2026-09-28T04:30:00Z', stats: null },
   ];
   near(Stats.summarizeStudent(records).days[1].games.EFT.single.accuracy, 0.7);
 });
@@ -204,7 +204,7 @@ test('沒有完整的一列也配不成對時，取關卡最高的一列，不�
 test('同一次有兩列完整成績時，有各關正確率的優先', () => {
   const records = [
     whole('EFT', 1, 0.9),
-    { gameType: 'EFT', mode: 'single', currentDay: 1, startTime: '2026-09-28 05:30:00', stats: { stage: 6, accuracy: 0.5 } },
+    { gameType: 'EFT', mode: 'single', currentDay: 1, startTime: '2026-09-28T05:30:00Z', stats: { stage: 6, accuracy: 0.5 } },
   ];
   near(Stats.summarizeStudent(records).days[1].games.EFT.single.accuracy, 0.9);
 });

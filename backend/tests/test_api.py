@@ -1,6 +1,6 @@
 """既有端點的行為測試。
 
-保留重構前的行為，包括 endTime 使用空字串，讓 Task 3–6 的重構變更行為時，測試失敗。
+時間是 ISO 8601 UTC、結尾帶 Z，缺結束時間是 null（#196）。
 
 /api/students、/sessions、/report 需要 Authorization header。
 各請求使用 login_as_teacher fixture 登入「測試場域」的老師並取得 headers。
@@ -56,8 +56,8 @@ def test_sessions_returns_student_sessions(client, db, login_as_teacher):
                 "gameType": "DCCS",
                 "mode": "single",
                 "currentDay": 1,
-                "startTime": "2026-07-01 09:00:00",
-                "endTime": "2026-07-01 09:30:00",
+                "startTime": "2026-07-01T09:00:00Z",
+                "endTime": "2026-07-01T09:30:00Z",
             }
         ],
     }
@@ -103,7 +103,7 @@ def test_unfinished_session_end_time_is_empty_string(client, db, login_as_teache
         "/api/students/G1_S03/sessions", params={"school": "測試場域"}, headers=headers
     )
 
-    assert response.json()["sessions"][0]["endTime"] == ""
+    assert response.json()["sessions"][0]["endTime"] is None
 
 
 def test_sessions_filters_by_game_type_and_normalizes_tgame(client, db, login_as_teacher):
@@ -324,7 +324,7 @@ def test_list_students_includes_zero_session_students(client, db, login_as_teach
             "caseId": "S03",
             "school": "測試場域",
             "sessionCount": 1,
-            "lastPlayedAt": "2026-07-08 14:30:00",
+            "lastPlayedAt": "2026-07-08T14:30:00Z",
         },
         {
             "studentKey": "G1_S04",
@@ -421,22 +421,22 @@ def test_report_includes_trends_ascending_by_time(client, db, login_as_teacher):
                 {
                     "type": "correctCount",
                     "stats": [
-                        {"time": "2026-07-01 09:00:00", "value": 8},
-                        {"time": "2026-07-08 09:00:00", "value": 15},
+                        {"time": "2026-07-01T09:00:00Z", "value": 8},
+                        {"time": "2026-07-08T09:00:00Z", "value": 15},
                     ],
                 },
                 {
                     "type": "wrongCount",
                     "stats": [
-                        {"time": "2026-07-01 09:00:00", "value": 2},
-                        {"time": "2026-07-08 09:00:00", "value": 1},
+                        {"time": "2026-07-01T09:00:00Z", "value": 2},
+                        {"time": "2026-07-08T09:00:00Z", "value": 1},
                     ],
                 },
                 {
                     "type": "accuracy",
                     "stats": [
-                        {"time": "2026-07-01 09:00:00", "value": 0.8},
-                        {"time": "2026-07-08 09:00:00", "value": 0.95},
+                        {"time": "2026-07-01T09:00:00Z", "value": 0.8},
+                        {"time": "2026-07-08T09:00:00Z", "value": 0.95},
                     ],
                 },
             ],
