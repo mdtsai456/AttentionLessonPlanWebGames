@@ -38,3 +38,9 @@ lock file。`pip install` 每次都抓當下最新版，本機、CI、部署三�
 - 三邊版本一致；`anyio` 收集崩潰的問題消失。
 - 部署流程零改動（`requirements.txt` 仍在，只是變成鎖定版的匯出）。
 - 日後若 Zeabur 改吃 `pyproject.toml` / `uv.lock`，可直接刪掉匯出的 `requirements*.txt`。
+
+## 補記（2026-12-20，#198）
+
+`requirements.txt`、`requirements-dev.txt` 與 `Procfile` 刪掉了。正式站（Railway）改用根目錄的
+`Dockerfile` 建置，裡面直接跑 `uv sync --locked --no-dev`，照 `uv.lock` 安裝，不再需要匯出；
+CI 比對匯出檔的步驟一併拿掉。上面「保留為匯出產物」與「`Procfile` 不變」兩條已不適用。

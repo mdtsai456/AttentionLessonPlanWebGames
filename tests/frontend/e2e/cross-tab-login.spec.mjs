@@ -12,7 +12,6 @@ const TEACHER_URL = /\/Teacher_platform\/index\.html$/;
  * caseId 可指定，用來模擬換帳號（S99 對應 student-token、S77 對應 alternate-token）。
  */
 async function setup(context) {
-  await context.addInitScript(() => { window.API_BASE_URL = location.origin + '/api'; });
   await context.route('**/api/auth/student/login', async (route) => {
     const { account } = route.request().postDataJSON();
     const other = account === 'S077';

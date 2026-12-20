@@ -17,7 +17,7 @@
   function decode(name) {
     try {
       return decodeURIComponent(name);
-    } catch (_err) {
+    } catch {
       return name;
     }
   }
@@ -27,7 +27,7 @@
     try {
       const url = new URL(src);
       return url.protocol === 'http:' || url.protocol === 'https:' ? url : null;
-    } catch (_err) {
+    } catch {
       return null;
     }
   }

@@ -6,7 +6,7 @@ const KEY_MODE = 'game_mode';
 function readKey(key) {
   try {
     return sessionStorage.getItem(key);
-  } catch (_err) {
+  } catch {
     // 隱私模式下，讀取 sessionStorage 可能拋出錯誤。此時視為沒有大廳資訊。
     return null;
   }
