@@ -222,6 +222,7 @@ def test_post_session_applies_reference_conversion_rules(write_calls):
             },
             "mode": "single",
             "pair_id": None,
+            "day_limit": sessions.MAX_SESSIONS_PER_DAY_GAME,
         }
     ]
 
@@ -1125,44 +1126,22 @@ def test_post_session_double_mode_rejects_self_as_partner(write_calls):
     assert write_calls == []
 
 
-def test_post_session_rejects_new_play_once_day_game_limit_is_reached(write_calls, monkeypatch):
-    counted = []
+def test_post_session_rejects_new_play_once_day_game_limit_is_reached(monkeypatch):
+    limits = []
 
-    def full(*args):
-        counted.append(args)
-        return sessions.MAX_SESSIONS_PER_DAY_GAME, False
+    def full(**kwargs):
+        limits.append(kwargs["day_limit"])
+        raise sessions.writes.DayLimitReached
 
-    monkeypatch.setattr(queries, "count_day_game_sessions", full)
+    monkeypatch.setattr(sessions.writes, "insert_session_with_stats", full)
 
     with TestClient(main.app) as client:
         response = client.post("/api/sessions", json=with_ticket(dccs_payload()))
 
     # 409 而不是 429：DCCS 的補送佇列會一直重送 429，卡住後面的成績。
     assert response.status_code == 409
-    assert write_calls == []
-    assert counted[0][:5] == ("G1", "S03", "測試場域", 1, "DCCS")
-
-
-def test_post_session_at_limit_still_accepts_resend_of_stored_play(write_calls, monkeypatch):
-    monkeypatch.setattr(
-        queries, "count_day_game_sessions", lambda *args: (sessions.MAX_SESSIONS_PER_DAY_GAME, True)
-    )
-
-    with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=with_ticket(dccs_payload()))
-
-    assert response.status_code == 201
-
-
-def test_post_session_below_limit_is_accepted(write_calls, monkeypatch):
-    monkeypatch.setattr(
-        queries, "count_day_game_sessions", lambda *args: (sessions.MAX_SESSIONS_PER_DAY_GAME - 1, False)
-    )
-
-    with TestClient(main.app) as client:
-        response = client.post("/api/sessions", json=with_ticket(dccs_payload()))
-
-    assert response.status_code == 201
+    assert response.json() == {"detail": "這一天這款遊戲的場次已達上限"}
+    assert limits == [sessions.MAX_SESSIONS_PER_DAY_GAME]
 
 
 def test_day_game_limit_counts_only_that_day_and_game(client, db):
@@ -1183,6 +1162,29 @@ def test_day_game_limit_counts_only_that_day_and_game(client, db):
     assert post(1) == 409
     assert post(2) == 201
     assert post(1, "EFT") == 201
+
+
+def test_day_game_limit_still_accepts_resend_and_final_of_a_stored_play(client, db):
+    """已寫入的那一場重送、或由第 3 關更新為第 6 關，不算新的一場，額滿時也收。"""
+    first = dccs_payload()
+    first["data"]["stats"] = [
+        {**item, "value": 3} if item["apiname"] == "DCCS_stage" else item for item in first["data"]["stats"]
+    ]
+    assert client.post("/api/sessions", json=with_ticket(first)).status_code == 201
+    for _ in range(sessions.MAX_SESSIONS_PER_DAY_GAME - 1):
+        other = dccs_payload()
+        other["data"]["submissionId"] = str(uuid4())
+        assert client.post("/api/sessions", json=with_ticket(other)).status_code == 201
+
+    final = dccs_payload()  # 同一個 submissionId，第 5 關
+    assert client.post("/api/sessions", json=with_ticket(first)).status_code == 201
+    assert client.post("/api/sessions", json=with_ticket(final)).status_code == 201
+
+    assert db.query("SELECT COUNT(*) AS n FROM assessment_result") == [{"n": sessions.MAX_SESSIONS_PER_DAY_GAME}]
+    stages = db.query("SELECT stage FROM dccs_result WHERE uuid = %s", [sessions.submission_session_id(
+        sessions.UnityGamePayload.model_validate(final["data"])
+    )])
+    assert stages == [{"stage": 5}]
 
 
 # 素材紀錄（#154）：DAT／EFT 成績的 data.assets 驗證後放進 stats["assets_used"]。
