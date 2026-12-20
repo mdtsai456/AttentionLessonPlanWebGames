@@ -283,7 +283,6 @@ AttentionLessonPlanWebGames/
     ├── manifest.json                                ← 由 build_manifest.py 產生
     ├── assets/                                      ← 唯讀，遊戲素材
     ├── css/{style,double}.css                       ← 單人頁、雙人頁的外殼樣式
-    ├── tests/                                       ← 單元與瀏覽器測試
     └── js/
         ├── config.js
         ├── debugParams.js                           ← 開發用的場次秒數、亂數種子覆寫（只在本機生效）

@@ -151,7 +151,7 @@ const OWN_GUARD_GAMES = [
   { name: '賽道攔截雙人', session: DOUBLE, url: 'DCCS/double.html' },
 ];
 
-/** 送一個 beforeunload：被 preventDefault 代表離開保護會跳詢問（同 DCCS/tests/helpers.mjs）。 */
+/** 送一個 beforeunload：被 preventDefault 代表離開保護會跳詢問（同 tests/dccs/helpers.mjs）。 */
 const unloadBlocked = (page) => page.evaluate(() => {
   const event = new Event('beforeunload', { cancelable: true });
   window.dispatchEvent(event);

@@ -7,11 +7,11 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
 async function readJson(name) {
-  return JSON.parse(await readFile(new URL(`../${name}`, import.meta.url), 'utf8'));
+  return JSON.parse(await readFile(new URL(`../../DCCS/${name}`, import.meta.url), 'utf8'));
 }
 
 async function loadEngine() {
-  const base = new URL('../js/', import.meta.url).href;
+  const base = new URL('../../DCCS/js/', import.meta.url).href;
   const [{ Track }, trialGen, { createStats }, { CONFIG }] = await Promise.all([
     import(`${base}game/track.js`),
     import(`${base}game/trialGen.js`),

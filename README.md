@@ -154,9 +154,9 @@ python tools/build_manifest.py
 | --- | --- | --- |
 | 後端 API 與資料庫 | `backend/` | `uv run pytest -q`（須設定名稱以 `_test` 結尾的 `TEST_DB_NAME`） |
 | 前端 ESLint | 根目錄 | `npm ci && npm run lint`（規則與跨檔案的全域名稱在 `eslint.config.mjs`；新增 `window.WebGameXxx` 這類全域名稱時要一起加） |
-| 前端單元測試（全站、動物追擊令、賽道攔截） | `tests/frontend/unit/`、`tests/unit/`、`DCCS/tests/` | 在根目錄 `npm run test:unit` |
+| 前端單元測試（全站、動物追擊令、賽道攔截） | `tests/frontend/unit/`、`tests/unit/`、`tests/dccs/` | 在根目錄 `npm run test:unit` |
 | 登入、選遊戲、存檔、老師平台 | `tests/frontend/e2e/` | 在根目錄 `npx playwright test --project=site` |
-| 賽道攔截 | `DCCS/tests/` | 在根目錄 `npx playwright test --project=dccs` |
+| 賽道攔截 | `tests/dccs/` | 在根目錄 `npx playwright test --project=dccs` |
 | 動物追擊令 | `tests/dat/` | 在根目錄 `npx playwright test --project=dat` |
 | 勇闖迷宮 | `tests/tgame/` | 在根目錄 `npx playwright test --project=tgame` |
 

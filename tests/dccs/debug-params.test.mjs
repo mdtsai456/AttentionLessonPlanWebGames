@@ -18,7 +18,7 @@ async function quietly(fn) {
   }
 }
 
-const load = () => import(new URL('../js/debugParams.js', import.meta.url).href);
+const load = () => import(new URL('../../DCCS/js/debugParams.js', import.meta.url).href);
 
 test('本機開發時 sessionSeconds、seed 照常生效', async () => {
   const { readSessionSecondsOverride, readSeedOverride } = await load();

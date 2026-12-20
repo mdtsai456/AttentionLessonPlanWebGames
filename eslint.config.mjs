@@ -65,7 +65,7 @@ const pageGlobals = {
 };
 
 // 各測試資料夾（Node 執行，.js 也是 ES module）。
-const testDirs = ['tests', 'DCCS/tests', 'tools/tgame-tests'];
+const testDirs = ['tests', 'tools/tgame-tests'];
 
 // 用 import/export 的瀏覽器檔案：頁面用 data-type="module" 載入的入口，與它們 import 的檔案。
 const browserModules = [

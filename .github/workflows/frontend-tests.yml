@@ -59,10 +59,9 @@ jobs:
         working-directory: tests
         run: npm run test:unit
 
-      - name: 賽道攔截（DCCS/tests）
+      - name: 賽道攔截（tests/dccs）
         if: ${{ !cancelled() }}
-        working-directory: DCCS/tests
-        run: npm run test:unit
+        run: node --test "tests/dccs/*.test.mjs"
 
       # manifest.json 是 levels.json 與 assets/ 產生的。改了其中一個卻沒重產，遊戲讀到的是舊關卡（#185）。
       - name: 賽道攔截的 manifest.json 與 levels.json、assets/ 一致

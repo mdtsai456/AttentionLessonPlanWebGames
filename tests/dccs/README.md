@@ -1,33 +1,30 @@
 # DCCS 瀏覽器回歸測試
 
-測試這個資料夾的單人頁（`single.html`）與雙人頁（`double.html`）。需要 Node.js 22 以上（`npm run test:unit` 的 `*.test.mjs` 由 `node --test` 自己展開，Node 21 起才支援）及 Python 3（測試用的靜態伺服器在 Windows 用 `python` 指令，其他系統用 `python3`）。
+測試 `DCCS/` 的單人頁（`single.html`）與雙人頁（`double.html`）。需要 Node.js 22 以上（`npm run test:unit` 的 `*.test.mjs` 由 `node --test` 自己展開，Node 21 起才支援）。和其他瀏覽器測試共用根目錄的 `package.json` 與 `playwright.config.mjs`（`dccs` 這個 project），在根目錄執行：
 
 ```bash
-cd DCCS/tests
 npm ci
 npx playwright install chromium
-npm test
+npx playwright test --project=dccs
 ```
 
-測試會自動啟動本機靜態伺服器，使用假的登入資料、攔截登入驗證（`/api/auth/me`）、成績開局票（`/api/sessions/ticket`）與成績 POST（`/api/sessions`）。測試不會寫入正式後端或資料庫。共用的登入設定與關卡推進工具在 `helpers.mjs`。
+Playwright 會自動啟動共用的假後端（[`../support/server.mjs`](../support/server.mjs)）提供頁面；這套測試用 `helpers.mjs` 的假登入資料，自己攔截登入驗證（`/api/auth/me`）、成績開局票（`/api/sessions/ticket`）與成績 POST（`/api/sessions`），其他沒攔截的 `/api` 照靜態伺服器回 404／501（#190 之後改用共用假後端的帳號與驗票）。測試不會寫入正式後端或資料庫。共用的登入設定與關卡推進工具在 `helpers.mjs`。
 
-引擎單元測試（出題、整場關卡推進、按鍵計數）不需要瀏覽器。`npm run test:unit` 跑這個資料夾所有的 `*.test.mjs`，包括 HUD 進度條左右位置（`hud.test.mjs`）：
+引擎單元測試（出題、整場關卡推進、按鍵計數）不需要瀏覽器。根目錄的 `npm run test:unit` 會跑這個資料夾所有的 `*.test.mjs`，包括 HUD 進度條左右位置（`hud.test.mjs`）；只跑這幾個：
 
 ```bash
-npm run test:unit
+node --test "tests/dccs/*.test.mjs"
 ```
 
-預設透過遊戲既有的 `?sessionSeconds=60` 除錯參數，將每關縮成 10 秒；正式關卡設定與素材維持原樣。這個參數只在本機開發（`localhost`、`127.0.0.1`、`[::1]`）時生效，測試伺服器就是 `localhost`；正式站會忽略它（`debug-params.test.mjs`）。
+預設透過遊戲既有的 `?sessionSeconds=60` 除錯參數，將每關縮成 10 秒；正式關卡設定與素材維持原樣。這個參數只在本機開發（`localhost`、`127.0.0.1`、`[::1]`）時生效，測試伺服器在本機（`127.0.0.1`）；正式站會忽略它（`debug-params.test.mjs`）。
 
 以正式長度（每關 60 秒）驗證雙人繼續操作及單／雙人整場流程：
 
 ```bash
-npm run test:full -- --grep '共用遮罩關閉|打完全場'
+DCCS_FULL_LENGTH=1 npx playwright test --project=dccs --grep '共用遮罩關閉|打完全場'
 ```
 
-若要讓所有流程都跑正式長度，使用 `npm run test:full`。
-
-`test:full` 用 `DCCS_FULL_LENGTH=1 playwright test` 的寫法設定環境變數，Windows 要在 Git Bash 執行。
+若要讓所有流程都跑正式長度，拿掉 `--grep`。這種設環境變數的寫法在 Windows 要用 Git Bash。
 
 ## 驗證內容
 
@@ -56,4 +53,4 @@ npm run test:full -- --grep '共用遮罩關閉|打完全場'
 
 成績 API 使用攔截回應，因此不代表正式環境的登入、資料庫寫入或部署已通過驗證。瀏覽器停用本機儲存時，無法保證失敗成績可保存。
 
-`DCCS_TEST_ROOT` 可指定修正前的程式根目錄，`DCCS_TEST_PORT` 可更換測試埠。用同一組測試驗證修正前版本時，「共用遮罩關閉」案例應失敗。
+`SITE_ROOT` 可指定修正前的程式根目錄，`E2E_PORT` 可更換測試埠（見 [`../README.md`](../README.md) 的「瀏覽器測試」）。用同一組測試驗證修正前版本時，「共用遮罩關閉」案例應失敗。

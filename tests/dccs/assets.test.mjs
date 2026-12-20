@@ -11,7 +11,7 @@ const BASE = 'https://example.test/DCCS/';
 const FAST = { timeoutMs: 30 };
 
 async function loadAssets() {
-  return import(new URL('../js/core/assets.js', import.meta.url).href);
+  return import(new URL('../../DCCS/js/core/assets.js', import.meta.url).href);
 }
 
 const MANIFEST = {

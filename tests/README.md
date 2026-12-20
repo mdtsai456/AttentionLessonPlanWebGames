@@ -15,19 +15,19 @@
 | Job | 跑什麼 | 指令 |
 | --- | --- | --- |
 | ESLint | 根目錄 `eslint.config.mjs`：前端程式與測試（不含 `backend/`），只開 `no-unused-vars`、`no-undef`、`no-unreachable`（#184） | 根目錄的 `npm ci && npm run lint` |
-| 單元測試 | `tests/frontend/unit`、`tests/unit`（`*.test.js`）、`DCCS/tests` 的引擎單元測試；重產 `DCCS/manifest.json` 後必須沒有差異 | 各資料夾的 `npm run test:unit`；在根目錄 `npm run test:unit` 一次跑三套；`python3 tools/build_manifest.py` |
+| 單元測試 | `tests/frontend/unit`、`tests/unit`（`*.test.js`）、`tests/dccs`（`*.test.mjs`）的引擎單元測試；重產 `DCCS/manifest.json` 後必須沒有差異 | 各資料夾的 `npm run test:unit`；在根目錄 `npm run test:unit` 一次跑三套；`python3 tools/build_manifest.py` |
 | Playwright：全站流程 | `tests/frontend/e2e` | `npx playwright test --project=site` |
-| Playwright：賽道攔截 | `DCCS/tests` 的 `*.spec.mjs`（單人與雙人） | `npx playwright test --project=dccs` |
+| Playwright：賽道攔截 | `tests/dccs` 的 `*.spec.mjs`（單人與雙人） | `npx playwright test --project=dccs` |
 | Playwright：動物追擊令 | `tests/dat` | `npx playwright test --project=dat` |
 | Playwright：勇闖迷宮 | `tests/tgame` | `npx playwright test --project=tgame` |
 
 四個 Playwright job 都在根目錄跑，用根目錄的 `package.json` 與 `playwright.config.mjs`（每個範圍一個 project），共用一個假後端 [`support/server.mjs`](support/server.mjs)。執行方式見下方「瀏覽器測試」。
 
-另外 `.github/workflows/dependency-audit.yml` 每週一對根目錄（ESLint 與瀏覽器測試）、`tests/`、`tests/frontend/`、`DCCS/tests/`、`tools/tgame-tests/` 跑 `npm audit`（只讀 `package-lock.json`），改到 `package.json` 或 `package-lock.json` 的 PR 也會跑（#142）。
+另外 `.github/workflows/dependency-audit.yml` 每週一對根目錄（ESLint 與瀏覽器測試）、`tests/`、`tests/frontend/`、`tools/tgame-tests/` 跑 `npm audit`（只讀 `package-lock.json`），改到 `package.json` 或 `package-lock.json` 的 PR 也會跑（#142）。
 
 CI 沒跑的：
 
-- `DCCS/tests` 的正式長度（`npm run test:full`）。
+- 賽道攔截的正式長度（`DCCS_FULL_LENGTH=1 npx playwright test --project=dccs`）。
 - `tests/frontend/live-check.mjs`（要真的後端與 MariaDB）。
 
 瀏覽器 job 都不重試（#141）。以前靠重試遮住的時機問題已修掉：

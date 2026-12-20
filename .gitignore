@@ -17,7 +17,7 @@ tests/frontend/playwright-report/
 # 根目錄 playwright.config.mjs 的輸出。
 /test-results/
 /playwright-report/
-# DCCS 測試的操作截圖（DCCS/tests/helpers.mjs 的 screenshotPath）。
+# 賽道攔截測試的操作截圖（tests/dccs/helpers.mjs 的 screenshotPath）。
 .context/
 # import_roster.py 印出的帳號密碼（backend/README.md「收案前」）。明碼，不能進這個公開的 repo。
 *passwords*.csv

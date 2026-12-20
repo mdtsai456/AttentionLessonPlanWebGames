@@ -8,6 +8,8 @@
 
 關卡數量以這個資料夾的 `levels.json` 為準，`SPEC.md` 的關卡表與它一致（六關、每關 60 秒）。
 
+單元與瀏覽器測試（單人與雙人）在 [`tests/dccs/`](../tests/dccs/README.md)。
+
 ## 現在的一局
 
 `js/config.js` 的整場時間是 360 秒，依關卡數平分。`levels.json` 目前是 6 關，所以每關 60 秒。
@@ -52,7 +54,6 @@
 | `levels.json` | 人工維護的關卡表。 |
 | `manifest.json` | 由關卡表與 `assets/` 產生，遊戲實際讀這份。 |
 | `assets/` | 形狀與物件圖。產生 manifest 時只讀，不在遊戲裡改。 |
-| `tests/` | 這個遊戲的單元與瀏覽器測試（單人與雙人）。 |
 
 ## 關卡清單
 

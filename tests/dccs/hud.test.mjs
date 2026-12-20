@@ -10,11 +10,11 @@ import { test } from 'node:test';
 const VIEWPORT = { x: 100, y: 20, w: 1000, h: 600 };
 
 async function loadHud() {
-  return import(new URL('../js/render/hud.js', import.meta.url).href);
+  return import(new URL('../../DCCS/js/render/hud.js', import.meta.url).href);
 }
 
 async function loadTrack() {
-  return (await import(new URL('../js/game/track.js', import.meta.url).href)).Track;
+  return (await import(new URL('../../DCCS/js/game/track.js', import.meta.url).href)).Track;
 }
 
 // 假 canvas context：只記下 fillText 的位置，其餘繪圖呼叫都忽略。
@@ -93,7 +93,7 @@ test('Track 把 progressSide 交給 HUD，預設為左側', async () => {
 });
 
 test('雙人頁：只有玩家 2 設定 progressSide 為右側', async () => {
-  const source = await readFile(new URL('../js/double.js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../../DCCS/js/double.js', import.meta.url), 'utf8');
   const player2 = source.slice(source.indexOf('const player2Handle'));
   const player1 = source.slice(source.indexOf('const player1Handle'), source.indexOf('const player2Handle'));
   assert.match(player2, /progressSide:\s*'right'/);
