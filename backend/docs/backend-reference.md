@@ -86,8 +86,8 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 
 `account` 是後端另外指派的**全域唯一**帳號（老師 `T001`、學生 `S001` 這種格式），
 **不是**老師姓名或 `studentKey`——兩者都只在單一 `school` 內唯一，撐不住不選場域、
-單靠帳號查到唯一一個人的登入表單。帳號由管理者用 `seed_directory.py`／
-`manage_passwords.py` 指派，見 §3.4。
+單靠帳號查到唯一一個人的登入表單。帳號由 `import_roster.py` 匯入名錄時產生，
+`manage_passwords.py` 重設密碼時替還沒帳號的人補一個，見 §3.4。
 
 ### 1.3 場域／老師名錄（`routers/directory.py`、`routers/rejected_scores.py`）
 
@@ -329,9 +329,10 @@ student ──┘
 | `routers/rejected_scores.py` | `/api/sessions/rejections`（學生回報被退回的成績）、`/api/me/rejected-scores`（老師列出、標記已處理） |
 | `routers/analysis.py` | `/api/analysis/{老師帳號}+統編/records`（外部分析平台整批匯出；通關碼驗證、存取紀錄） |
 | `routers/asset_service.py` | `/api/service/asset-login`（素材平台的伺服器核對老師帳號密碼；金鑰驗證、存取紀錄） |
-| `seed.py` | 灌假成績到 `_test`（`--prod` 才碰正式庫），假學生密碼固定 `test1234` |
-| `seed_directory.py` | 冪等灌注 `school`／`teacher`，順便幫還沒帳號的老師指派 `account`+密碼並印出 |
+| `seed.py` | 灌假成績到測試庫，資料庫名稱不以 `_test` 結尾就拒絕執行；假學生密碼固定 `test1234` |
+| `import_roster.py` | 從 CSV 匯入場域、老師、學生，只新增；新帳號的密碼隨機產生，只印到標準輸出一次（見 README「名錄匯入」） |
 | `manage_passwords.py` | CLI，手動重設單一老師/學生的密碼（帳號缺的話順便補一個），並登出該帳號現有的所有登入 |
+| `cli_db.py` | 命令列腳本共用：預設連 `TEST_DB_NAME`（須以 `_test` 結尾），允許 `--prod` 的腳本才連 `DB_NAME` |
 | `railway_db_accounts.sh` | 在 Railway 建立或輪換 `app_ro`、`game_writer`，寫進 `webgames` 的四個 `DB_*` 變數；`--grants-only` 只套用權限（見 README） |
 | `db_grants.sql` | 讀取與寫入帳號的權限，`railway_db_accounts.sh` 與 `tests/test_db_grants.py` 共用 |
 | `schema.sql` | 資料庫結構的唯一定義（測試庫、CI、`seed.py` 照它建表） |
@@ -356,8 +357,8 @@ student ──┘
 ### 3.4 怎麼幫一個人設密碼／查帳號
 
 ```bash
-# 批次：幫還沒帳號的老師指派帳號+密碼（印出一次，冪等，不覆蓋既有的）
-uv run python seed_directory.py
+# 批次：匯入名錄，新老師、新學生的帳號+密碼印出一次（只新增，已有的列略過）
+uv run python import_roster.py teachers teachers.csv
 
 # 單一：重設某位老師/學生的密碼（帳號缺的話順便補一個）
 # 預設產生隨機密碼並印出一次；加 --ask 改成自己輸入（不顯示、問兩次、至少 8 個字）
