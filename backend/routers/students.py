@@ -21,7 +21,7 @@ from models import (
     StudentListResponse,
     StudentReportResponse,
 )
-from routers.identity import (
+from deps import (
     Identity,
     get_current_identity,
     require_own_student_or_same_school_teacher,

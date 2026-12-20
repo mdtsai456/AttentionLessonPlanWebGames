@@ -37,7 +37,7 @@ from models import (
     UnityGamePayload,
     UnityStat,
 )
-from routers.identity import Identity, get_current_identity, require_student
+from deps import Identity, get_current_identity, require_student
 
 logger = logging.getLogger(__name__)
 

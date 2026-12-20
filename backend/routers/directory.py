@@ -24,7 +24,7 @@ from models import (
     UnlockLoginResponse,
 )
 from games import build_student_list_items, parse_student_key
-from routers.identity import Identity, require_same_school, require_teacher
+from deps import Identity, require_same_school, require_teacher
 
 router = APIRouter(tags=["directory"])
 

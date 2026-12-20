@@ -28,7 +28,7 @@ from fastapi import APIRouter, Depends
 
 import queries
 from models import AttentionResponse
-from routers.identity import Identity, require_student
+from deps import Identity, require_student
 
 logger = logging.getLogger(__name__)
 

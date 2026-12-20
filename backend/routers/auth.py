@@ -4,7 +4,7 @@
 teacher.name 僅在 school 內唯一，studentKey（grade_caseId）也可能在不同場域重複。
 teacher／student 表各有全域唯一的 account，登入使用此欄位查詢，見 tests/schema.sql。
 
-routers/identity.py 提供 Identity／get_current_identity 等依賴，驗證每次 API 請求的身分。
+deps.py 提供 Identity／get_current_identity 等依賴，驗證每次 API 請求的身分。
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ from models import (
     StudentPairLoginResponse,
     TeacherLoginResponse,
 )
-from routers.identity import Identity, extract_bearer_token, get_current_identity
+from deps import Identity, extract_bearer_token, get_current_identity
 
 router = APIRouter(tags=["auth"])
 
@@ -270,7 +270,7 @@ def auth_me(response: Response, identity: Identity = Depends(get_current_identit
 
 
 def _session_expired() -> HTTPException:
-    # 訊息同 routers/identity.py 的 401，前端不必分辨是哪一支 API 回的。
+    # 訊息同 deps.py 的 401，前端不必分辨是哪一支 API 回的。
     return HTTPException(status_code=401, detail="請重新登入")
 
 

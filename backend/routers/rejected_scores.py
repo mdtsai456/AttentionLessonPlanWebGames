@@ -43,7 +43,7 @@ from models import (
     RejectedScoreReportResponse,
     ResolveRejectedScoreResponse,
 )
-from routers.identity import Identity, require_student, require_teacher
+from deps import Identity, require_student, require_teacher
 
 router = APIRouter(tags=["rejected-scores"])
 

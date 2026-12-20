@@ -13,6 +13,7 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
+import deps
 import main
 import queries
 import writes
@@ -25,16 +26,15 @@ from auth import (
     token_digest,
     verify_password,
 )
-from models import LoginRequest
-from routers import auth as auth_router
-from routers import identity as identity_router
-from routers.identity import (
+from deps import (
     Identity,
     get_current_identity,
     require_same_school,
     require_student,
     require_teacher,
 )
+from models import LoginRequest
+from routers import auth as auth_router
 
 # 不存取資料庫
 
@@ -124,7 +124,7 @@ def test_auth_me_failures_do_not_grow_shared_traceback():
     with TestClient(main.app) as client:
         for _ in range(20):
             assert client.get("/api/auth/me").status_code == 401
-    for module in (identity_router, auth_router):
+    for module in (deps, auth_router):
         for name, value in vars(module).items():
             if isinstance(value, BaseException):
                 assert value.__traceback__ is None, f"{module.__name__}.{name}"

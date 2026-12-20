@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException
 import writes
 from games import KNOWN_GAME_NAMES
 from models import GameLockActionRequest, GameLockRequest, GameLockResponse
-from routers.identity import Identity, require_student
+from deps import Identity, require_student
 
 router = APIRouter(tags=["game-lock"])
 

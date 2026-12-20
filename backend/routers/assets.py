@@ -31,7 +31,7 @@ from fastapi import APIRouter, Depends
 import queries
 from games import ASSET_GAMES
 from models import StudentAssetsResponse
-from routers.identity import Identity, require_student
+from deps import Identity, require_student
 
 logger = logging.getLogger(__name__)
 
