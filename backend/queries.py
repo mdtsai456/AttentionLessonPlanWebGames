@@ -345,15 +345,13 @@ def count_open_rejected_scores(grade: str, case_id: str, school: str) -> int:
 
 
 def fetch_open_rejected_scores(school: str, limit: int) -> tuple[list[dict[str, Any]], int]:
-    """某場域還沒處理的被退回回報（新到舊，最多 limit 筆）與總筆數。帶學生的登入帳號。"""
+    """某場域還沒處理的被退回回報（新到舊，最多 limit 筆）與總筆數。不帶學生的登入帳號（ADR-0004）。"""
     with get_read_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
-                "SELECT r.id, r.grade, r.case_id, s.account, r.game_type, r.mode, r.current_day, "
+                "SELECT r.id, r.grade, r.case_id, r.game_type, r.mode, r.current_day, "
                 "       r.stage, r.played_at, r.status, r.reason, r.reported_at "
                 "FROM rejected_score AS r "
-                "LEFT JOIN student AS s "
-                "  ON s.grade = r.grade AND s.case_id = r.case_id AND s.school = r.school "
                 "WHERE r.school = %s AND r.resolved_at IS NULL "
                 "ORDER BY r.reported_at DESC, r.id DESC "
                 "LIMIT %s",

@@ -193,7 +193,7 @@ def test_teacher_lists_open_rejections_of_own_school(api, monkeypatch):
     def fetch(school, limit):
         seen["args"] = (school, limit)
         return [{
-            "id": 5, "grade": "G1", "case_id": "S03", "account": "S003", "game_type": "TGAME",
+            "id": 5, "grade": "G1", "case_id": "S03", "game_type": "TGAME",
             "mode": "double", "current_day": 3, "stage": 3, "played_at": datetime(2026, 12, 18, 4, 0, 0),
             "status": 400, "reason": "缺少成績票", "reported_at": datetime(2026, 12, 19, 1, 2, 3),
         }], 7
@@ -208,7 +208,7 @@ def test_teacher_lists_open_rejections_of_own_school(api, monkeypatch):
         "school": "測試場域",
         "total": 7,
         "rejected": [{
-            "id": 5, "studentKey": "G1_S03", "account": "S003", "gameType": "TGame", "mode": "double",
+            "id": 5, "studentKey": "G1_S03", "gameType": "TGame", "mode": "double",
             "currentDay": 3, "stage": 3, "playedAt": "2026-12-18 04:00:00", "status": 400,
             "reason": "缺少成績票", "reportedAt": "2026-12-19 01:02:03",
         }],
@@ -268,7 +268,7 @@ def test_report_list_and_resolve_round_trip(client, db, login_as_student, login_
     assert set(by_game) == {"EFT", "TGame"}
     eft = by_game["EFT"]
     assert eft["studentKey"] == "G1_S03"
-    assert eft["account"]
+    assert "account" not in eft  # ADR-0004：帳號不出現在 GET 回應裡
     assert (eft["stage"], eft["status"], eft["reason"]) == (6, 409, "場次已達上限")
 
     # 別的場域的老師看不到、也動不了。

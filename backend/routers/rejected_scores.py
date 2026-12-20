@@ -196,7 +196,6 @@ def list_rejected_scores(identity: Identity = Depends(require_teacher)) -> Rejec
             RejectedScoreItem(
                 id=row["id"],
                 studentKey=f'{row["grade"]}_{row["case_id"]}',
-                account=row["account"],
                 gameType=normalize_game_type_from_db(row["game_type"]),
                 mode=row["mode"],
                 currentDay=row["current_day"],

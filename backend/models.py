@@ -138,8 +138,7 @@ class RejectedScoreItem(BaseModel):
     """老師平台列出的一筆被退回的成績（#139）。只有「誰、哪一款、為什麼」，沒有成績內容。"""
 
     id: int
-    studentKey: str  # grade_caseId，和學生下拉選單的 value 相同
-    account: str | None = None  # 學生登入帳號；學生已被刪除或沒有帳號時為 None
+    studentKey: str  # grade_caseId，和學生下拉選單的 value 相同；不帶登入帳號（ADR-0004）
     gameType: str
     mode: str  # "single" | "double"
     currentDay: int | None = None  # 成績上寫的第幾天；格式不對時為 None

@@ -69,7 +69,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 | GET | `/api/schools/{school}/teachers` | 老師 | 自己場域的老師清單（`teacherId` + `name`）。別的場域（含不存在的）回 `403` |
 | GET | `/api/me/students` | 老師 | **登入後請用這支**：老師名下（＝其場域全部）學生概況，身份完全來自 token，不接受任何參數 |
 | POST | `/api/me/students/{studentKey}/unlock-login` | 老師 | 解除自己場域某位學生的登入鎖定（密碼錯太多次的暫停登入）。回 `{wasLocked: true/false}`，沒被鎖也回 `200`；場域只取自 token，別的場域的學生回 `404`。每次解除都寫一筆 log（`auth.unlock`）。 |
-| GET | `/api/me/rejected-scores` | 老師 | 自己場域還沒處理的「被退回的成績」回報（#139，`routers/rejected_scores.py`），新到舊最多 200 筆。回 `{school, total, rejected: [{id, studentKey, account, gameType, mode, currentDay, stage, playedAt, status, reason, reportedAt}]}`，`total` 是全部沒處理的筆數。場域只取自 token |
+| GET | `/api/me/rejected-scores` | 老師 | 自己場域還沒處理的「被退回的成績」回報（#139，`routers/rejected_scores.py`），新到舊最多 200 筆。回 `{school, total, rejected: [{id, studentKey, gameType, mode, currentDay, stage, playedAt, status, reason, reportedAt}]}`，`total` 是全部沒處理的筆數。場域只取自 token |
 | POST | `/api/me/rejected-scores/{id}/resolve` | 老師 | 標記一筆被退回的成績已處理，從清單拿掉。回 `{resolved: true}`；已經處理過回 `{resolved: false}`；不存在或別的場域回 `404`。每次標記寫一筆 log（`rejected_scores`） |
 | GET | `/api/teachers/{teacherId}/students` | 老師（限本人） | 同上，舊端點，保留給相容用途（舊測試）。`teacherId` 不是自己的 token → `403`；查無此老師 → `404`（理論上打不到，因為 token 一定對應存在的老師） |
 
