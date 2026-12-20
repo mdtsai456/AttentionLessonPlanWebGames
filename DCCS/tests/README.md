@@ -1,6 +1,6 @@
 # DCCS 瀏覽器回歸測試
 
-測試這個資料夾的單人頁（`single.html`）與雙人頁（`double.html`）。需要 Node.js 18 以上及 Python 3（測試用的靜態伺服器在 Windows 用 `python` 指令，其他系統用 `python3`）。
+測試這個資料夾的單人頁（`single.html`）與雙人頁（`double.html`）。需要 Node.js 22 以上（`npm run test:unit` 的 `*.test.mjs` 由 `node --test` 自己展開，Node 21 起才支援）及 Python 3（測試用的靜態伺服器在 Windows 用 `python` 指令，其他系統用 `python3`）。
 
 ```bash
 cd DCCS/tests
