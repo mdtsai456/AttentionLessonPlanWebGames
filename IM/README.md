@@ -35,9 +35,9 @@
 
 | 路徑 | 用途 |
 | --- | --- |
-| `index.html` | 遊戲畫面 |
+| `single.html` | 遊戲畫面（只有單人版） |
 | `app.js` | 地圖、指令、移動、背包與成績 |
 | `style.css` | 版面 |
+| `tutorial.html` | 說明頁 |
 | `img/` | 角色、房間與物品 |
 
-說明頁在 `IM/tutorial.html`。

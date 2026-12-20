@@ -32,7 +32,7 @@
 ├── EFT/                       漂浮泡泡（單人、雙人、說明頁）
 ├── TGame_single/              勇闖迷宮・單人
 ├── TGame_double/              勇闖迷宮・雙人
-├── IM/                 指令出擊（只有單人）
+├── IM/                        指令出擊（只有單人）
 ├── backend/                   FastAPI，讀寫 MariaDB
 ├── docs/                      審查截圖
 ├── tools/                     產生 DCCS 關卡清單、勇闖迷宮測試
@@ -57,7 +57,7 @@
 | `EFT/` | 漂浮泡泡 | 單人 `single.html`、雙人 `double.html`、兩種模式共用的說明頁 `tutorial.html`。說明見 `EFT/README.md`。 |
 | `TGame_single/` | 勇闖迷宮 | 單人。 說明見 `TGame_single/README.md`|
 | `TGame_double/` | 勇闖迷宮・雙人 | 雙人。 說明見 `TGame_double/README.md`|
-| `IM/` | 指令出擊 | 只有單人版。說明見 `IM/README.md` |
+| `IM/` | 指令出擊 | 只有單人版 `single.html` 與說明頁 `tutorial.html`。說明見 `IM/README.md` |
 | `backend/` | — | 登入、成績、學生報告 API。說明見 `backend/README.md`。 |
 | `tools/` | — | `build_manifest.py` 依 `DCCS_single/`、`DCCS_double/` 各自的關卡表產生 `manifest.json`。`tools/tgame-tests/` 是勇闖迷宮的瀏覽器測試。 |
 | `tests/` | — | 遊戲規則與全站登入、流程、存檔的自動化測試。說明見 `tests/README.md`。 |

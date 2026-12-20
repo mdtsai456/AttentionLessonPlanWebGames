@@ -20,7 +20,6 @@ const OLD_TUTORIALS = {
   DCCS: { single: "../Tutorial/DCCS_tutorial.html", double: "../Tutorial/DCCS_double_tutorial.html" },
   DAT: { single: "../Tutorial/DAT_tutorial.html", double: "../Tutorial/DAT_double_tutorial.html" },
   TGame: { single: "../Tutorial/TGame_tutorial.html", double: "../Tutorial/TGame_double_tutorial.html" },
-  IM: { single: "../IM/tutorial.html" },
 };
 
 const isDouble = ["double", "dual"].includes(sessionStorage.getItem("game_mode") || "single");

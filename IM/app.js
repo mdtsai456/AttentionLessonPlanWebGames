@@ -1,5 +1,5 @@
 // =============================================================================
-// IM_single / 指令出擊（Instruction Memory）
+// IM / 指令出擊（Instruction Memory）
 //
 // 依 Unity Instruction Memory 的規則，每關隨機產生房間地圖。玩家左右移動，
 // 靠近門或物品後，按空白鍵或點擊，執行 Take（拿取）、Place（放下）或

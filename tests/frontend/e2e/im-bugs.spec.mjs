@@ -1,4 +1,4 @@
-// 指令出擊（IM_single）回歸測試：點門、側門自動走路、存檔次數、前往題計時、背包滿提示、長按空白鍵、中場存檔統計。
+// 指令出擊（IM/）回歸測試：點門、側門自動走路、存檔次數、前往題計時、背包滿提示、長按空白鍵、中場存檔統計。
 import { test, expect } from "@playwright/test";
 import { STUDENT, loginAs, recordWrites, waitForPageScripts } from "./helpers.mjs";
 

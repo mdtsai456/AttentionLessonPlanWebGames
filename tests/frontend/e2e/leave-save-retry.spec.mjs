@@ -220,7 +220,7 @@ test('IM：離開時存檔失敗會提示，再試一次成功才回選遊戲頁
 
   await confirmLeave(page);
   await expect(failedDialog(page)).toBeVisible();
-  expect(page.url()).toContain('IM_single');
+  expect(page.url()).toContain('IM/single.html');
 
   control.mode = 'ok';
   await retryButton(page).click();
