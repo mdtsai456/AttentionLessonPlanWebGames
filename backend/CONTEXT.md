@@ -11,7 +11,7 @@
 - **Session(場次)** — 一位學生某天玩某一個遊戲的一次紀錄,對應 `assessment_result` 一列,唯一鍵 `(grade, case_id, school, uuid)`。帶 `start_time`、`end_time`、`current_day`、`game_type`。
 - **game_type(遊戲類型)** — 一場 Session 玩的是哪一個遊戲,取值為以下五種之一。
 - **mode(模式)** — 一場 Session 是 `single`(單人版)或 `double`(雙人版)。存在 `assessment_result.mode`,預設 `single`;既有所有資料視為 `single`。DAT/DCCS/EFT/TGame 有雙人版,IM 只有單人版。
-- **pair(雙人局)** — 一台裝置上兩個小孩一起玩的一場雙人遊戲,產生**兩筆** Session(各一位學生),兩筆共用同一個 **`pair_id`**(UUID 字串,由前端開局時產生(`shared/api.js` 的 `uuid()`),後端只存不生;`single` 時為 `NULL`)。
+- **pair(雙人局)** — 一台裝置上兩個小孩一起玩的一場雙人遊戲,產生**兩筆** Session(各一位學生),兩筆共用同一個 **`pair_id`**(UUID 字串;`single` 時為 `NULL`)。兩位玩家送成績時帶同一個 `submissionId`、互為對方的搭檔(`X-Partner-Authorization`,要同場域),後端用「場域+兩位學生+`submissionId`」推導 `pair_id`(UUID v5),前端不送(#196)。同一位學生同一個 `submissionId` 只有一列,所以一個 `pair_id` 每位學生最多一列。
 - **五款遊戲** — 每一款在專屬明細表有一列,以 `(grade, case_id, school, uuid)` 外鍵掛在 Session 底下:
   - **DCCS** → `dccs_result`
     - `correct_count`/`wrong_count`/`accuracy` 以「題」為單位(一題兩道閥都對才算對);更早的版本以「判定次數」(逐閥)為單位。逐題計分的程式在 2026-10-07 13:30(台灣時間)合併進 main(PR #36),當時部署在 Zeabur,實際部署時間沒有紀錄。Railway 站 2026-12-16 才啟用,從一開始就是逐題計分,所以 Railway 上的 DCCS 資料都以「題」為單位,逐閥只出現在已退役的 Zeabur 資料。若要用到 Zeabur 時期的資料,以 `question_count` 判別:完整一場(2026-10-20 以前 `duration` 360000)逐閥時期是 112、逐題之後是 56;NULL 是 2026-09-29 以前還沒有這個欄位的逐閥資料;中斷的場次不適用。2026-12-20 查過:Railway 正式庫目前只有種子資料,無法從資料本身看出分界。

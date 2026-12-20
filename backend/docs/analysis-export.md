@@ -20,6 +20,12 @@ curl -H "X-Analysis-Key: $ANALYSIS_API_KEY" \
   demo 資料清掉後，這個站會放正式收案的資料，只有代號、不含姓名（2026-12-18 決定，見 #121）；
   到時候這個端點匯出的就是真資料，通關碼要照下面「開啟、更換、關閉」保管。
 
+## 格式變更（#196）
+
+- 時間：原本是不帶時區的 UTC 字串（`"2026-12-21 01:00:00"`），`generatedAt` 結尾是 `+00:00`；
+  現在全部是 `"2026-12-21T01:00:00Z"`。缺結束時間原本是 `""`，現在是 `null`。
+- `pairId`：原本由前端產生，現在由後端推導（見下方「回應」）。欄位名稱與型別（36 字的 UUID 字串）不變。
+
 ## 取到的範圍
 
 「老師底下的學生」是老師所屬場域（`teacher.school`）的全部學生，和老師登入後台看到的名單相同。
@@ -32,7 +38,7 @@ curl -H "X-Analysis-Key: $ANALYSIS_API_KEY" \
 {
   "probeId": "T001+02750963",
   "school": "KMU",
-  "generatedAt": "2026-12-21T08:30:00+00:00",
+  "generatedAt": "2026-12-21T08:30:00Z",
   "studentCount": 2,
   "totalSessions": 1,
   "students": [
@@ -47,12 +53,12 @@ curl -H "X-Analysis-Key: $ANALYSIS_API_KEY" \
           "gameType": "EFT",
           "mode": "double",
           "currentDay": 3,
-          "startTime": "2026-12-21 01:00:00",
-          "endTime": "2026-12-21 01:06:12",
+          "startTime": "2026-12-21T01:00:00Z",
+          "endTime": "2026-12-21T01:06:12Z",
           "pairId": "5d1c…",
-          "receivedAt": "2026-12-21 01:06:15",
+          "receivedAt": "2026-12-21T01:06:15Z",
           "clockCorrectionSeconds": 0,
-          "ticketIssuedAt": "2026-12-21 00:59:58",
+          "ticketIssuedAt": "2026-12-21T00:59:58Z",
           "stats": {
             "correctCount": 52, "wrongCount": 8, "accuracy": 0.8667,
             "duration": 372000, "stage": 6,
@@ -71,10 +77,16 @@ curl -H "X-Analysis-Key: $ANALYSIS_API_KEY" \
 - 回應不含老師姓名與學生姓名。學生以 `studentKey`（`年級_個案編號`）識別，每次匯出都相同。
 - 沒玩過的學生也會列出（`records` 是空陣列）。有場次但不在名冊裡的學生排在最後。
 - 每位學生的 `records` 依開始時間由新到舊。
-- `startTime`／`endTime` 的時區與格式和 `/api/students/{studentKey}/report` 相同。
-- `pairId`：雙人局的識別碼，同一局的兩位學生相同，用它配對搭檔。單人場次是 `null`；
-  早期少數雙人場次沒有送出這個值，也會是 `null`。`seed.py` 產生的假資料每一筆雙人場次各有自己的
-  `pairId`，找不到搭檔的那一筆。
+- 時間欄位（`generatedAt`、`startTime`、`endTime`、`receivedAt`、`ticketIssuedAt`）都是 ISO 8601 UTC、到秒、
+  結尾帶 `Z`，例如 `"2026-12-21T01:00:00Z"`；沒有值是 `null`（例如未結束場次的 `endTime`）。和
+  `/api/students/{studentKey}/report` 同一個格式。
+- `pairId`：雙人局的識別碼，同一局的兩位學生相同，用它配對搭檔。單人場次是 `null`。
+  - 由後端推導（#196）：兩位學生送成績時互為對方的搭檔（各自登入、同一個場域）、帶同一個 `submissionId`，
+    後端用「場域＋兩位學生＋`submissionId`」算出 UUID v5。一個 `pairId` 每位學生最多一筆，
+    同一對學生玩的不同局各有不同的 `pairId`。值是雜湊，看不出是哪兩位學生。
+  - 搭檔那一筆沒送到（例如斷線後沒補送）時，只會有一筆帶這個 `pairId`。
+  - 這個規則上線前寫入的雙人場次，`pairId` 是前端產生的 UUID v4，早期少數是 `null`。
+    `seed.py` 產生的假資料每一筆雙人場次各有自己的 `pairId`，找不到搭檔的那一筆。
 - `receivedAt`、`clockCorrectionSeconds`、`ticketIssuedAt`（#140）由後端記下，不受裝置時鐘影響，格式同 `startTime`：
   - `receivedAt`：伺服器收到這筆成績的時間。第 6 關覆寫第 3 關的那一筆是收到第 6 關的時間。
   - `clockCorrectionSeconds`：後端把裝置送來的起訖時間校正了幾秒。正值是往後移（裝置時鐘慢），負值是往前移
