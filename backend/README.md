@@ -158,8 +158,7 @@ DB_USER=root DB_PASSWORD='<root密碼>' uv run python seed.py --prod --scores-on
 
 學生由 `seed.py` 灌入，**18 位密碼都是 `test1234`**。下表的 `S001`～`S018` 是清空後重新編號的結果：
 測試套件跑完灌回時會重設 `AUTO_INCREMENT`（需要 `ALTER` 權限）；直接對已有資料的庫再跑 `seed.py`，
-帳號會從 `S019` 之後接著編。`seed_login_accounts.sql` 是另一份舊的匯入檔（個案編號 `S001` 格式），
-跟這張表不同，不要拿它對照：
+帳號會從 `S019` 之後接著編。
 
 | 登入帳號 | 密碼 | 場域 | 年級 | 個案 | 後台 studentKey |
 |---|---|---|---|---|---|
