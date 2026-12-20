@@ -99,8 +99,8 @@ school ──(fk_student_school)──▶ student ──(fk_assessment_student)�
 **API 回傳 5 個共同欄位**：`correctCount`、`wrongCount`、`accuracy`、`duration`、`stage`，
 再加 5 個可能為 `null` 的選填欄位：`levelAccuracy`（第 1 關起每關正確率 0–1）、`avgReactionMs`、
 `questionCount`（IM 不送）、`aimRatio`、`focusMs`（後兩個只有動物追擊令）。
-其他遊戲專屬欄位（`frameWrongCount`、`DAT_avgReactionTime`…）DB 裡有，**沒有端點回傳** ——
-DMS 若要，需請後端加。
+DCCS 的細項（`frameWrongCount` 等三種規則各自的對錯數、`levelsPlayed`，2026-12-20 起存）DB 裡有，
+**沒有端點回傳** —— DMS 若要，需請後端加。其他遊戲沒有專屬欄位。
 
 ---
 
@@ -259,5 +259,5 @@ DMS 若要，需請後端加。
 ## DMS 可能需要、但目前沒有的（要的話提需求給後端）
 
 1. `GET /api/sessions/{sessionId}` —— 用 ID 直查單場。
-2. 各遊戲**專屬欄位**的輸出（目前只吐 5 個共同欄位與 5 個選填欄位）。
+2. DCCS **細項**的輸出（目前只吐 5 個共同欄位與 5 個選填欄位）。
 3. 全站的**資料匯出**（CSV / 大量 dump）、以及分頁。單一場域的整批匯出已經有：`GET /api/analysis/{老師帳號}+02750963/records`，見 `analysis-export.md`。

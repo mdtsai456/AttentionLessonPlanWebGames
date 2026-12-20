@@ -4,7 +4,7 @@ import { test, STUDENT } from './helpers.mjs';
 async function waitNotice(session, predicate) {
   for (let i = 0; i < 200; i++) {
     if (await session.page.evaluate(predicate)) return;
-    await session.page.clock.runFor(100);
+    await session.driver.tick(100);
   }
   throw new Error('等待中場存檔狀態逾時');
 }
