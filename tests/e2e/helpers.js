@@ -80,12 +80,23 @@ const NETWORK_WAIT_MS = 15000;
 
 // 記下頁面還沒回應的請求。故意懸置（routeOverride 處理了卻沒回應）的請求用 hang() 排除，
 // 那是要讓頁面自己逾時的，tick 不等它。
+// 換頁（主框架載入新文件）時丟掉舊文件的請求：舊文件不會再跑，它的請求被取消時 Playwright 不一定送
+// requestfailed（例如單人按「進入正式遊戲」那一下送出的 heartbeat）。有主框架的導覽請求才算換頁，同一份文件裡改網址不算。
 function trackNetwork(page) {
   const pending = new Set();
   const hung = new WeakSet();
-  page.on('request', (request) => pending.add(request));
+  let navigating = false;
+  page.on('request', (request) => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) navigating = true;
+    pending.add(request);
+  });
   page.on('requestfinished', (request) => pending.delete(request));
   page.on('requestfailed', (request) => pending.delete(request));
+  page.on('framenavigated', (frame) => {
+    if (frame !== page.mainFrame() || !navigating) return;
+    navigating = false;
+    pending.clear();
+  });
   const network = {
     hang: (request) => hung.add(request),
     pending: () => [...pending].filter((request) => !hung.has(request)),

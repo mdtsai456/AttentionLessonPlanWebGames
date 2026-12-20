@@ -6,11 +6,12 @@ const files = ['/uploads/initial.png', '/uploads/evolved.png'];
 
 async function expectAnimal(session, game, expectedPath = '/assets/animals/rabbit.png') {
   await session.driver.waitFor((expectedPath) => [...document.querySelectorAll('#animal-image, [data-ui="animal-image"]')]
-    // 換圖的淡入是 CSS transition（真實時間，不受假時鐘控制）；跨來源圖失敗時會先試 CORS 再試一般載入，
-    // 回退較晚完成，要等淡入結束才檢查透明度。
-    .every((img) => img.complete && img.naturalWidth > 0 && img.src.endsWith(expectedPath)
-      && getComputedStyle(img).opacity === '1'),
+    .every((img) => img.complete && img.naturalWidth > 0 && img.src.endsWith(expectedPath)),
   '有效動物圖片載入', { maxMs: 15000, arg: expectedPath });
+  // 換圖的淡入是 0.2 秒的 CSS transition（真實時間，不受假時鐘控制）；跨來源圖失敗時會先試 CORS 再試一般載入，
+  // 回退較晚完成。用真實時間等淡入結束：放在上面的 waitFor 裡，假時鐘的步數可能在淡入結束前就用完。
+  await session.page.waitForFunction(() => [...document.querySelectorAll('#animal-image, [data-ui="animal-image"]')]
+    .every((img) => getComputedStyle(img).opacity === '1'), null, { timeout: 5000 });
   const images = await session.page.locator('#animal-image, [data-ui="animal-image"]').evaluateAll((list) => list.map((img) => ({
     width: img.naturalWidth, visibility: getComputedStyle(img).visibility,
     opacity: getComputedStyle(img).opacity,
