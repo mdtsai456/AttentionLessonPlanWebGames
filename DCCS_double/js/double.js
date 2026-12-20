@@ -2,7 +2,7 @@ import { mountDCCS, buildTutorialContent } from './dccs.js?v=16';
 import { AssetLoadError, loadManifest } from './core/assets.js?v=2';
 import { ensureOverlayStyles, renderTutorialInto } from './ui/overlays.js';
 import { submitResult, failureMessage, flushPendingResults } from './net/client.js?v=9';
-import { readLobbySession, resolveCurrentDay, returnToLobby } from './lobby.js?v=2';
+import { readLobbySession, returnToLobby } from './lobby.js?v=2';
 import { readSessionSecondsOverride, markDebugSession } from './debugParams.js?v=2';
 
 const form =
@@ -1002,21 +1002,10 @@ async function bootFromLobby() {
 
   const [lobby1, lobby2] = session.players;
 
-  let day1 = lobby1.currentDay;
-  let day2 = lobby2.currentDay;
-  if (!day1 || !day2) {
-    try {
-      const [resolved1, resolved2] = await Promise.all([
-        day1 ? Promise.resolve(day1) : resolveCurrentDay(lobby1),
-        day2 ? Promise.resolve(day2) : resolveCurrentDay(lobby2),
-      ]);
-      day1 = day1 || resolved1;
-      day2 = day2 || resolved2;
-    } catch (err) {
-      console.warn('無法自動判斷 currentDay，改由人工填寫：', err);
-      return false;
-    }
-  }
+  // 第幾天是登入時填的，Home 不讓沒填的人登入；缺了就回登入頁，不猜（#198）。
+  const day1 = lobby1.currentDay;
+  const day2 = lobby2.currentDay;
+  if (!day1 || !day2) return false;
 
   cameFromLobby = true;
 

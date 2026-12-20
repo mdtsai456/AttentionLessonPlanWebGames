@@ -872,7 +872,6 @@ export function resolveSubmitUrl() -> string
 ```js
 export function readLobbyPlayer(slot) -> object | null
 export function readLobbySession() -> { mode, players } | null
-export async function resolveCurrentDay(player) -> number
 export function returnToLobby() -> void
 ```
 
@@ -890,17 +889,11 @@ postMessage 傳遞受試者資料，只需把使用者導過來。`returnToLobby
 - `game_mode` 為 `double` 且第二位玩家存在，才回 `mode: 'double'`；否則
   一律 `'single'`。兩位玩家**可以屬於不同 school**（school 是學生身分的
   一部分，見 `backend/CONTEXT.md`），故各自帶各自的。
-- `resolveCurrentDay` 打 `GET /api/students/{key}/sessions?school=...`
-  推導施測日：今天已有場次→沿用其 `currentDay`（同一施測日的 5 款遊戲
-  共用一個值）；否則歷史最大值 +1；無紀錄→1。後端存的是 UTC naive，
-  而施測日是**台灣日曆**的一天，故比對前一律轉成台灣時間（UTC+8），
-  不跟著裝置的時區設定。
-- **推導失敗一律 `throw`，不得默默猜值**——`currentDay` 猜錯會污染研究
-  資料，寧可退回讓現場人員手動填。雙人時兩位算出來不一致也視為失敗。
 
-`currentDay` 平常來自登入時填的「第幾天」（`student{1,2}_day`，沒有時用
-`current_day`），`resolveCurrentDay` 只是沒有這個值時的備案：目前只有雙人版
-（`DCCS_double/js/double.js`）會呼叫，單人版缺值就回登入頁。
+`currentDay` 來自登入時填的「第幾天」（`student{1,2}_day`，沒有時用
+`current_day`）。Home 不讓沒填的人登入；萬一缺值，單人、雙人版都回登入頁，
+**不得默默猜值**——`currentDay` 猜錯會污染研究資料。原本雙人版缺值時打
+`GET /api/students/{key}/sessions` 從歷史場次推導，那支端點已刪（#198）。
 
 ### 4.14 `js/main.js`（**獨立執行用的殼**）
 
