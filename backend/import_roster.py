@@ -50,6 +50,8 @@ COLUMNS = {
 }
 # 和 schema.sql 的欄位長度一致。
 MAX_LENGTH = {"school": 100, "display_name": 100, "name": 50, "grade": 20, "case_id": 50}
+# MariaDB 的 ER_CHECKREAD：交易讀過的資料被別的交易改了（snapshot isolation）。
+_RECORD_CHANGED = 1020
 # 標準輸出的欄位：前兩欄是帳號和密碼，後面是對應哪一位，方便發給本人。
 CREDENTIAL_COLUMNS = {
     "teachers": ("account", "password", "school", "name"),
@@ -272,8 +274,15 @@ def _insert(cursor, kind: str, rows: list[dict]) -> list[dict]:
                     "UPDATE student SET account = %s WHERE student_id = %s", [account, student_id]
                 )
         except pymysql.err.IntegrityError as exc:
-            # 比對之後才有人寫入、或比對沒抓到的重複：整批退回。
+            # 比對沒抓到的重複：整批退回。
             raise RosterError([f"第 {row['line']} 列：資料庫拒絕寫入（{exc.args[-1]}）"]) from exc
+        except pymysql.err.OperationalError as exc:
+            # 比對之後才有人改了資料：MariaDB 的 snapshot isolation 回 1020。整批退回，重跑會重新比對。
+            if exc.args[0] != _RECORD_CHANGED:
+                raise
+            raise RosterError([
+                f"第 {row['line']} 列：資料庫在比對之後被改過，這一次什麼都沒寫，重跑一次"
+            ]) from exc
         credentials.append({
             "account": account,
             "password": password,

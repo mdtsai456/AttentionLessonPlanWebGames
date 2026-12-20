@@ -201,7 +201,7 @@ def test_student_at_unknown_school_writes_nothing(db):
         "第 3 列：場域 NTHU-09 不在資料庫裡，要先匯入 schools",
         "第 4 列：場域 nthu-01 和資料庫的 NTHU-01 寫法不同",
     ]
-    assert db.query("SELECT * FROM student") == []
+    assert not db.query("SELECT * FROM student")
 
 
 def test_students_get_accounts_and_rerun_skips_them(db):
@@ -252,8 +252,9 @@ def test_dry_run_still_reports_conflicts(db):
         run("schools", "school,display_name,sort_order", "KMU,高醫,0", dry_run=True)
 
 
-def test_database_rejection_rolls_back_the_whole_file(db, monkeypatch):
-    """比對之後才出現的重複（例如同時有人寫入）由資料庫擋下，前面已插入的列也一起退回。"""
+def test_change_after_planning_rolls_back_the_whole_file(db, monkeypatch):
+    """比對之後才有人寫入：資料庫擋下（MariaDB 11.6 起的 snapshot isolation 回 1020），
+    前面已插入的列也一起退回，訊息說重跑一次。"""
     plan_rows = import_roster.plan_rows
 
     def someone_writes_after_planning(cursor, kind, rows):
@@ -263,7 +264,7 @@ def test_database_rejection_rolls_back_the_whole_file(db, monkeypatch):
 
     monkeypatch.setattr(import_roster, "plan_rows", someone_writes_after_planning)
 
-    with pytest.raises(RosterError, match="第 3 列：資料庫拒絕寫入"):
+    with pytest.raises(RosterError, match="第 3 列：.*重跑"):
         run("schools", "school,display_name,sort_order", "NTHU-01,清華,1", "KMU,高醫,0")
 
     assert db.query("SELECT school FROM school") == [{"school": "KMU"}]
@@ -280,7 +281,7 @@ def test_main_prints_only_credentials_to_stdout(db, monkeypatch, capsys, tmp_pat
     dry = capsys.readouterr()
     assert dry.out == ""
     assert "[試跑，沒有寫入]" in dry.err and "KMU G1_S02" in dry.err
-    assert db.query("SELECT * FROM student") == []
+    assert not db.query("SELECT * FROM student")
 
     import_roster.main(["students", str(path)])
     real = capsys.readouterr()
