@@ -4,7 +4,7 @@
 
 /report 需要 Authorization header。
 各請求使用 login_as_teacher fixture 登入「測試場域」的老師並取得 headers。
-測試驗證回應結構、篩選與排序。帳號與密碼登入設計見 docs/adr/0004-teacher-student-password-login.md。
+測試驗證回應結構、篩選與排序。帳號與密碼登入設計見 ../docs/adr/0004-teacher-student-password-login.md。
 """
 
 from __future__ import annotations

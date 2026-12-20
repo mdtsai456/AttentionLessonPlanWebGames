@@ -1,4 +1,4 @@
-"""同帳號雙分頁玩同一款遊戲的鎖定。見 docs/adr/0006-game-lock.md。"""
+"""同帳號雙分頁玩同一款遊戲的鎖定。見 ../docs/adr/0006-game-lock.md。"""
 
 from __future__ import annotations
 

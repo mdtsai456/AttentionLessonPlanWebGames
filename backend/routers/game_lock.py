@@ -1,6 +1,6 @@
-"""同帳號雙分頁玩同一款遊戲的鎖定。見 docs/adr/0006-game-lock.md。
+"""同帳號雙分頁玩同一款遊戲的鎖定。見 ../docs/adr/0006-game-lock.md。
 
-跟 docs/adr/0005-block-duplicate-login.md（擋重複登入）是兩個獨立問題：
+跟 ../docs/adr/0005-block-duplicate-login.md（擋重複登入）是兩個獨立問題：
 那邊擋的是「兩次登入」產生兩個 token；這裡擋的是同一個 token 被兩個分頁
 （例如「重複分頁」沿用同一份 sessionStorage）拿去各自進入同一款遊戲。
 """

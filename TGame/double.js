@@ -76,7 +76,6 @@ document.getElementById("mid-continue").addEventListener("click", () => {
   startLevel(session.level + 1);
 });
 document.getElementById("leave-btn").addEventListener("click", leaveGame);
-// 設定重新載入題目的按鈕事件。
 
 function takeSnapshot() {
   const copy = (player) => ({
@@ -222,8 +221,8 @@ async function init() {
   const scenesReady = preloadSceneImages();
   // 兩位玩家都只完成前半才從第 4 關開始；查詢最多等 5 秒，與載入圖片同時進行。
   const startStagePromise = window.WebGameSecondHalf.startStage("TGame", { mode: "double", slots: [1, 2] });
-  const result = await loadCsvFromUrl(CSV_URL); // 自動讀取 CSV。失敗時使用預設題目。
-  if (!result.ok) showToast("讀取不到 主題資料.csv，改用預設題目", true);
+  const csvLoaded = await loadCsvFromUrl(CSV_URL); // 自動讀取 CSV。失敗時使用預設題目。
+  if (!csvLoaded) showToast("讀取不到 主題資料.csv，改用預設題目", true);
   // 先安排六關，再等待場景、角色與起始關物品圖片解碼完成。最多等待 8 秒後開始遊戲。
   const rules = buildStageRules();
   stageRules = rules;
@@ -670,34 +669,6 @@ function showPlayerPlaceholder(player) {
 function hidePlayerPlaceholder(player) {
   player.playerPlaceholder.classList.add("is-hidden");
   player.playerImg.classList.remove("is-hidden");
-}
-
-// =============================================================================
-// CSV 匯入題目
-// 欄位：主題, 主題描述, 類型, 項目1 ~ 項目N（可再加一欄「年級」）
-// 「類型」填 正確 / 錯誤；同一個主題可以分成多列。
-// 項目名稱若有對應的 img/items/名稱.png 就顯示圖片，沒有就自動產生文字卡。
-// =============================================================================
-
-async function loadCsvFromUrl(url) {
-  try {
-    const res = await fetch(encodeURI(url), { cache: "no-store" });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const buffer = await res.arrayBuffer();
-    let text;
-    try {
-      text = new TextDecoder("utf-8", { fatal: true }).decode(buffer);
-    } catch {
-      text = new TextDecoder("big5").decode(buffer);
-    }
-    const { themes, warnings } = buildThemesFromRows(parseCSV(text));
-    if (warnings.length) console.warn("CSV 提醒：\n" + warnings.join("\n"));
-    customThemes = themes;
-    return { ok: true, count: themes.length, warnings: warnings.length };
-  } catch (err) {
-    console.warn("讀取 CSV 失敗，沿用目前的題目：", err);
-    return { ok: false, error: err };
-  }
 }
 
 function pauseForViewport() {
