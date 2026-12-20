@@ -1,6 +1,6 @@
 # Home
 
-登入頁。根目錄 `index.html` 與後端 `/app/` 都會進到 `Home/index.html`。
+登入頁，網址是 `/app/Home/index.html`。
 
 ## 做什麼
 
