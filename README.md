@@ -27,11 +27,9 @@
 ├── Tutorial/                  還沒搬進遊戲資料夾的說明頁
 ├── shared/                    登入守門、API、計時與共用畫面
 ├── DCCS/                      賽道攔截（單人、雙人共用引擎、關卡、素材）
-├── DAT_single/                動物追擊令・單人
-├── DAT_double/                動物追擊令・雙人
+├── DAT/                       動物追擊令（單人、雙人、說明頁）
 ├── EFT/                       漂浮泡泡（單人、雙人、說明頁）
-├── TGame_single/              勇闖迷宮・單人
-├── TGame_double/              勇闖迷宮・雙人
+├── TGame/                     勇闖迷宮（單人、雙人、說明頁）
 ├── IM/                        指令出擊（只有單人）
 ├── backend/                   FastAPI，讀寫 MariaDB
 ├── docs/                      審查截圖
@@ -51,11 +49,9 @@
 | `Tutorial/` | 遊戲說明 | 還沒搬進遊戲資料夾的說明頁。說明見 `Tutorial/README.md` |
 | `shared/` | — | 各頁共用的登入檢查、後端位址、成績送出、離開確認、計時與過關畫面。說明見 `shared/README.md` |
 | `DCCS/` | 賽道攔截 | 單人頁 `single.html`、雙人頁 `double.html`，共用一份引擎、關卡表與素材。說明見 `DCCS/README.md`、`DCCS/SPEC.md`。 |
-| `DAT_single/` | 動物追擊令 | 單人。說明見 `DAT_single/README.md`。 |
-| `DAT_double/` | 動物追擊令・雙人 | 雙人。說明見 `DAT_double/README.md`。 |
+| `DAT/` | 動物追擊令 | 單人 `single.html`、雙人 `double.html`、兩種模式共用的說明頁 `tutorial.html`。說明見 `DAT/README.md`。 |
 | `EFT/` | 漂浮泡泡 | 單人 `single.html`、雙人 `double.html`、兩種模式共用的說明頁 `tutorial.html`。說明見 `EFT/README.md`。 |
-| `TGame_single/` | 勇闖迷宮 | 單人。 說明見 `TGame_single/README.md`|
-| `TGame_double/` | 勇闖迷宮・雙人 | 雙人。 說明見 `TGame_double/README.md`|
+| `TGame/` | 勇闖迷宮 | 單人 `single.html`、雙人 `double.html`、兩種模式共用的說明頁 `tutorial.html`。說明見 `TGame/README.md`。 |
 | `IM/` | 指令出擊 | 只有單人版 `single.html` 與說明頁 `tutorial.html`。說明見 `IM/README.md` |
 | `backend/` | — | 登入、成績、學生報告 API。說明見 `backend/README.md`。 |
 | `tools/` | — | `build_manifest.py` 依 `DCCS/` 的關卡表與素材產生 `manifest.json`。`tools/tgame-tests/` 是舊的勇闖迷宮瀏覽器測試，已改用 `tests/tgame/`，#190 搬完資料夾後刪掉。 |
@@ -66,9 +62,9 @@
 | 選單代號 | 畫面名稱 | 資料夾 |
 | --- | --- | --- |
 | `DCCS` | 賽道攔截 | `DCCS/` |
-| `DAT` | 動物追擊令 | `DAT_single/`、`DAT_double/` |
+| `DAT` | 動物追擊令 | `DAT/` |
 | `EFT` | 漂浮泡泡 | `EFT/` |
-| `TGame` | 勇闖迷宮 | `TGame_single/`、`TGame_double/` |
+| `TGame` | 勇闖迷宮 | `TGame/` |
 | `IM` | 指令出擊 | `IM/` |
 
 成績怎麼送、素材怎麼抓，寫在各遊戲資料夾的 README。

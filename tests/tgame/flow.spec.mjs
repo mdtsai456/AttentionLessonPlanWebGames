@@ -3,7 +3,7 @@
 /* global session, stageRules, startGame -- TGame 頁面的頂層變數與函式，在 page.evaluate 裡讀 */
 import assert from 'node:assert/strict';
 import { test, until, UUID_V4 } from './helpers.mjs';
-for(const game of ['TGame_single','TGame_double']){
+for(const game of ['single','double']){
   test(`viewport ${game} near／turn／decode／arrive 暫停均只換一題`, async ({ gamePage }) => {
     for(const at of [200,1200,1750,1900]){
       const t=await gamePage(game);try{
@@ -25,25 +25,25 @@ for(const game of ['TGame_single','TGame_double']){
   test(`flow ${game} 中場離開只存已完成三關`, async ({ gamePage }) => {
     const t=await gamePage(game);try{
       await t.ready();for(let level=1;level<=3;level++){await t.answer();await t.advance(60100);if(level<3){await t.page.click('.shared-stage-clear-btn');await t.ready();}}
-      await t.page.click(game==='TGame_single'?'#btn-lobby':'#mid-lobby');await t.page.waitForURL('**/Select/index.html');assert.equal(t.saves.length,game==='TGame_single'?1:2);assert.ok(t.saves.every(s=>s.data.stats.find(x=>x.apiname==='TGame_stage').value===3));
+      await t.page.click(game==='single'?'#btn-lobby':'#mid-lobby');await t.page.waitForURL('**/Select/index.html');assert.equal(t.saves.length,game==='single'?1:2);assert.ok(t.saves.every(s=>s.data.stats.find(x=>x.apiname==='TGame_stage').value===3));
     }finally{await t.close();}
   });
   test(`flow ${game} 六關中場結算重玩與存檔`, async ({ gamePage }) => {
     const t=await gamePage(game);try{
       await t.ready();for(let level=1;level<=6;level++){
         await t.answer();await t.advance(60100);assert.equal((await t.snapshot()).playing,false);
-        if(level===3)await t.page.click(game==='TGame_single'?'#btn-next-stage':'#mid-continue');else if(level<6)await t.page.click('.shared-stage-clear-btn');if(level<6)await t.ready();
+        if(level===3)await t.page.click(game==='single'?'#btn-next-stage':'#mid-continue');else if(level<6)await t.page.click('.shared-stage-clear-btn');if(level<6)await t.ready();
       }
       // 中場先送第 3 關，打完再用同一個 submissionId 送第 6 關（後端更新同一列）。
-      const n=game==='TGame_single'?1:2;
+      const n=game==='single'?1:2;
       assert.ok(await t.page.locator('#result').isVisible());assert.deepEqual(t.saves.map(s=>s.data.stats.find(x=>x.apiname==='TGame_stage').value),[...Array(n).fill(3),...Array(n).fill(6)]);
       assert.deepEqual(t.saves.slice(n).map(s=>s.data.submissionId),t.saves.slice(0,n).map(s=>s.data.submissionId),'第 6 關要沿用中場的 submissionId');
       await t.page.click('#replay-btn');await t.ready();const s=await t.snapshot();assert.equal(s.level,1);assert.ok(s.players.every(p=>p.score===0&&p.answers.length===0));
     }finally{await t.close();}
   });
 }
-test('flow TGame_double 兩位玩家成績共用同一個 pairId，重玩換新', async ({ gamePage }) => {
-  const t=await gamePage('TGame_double');try{
+test('flow double 兩位玩家成績共用同一個 pairId，重玩換新', async ({ gamePage }) => {
+  const t=await gamePage('double');try{
     await t.toMidBreak();await t.page.click('#mid-continue');await t.ready();
     for(let level=4;level<=6;level++){await t.answer();await t.advance(60100);if(level<6){await t.page.click('.shared-stage-clear-btn');await t.ready();}}
     // 中場兩筆第 3 關＋六關結束兩筆第 6 關，都是同一局的 pairId。
@@ -59,8 +59,8 @@ test('flow TGame_double 兩位玩家成績共用同一個 pairId，重玩換新'
   }finally{await t.close();}
 });
 // 區網 http 網址沒有 crypto.randomUUID：pairId 仍須是用 getRandomValues 產生的 UUID v4，不得退回 Math.random（review R10）。
-test('flow TGame_double 沒有 randomUUID 時 pairId 仍是安全亂數 UUID v4', async ({ gamePage }) => {
-  const t=await gamePage('TGame_double');try{
+test('flow double 沒有 randomUUID 時 pairId 仍是安全亂數 UUID v4', async ({ gamePage }) => {
+  const t=await gamePage('double');try{
     await t.ready();
     const ids=await t.page.evaluate(()=>{
       Object.defineProperty(crypto,'randomUUID',{value:undefined,configurable:true});

@@ -13,9 +13,9 @@
 | 代號 | 畫面 | 單人說明頁 | 雙人說明頁 |
 | --- | --- | --- | --- |
 | `DCCS` | 賽道攔截 | `Tutorial/DCCS_tutorial.html` | `Tutorial/DCCS_double_tutorial.html` |
-| `DAT` | 動物追擊令 | `Tutorial/DAT_tutorial.html` | `Tutorial/DAT_double_tutorial.html` |
+| `DAT` | 動物追擊令 | `DAT/tutorial.html` | `DAT/tutorial.html` |
 | `EFT` | 漂浮泡泡 | `EFT/tutorial.html` | `EFT/tutorial.html` |
-| `TGame` | 勇闖迷宮 | `Tutorial/TGame_tutorial.html` | `Tutorial/TGame_double_tutorial.html` |
+| `TGame` | 勇闖迷宮 | `TGame/tutorial.html` | `TGame/tutorial.html` |
 | `IM` | 指令出擊 | `IM/tutorial.html` | 雙人沒有這個遊戲 |
 
 模式看 `WebGameAuth.mode`（`single` 或 `double`），只在 `app.js` 開頭讀一次。

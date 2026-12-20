@@ -4,13 +4,13 @@ import { test, expect } from "@playwright/test";
 import { DOUBLE, STUDENT, loginAs, waitForPageScripts } from "./helpers.mjs";
 
 const PAGES = [
-  ["TGame_single/index.html", STUDENT],
+  ["TGame/single.html", STUDENT],
   ["EFT/single.html", STUDENT],
   ["IM/single.html", STUDENT],
-  ["TGame_double/index.html", DOUBLE],
+  ["TGame/double.html", DOUBLE],
   ["EFT/double.html", DOUBLE],
-  ["DAT_single/DAT_single.html?mode=game", STUDENT],
-  ["DAT_double/DAT_double.html?mode=game", DOUBLE],
+  ["DAT/single.html?mode=game", STUDENT],
+  ["DAT/double.html?mode=game", DOUBLE],
   ["DCCS/single.html", STUDENT],
   ["DCCS/double.html", DOUBLE],
 ];
@@ -103,7 +103,7 @@ test("確認框開著時按鍵不傳給遊戲；Esc 等於取消；Tab 只在兩
 });
 
 test("遊戲原本就暫停（例如視窗太小）時，取消後維持暫停", async ({ page }) => {
-  await openGame(page, "TGame_single/index.html", STUDENT);
+  await openGame(page, "TGame/single.html", STUDENT);
   await page.evaluate(() => {
     window.WebGameRuntime.pause();
     window.__leaveAnswer = window.confirmLeave();

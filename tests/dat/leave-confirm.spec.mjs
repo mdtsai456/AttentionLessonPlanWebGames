@@ -38,7 +38,7 @@ test.describe('動物追擊令離開確認', () => {
         await dialog.waitFor({ state: 'detached' });
         await session.page.clock.runFor(1000);
         assert.equal(session.sessionPosts.length, players, '取消離開不可多送成績');
-        assert.ok(session.page.url().includes(`DAT_${game}.html`), '取消後留在遊戲頁');
+        assert.ok(session.page.url().includes(`DAT/${game}.html`), '取消後留在遊戲頁');
         assert.equal(await session.page.locator('#leave-btn').isEnabled(), true, '取消後離開鈕可以再按');
         // 焦點留在離開鈕時，空白鍵會再按到離開而不是作答
         assert.notEqual(await session.page.evaluate(() => document.activeElement?.id), 'leave-btn', '取消後焦點要離開「離開」鈕');

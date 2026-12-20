@@ -3,7 +3,7 @@
 /* global endLevel, players, session, state -- TGame 頁面的頂層變數與函式，在 page.evaluate 裡讀 */
 import assert from 'node:assert/strict';
 import { test } from './helpers.mjs';
-for(const game of ['TGame_single','TGame_double']) {
+for(const game of ['single','double']) {
   test(`round ${game} 舊動畫不能跳題或解除新關作答鎖`, async ({ gamePage }) => {
     const t=await gamePage(game);try{
       await t.ready();await t.answer();await t.advance(200);await t.page.evaluate(()=>endLevel());await t.page.click('.shared-stage-clear-btn');await t.ready();
@@ -13,17 +13,17 @@ for(const game of ['TGame_single','TGame_double']) {
   });
   test(`round ${game} 到期後即使 tick 未執行也不計分`, async ({ gamePage }) => {
     const t=await gamePage(game);try{
-      await t.ready();if(game==='TGame_double'){await t.answer();await t.advance(2600);}
+      await t.ready();if(game==='double'){await t.answer();await t.advance(2600);}
       const before=await t.snapshot();
       // 停掉每秒的 tick（例如分頁在背景被節流），再讓實際時間過 61 秒：截止看遊戲時鐘，不靠 tick。
-      await t.page.evaluate(g=>clearInterval(g==='TGame_double'?session.timerId:state.timerId),game);await t.advance(61000);await t.answer();
+      await t.page.evaluate(g=>clearInterval(g==='double'?session.timerId:state.timerId),game);await t.advance(61000);await t.answer();
       const after=await t.snapshot();assert.deepEqual(after.players.map(p=>p.answers.length),before.players.map(p=>p.answers.length));assert.equal(after.playing,false);
     }finally{await t.close();}
   });
   // #150：裝置時鐘被往前調（setSystemTime 只動 Date、不動 performance.now），不算時間到。
   test(`round ${game} 裝置時鐘往前跳 61 秒，作答照常計分、關卡沒有結束`, async ({ gamePage }) => {
     const t=await gamePage(game);try{
-      await t.ready();if(game==='TGame_double'){await t.answer();await t.advance(2600);}
+      await t.ready();if(game==='double'){await t.answer();await t.advance(2600);}
       const before=await t.snapshot();await t.page.clock.setSystemTime(new Date(await t.page.evaluate(()=>Date.now()+61000)));await t.answer();
       const after=await t.snapshot();assert.deepEqual(after.players.map(p=>p.answers.length),before.players.map(p=>p.answers.length+1));assert.equal(after.playing,true);
     }finally{await t.close();}
@@ -33,7 +33,7 @@ for(const game of ['TGame_single','TGame_double']) {
   });
 }
 // #188：雙人和單人一樣，每關一開始就倒數；每一題（含第一題）都記反應時間，從題目出現起算。
-for(const game of ['TGame_single','TGame_double']){
+for(const game of ['single','double']){
   test(`round ${game} 每關一開始就倒數，沒人按鍵 60 秒到也結束這關`, async ({ gamePage }) => {
     const t=await gamePage(game);try{
       await t.ready();await t.advance(30000);const half=await t.snapshot();
@@ -46,13 +46,13 @@ for(const game of ['TGame_single','TGame_double']){
   test(`round ${game} 第一題也記反應時間，從題目出現起算`, async ({ gamePage }) => {
     const t=await gamePage(game);try{
       await t.ready();await t.advance(3000);await t.answer();
-      const samples=await t.page.evaluate(g=>(g==='TGame_single'?[state]:[players.p1,players.p2]).map(p=>p.reactionSamples.slice()),game);
+      const samples=await t.page.evaluate(g=>(g==='single'?[state]:[players.p1,players.p2]).map(p=>p.reactionSamples.slice()),game);
       assert.ok(samples.every(list=>list.length===1&&list[0]>=2900&&list[0]<=3100),`每位玩家第一題都要有約 3000 ms 的反應時間：${JSON.stringify(samples)}`);
     }finally{await t.close();}
   });
 }
-test('round TGame_double 兩人各自從題目出現起算，先按的人不影響另一人', async ({ gamePage }) => {
-  const t=await gamePage('TGame_double');try{
+test('round double 兩人各自從題目出現起算，先按的人不影響另一人', async ({ gamePage }) => {
+  const t=await gamePage('double');try{
     await t.ready();await t.advance(3000);
     await t.page.evaluate(()=>document.dispatchEvent(new KeyboardEvent('keydown',{code:players.p1.currentQuestion.correct==='left'?'KeyA':'KeyD',bubbles:true})));
     await t.advance(2000);

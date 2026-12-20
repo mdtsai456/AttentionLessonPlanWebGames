@@ -3,8 +3,8 @@
 /* global players, state -- TGame 頁面的頂層變數與函式，在 page.evaluate 裡讀 */
 import assert from 'node:assert/strict';
 import { test } from './helpers.mjs';
-test('viewport TGame_double 所有支援寬度的 HUD／回饋／提示／進度條不遮擋', async ({ gamePage }) => {
-  const t=await gamePage('TGame_double');try{
+test('viewport double 所有支援寬度的 HUD／回饋／提示／進度條不遮擋', async ({ gamePage }) => {
+  const t=await gamePage('double');try{
     await t.ready();await t.page.evaluate(()=>document.fonts.ready);await t.answer();
     for(const width of [700,721,768,820,900,1024,1440])for(const height of [500,620]){
       await t.resize({width,height});
@@ -13,7 +13,7 @@ test('viewport TGame_double 所有支援寬度的 HUD／回饋／提示／進度
     }
   }finally{await t.close();}
 });
-for(const game of ['TGame_single','TGame_double']){
+for(const game of ['single','double']){
   test(`viewport ${game} 恢復準備中再次縮小必須重新按繼續`, async ({ gamePage }) => {
     const t=await gamePage(game);try{
       await t.ready();await t.advance(5000);await t.resize({width:320,height:400});await t.advance(1000);
@@ -32,14 +32,14 @@ for(const game of ['TGame_single','TGame_double']){
       await t.page.getByRole('button',{name:'繼續',exact:true}).click();
       for(let i=0;i<20&&(await t.snapshot()).paused;i++)await t.advance(50);
       assert.equal((await t.snapshot()).paused,false);
-      await t.advance(500);await t.answer();const samples=await t.page.evaluate(g=>(g==='TGame_single'?[state]:[players.p1,players.p2]).map(p=>p.reactionSamples[0]),game);
+      await t.advance(500);await t.answer();const samples=await t.page.evaluate(g=>(g==='single'?[state]:[players.p1,players.p2]).map(p=>p.reactionSamples[0]),game);
       assert.ok(samples.every(ms=>ms>=5500&&ms<=5800),`重新恢復有效反應時間：${samples}`);
     }finally{await t.close();}
   });
   test(`viewport ${game} 錯答重試保留思考時間，多次暫停仍累計有效時間`, async ({ gamePage }) => {
     const t=await gamePage(game);try{
       await t.ready();await t.page.evaluate(g=>{
-        const ps=g==='TGame_single'?[state]:[players.p1,players.p2];
+        const ps=g==='single'?[state]:[players.p1,players.p2];
         ps.forEach((p,i)=>{
           const left=p.currentQuestion.correct!=='left';
           const key=i===0?(left?'a':'d'):(left?'ArrowLeft':'ArrowRight');
@@ -50,7 +50,7 @@ for(const game of ['TGame_single','TGame_double']){
       await t.resize({width:900,height:620});await t.page.getByRole('button',{name:'繼續',exact:true}).click();await t.advance(1000);
       await t.resize({width:320,height:400});await t.advance(20000);await t.resize({width:900,height:620});
       await t.page.getByRole('button',{name:'繼續',exact:true}).click();await t.advance(500);await t.answer();
-      const samples=await t.page.evaluate(g=>(g==='TGame_single'?[state]:[players.p1,players.p2]).map(p=>p.reactionSamples[1]),game);
+      const samples=await t.page.evaluate(g=>(g==='single'?[state]:[players.p1,players.p2]).map(p=>p.reactionSamples[1]),game);
       assert.ok(samples.every(ms=>ms>=6400&&ms<=6700),`重試有效反應時間應約 6500 ms：${samples}`);
     }finally{await t.close();}
   });
@@ -59,7 +59,7 @@ for(const game of ['TGame_single','TGame_double']){
       await t.ready();await t.advance(5000);await t.resize({width:320,height:400});await t.advance(20000);
       await t.resize({width:900,height:620});await t.advance(5000);await t.page.getByRole('button',{name:'繼續',exact:true}).click();
       await t.advance(1000);await t.answer();
-      const samples=await t.page.evaluate(g=>(g==='TGame_single'?[state]:[players.p1,players.p2]).map(p=>p.reactionSamples[0]),game);
+      const samples=await t.page.evaluate(g=>(g==='single'?[state]:[players.p1,players.p2]).map(p=>p.reactionSamples[0]),game);
       assert.ok(samples.every(ms=>ms>=5900&&ms<=6200),`有效反應時間應約 6000 ms：${samples}`);
     }finally{await t.close();}
   });
@@ -74,7 +74,7 @@ for(const game of ['TGame_single','TGame_double']){
   });
 }
 // #188：雙人和單人一樣，每關一開始就倒數。開局就太窄時停在 60 秒，按「繼續」後照常倒數，不用等誰先按鍵。
-for(const game of ['TGame_single','TGame_double']){
+for(const game of ['single','double']){
   test(`viewport ${game} 開局就太窄時倒數停在 60 秒，繼續後不按鍵也照常倒數`, async ({ gamePage }) => {
     const t=await gamePage(game,{width:500,height:400});try{
       await t.ready();assert.equal((await t.snapshot()).paused,true);await t.advance(20000);assert.equal((await t.snapshot()).remaining,60);

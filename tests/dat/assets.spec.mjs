@@ -1,4 +1,4 @@
-/* global saveGameDataToBackend, startGame, updateAnimalImage -- DAT_single.js 的頂層函式，在 page.evaluate 裡讀 */
+/* global saveGameDataToBackend, startGame, updateAnimalImage -- DAT/single.js 的頂層函式，在 page.evaluate 裡讀 */
 import assert from 'node:assert/strict';
 import { test, ASSET_HOST as assetHost, PLAYER1, PLAYER2 } from './helpers.mjs';
 

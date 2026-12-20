@@ -99,7 +99,7 @@ test.describe('確定離開後的存檔與暫停', () => {
         // 存檔逾時 10 秒；用的是原生計時器，遊戲暫停時照樣會到
         await session.page.clock.runFor(2000);
         await session.page.locator('#checkpoint-save-status').filter({ hasText: '存檔結果未確認' }).waitFor();
-        assert.ok(session.page.url().includes(`DAT_${game}.html`), '結果不明時留在遊戲頁');
+        assert.ok(session.page.url().includes(`DAT/${game}.html`), '結果不明時留在遊戲頁');
         assert.equal(await session.page.evaluate(() => window.WebGameRuntime.paused), false, '留在頁面時遊戲恢復');
         await session.driver.playQuestion('correct', 'correct');
         assert.equal(session.sessionPosts.length, players * 2, '不自動重送檢查點');
@@ -159,7 +159,7 @@ test.describe('確定離開後的存檔與暫停', () => {
         await leave();
         await session.page.locator('#checkpoint-save-status').filter({ hasText: '成績儲存失敗' }).waitFor();
         assert.equal(session.sessionPosts.length, players * 3);
-        assert.ok(session.page.url().includes(`DAT_${game}.html`), '重送失敗留在遊戲頁');
+        assert.ok(session.page.url().includes(`DAT/${game}.html`), '重送失敗留在遊戲頁');
         assert.equal(await session.page.evaluate(() => window.WebGameRuntime.paused), false, '重送失敗後遊戲恢復');
         await session.driver.playQuestion('correct', 'correct');
 
@@ -192,7 +192,7 @@ test.describe('確定離開後的存檔與暫停', () => {
       try {
         await confirmLeaveAtStage4(session, game);
         await session.page.locator('#checkpoint-retry-save').waitFor({ state: 'visible' });
-        assert.ok(session.page.url().includes(`DAT_${game}.html`), '存檔失敗留在遊戲頁');
+        assert.ok(session.page.url().includes(`DAT/${game}.html`), '存檔失敗留在遊戲頁');
         assert.equal(await session.page.evaluate(() => window.WebGameRuntime.paused), false, '存檔失敗後遊戲恢復');
         assert.equal(await session.page.locator('#leave-btn').isEnabled(), true);
         await session.driver.playQuestion('correct', 'correct');

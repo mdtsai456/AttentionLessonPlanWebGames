@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { expect } from '@playwright/test';
 import { test } from './helpers.mjs';
-for(const game of ['TGame_single','TGame_double']){
+for(const game of ['single','double']){
   test(`images ${game} 下載完成但解碼逾時仍須轉文字卡`, async ({ gamePage }) => {
     const t=await gamePage(game);try{
       await t.ready();await t.page.evaluate(()=>{

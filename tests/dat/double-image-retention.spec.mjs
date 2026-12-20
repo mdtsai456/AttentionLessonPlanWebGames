@@ -5,7 +5,7 @@ import { test } from './helpers.mjs';
 test.describe('雙人升級圖片失敗仍保留已顯示的貓', () => {
   let catPng;
   test.beforeAll(async () => {
-    catPng = await readFile(new URL('../../DAT_double/assets/animals/cat.png', import.meta.url));
+    catPng = await readFile(new URL('../../DAT/assets/animals/cat.png', import.meta.url));
   });
 
   for (const failure of ['404', 'timeout']) {

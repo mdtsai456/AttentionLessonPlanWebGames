@@ -3,10 +3,10 @@
 /* global DEFAULT_STAGE_RULES, levelItemIds, makeQuestion, session, stageRules, state -- TGame 頁面的頂層變數與函式，在 page.evaluate 裡讀 */
 import assert from 'node:assert/strict';
 import { test, until } from './helpers.mjs';
-for(const game of ['TGame_single','TGame_double']){
-  const lobby=game==='TGame_single'?'#btn-lobby':'#mid-lobby';
-  const next=game==='TGame_single'?'#btn-next-stage':'#mid-continue';
-  const saveCount=game==='TGame_single'?1:2;
+for(const game of ['single','double']){
+  const lobby=game==='single'?'#btn-lobby':'#mid-lobby';
+  const next=game==='single'?'#btn-next-stage':'#mid-continue';
+  const saveCount=game==='single'?1:2;
   // 離開先在頁面內確認（shared/leave-confirm.js），不再跳瀏覽器的離開詢問。
   const confirmBox=t=>t.page.getByRole('dialog',{name:'確定要離開嗎？'});
   const stay=t=>confirmBox(t).getByRole('button',{name:'繼續遊戲',exact:true});
@@ -20,7 +20,7 @@ for(const game of ['TGame_single','TGame_double']){
       await stay(t).click();await t.advance(200);
       assert.equal(await confirmBox(t).count(),0,'按繼續遊戲後確認框應關閉');
       assert.equal(t.saves.length,saveCount,'取消離開不得多送成績');
-      assert.ok(t.page.url().includes(`/${game}/`),'取消後應留在遊戲頁');
+      assert.ok(t.page.url().includes(`/TGame/${game}.html`),'取消後應留在遊戲頁');
       assert.equal(await t.page.locator('#leave-btn').isEnabled(),true,'取消後「離開」應可再按');
       await playToEnd(t);await until(t,()=>t.saves.length===2*saveCount,'六關結束應存檔');await t.advance(200);
       assert.deepEqual(stages(t),[...Array(saveCount).fill(3),...Array(saveCount).fill(6)],'取消過的離開不得多留一筆第 3 關成績');
@@ -64,7 +64,7 @@ for(const game of ['TGame_single','TGame_double']){
       await leave.click();await confirmBox(t).waitFor({state:'visible',timeout:2000});
       await stay(t).click();await t.advance(200);
       assert.deepEqual(stages(t),Array(saveCount).fill(3),'只有中場先送的第 3 關，取消離開不得多送');
-      assert.ok(t.page.url().includes(`/${game}/`),'取消後應留在遊戲頁');
+      assert.ok(t.page.url().includes(`/TGame/${game}.html`),'取消後應留在遊戲頁');
       assert.ok(await pause.isVisible(),'取消後仍應停在暫停畫面');assert.equal((await t.snapshot()).paused,true);
       assert.equal(await leave.isEnabled(),true,'取消離開後「離開」不得卡在停用');
       await leave.click();await confirmBox(t).waitFor({state:'visible',timeout:2000});
@@ -87,7 +87,7 @@ for(const game of ['TGame_single','TGame_double']){
       for(let level=4;level<=5;level++){await t.answer();await t.advance(60100);await t.page.click('.shared-stage-clear-btn');await t.ready();}
       await t.answer();await t.advance(2600);
       const base=sent.length;assert.equal(base,saveCount,'中場應已自動送過第 3 關（卡住後逾時）');
-      const clock=()=>t.page.evaluate(g=>{const s=g==='TGame_single'?state:session;return {level:s.level,playing:s.playing,leftMs:s.levelDeadline-window.WebGameRuntime.now()};},game);
+      const clock=()=>t.page.evaluate(g=>{const s=g==='single'?state:session;return {level:s.level,playing:s.playing,leftMs:s.levelDeadline-window.WebGameRuntime.now()};},game);
       const before=await clock();const scores=(await t.snapshot()).players.map(p=>p.score);
       await t.page.click('#leave-btn');await confirmBox(t).waitFor({state:'visible',timeout:2000});await go(t).click();
       await until(t,()=>sent.length===base+saveCount,'離開時應重送第 3 關檢查點');
@@ -199,7 +199,7 @@ for(const game of ['TGame_single','TGame_double']){
       await t.page.click('#leave-btn');await confirmBox(t).waitFor({state:'visible',timeout:2000});await go(t).click();
       const box=t.page.getByRole('alertdialog',{name:'成績還沒存好'});
       await box.waitFor({state:'visible',timeout:5000});
-      assert.ok(t.page.url().includes(`/${game}/`),'存檔失敗時應留在遊戲頁');
+      assert.ok(t.page.url().includes(`/TGame/${game}.html`),'存檔失敗時應留在遊戲頁');
       assert.equal(t.saves.length,0,'還沒有存好的成績');
       assert.equal(await t.page.evaluate(()=>window.WebGameRuntime.paused),true,'提示開著時遊戲維持暫停');
       // 再試一次仍失敗：提示留著。
@@ -227,7 +227,7 @@ for(const game of ['TGame_single','TGame_double']){
       await t.page.click(lobby);await t.advance(5000);
       const box=t.page.getByRole('alertdialog',{name:'成績還沒存好'});
       assert.equal(await box.isVisible(),false,'10 秒內還在等後端');
-      assert.ok(t.page.url().includes(`/${game}/`));
+      assert.ok(t.page.url().includes(`/TGame/${game}.html`));
       await t.advance(5200);await box.waitFor({state:'visible',timeout:5000});
       await Promise.all([t.page.waitForURL('**/Select/index.html',{timeout:5000}),box.getByRole('button',{name:'先離開，之後補送',exact:true}).click()]);
       assert.equal(t.saves.length,0,'放棄時沒有存到成績');

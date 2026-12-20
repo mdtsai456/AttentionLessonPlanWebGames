@@ -48,27 +48,27 @@ async function gamePage(browser, origin, game, { stall = false, width = 1440, he
   // 報表要在上面的攔截之後註冊才會先處理（route.continue() 不會再交給先註冊的 route）。
   if (report) await mockReport(context, report);
   // 學生編號由 /auth/me 給（#186），遊戲一定會查報表；沒給 report 時假後端回空的，從第 1 關開始。
-  await storeSession(page, game === 'TGame_double' ? DOUBLE : STUDENT);
+  await storeSession(page, game === 'double' ? DOUBLE : STUDENT);
   await page.addInitScript(() => {
     let seed=12345;Math.random=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
   });
   // 安裝後假時鐘會跟著真實時間走，偶爾已超過 Node 端的 new Date()；暫停點往後留 1 秒，避免「Cannot fast-forward to the past」。
   await page.clock.install();await page.clock.pauseAt(new Date(Date.now() + 1000));
-  await page.goto(`${origin}/${game}/index.html`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${origin}/TGame/${game}.html`, { waitUntil: 'domcontentloaded' });
   // 先完成登入與遊戲腳本載入，再快轉假時鐘，避免誤觸驗證的五秒逾時。
-  await page.waitForFunction(g => window.WebGameAuth?.active && (g === 'TGame_single'
+  await page.waitForFunction(g => window.WebGameAuth?.active && (g === 'single'
     ? typeof state !== 'undefined' : typeof players !== 'undefined'), game);
   const snapshot = () => page.evaluate(g => {
-    const s = g === 'TGame_single' ? state : session;const ps=g==='TGame_single'?[state]:[players.p1,players.p2];
-    return { level:s.level,playing:s.playing,paused:!!s.paused,remaining:g==='TGame_single'?s.remaining:Math.max(0,Math.ceil(((s.paused?s.pausedRemainingMs:s.levelDeadline-Date.now()))/1000)),players:ps.map(p=>({busy:p.busy,seq:p.questionSeq,score:p.score,answers:p.answers.map(a=>({...a}))})) };
+    const s = g === 'single' ? state : session;const ps=g==='single'?[state]:[players.p1,players.p2];
+    return { level:s.level,playing:s.playing,paused:!!s.paused,remaining:g==='single'?s.remaining:Math.max(0,Math.ceil(((s.paused?s.pausedRemainingMs:s.levelDeadline-Date.now()))/1000)),players:ps.map(p=>({busy:p.busy,seq:p.questionSeq,score:p.score,answers:p.answers.map(a=>({...a}))})) };
   }, game);
   const advance = async ms => { await page.clock.runFor(ms);await new Promise(r=>setTimeout(r,20)); };
   const ready = async () => {
     for(let i=0;i<100;i++){
       const yes=await page.evaluate(g=>{
-        const s=g==='TGame_single'?(typeof state==='undefined'?null:state):(typeof session==='undefined'?null:session);
+        const s=g==='single'?(typeof state==='undefined'?null:state):(typeof session==='undefined'?null:session);
         if(!s)return false;
-        const ps=g==='TGame_single'?[state]:[players.p1,players.p2];
+        const ps=g==='single'?[state]:[players.p1,players.p2];
         return s.playing&&ps.every(p=>p.ready)&&[...document.querySelectorAll('.item')].every(i=>i.getAttribute('src')&&i.complete&&i.naturalWidth);
       },game);
       if(yes)return;await advance(100);
@@ -76,7 +76,7 @@ async function gamePage(browser, origin, game, { stall = false, width = 1440, he
     throw new Error(`題目未完成準備 ${page.url()} ${errors.join(' | ')}`);
   };
   const answer = async ({ repeat=false }={}) => {
-    const keys = await page.evaluate(g=>g==='TGame_single'?[state.currentQuestion.correct==='left'?'a':'d']:[players.p1.currentQuestion.correct==='left'?'a':'d',players.p2.currentQuestion.correct==='left'?'ArrowLeft':'ArrowRight'],game);
+    const keys = await page.evaluate(g=>g==='single'?[state.currentQuestion.correct==='left'?'a':'d']:[players.p1.currentQuestion.correct==='left'?'a':'d',players.p2.currentQuestion.correct==='left'?'ArrowLeft':'ArrowRight'],game);
     await page.evaluate(({keys,repeat})=>keys.forEach(key=>document.dispatchEvent(new KeyboardEvent('keydown',{key,code:key==='a'?'KeyA':key==='d'?'KeyD':key,repeat,bubbles:true}))),{keys,repeat});
   };
   const resize=async(size)=>{await page.setViewportSize(size);await page.evaluate(()=>window.dispatchEvent(new Event('resize')));};

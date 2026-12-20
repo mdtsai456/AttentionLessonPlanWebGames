@@ -21,9 +21,9 @@ const browser = await chromium.launch();
 const result = { flows: [], sessions: [] };
 const games = [
   ['DCCS', '賽道攔截', 'DCCS/single.html', 'DCCS/double.html'],
-  ['DAT', '動物追擊令', 'DAT_single/DAT_single.html', 'DAT_double/DAT_double.html'],
+  ['DAT', '動物追擊令', 'DAT/single.html', 'DAT/double.html'],
   ['EFT', '漂浮泡泡', 'EFT/single.html', 'EFT/double.html'],
-  ['TGame', '勇闖迷宮', 'TGame_single/index.html', 'TGame_double/index.html'],
+  ['TGame', '勇闖迷宮', 'TGame/single.html', 'TGame/double.html'],
   ['IM', '指令出擊', 'IM/single.html', null],
 ];
 async function ready(page) {
@@ -99,7 +99,7 @@ try {
         // 存檔器在兩位玩家都進正式模式後才建立；用頁面實際載入的 main.js 網址，
         // 網址不同會另外載入一份從未開局的 players。
         await page.waitForFunction(() => document.querySelectorAll('[data-ui="field"][data-mode="game"]').length === 2);
-        await page.evaluate(async () => { const { players } = await import(document.querySelector('script[type="module"][src*="js/main.js"]').src); await Promise.all(players.map((player) => player.saveRun(3))); });
+        await page.evaluate(async () => { const { players } = await import(document.querySelector('script[type="module"][src="double.js"]').src); await Promise.all(players.map((player) => player.saveRun(3))); });
       } else if (id === 'EFT') {
         // 泡泡出現代表 startSession() 已換好 pairId 並開局。用頁面實際載入的模組網址，
         // 才不會另外載入一份從未開局的 players。

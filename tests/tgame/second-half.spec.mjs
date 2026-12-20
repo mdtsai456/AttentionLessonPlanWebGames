@@ -7,21 +7,21 @@ import { test, until, UUID_V4, firstHalfRecord, PLAYER1, PLAYER2 } from './helpe
   // 第 1 位玩家登入的課次是 3，雙人第 2 位是 1：紀錄要記在各自的課次。
   const P1 = PLAYER1.key, P2 = PLAYER2.key;
   const firstHalf = (mode, key = P1) => firstHalfRecord('TGame', { mode, day: key === P1 ? PLAYER1.day : PLAYER2.day });
-  const reportOf = game => game === 'TGame_single'
+  const reportOf = game => game === 'single'
     ? { [P1]: [firstHalf('single')] }
     : { [P1]: [firstHalf('double')], [P2]: [firstHalf('double', P2)] };
   const stat = (save, name) => save.data.stats.find(x => x.apiname === name).value;
   const confirmBox = t => t.page.getByRole('dialog', { name: '確定要離開嗎？' });
   const playSecondHalf = async t => { for (let level = 4; level <= 6; level++) { await t.answer(); await t.advance(60100); if (level < 6) { await t.page.click('.shared-stage-clear-btn'); await t.ready(); } } };
-  for (const game of ['TGame_single', 'TGame_double']) {
-    const saveCount = game === 'TGame_single' ? 1 : 2;
+  for (const game of ['single', 'double']) {
+    const saveCount = game === 'single' ? 1 : 2;
     test(`second-half ${game} 前半已完成：直接從第 4 關開始，沒有中場畫面`, async ({ gamePage }) => {
       const t = await gamePage(game, { report: reportOf(game) }); try {
         await t.ready(); const s = await t.snapshot();
         assert.equal(s.level, 4); assert.ok(s.players.every(p => p.score === 0 && p.answers.length === 0));
         const hud = await t.page.evaluate(() => document.body.innerText);
         assert.match(hud, /4 \/ 6/, '關卡顯示第 4 關');
-        assert.equal(await t.page.locator(game === 'TGame_single' ? '#stage-clear-modal' : '#mid-break').isHidden(), true);
+        assert.equal(await t.page.locator(game === 'single' ? '#stage-clear-modal' : '#mid-break').isHidden(), true);
         assert.deepEqual(t.saves, [], '進場不得送任何成績');
       } finally { await t.close(); }
     });
@@ -39,7 +39,7 @@ import { test, until, UUID_V4, firstHalfRecord, PLAYER1, PLAYER2 } from './helpe
           assert.ok(duration >= 180000 && duration < 190000, `duration 只算後半約 180 秒：${duration}`);
         }
         assert.match(t.saves[0].data.submissionId, UUID_V4);
-        if (game === 'TGame_double') assert.equal(t.saves[0].data.pairId, t.saves[1].data.pairId);
+        if (game === 'double') assert.equal(t.saves[0].data.pairId, t.saves[1].data.pairId);
         // 再玩一次是新的一局，從第 1 關開始
         await t.page.click('#replay-btn'); await t.ready(); const s = await t.snapshot();
         assert.equal(s.level, 1); assert.ok(s.players.every(p => p.score === 0 && p.answers.length === 0));
@@ -72,7 +72,7 @@ import { test, until, UUID_V4, firstHalfRecord, PLAYER1, PLAYER2 } from './helpe
       } finally { await t.close(); }
     });
     test(`second-half ${game} 報表沒有前半或已有 stage 6：從第 1 關開始`, async ({ gamePage }) => {
-      const done = firstHalfRecord('TGame', { mode: game === 'TGame_single' ? 'single' : 'double', day: PLAYER1.day, stats: { stage: 6 } });
+      const done = firstHalfRecord('TGame', { mode: game === 'single' ? 'single' : 'double', day: PLAYER1.day, stats: { stage: 6 } });
       for (const report of [{}, { [P1]: [firstHalf(done.mode), done], [P2]: [firstHalf(done.mode, P2)] }]) {
         const t = await gamePage(game, { report }); try {
           await t.ready(); assert.equal((await t.snapshot()).level, 1);
@@ -80,8 +80,8 @@ import { test, until, UUID_V4, firstHalfRecord, PLAYER1, PLAYER2 } from './helpe
       }
     });
   }
-  test('second-half TGame_double 只有一位完成前半：從第 1 關開始', async ({ gamePage }) => {
-    const t = await gamePage('TGame_double', { report: { [P1]: [firstHalf('double')] } }); try {
+  test('second-half double 只有一位完成前半：從第 1 關開始', async ({ gamePage }) => {
+    const t = await gamePage('double', { report: { [P1]: [firstHalf('double')] } }); try {
       await t.ready(); assert.equal((await t.snapshot()).level, 1);
     } finally { await t.close(); }
   });

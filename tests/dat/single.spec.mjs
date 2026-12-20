@@ -1,5 +1,5 @@
 // 動物追擊令 單人版 E2E
-/* global consecutiveCorrect, currentAssetIndex, index, phase, score, timedOut -- DAT_single.js 的頂層變數，在 page.evaluate 裡讀 */
+/* global consecutiveCorrect, currentAssetIndex, index, phase, score, timedOut -- DAT/single.js 的頂層變數，在 page.evaluate 裡讀 */
 import assert from 'node:assert/strict';
 import { test } from './helpers.mjs';
 import { AnimalModel, expectNoErrors } from './animal-model.mjs';

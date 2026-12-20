@@ -4,7 +4,7 @@
 // 攔截：學生素材（有給 assetFiles 時）回傳指定清單，素材服務的圖片回測試圖，其他外部請求（例如 Google Fonts）回空內容；
 // 成績請求都記下來（sessionPosts），測試可用 routeOverride 改回應，沒改的交給假後端驗票。
 // 在頁面注入觀測函式，記錄回饋文字、動物圖片、data-result 與準心的瞄準狀態。
-/* global questions, index -- DAT_single.js 的頂層變數，在 page.evaluate 裡讀 */
+/* global questions, index -- DAT/single.js 的頂層變數，在 page.evaluate 裡讀 */
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -184,7 +184,7 @@ async function openGame(browser, origin, { game, mode = 'game', assetFiles = nul
     if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
   });
 
-  const placeholderPng = await readFile(path.join(SITE_ROOT, 'DAT_double/assets/animals/rabbit.png'));
+  const placeholderPng = await readFile(path.join(SITE_ROOT, 'DAT/assets/animals/rabbit.png'));
   // 假時鐘起點。登入到期時間以假後端回的 expiresIn（剩餘秒數）計算，不受這個日期影響。
   const start = new Date('2026-10-04T09:00:00+08:00').getTime();
   await context.route('**/*', async (route) => {
@@ -236,7 +236,7 @@ async function openGame(browser, origin, { game, mode = 'game', assetFiles = nul
   }
   await page.addInitScript(installProbes, { frameMs: FRAME_MS, realAim, realClock, randomValue });
   await storeSession(page, game === 'double' ? DOUBLE : STUDENT);
-  const file = game === 'double' ? 'DAT_double/DAT_double.html' : 'DAT_single/DAT_single.html';
+  const file = game === 'double' ? 'DAT/double.html' : 'DAT/single.html';
   await page.goto(`${origin}/${file}?mode=${mode}`, { waitUntil: 'domcontentloaded' });
 
   const players = game === 'double' ? [0, 1] : [0];

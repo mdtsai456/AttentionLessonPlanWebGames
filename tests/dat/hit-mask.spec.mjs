@@ -1,7 +1,7 @@
 // 命中判定遮罩要符合目前顯示的動物圖，不可永遠用兔子形狀（#23）
 // 測試自行用 canvas 讀 bird.png 透明度，找出「兔子遮罩有、鳥是透明」與「鳥不透明、兔子遮罩沒有」的點，
 // 且兩點都在中央圓形判定區之外，只取決於遮罩。
-/* global aim, isOnAnimal -- DAT_single.js 的頂層變數與函式，在 page.evaluate 裡讀 */
+/* global aim, isOnAnimal -- DAT/single.js 的頂層變數與函式，在 page.evaluate 裡讀 */
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test, ASSET_HOST } from './helpers.mjs';
@@ -52,7 +52,7 @@ test.describe('命中遮罩跟著目前的動物圖', () => {
   // 另一個連接埠的假後端：和遊戲頁不同來源。
   test.beforeAll(async () => {
     noCorsServer = await startFakeBackend();
-    birdPng = await readFile(new URL('../../DAT_single/assets/animals/bird.png', import.meta.url));
+    birdPng = await readFile(new URL('../../DAT/assets/animals/bird.png', import.meta.url));
   });
   test.afterAll(async () => { await noCorsServer?.close(); });
 
@@ -86,7 +86,7 @@ test.describe('命中遮罩跟著目前的動物圖', () => {
       const session = await openGame({ game, realAim: true, routeOverride });
       const imageSelector = game === 'single' ? '#animal-image' : '.player-1 [data-ui="animal-image"]';
       try {
-        const points = await findPoints(session.page, `/DAT_${game}/assets/animals/bird.png`);
+        const points = await findPoints(session.page, '/DAT/assets/animals/bird.png');
         assert.ok(points.rabbitOnly, '找得到兔子遮罩有、鳥透明的檢查點');
         assert.ok(points.birdOnly, '找得到鳥不透明、兔子遮罩沒有的檢查點');
 
@@ -125,7 +125,7 @@ test.describe('命中遮罩跟著目前的動物圖', () => {
         assert.equal(await hitAt(center), true);
 
         // 沒有 CORS 標頭的跨來源圖：仍要顯示（不可退回備援圖），命中只用中央圓
-        const noCorsBird = `${noCorsServer.origin}/DAT_${game}/assets/animals/bird.png`;
+        const noCorsBird = `${noCorsServer.origin}/DAT/assets/animals/bird.png`;
         assert.equal(await setImage(session.page, imageSelector, noCorsBird), noCorsBird, '沒有 CORS 的圖片仍顯示原圖');
         assert.equal(await hitAt(points.rabbitOnly), false, '讀不到透明度的上傳圖不可退回兔子遮罩');
         assert.equal(await hitAt(points.birdOnly), false, '讀不到透明度時只用中央圓');

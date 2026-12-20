@@ -86,7 +86,7 @@ for (const loggedOut of [true, false]) {
   });
 }
 
-for (const path of ['Select/index.html', DCCS_PAGE, 'DAT_double/DAT_double.html', 'Teacher_platform/index.html']) {
+for (const path of ['Select/index.html', DCCS_PAGE, 'DAT/double.html', 'Teacher_platform/index.html']) {
   test(`${path} bfcache 後端撤銷 token 時回 Home`, async ({ page, request }) => {
     const { DOUBLE, TEACHER } = await import('./helpers.mjs');
     const shows = await trackPageshow(page);
@@ -107,7 +107,7 @@ for (const path of ['Select/index.html', DCCS_PAGE, 'DAT_double/DAT_double.html'
 test('bfcache 等待後端驗證時凍結輸入、計時與成績，成功後保留狀態', async ({ page }) => {
   const shows = await trackPageshow(page);
   await loginAs(page, withLogin(STUDENT, 0, { token: 'delayed' }));
-  await page.goto('DAT_single/DAT_single.html');
+  await page.goto('DAT/single.html');
   await expect.poll(() => page.evaluate(() => !!window.WebGameRuntime && !!window.WebGameApi)).toBe(true);
   await page.evaluate(() => {
     window.authProbe = { count: 0, input: 0, time: 0, clicks: 0 };
@@ -120,7 +120,7 @@ test('bfcache 等待後端驗證時凍結輸入、計時與成績，成功後保
   await page.goto('Home/index.html');
   await page.waitForTimeout(300);
   await page.goBack({ waitUntil: 'commit' });
-  await expect.poll(() => shows).toContainEqual({ path: '/DAT_single/DAT_single.html', persisted: true });
+  await expect.poll(() => shows).toContainEqual({ path: '/DAT/single.html', persisted: true });
   expect(await page.evaluate(() => document.documentElement.style.visibility)).toBe('hidden');
   const frozen = await page.evaluate(() => ({ ...authProbe }));
   await page.keyboard.press('ArrowRight');
@@ -147,12 +147,12 @@ test('bfcache 等待後端驗證時凍結輸入、計時與成績，成功後保
 test('功能腳本還沒載完就離開、從 bfcache 回來：重新驗證完成前，前一次載入不會讓遊戲繼續跑', async ({ page }) => {
   let releaseScript;
   const scriptGate = new Promise((resolve) => { releaseScript = resolve; });
-  await page.route('**/TGame_single/app.js', async (route) => { await scriptGate; await route.continue(); });
+  await page.route('**/TGame/single.js', async (route) => { await scriptGate; await route.continue(); });
   const auth = { hold: false, held: [] };
   await page.route('**/api/auth/me', (route) => (auth.hold ? auth.held.push(route) : route.fallback()));
   await loginAs(page, STUDENT);
   // 攔著的腳本會延後 load 事件，只等 DOM。
-  await page.goto('TGame_single/index.html', { waitUntil: 'domcontentloaded' });
+  await page.goto('TGame/single.html', { waitUntil: 'domcontentloaded' });
   // 最後一支 app.js 已經插入，被攔著還沒載完。
   await expect.poll(() => page.evaluate(() => !!window.WebGameRuntime
     && !document.querySelector('script[type="application/x-webgame-script"]'))).toBe(true);
