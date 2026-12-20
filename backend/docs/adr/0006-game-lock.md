@@ -52,3 +52,11 @@ QA 回報：同一帳號可以同時在兩個分頁各自進入同一款遊戲�
 API、所有遊戲都要掛上心跳模組。實際測試需要同時開兩個分頁操作；本機沒有
 可連線的 MariaDB 測試環境時，後端整合測試只能略過，見
 `backend/tests/test_game_lock.py` 與 PR 說明。
+
+## 補記（2026-12-20）
+
+- 「部署」段說新開的資料庫要執行 `database-schema.md` 裡的 SQL。那段 SQL 已拿掉：`game_lock` 的定義只在
+  [`backend/schema.sql`](../../schema.sql)，新開的資料庫照它建表就有（#194）。
+- 學生登入時清掉舊鎖（`writes.py` 的 `_take_over`）原本容忍「`game_lock` 表不存在」（errno 1146），
+  讓還沒建表的庫照常登入。兩個庫早已建表，#194 拿掉了這個容忍：表不存在時學生登入會失敗，不會悄悄略過。
+  庫裡有沒有這張表，用 `schema_diff.py` 查。
