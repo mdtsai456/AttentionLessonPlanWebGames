@@ -39,7 +39,6 @@ export async function loginAs(page, session) {
   for (const key of ['token', 'student1_token', 'student2_token']) {
     if (session[key]) session[key] += '.' + unique;
   }
-  await page.addInitScript(() => { window.API_BASE_URL = location.origin + '/api'; });
   await page.addInitScript(trackPageScripts);
   await page.goto("Home/index.html");
   await page.evaluate((values) => {

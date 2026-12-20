@@ -4,27 +4,19 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { SITE_ROOT } from '../site.mjs';
 
-function resolve(location, override) {
-  const window = { location, API_BASE_URL: override };
+function resolve(location) {
+  const window = { location };
   vm.runInNewContext(fs.readFileSync(`${SITE_ROOT}/shared/api-base.js`, 'utf8'), { window });
   return window.resolveApiBase();
 }
-
-test('有 API_BASE_URL 就用它，並去掉結尾斜線，避免送到 //sessions', () => {
-  assert.equal(resolve({ pathname: '/Select/index.html', hostname: 'example.test' }, 'https://override.test/api///'), 'https://override.test/api');
-});
 
 test('/app/ 底下用同一個 origin 的 /api', () => {
   assert.equal(resolve({ pathname: '/app/Select/index.html', hostname: 'host.test', origin: 'https://host.test' }), 'https://host.test/api');
 });
 
-test('localhost 與 127.0.0.1 打到同一台機器的 5001', () => {
-  assert.equal(resolve({ pathname: '/Select/index.html', hostname: 'localhost', protocol: 'http:' }), 'http://localhost:5001/api');
-  assert.equal(resolve({ pathname: '/Select/index.html', hostname: '127.0.0.1', protocol: 'http:' }), 'http://127.0.0.1:5001/api');
-});
-
-test('其他網址用同一個 origin 的 /api，不寫死任何後端網域', () => {
-  assert.equal(resolve({ pathname: '/Home/index.html', hostname: 'games.test', origin: 'https://games.test' }), 'https://games.test/api');
+test('本機也打同一個 origin，不再轉到 5001（#198）', () => {
+  assert.equal(resolve({ pathname: '/app/Select/index.html', hostname: '127.0.0.1', origin: 'http://127.0.0.1:5001' }), 'http://127.0.0.1:5001/api');
+  assert.equal(resolve({ pathname: '/Select/index.html', hostname: 'localhost', origin: 'http://localhost:18931' }), 'http://localhost:18931/api');
 });
 
 test('後端位址只在 api-base.js 判斷，其他檔案不再各寫一份', () => {
