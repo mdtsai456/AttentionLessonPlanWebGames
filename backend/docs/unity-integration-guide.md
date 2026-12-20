@@ -110,8 +110,15 @@ Content-Type: application/json
 > | `_aimRatio` | 0～1 | `400` |
 > | `_focusMs` | 毫秒，不小於 0 | `400`；超過 2 小時 `422` |
 >
-> 值是 `null` 或空字串時當成沒帶。你多送的其他遊戲專屬欄位（如 `DAT_avgReactionTime`、`EFT_wrongDirectionCount`…）
-> 中介平台會**收下但不寫入資料庫**。如果研究需要保留這些細項，請告訴後端負責人，那是另一個工作項目。
+> 值是 `null` 或空字串時當成沒帶。
+>
+> **DCCS 細項**（選填，2026-12-20 起存進資料庫）：`DCCS_frameCorrectCount`、`DCCS_frameWrongCount`、
+> `DCCS_categoryCorrectCount`、`DCCS_categoryWrongCount`、`DCCS_modelCorrectCount`、`DCCS_modelWrongCount`
+> 是外框、類別、型號三種規則各自答對與答錯的閥數，要是不小於 0 的整數；`DCCS_levelsPlayed` 是玩過的關卡，
+> 1～6 的數字陣列或逗號分隔字串（例如 `"1,2,3"`）。有帶就要合格，不合格回 `400`。
+>
+> 你多送的其他欄位（如 `EFT_wrongDirectionCount`）中介平台會**收下但不寫入資料庫**。如果研究需要保留這些細項，
+> 請告訴後端負責人，那是另一個工作項目。
 >
 > `data.assets` 是網頁版 DAT／EFT 用的選填欄位（這一局顯示過的素材圖），Unity 不用帶；格式不對只存 NULL，成績照收。
 
