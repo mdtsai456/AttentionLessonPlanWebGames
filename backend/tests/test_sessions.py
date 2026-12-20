@@ -536,10 +536,11 @@ def test_post_session_writes_session_retrievable_by_existing_api(
     # 成績由登入學生寫入，再登入同場域老師查詢。
     _, headers = login_as_teacher(school="測試場域")
     get_response = client.get(
-        "/api/students/G1_S03/sessions", params={"school": "測試場域"}, headers=headers
+        "/api/students/G1_S03/report", params={"school": "測試場域"}, headers=headers
     )
     assert get_response.status_code == 200
-    assert get_response.json()["sessions"] == [
+    records = get_response.json()["records"]
+    assert [{k: v for k, v in r.items() if k != "stats"} for r in records] == [
         {
             "sessionId": session_id,
             "gameType": "DCCS",
@@ -549,6 +550,7 @@ def test_post_session_writes_session_retrievable_by_existing_api(
             "endTime": "2026-07-01 03:46:00",
         }
     ]
+    assert records[0]["stats"]["correctCount"] == 10
 
 
 # 前端逾時後重送同一筆成績時帶同一個 submissionId。後端用「學生身分 + submissionId」

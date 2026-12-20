@@ -27,8 +27,6 @@ from games import (
     parse_game_name,
 )
 from models import (
-    GameItem,
-    GameListResponse,
     SessionAcceptResponse,
     TicketRequest,
     TicketResponse,
@@ -432,17 +430,3 @@ def create_ticket(
         submission_id=submission_id,
         now=datetime.now(timezone.utc),
     ))
-
-
-@router.get("/api/games", response_model=GameListResponse)
-def list_games() -> GameListResponse:
-    """遊戲大廳使用的靜態遊戲清單。公開端點，不包含學生資料。
-
-    來源是 games.py 的遊戲清單。前端使用此清單，避免重複設定而與後端不同步。
-    """
-    return GameListResponse(
-        games=[
-            GameItem(gameType=name, doubleCapable=name in DOUBLE_CAPABLE_GAMES)
-            for name in sorted(KNOWN_GAME_NAMES)
-        ]
-    )
