@@ -217,47 +217,6 @@ def fetch_students(school: str | None = None, connection: Any = None) -> list[di
 # 參照資料：場域與老師名錄。
 
 
-def fetch_schools() -> list[dict[str, Any]]:
-    """場域清單，依 sort_order、再依 school 排序。"""
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                """
-                SELECT school, display_name, sort_order
-                FROM school
-                ORDER BY sort_order, school
-                """
-            )
-            return list(cursor.fetchall())
-
-
-def fetch_teachers(school: str) -> list[dict[str, Any]]:
-    """某場域的老師清單，依 teacher_id（建立順序）排序。"""
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                """
-                SELECT teacher_id, name
-                FROM teacher
-                WHERE school = %s
-                ORDER BY teacher_id
-                """,
-                [school],
-            )
-            return list(cursor.fetchall())
-
-
-def fetch_teacher(teacher_id: int) -> dict[str, Any] | None:
-    """查詢單一老師。查無資料時，回傳 None，由 router 轉為 404。"""
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "SELECT teacher_id, name, school FROM teacher WHERE teacher_id = %s",
-                [teacher_id],
-            )
-            return cursor.fetchone()
-
-
 # 帳號與密碼登入，見 docs/adr/0004-teacher-student-password-login.md。
 
 
@@ -337,8 +296,6 @@ def fetch_login_session(token: str) -> dict[str, Any] | None:
                 [token_digest(token)],
             )
             return cursor.fetchone()
-
-
 
 
 # 被退回的成績（#139，routers/rejected_scores.py）。

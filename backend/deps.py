@@ -102,7 +102,7 @@ def require_same_school(identity: Identity, school: str) -> None:
 def require_own_student_or_same_school_teacher(
     identity: Identity, grade: str, case_id: str, school: str
 ) -> None:
-    """/report 與 /sessions 共用的授權規則：
+    """/report 的授權規則：
 
     老師查詢時，學生的 school 須與老師的 school 相同。
     學生查詢時，grade／case_id／school 須與登入學生相同。
