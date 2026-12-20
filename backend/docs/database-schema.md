@@ -26,10 +26,7 @@ MariaDB。12 張表：3 張「參照 / 名冊」+ 1 張「登入憑證」+ 1 張
 
 ## ER 圖
 
-![ER 圖](database-schema.png)
-
-（上方 PNG 是 2026-09-09 畫的，只有當時的 9 張表：沒有 `login_session`、`game_lock`、`rejected_score`，
-也沒有之後加的欄位。現行結構以下方 mermaid 為準，在 GitHub 上會自動渲染。）
+GitHub 會把下方 mermaid 自動畫成圖。要圖片檔給廠商，見最下方「給你（或廠商）在 DBeaver 自己產 ER 圖」。
 
 ```mermaid
 erDiagram

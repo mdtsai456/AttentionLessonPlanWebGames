@@ -1,5 +1,5 @@
-// 大廳資料來自同源的 sessionStorage。currentDay 暫由歷史場次推導，
-// 後續應由後端統一提供，避免各遊戲計算結果不同（見 docs/dccs-lobby-handoff.md）。
+// 大廳資料來自同源的 sessionStorage。currentDay 平常是登入時填的「第幾天」；
+// 沒有這個值時才用 resolveCurrentDay 從歷史場次推導（見 DCCS_single/SPEC.md 4.13c）。
 
 const KEY_MODE = 'game_mode';
 

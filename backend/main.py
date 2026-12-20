@@ -5,33 +5,7 @@
     uv sync --group dev
     uv run uvicorn main:app --reload --host 127.0.0.1 --port 5001
 
-端點：
-    POST /api/sessions                              學生 token，雙人另需搭檔 token，帶成績開局票
-    POST /api/sessions/ticket                        學生 token，開局拿這一局的成績開局票
-    POST /api/sessions/rejections                    學生 token，回報這台電腦上被退回的成績
-    POST /api/auth/teacher/login
-    POST /api/auth/student/login
-    POST /api/auth/student/pair-login                雙人登入，兩位都通過才一起接手
-    POST /api/auth/logout
-    GET /api/auth/me                                 老師或學生 token
-    POST /api/auth/heartbeat                         老師或學生 token，延長登入
-    GET /api/schools                                需要老師 token
-    GET /api/schools/{school}/teachers               需要老師 token，只能查自己的場域
-    GET /api/me/students                             老師 token
-    POST /api/me/students/{studentKey}/unlock-login  老師 token，解除自己場域學生的登入鎖定
-    GET /api/me/rejected-scores                      老師 token，自己場域還沒處理的被退回成績
-    POST /api/me/rejected-scores/{id}/resolve        老師 token，標記已處理
-    GET /api/students?school=測試場域                  老師 token
-    GET /api/students/{studentKey}/sessions?school=…  需要 token
-    GET /api/students/{studentKey}/report?school=…    需要 token
-    GET /api/teachers/{teacherId}/students            老師本人 token
-    GET /api/games                                   公開的靜態遊戲清單
-    GET /api/attention/me                            學生 token，轉發手錶專心判定
-    GET /api/assets/me                               學生 token，向素材服務查本人素材
-    POST /api/game-lock/acquire|heartbeat|release    學生 token，同帳號同遊戲只能一個分頁
-    GET /api/analysis/{老師帳號}+{統編}/records       X-Analysis-Key 通關碼，整批匯出
-    POST /api/service/asset-login                    X-Asset-Service-Key 金鑰，素材平台核對老師帳號
-    GET /demo                                       轉至 /app/Teacher_platform/index.html
+端點清單見 docs/backend-reference.md 第 1 節「API 端點總覽」。
 
 前端位於專案根目錄，由本服務掛載在 /app 底下，和 /api/* 同一個網域。
 資料夾裡只送遊戲用的檔案類型；README、規格、tests/ 與本機腳本回 404（見 is_site_file）。
