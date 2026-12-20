@@ -11,7 +11,7 @@ async function guard({ storage = { ...student }, mode = 'single', role = 'studen
   const net = { offline, status: 0 };
   const document = {
     currentScript: { src: 'https://example.test/shared/require-student.js', dataset: { mode, role } },
-    documentElement: { style, inert: false }, readyState: 'complete',
+    documentElement: { style, inert: false, dataset: {} }, readyState: 'complete',
     querySelectorAll: () => [],
   };
   const sessionStorage = {
@@ -34,7 +34,7 @@ async function guard({ storage = { ...student }, mode = 'single', role = 'studen
 for (const [label, storage] of [['未登入', {}], ['缺角色', { ...student, user_role: '' }], ['缺 token', { ...student, token: '' }], ['老師', { ...student, user_role: 'teacher' }], ['缺模式', { ...student, game_mode: '' }]]) {
   test(`${label}拒絕啟動`, async () => { const result = await guard({ storage }); assert.equal(result.document.documentElement.inert, true); assert.match(result.replaced[0], /Home\/index.html/); assert.equal(result.requests.length, 0); });
 }
-test('真正學生驗證成功才解鎖', async () => { const result = await guard(); assert.equal(result.window.WebGameAuth.active, true); assert.deepEqual(result.requests, ['Bearer t1']); assert.equal(result.document.documentElement.inert, false); });
+test('真正學生驗證成功才解鎖', async () => { const result = await guard(); assert.equal(result.window.WebGameAuth.active, true); assert.deepEqual(result.requests, ['Bearer t1']); assert.equal(result.document.documentElement.inert, false); assert.equal(result.document.documentElement.dataset.gameMode, 'single'); });
 test('學生不能以 teacher 模式啟動選單', async () => { const result = await guard({ mode: 'select', storage: { ...student, game_mode: 'teacher' } }); assert.equal(result.requests.length, 0); assert.match(result.replaced[0], /Home/); });
 test('雙人缺搭檔 token 拒絕啟動', async () => { const result = await guard({ mode: 'double', storage: { ...student, game_mode: 'double', student1_token: 't1' } }); assert.match(result.replaced[0], /Home/); });
 test('後端角色不符清除本機登入', async () => { const result = await guard({ response: { ...body, role: 'teacher' } }); assert.equal(Object.keys(result.storage).length, 0); });

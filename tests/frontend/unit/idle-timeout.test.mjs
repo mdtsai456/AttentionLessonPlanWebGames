@@ -314,7 +314,7 @@ async function loadGuard({ responses }) {
   let reply = 0;
   const document = {
     currentScript: { src: 'https://example.test/shared/require-student.js', dataset: { mode: 'select', role: 'student' } },
-    documentElement: { style: {}, inert: false }, readyState: 'complete', querySelectorAll: () => [],
+    documentElement: { style: {}, inert: false, dataset: {} }, readyState: 'complete', querySelectorAll: () => [],
   };
   const sessionStorage = {
     getItem: (key) => storage[key] || null,

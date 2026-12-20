@@ -158,6 +158,8 @@
         global.location.replace(target.href); return;
       }
       authenticated = { signature, mode, tokens, bodies };
+      // 說明頁兩種模式共用，依這個屬性只顯示這個模式的操作說明（shared/tutorial.css）。
+      document.documentElement.dataset.gameMode = mode;
       global.WebGameAuth = {
         get active() { return !checking && !!authenticated && document.documentElement.style.visibility !== 'hidden'; },
         get session() { return authenticated; },

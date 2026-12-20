@@ -48,7 +48,7 @@ async function runGuard({ status = 200, offline = false, response = ME } = {}) {
   };
   const document = {
     currentScript: { src: 'https://example.test/shared/require-student.js', dataset: { role: 'student', mode: 'select' } },
-    documentElement: { style: {}, inert: false }, readyState: 'complete', querySelectorAll: () => [],
+    documentElement: { style: {}, inert: false, dataset: {} }, readyState: 'complete', querySelectorAll: () => [],
   };
   const fetch = async () => {
     if (offline) throw new Error('offline');
