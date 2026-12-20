@@ -37,9 +37,13 @@ function outbox({ stored = {}, storage = fakeStorage(stored), bodies = [ME], mod
   const same = (a, b) => a.grade === b.grade && a.caseId === b.caseId && a.school === b.school;
   const window = {
     localStorage: storage,
-    WebGameAuth: { active: true, session: { mode, bodies: bodies.map((body) => ({ role: 'student', ...body })), tokens: bodies.map((_, i) => `token-${i}`) } },
+    WebGameAuth: { active: true, session: { mode, bodies: bodies.map((body) => ({ role: 'student', ...body })), tokens: bodies.map((_, i) => `token-${i}`) }, invalidate() {} },
     WebGameApi: {
       SAVE_TIMEOUT_MS: 10000,
+      checkLogin(res) {
+        if (res.status === 401) window.WebGameAuth.invalidate();
+        return res;
+      },
       sessionPlayer(payload) {
         const data = payload && payload.data;
         if (!data) return -1;

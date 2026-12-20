@@ -129,9 +129,11 @@
     heartbeatInFlight = true;
     return callEach("/auth/heartbeat", "POST").then(function (bodies) {
       if (loggingOut || !isLoggedIn()) return;
-      // 401：登入已失效（例如已達 8 小時上限、或在別處登出），直接登出。
+      // 401：登入已失效（例如已達 8 小時上限、或在別處登出）。功能頁交給 require-student.js，
+      // 和其他 API 的 401 同一種處理；登入頁沒有它，直接登出。
       if (bodies.some(function (body) { return body.status === 401; })) {
-        expireSession(true);
+        if (global.WebGameAuth) global.WebGameAuth.invalidate();
+        else expireSession(true);
         return;
       }
       if (bodies.length && bodies.every(hasLifetime)) applyServerExpiry(bodies);

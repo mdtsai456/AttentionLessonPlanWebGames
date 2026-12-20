@@ -152,6 +152,7 @@
     return times.length ? Math.max(...times) : 0;
   }
 
+  /** 向後端登出這個 token，不等回應；離開頁面後照樣送出（keepalive）。 */
   function revoke(token) {
     if (typeof global.fetch !== "function" || typeof global.resolveApiBase !== "function") return;
     try {
@@ -307,6 +308,7 @@
     adopt,
     sharedTokens,
     forget,
+    revoke,
     /** 登入頁用：這個分頁還沒登入時，別的分頁登入成功就呼叫 callback。 */
     onSharedLogin(callback) {
       onSharedLogin = callback;

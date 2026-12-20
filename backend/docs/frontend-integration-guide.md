@@ -914,7 +914,8 @@ const url = `${BASE}/api/schools/${encodeURIComponent(school)}/teachers`;
 - `token` 是之後每支受保護 API 都要帶的東西，存在各分頁的 `sessionStorage`。另有一份副本在
   `localStorage`（`webgame_login`，`shared/login-share.js`），讓同一個瀏覽器的新分頁沿用登入：
   最後一個分頁關掉 30 秒後不再沿用；超過 3 分鐘沒有分頁回報時，下次載入頁面會刪除副本並向後端登出。
-- 收到 `401` → 清掉 `sessionStorage` 裡的登入狀態、導回 `Home/`（token 過期了）。
+- 收到 `401` → 向後端登出這組登入（雙人兩個 token）、清掉 `sessionStorage` 裡的登入狀態、導回 `Home/?auth=expired`（token 過期了）。
+  網頁版每支 API 都交給 `shared/require-student.js` 的 `WebGameAuth.invalidate()` 處理。
 - 「登出」＝呼叫 `POST /api/auth/logout`（best-effort，失敗也沒關係）＋清掉
   `sessionStorage`＋導回登入頁。
 - `Teacher_platform/` 不需要「選場域→選老師」兩層下拉——登入那一刻身份就確定了。

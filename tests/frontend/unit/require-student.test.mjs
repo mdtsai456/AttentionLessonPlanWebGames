@@ -24,11 +24,14 @@ async function guard({ storage = { ...student }, mode = 'single', role = 'studen
     addEventListener: (name, fn) => (listeners[name] ||= []).push(fn),
     setTimeout: (fn, ms) => { delays.push(ms); const timer = setTimeout(fn, ms); timer.unref(); return timer; }, clearTimeout,
   };
+  // 頁面上 login-share.js 比 require-student.js 早載入。
+  const revoked = [];
+  window.WebGameLogin = { forget() {}, revoke: (token) => revoked.push(token) };
   const fetch = async (url, options) => { urls.push(url); requests.push(options.headers.Authorization); if (net.offline) throw new Error('offline'); if (net.status) return { ok: false, status: net.status, json: async () => ({}) }; return { ok: status === 200, status, json: async () => response }; };
   vm.runInNewContext(API_BASE, { window });
   vm.runInNewContext(fs.readFileSync(`${SITE_ROOT}/shared/require-student.js`, 'utf8'), { window, document, sessionStorage, URL, Date: DateImpl, AbortController, fetch });
   await new Promise((resolve) => setImmediate(resolve));
-  return { net, window, document, replaced, requests, urls, storage, delays, async restore() { listeners.pageshow.forEach((fn) => fn({ persisted: true })); await new Promise((resolve) => setImmediate(resolve)); } };
+  return { net, window, document, replaced, requests, urls, storage, delays, revoked, async restore() { listeners.pageshow.forEach((fn) => fn({ persisted: true })); await new Promise((resolve) => setImmediate(resolve)); } };
 }
 for (const [label, storage] of [['未登入', {}], ['缺角色', { ...student, user_role: '' }], ['缺 token', { ...student, token: '' }], ['老師', { ...student, user_role: 'teacher' }], ['缺模式', { ...student, game_mode: '' }]]) {
   test(`${label}拒絕啟動`, async () => { const result = await guard({ storage }); assert.equal(result.document.documentElement.inert, true); assert.match(result.replaced[0], /Home\/index.html/); assert.equal(result.requests.length, 0); });
@@ -38,7 +41,7 @@ test('學生不能以 teacher 模式啟動選單', async () => { const result = 
 test('雙人缺搭檔 token 拒絕啟動', async () => { const result = await guard({ mode: 'double', storage: { ...student, game_mode: 'double', student1_token: 't1' } }); assert.match(result.replaced[0], /Home/); });
 test('後端角色不符清除本機登入', async () => { const result = await guard({ response: { ...body, role: 'teacher' } }); assert.equal(Object.keys(result.storage).length, 0); });
 test('學生欄位必須吻合後端身分', async () => { const result = await guard({ storage: { ...student, school: 'OTHER' } }); assert.match(result.replaced[0], /auth=expired/); });
-test('撤銷 token 清除本機登入', async () => { const result = await guard({ status: 401 }); assert.deepEqual(result.storage, {}); });
+test('撤銷 token 清除本機登入，並向後端登出', async () => { const result = await guard({ status: 401 }); assert.deepEqual(result.storage, {}); assert.match(result.replaced[0], /auth=expired/); assert.deepEqual(result.revoked, ['t1']); });
 test('斷線保留登入並提示重試', async () => { const result = await guard({ offline: true }); assert.match(result.replaced[0], /auth=retry/); assert.equal(result.storage.token, 't1'); });
 test('進錯模式回 Select', async () => { const result = await guard({ mode: 'double' }); assert.match(result.replaced[0], /Select\/index.html$/); });
 test('bfcache 已登出不恢復遊戲', async () => { const result = await guard(); Object.keys(result.storage).forEach((key) => delete result.storage[key]); await result.restore(); assert.match(result.replaced[0], /Home/); assert.equal(result.document.documentElement.inert, true); });

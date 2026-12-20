@@ -114,26 +114,27 @@
     return readLoginResponse(res, "管理者");
   }
 
-  async function authGet(path, token) {
-    const res = await fetch(`${global.resolveApiBase()}${path}`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
-    if (res.status === 401 && global.WebGameSession) {
-      global.WebGameSession.expireSession(true);
-    }
+  /**
+   * 帶登入 token 的請求都先經過這裡：後端回 401（登入已失效）就交給 WebGameAuth.invalidate()，
+   * 每支 API 都是同一種處理（向後端登出這組登入、回登入頁並提示「登入已失效」）。回傳原本的回應。
+   */
+  function checkLogin(res) {
+    if (res.status === 401) global.WebGameAuth.invalidate();
     return res;
   }
 
-  /** 帶登入 token 的 POST，沒有內容。401 的處理和 authGet 相同。 */
+  async function authGet(path, token) {
+    return checkLogin(await fetch(`${global.resolveApiBase()}${path}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    }));
+  }
+
+  /** 帶登入 token 的 POST，沒有內容。 */
   async function authPost(path, token) {
-    const res = await fetch(`${global.resolveApiBase()}${path}`, {
+    return checkLogin(await fetch(`${global.resolveApiBase()}${path}`, {
       method: "POST",
       headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
-    if (res.status === 401 && global.WebGameSession) {
-      global.WebGameSession.expireSession(true);
-    }
-    return res;
+    }));
   }
 
   async function logout(token) {
@@ -220,11 +221,10 @@
     });
     const request = (async () => {
       try {
-        const res = await fetch(`${global.resolveApiBase()}/assets/me`, {
+        const res = checkLogin(await fetch(`${global.resolveApiBase()}/assets/me`, {
           headers: { Authorization: `Bearer ${token}` },
           signal: controller.signal,
-        });
-        if (res.status === 401) auth.invalidate();
+        }));
         if (!res.ok) return unavailable;
         const body = await res.json();
         if (!body || typeof body !== "object" || body.available === false) return unavailable;
@@ -323,11 +323,9 @@
       // sentAt：送出當下的裝置時間，每次送出（含補送）重新填，不存進暫存的成績。
       // 後端用它和伺服器時間的差校正裝置時鐘不準造成的起訖時間偏差（#124）。
       // WebGameRuntime 沒有改 Date.now，遊戲暫停時這個值照樣是當下的時間。
-      const res = await fetch(url || `${global.resolveApiBase()}/sessions`, {
+      return checkLogin(await fetch(url || `${global.resolveApiBase()}/sessions`, {
         method: 'POST', headers, body: JSON.stringify({ ...payload, sentAt: Date.now() }), signal,
-      });
-      if (res.status === 401) global.WebGameAuth.invalidate();
-      return res;
+      }));
     } finally {
       if (cancelTimer) cancelTimer();
     }
@@ -393,12 +391,11 @@
     if (entry.pending && Date.now() - entry.startedAt < maxAge) return entry.pending;
     const pending = (async () => {
       try {
-        const res = await fetch(`${global.resolveApiBase()}/sessions/ticket`, {
+        const res = checkLogin(await fetch(`${global.resolveApiBase()}/sessions/ticket`, {
           method: "POST",
           headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.tokens[index] },
           body: JSON.stringify({ gameId, submissionId }),
-        });
-        if (res.status === 401) auth.invalidate();
+        }));
         if (!res.ok) return null;
         const body = await res.json();
         const ticket = body && typeof body.ticket === "string" && body.ticket ? body.ticket : null;
@@ -611,6 +608,7 @@
     loginTeacher,
     authGet,
     authPost,
+    checkLogin,
     logout,
     logoutAll,
     storedTokens,

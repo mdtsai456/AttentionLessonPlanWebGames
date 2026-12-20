@@ -325,6 +325,7 @@ async function loadGuard({ responses }) {
     addEventListener: () => {},
     setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
     clearTimeout: () => {},
+    WebGameLogin: { forget() {}, revoke() {} },
   };
   const fetch = async (url) => {
     urls.push(url);

@@ -19,12 +19,15 @@ function memoryStorage(initial = {}) {
   };
 }
 
-/** 假的 WebGameLogin：記錄 forget 被呼叫時，sessionStorage 是否還沒清空。 */
+/** 假的 WebGameLogin：記錄 forget 被呼叫時，sessionStorage 是否還沒清空，以及向後端登出了哪些 token。 */
 function fakeLogin(sessionStorage, tokens = []) {
   const calls = [];
+  const revoked = [];
   return {
     calls,
+    revoked,
     forget: (options) => calls.push({ options, idStillThere: sessionStorage.getItem('login_share_id') }),
+    revoke: (token) => revoked.push(token),
     sharedTokens: () => tokens,
   };
 }
@@ -67,12 +70,15 @@ test('require-student：登入失效（401）時刪除共用副本，且在清�
   assert.equal(run.login.calls[0].idStillThere, 'id-1');
   assert.equal(run.sessionStorage.getItem('user_role'), null);
   assert.match(run.replaced[0], /auth=expired/);
+  // 和其他 API 的 401 同一種處理：向後端登出這組登入。
+  assert.deepEqual(run.login.revoked, ['t1']);
 });
 
 test('require-student：連線失敗（retry）不刪共用副本，其他分頁不受影響', async () => {
   const run = await runGuard({ offline: true });
 
   assert.equal(run.login.calls.length, 0);
+  assert.deepEqual(run.login.revoked, []);
   assert.match(run.replaced[0], /auth=retry/);
 });
 

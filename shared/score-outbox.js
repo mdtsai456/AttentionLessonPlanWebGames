@@ -451,9 +451,7 @@
       } catch (_err) {
         break;
       }
-      if (res.status === 401 && global.WebGameAuth && typeof global.WebGameAuth.invalidate === 'function') {
-        global.WebGameAuth.invalidate();
-      }
+      global.WebGameApi.checkLogin(res);
       if (!res.ok) break;
       let body = null;
       try { body = await res.json(); } catch (_err) { body = null; }

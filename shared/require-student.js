@@ -11,6 +11,8 @@
   global.WebGameTimers = { setTimeout: nativeTimeout, clearTimeout: nativeClear };
   const realNow = Date.now.bind(Date);
   let authenticated = null;
+  // 這個分頁登入用的 token（雙人兩個）。登入失效時要向後端登出它們。
+  let loginTokens = [];
   let bootPromise;
   let away = false;
   let checking = false;
@@ -30,8 +32,10 @@
   function home(reason, clear) {
     hide();
     if (clear) {
-      // 登入已失效：刪掉共用的登入副本，其他分頁也一起回登入頁。
-      if (global.WebGameLogin) global.WebGameLogin.forget();
+      // 登入已失效（後端回 401）：向後端登出這組登入的每個 token（雙人時另一位的可能還有效），
+      // 刪掉共用的登入副本，其他分頁也一起回登入頁。
+      loginTokens.forEach(global.WebGameLogin.revoke);
+      global.WebGameLogin.forget();
       sessionStorage.clear();
     }
     const url = new URL('Home/index.html', root);
@@ -145,6 +149,7 @@
           ? [sessionStorage.getItem('student1_token'), sessionStorage.getItem('student2_token')]
           : [sessionStorage.getItem('student1_token') || sessionStorage.getItem('token')];
       if (tokens.some((token) => !token)) { home(null, false); return; }
+      loginTokens = tokens;
       const bodies = await Promise.race([
         Promise.all(tokens.map((token) => identity(token, controller.signal))),
         new Promise((_, reject) => { timeout = nativeTimeout(() => { controller.abort(); reject(new Error('驗證連線逾時')); }, 5000); }),
@@ -164,6 +169,7 @@
       global.WebGameAuth = {
         get active() { return !checking && !!authenticated && document.documentElement.style.visibility !== 'hidden'; },
         get session() { return authenticated; },
+        /** 後端回 401（登入已失效）時呼叫。每支 API 都走這裡（shared/api.js 的 checkLogin）。 */
         invalidate() { authenticated = null; home('expired', true); },
         revalidate: () => validate('expiry'),
         /** session-timeout.js 送 heartbeat 拿到新的到期時間後呼叫，重排到期計時。 */
