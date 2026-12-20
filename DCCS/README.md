@@ -4,7 +4,7 @@
 
 單人頁是 `single.html`，雙人頁是 `double.html`（同一台裝置上的兩個玩家各玩一場），兩頁共用這個資料夾的引擎、關卡表與素材。雙人的差別見下面的「雙人」。
 
-完整的閥門、判定與模組簽名見 [`SPEC.md`](SPEC.md)。只有這個遊戲有這份規格：引擎拆成多個模組，程式註解與測試照裡面的章節實作。動物追擊令、漂浮泡泡、勇闖迷宮、指令出擊的規則寫在各自的 README，不再另放 `SPEC.md`。
+遊戲規則（閥門、判定、關卡設計，以及畫面幾何的數值和由來）見 [`SPEC.md`](SPEC.md)，程式註解引用的是它的章節。只有這個遊戲有這份規格，它只寫規則；實作看程式，各檔分工見下面的「目錄」。動物追擊令、漂浮泡泡、勇闖迷宮、指令出擊的規則寫在各自的 README，不再另放 `SPEC.md`。
 
 關卡數量以這個資料夾的 `levels.json` 為準，`SPEC.md` 的關卡表與它一致（六關、每關 60 秒）。
 
@@ -96,11 +96,27 @@ python tools/build_manifest.py
 
 送出、留底與補送都交給 `shared/score-outbox.js` 的 `WebGameOutbox.submit`，和另外四款遊戲同一套規則（見 [`../shared/README.md`](../shared/README.md) 的「送不出去的成績」）：送出前先留底在 `localStorage`（`webgame_pending_*`），送成功才刪；送失敗的等這位學生下次在這台電腦開啟任一款遊戲或選遊戲頁時補送；被後端永久拒絕的移到 `webgame_rejected_*` 並回報老師平台；同一局已存好或正在送的關卡不另送。後端位址由 `shared/api-base.js` 決定。每筆成績帶一個 `submissionId`（開局時由 `shared/api.js` 的 `WebGameApi.newSubmissionId()` 產生，同時在背景拿這一局的成績開局票，#147、#175），重送時沿用，回應逾時但伺服器其實已存好時也不會重複寫入。#187 之前賽道攔截用自己的 `js/net/client.js` 送（暫存是 `dccs_pending_*`、`dccs_rejected_*`），測試機上留下的舊暫存不搬、不補送。
 
+送出的統計欄位（`apiname` 加 `DCCS_` 前綴）：
+
+| 欄位 | 單位 | 意思 |
+| --- | --- | --- |
+| `correct`、`wrong`、`accuracy` | 題 | 一題兩道閥都對才算對。`accuracy` = `correct ÷ (correct + wrong)`，沒有題目時是 0。更早的版本以判定次數（逐閥）為單位，分界見 [`backend/CONTEXT.md`](../backend/CONTEXT.md) |
+| `questionCount` | 題 | 已結算的題數。場次結束時只通過形狀閥、還沒通過物件閥的那一題不算 |
+| `frameCorrectCount`、`frameWrongCount` | 閥 | 形狀閥答對、答錯的次數 |
+| `categoryCorrectCount`、`categoryWrongCount`、`modelCorrectCount`、`modelWrongCount` | 閥 | 物件閥在 `category` 關（第 3、6 關）、`model` 關各自答對、答錯的次數 |
+| `stage` | 關卡序號 | 到過的最高關卡，1～6；一題都沒判定時是 0。是關卡序號，不是選項數（選項數 2/3/4/4/5/4 不遞增） |
+| `levelsPlayed` | 關卡序號 | 有判定紀錄的關卡，由小到大、逗號分隔，例如 `1,2,3,4,5,6` |
+| `levelAccuracy`、`avgReactionMs`、`duration` | | 見下面 |
+
+細項以閥為單位，`correct`／`wrong` 以題為單位，兩者不能直接比。場次結束時只過了形狀閥的那一題，形狀閥那一列照樣算進細項，所以 `frameCorrectCount + frameWrongCount` 等於 `questionCount`，或多 1。
+
+`DCCS_avgReactionMs` 是「多快開始轉」的平均（毫秒）：每一題、每一道閥，從目標出現到玩家第一次轉這道閥；那一題沒轉過這道閥就不算。兩道閥一起平均，整局都沒轉過就不送。時間用遊戲內的時間，暫停與分頁在背景的時間不算；目標通過閥門那一幀才按的鍵下一幀才轉，不算進剛判定的那道閥。這個遊戲沒有「按下就作答」的動作（答案是目標通過時停在中央的選項），目標出現到判定的時間每題都一樣，所以不記傳統的反應時間。每一列另有最後一次轉動到判定的毫秒數（`settleMs`）與判定前對這道閥按了幾下（`slotsRotated`），只留在這一頁的結果裡，不送平台。
+
 `DCCS_levelAccuracy` 是各關的正確率（以題為單位），從這一局第一個有玩的關卡依序取到最後一關，逗號分隔。從第 1 關開始的一局是第 1 關起；從第 4 關開始的一局是第 4、5、6 關的 3 個值。
 
 `DCCS_duration` 是實際遊玩時間（毫秒），用 `WebGameRuntime` 的遊戲時鐘計算：從第一個關卡提示按下繼續起（一般是第 1 關，後半那一局是第 4 關），到最後完成那一關結束為止，包含關卡提示、過關畫面與中場休息，只扣掉暫停（離開確認框、從上一頁返回）。`startTime`／`endTime` 是同一段時間換回的真實時間，所以沒中斷的一局 `endTime − startTime` 和 `duration` 只差暫停的時間。中場先送的第 3 關（以及離開時送的第 3 關）算到第 3 關結束當下。場次仍是賽道時間到 `sessionSeconds`（360 秒）就結束，玩法不變。
 
-**改版日期 2026-10-20**：在這之前的 `DCCS_duration` 是賽道的模擬時間 `min(track.elapsed, sessionSeconds)`，不含關卡提示與中場休息，完整一場固定是 360000；之後完整一場會大於 360000。改版前後的 `duration` 不能直接比較，以 `start_time` 是否在 2026-10-20 之後分界。雙人頁同日一起改。完整定義見 [`SPEC.md`](SPEC.md) 4.11。
+**改版日期 2026-10-20**：在這之前的 `DCCS_duration` 是賽道的模擬時間 `min(track.elapsed, sessionSeconds)`，不含關卡提示與中場休息，完整一場固定是 360000；之後完整一場會大於 360000。改版前後的 `duration` 不能直接比較，以 `start_time` 是否在 2026-10-20 之後分界；部署初期瀏覽器可能仍快取舊版程式，分界附近兩種都可能出現。雙人頁同日一起改。
 
 ## 雙人
 

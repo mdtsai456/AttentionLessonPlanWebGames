@@ -1,4 +1,4 @@
-// 關卡可行性、固定素材組與出題器（SPEC 4.10）。
+// 關卡可行性、固定素材組與出題器（規則見 SPEC 1.6、1.7）。
 // shapeCount 與 objectCount 各自獨立。所有隨機操作使用傳入的 rng。
 
 /**
@@ -71,7 +71,8 @@ export function levelFeasibility(manifest, level) {
 }
 
 /**
- * 建立整個關卡共用的固定素材組（SPEC 1.7）。順序使用 manifest 的順序。
+ * 建立整個關卡共用的固定素材組（SPEC 1.7）。順序使用 manifest 的順序，不要再依 id 排序：
+ * build_manifest.py 已依檔名排好，一個檔名是另一個的前綴時，用 id 重排順序會相反。
  * category 關卡的 objects 包含各類別代表圖。targetObjects 包含各類別的所有圖片。
  *
  * @param {object} manifest
@@ -157,7 +158,8 @@ export function createTrialGenerator(manifest, rng) {
    *          objectRule: 'model'|'category'}} level manifest.levels 中的完整項目
    * @param {{shapes: Array<object>, objects: Array<object>, targetObjects: Array<object>}|null} deck
    *   buildLevelDeck() 的回傳值。關卡不可行時為 null。
-   * @returns {object|null} Trial，見 SPEC 4.10。deck 為 null 時，回傳 null。
+   * @returns {object|null} Trial：這一題的目標（frame、content）與兩道閥這一題的排列，欄位見下方的 return。
+   *   deck 為 null 時，回傳 null。
    */
   function next(level, deck) {
     if (!deck) return null;

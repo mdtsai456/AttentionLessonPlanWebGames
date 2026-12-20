@@ -1,7 +1,8 @@
-// 統計彙整（SPEC 4.11）。level 是關卡序號；同一題兩列共用 trialIndex。
+// 統計彙整。level 是關卡序號；同一題兩列共用 trialIndex。
 // correct_count／accuracy 以題為單位。兩道閥皆答對才算答對。分項計數以閥為單位。
+// 送到平台的各欄位是什麼意思，見 DCCS/README.md 的「成績」。
 // duration 僅使用 dccs.js 以 setDuration() 設定的值：遊戲時鐘（WebGameRuntime）
-// 算出的遊玩時間，已扣掉暫停（SPEC 4.11）。本模組不自行讀時鐘。
+// 算出的遊玩時間，已扣掉暫停。本模組不自行讀時鐘。
 
 export function createStats() {
   const rows = [];

@@ -25,7 +25,7 @@
 存活檢查：`GET {BASE_URL}/health` → `{"status":"ok"}`。
 互動式 API 文件（Swagger UI）：`/docs` 預設關閉，正式站沒有；本機在 `backend/.env` 設 `API_DOCS=1` 後看 `http://127.0.0.1:5001/docs`。
 
-`GET /` 以 `307` 轉到登入頁 `/app/Home/index.html`。舊網址（`/demo`、`/app/dms.html`、`/app/dccs/` 等）已不再轉址，回 `404`（#198）。
+`GET /` 以 `307` 轉到登入頁 `/app/Home/index.html`。舊網址（`/demo`、`/app/`、`/app/dms.html`、`/app/dccs/` 等）已不再轉址，回 `404`（#198）。2026-12 遊戲改成一款一個資料夾時（#185、#189），舊的遊戲資料夾（例如 `/app/DCCS_single/`）也沒有轉址。
 
 ### 0.2 帳密登入
 

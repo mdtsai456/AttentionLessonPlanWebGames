@@ -150,6 +150,7 @@ export function mountDCCS(options) {
     opts.manifestUrl ||
     new URL('../manifest.json', import.meta.url).href;
 
+  // 網址一律相對 import.meta.url 或 assetBase，不要寫死以 / 開頭的路徑：遊戲可能掛在子目錄下。
   const assetBase =
     opts.assetBase ||
     new URL('../', import.meta.url).href;
@@ -487,7 +488,7 @@ export function mountDCCS(options) {
 
   /**
    * 算到第 stage 關結束為止的 duration 與 endTime。duration 是遊戲時鐘的差：
-   * 包含關卡提示、過關畫面與中場休息，只扣暫停（SPEC 4.11）。
+   * 包含關卡提示、過關畫面與中場休息，只扣暫停（見 DCCS/README.md 的「成績」）。
    * 還沒有那一關的結束時間（例如場次中止）就算到現在。
    */
   function timingAt(stage) {
@@ -936,6 +937,7 @@ export function mountDCCS(options) {
             return;
           }
 
+          // 關卡提示、過關畫面與中場休息期間賽道不前進，按下的轉動鍵直接丟掉，按繼續後不會補轉。
           if (levelPromptActive) {
             input.takePresses(
               'rotateShape'
