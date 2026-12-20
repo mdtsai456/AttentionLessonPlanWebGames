@@ -13,14 +13,10 @@
     return global.resolveApiBase();
   }
 
-  /** sessionStorage 中正在使用的 token。雙人模式兩位玩家的 token 各自取鎖。 */
+  /** 登入學生的 token。雙人模式兩位玩家的 token 各自取鎖。 */
   function tokensInUse() {
-    return [
-      sessionStorage.getItem("student1_token"),
-      sessionStorage.getItem("student2_token"),
-      sessionStorage.getItem("token"),
-    ].filter(function (value, index, list) {
-      return value && list.indexOf(value) === index;
+    return global.WebGameAuth.players().map(function (player) {
+      return player.token;
     });
   }
 
@@ -74,27 +70,16 @@
     overlay.querySelector("p").textContent = message;
   }
 
-  // 心跳用不受遊戲暫停影響的原生計時器：game-runtime.js 會把 setInterval 換成「暫停就停」的版本，
-  // 離開確認框、成績未存好的提示、視窗太小暫停時心跳會停掉，30 秒後鎖被別的分頁拿走，
-  // 回到遊戲反而看到「已在另一個分頁繼續」。
-  function nativeTimeout(fn, ms) {
-    const runtime = global.WebGameRuntime;
-    return runtime ? runtime.nativeSetTimeout(fn, ms) : global.setTimeout(fn, ms);
-  }
-
-  function nativeClear(id) {
-    const runtime = global.WebGameRuntime;
-    if (runtime) runtime.nativeClearTimeout(id);
-    else global.clearTimeout(id);
-  }
-
   function stopHeartbeat(holder) {
     holder.stopped = true;
-    nativeClear(holder.timerId);
+    global.WebGameTimers.clearTimeout(holder.timerId);
   }
 
+  // 心跳用不受遊戲暫停影響的原生計時器：game-runtime.js 會把 setTimeout 換成「暫停就停」的版本，
+  // 離開確認框、成績未存好的提示、視窗太小暫停時心跳會停掉，30 秒後鎖被別的分頁拿走，
+  // 回到遊戲反而看到「已在另一個分頁繼續」。
   function scheduleHeartbeat(holder) {
-    holder.timerId = nativeTimeout(function () {
+    holder.timerId = global.WebGameTimers.setTimeout(function () {
       if (holder.stopped) return;
       callLock("heartbeat", holder.token, { gameId: holder.gameId, lockId: holder.lockId })
         .then(function (res) {

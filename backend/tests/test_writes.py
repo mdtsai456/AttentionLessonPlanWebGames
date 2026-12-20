@@ -171,23 +171,35 @@ def test_insert_session_with_stats_writes_missing_core_value_as_null(db):
     assert stats["stage"] is None
 
 
-def test_insert_session_with_stats_ignores_non_core_stats(db):
+DCCS_DETAILS = {
+    "frameCorrectCount": 8,
+    "frameWrongCount": 1,
+    "categoryCorrectCount": 7,
+    "categoryWrongCount": 2,
+    "modelCorrectCount": 5,
+    "modelWrongCount": 0,
+    "levelsPlayed": "1,2,3",
+}
+
+
+def test_insert_session_with_stats_stores_dccs_details(db):
     session_id = writes.insert_session_with_stats(
-        "G1",
-        "S03",
-        "測試場域",
-        START,
-        "DCCS",
-        1,
-        END,
-        {**STATS, "frameWrongCount": 99},
+        "G1", "S03", SCHOOL, START, "DCCS", 1, END, {**STATS, **DCCS_DETAILS}
     )
 
-    rows = queries.fetch_assessment_rows("G1", "S03", "測試場域")
-    assert queries.fetch_stats_for_rows(rows)[session_id]["correct_count"] == 10
     assert db.query(
-        "SELECT frameWrongCount FROM dccs_result WHERE uuid = %s", [session_id]
-    ) == [{"frameWrongCount": None}]
+        f"SELECT {', '.join(queries.DCCS_DETAIL_COLUMNS)} FROM dccs_result WHERE uuid = %s",
+        [session_id],
+    ) == [DCCS_DETAILS]
+
+
+def test_insert_session_with_stats_ignores_stats_the_game_table_does_not_have(db):
+    session_id = writes.insert_session_with_stats(
+        "G1", "S03", SCHOOL, START, "DAT", 1, END, {**STATS, **DCCS_DETAILS}
+    )
+
+    rows = queries.fetch_assessment_rows("G1", "S03", SCHOOL)
+    assert queries.fetch_stats_for_rows(rows)[session_id]["correct_count"] == 10
 
 
 def test_insert_session_with_stats_accepts_unfinished_session(db):
@@ -208,10 +220,10 @@ def test_insert_session_with_stats_accepts_unfinished_session(db):
 
 
 def test_insert_session_with_stats_rejects_unknown_game_before_connecting(monkeypatch):
-    def unexpected_connection():
+    def unexpected_connection(**_):
         raise AssertionError("未知 game_type 不應連線資料庫")
 
-    monkeypatch.setattr(writes, "get_write_connection", unexpected_connection)
+    monkeypatch.setattr(writes, "get_connection", unexpected_connection)
 
     with pytest.raises(ValueError, match="不支援的遊戲類型：UNKNOWN"):
         writes.insert_session_with_stats(
@@ -227,11 +239,9 @@ def test_insert_session_with_stats_rejects_unknown_game_before_connecting(monkey
 
 
 class FailingConnection:
-    def __init__(self, rollback_error: Exception | None = None) -> None:
+    def __init__(self) -> None:
         self.committed = False
-        self.rolled_back = False
         self.execute_count = 0
-        self.rollback_error = rollback_error
 
     @contextmanager
     def cursor(self):
@@ -245,20 +255,16 @@ class FailingConnection:
     def commit(self) -> None:
         self.committed = True
 
-    def rollback(self) -> None:
-        self.rolled_back = True
-        if self.rollback_error is not None:
-            raise self.rollback_error
 
-
-def test_insert_session_with_stats_rolls_back_and_preserves_write_error(monkeypatch):
+def test_insert_session_with_stats_does_not_commit_and_preserves_write_error(monkeypatch):
+    """第二句失敗就不 commit；連線關閉時整筆撤銷（真的資料庫見下一個測試）。"""
     connection = FailingConnection()
 
     @contextmanager
-    def failing_connection():
+    def failing_connection(**_):
         yield connection
 
-    monkeypatch.setattr(writes, "get_write_connection", failing_connection)
+    monkeypatch.setattr(writes, "get_connection", failing_connection)
 
     with pytest.raises(RuntimeError, match="result insert failed"):
         writes.insert_session_with_stats(
@@ -272,7 +278,6 @@ def test_insert_session_with_stats_rolls_back_and_preserves_write_error(monkeypa
             STATS,
         )
 
-    assert connection.rolled_back is True
     assert connection.committed is False
 
 
@@ -297,33 +302,6 @@ def test_insert_session_with_stats_leaves_no_partial_rows_after_result_failure(d
     assert not db.query("SELECT uuid FROM dccs_result")
 
 
-def test_insert_session_with_stats_preserves_write_error_when_rollback_fails(
-    monkeypatch,
-):
-    connection = FailingConnection(RuntimeError("rollback failed"))
-
-    @contextmanager
-    def failing_connection():
-        yield connection
-
-    monkeypatch.setattr(writes, "get_write_connection", failing_connection)
-
-    with pytest.raises(RuntimeError, match="result insert failed"):
-        writes.insert_session_with_stats(
-            "G1",
-            "S03",
-            "測試場域",
-            START,
-            "DCCS",
-            1,
-            END,
-            STATS,
-        )
-
-    assert connection.rolled_back is True
-    assert connection.committed is False
-
-
 # 素材紀錄（#154）：只有 dat_result／eft_result 有 assets_used。以記錄 SQL 的假連線檢查，不需要資料庫。
 class RecordingConnection:
     def __init__(self) -> None:
@@ -344,19 +322,16 @@ class RecordingConnection:
     def commit(self) -> None:
         pass
 
-    def rollback(self) -> None:
-        pass
-
 
 @pytest.fixture
 def recording_connection(monkeypatch):
     connection = RecordingConnection()
 
     @contextmanager
-    def connect():
+    def connect(**_):
         yield connection
 
-    monkeypatch.setattr(writes, "get_write_connection", connect)
+    monkeypatch.setattr(writes, "get_connection", connect)
     return connection
 
 
@@ -390,6 +365,19 @@ def test_upgrade_keeps_stored_assets_when_new_value_is_missing(recording_connect
     sql, params = recording_connection.statements[1]
     assert "r.assets_used = COALESCE(%s, r.assets_used)" in sql
     assert None in params
+
+
+def test_upgrade_overwrites_dccs_details_but_keeps_stored_ones_when_missing(recording_connection):
+    """第 6 關送的細項是整場累計，蓋掉第 3 關的；沒帶細項（舊前端）就保留第 3 關存的。"""
+    writes.upgrade_session_stats(
+        "11111111-1111-4111-8111-111111111111", "G1", "S03", SCHOOL, "DCCS", END,
+        {**STATS, "stage": 6, "frameWrongCount": 3},
+    )
+
+    sql, params = recording_connection.statements[1]
+    for column in queries.DCCS_DETAIL_COLUMNS:
+        assert f"r.{column} = COALESCE(%s, r.{column})" in sql
+    assert 3 in params
 
 
 def test_upgrade_leaves_assets_used_out_for_other_games(recording_connection):

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
+import pymysql
 import pytest
 from fastapi.testclient import TestClient
 
@@ -174,7 +175,7 @@ def test_only_students_can_report(api, recorded):
 
 def test_report_database_failure_is_a_generic_500(api, monkeypatch):
     def boom(**kwargs):
-        raise RuntimeError("Access denied for user 'game_writer'@'10.0.0.1'")
+        raise pymysql.OperationalError(1045, "Access denied for user 'game_writer'@'10.0.0.1'")
 
     monkeypatch.setattr(writes, "record_rejected_score", boom)
 

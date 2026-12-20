@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 import main
 import queries
 from routers import assets
-from routers.identity import Identity, require_student
+from deps import Identity, require_student
 
 
 # 兩個場域都有個案 S01，登入帳號不同。

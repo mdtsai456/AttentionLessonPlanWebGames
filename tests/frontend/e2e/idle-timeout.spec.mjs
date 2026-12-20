@@ -1,11 +1,11 @@
-// 閒置自動登出（shared/session-timeout.js、shared/require-student.js）。
+// 閒置自動登出（shared/require-student.js 的 heartbeat 與到期計時）。
 // 用 page.route 回應 /api/auth/me 與 /api/auth/heartbeat，並把效期縮短成幾秒，測試不用等 30 分鐘。
 import { test, expect } from '@playwright/test';
 import { STUDENT, TEACHER, loginAs, waitForPageScripts } from './helpers.mjs';
 
 const SELECT_URL = /\/Select\/index\.html$/;
 
-const identity = (session) => (session.user_role === 'teacher'
+const identity = (session) => (session.role === 'teacher'
   ? { role: 'teacher', teacherId: 1, teacherName: '測試', school: 'TEST' }
   : { role: 'student', grade: 'G9', caseId: 'S99', school: 'TEST', studentKey: 'G9_S99' });
 
@@ -37,23 +37,22 @@ async function mockAuth(page, session, { me = [3600], heartbeat = 1800 } = {}) {
   return calls;
 }
 
-// session-timeout.js 在頁面顯示之後才載入：只等頁面可見，接著的按鍵、滑鼠可能在它掛上事件前就送出，
-// 不會有 heartbeat。
+// 驗證完成後操作才會送 heartbeat。等功能腳本都載完再操作，和學生實際操作時一樣。
 async function openSelect(page, session = STUDENT) {
   await loginAs(page, session);
-  await page.goto(session.user_role === 'teacher' ? 'Teacher_platform/index.html' : 'Select/index.html');
+  await page.goto(session.role === 'teacher' ? 'Teacher_platform/index.html' : 'Select/index.html');
   await waitForPageScripts(page);
 }
 
 test('有操作時送 heartbeat（帶本人 token），延長本機到期時間', async ({ page }) => {
   const calls = await mockAuth(page, STUDENT, { me: [600], heartbeat: 1800 });
   await openSelect(page);
-  const before = await page.evaluate(() => Number(sessionStorage.getItem('login_expires_at')));
+  const before = await page.evaluate(() => window.WebGameAuth.expiresAt);
 
   await page.keyboard.press('Shift');
   await expect.poll(() => calls.heartbeat.length).toBe(1);
   expect(calls.heartbeat[0]).toMatch(/^Bearer student-token\./);
-  await expect.poll(() => page.evaluate(() => Number(sessionStorage.getItem('login_expires_at'))))
+  await expect.poll(() => page.evaluate(() => window.WebGameAuth.expiresAt))
     .toBeGreaterThan(before + 1000 * 1000);
 });
 
@@ -85,7 +84,7 @@ test('閒置到期：後端也說已失效，回登入頁並清除登入', async
   // 只由 require-student.js 導頁一次，帶 auth=expired，登入頁會顯示「登入已失效」。
   await page.waitForURL(/\/Home\/index\.html\?auth=expired$/, { timeout: 15_000 });
   await expect(page.getByText('登入已失效或身分不符，請重新登入。')).toBeVisible();
-  expect(await page.evaluate(() => sessionStorage.getItem('user_role'))).toBeNull();
+  expect(await page.evaluate(() => sessionStorage.getItem('webgame_identity'))).toBeNull();
 });
 
 test('本機到期但後端說還有效（例如別的分頁延長過），留在原頁面', async ({ page }) => {
@@ -119,5 +118,5 @@ test('heartbeat 回 401（例如已達 8 小時上限）時登出', async ({ pag
 
   await page.keyboard.press('Shift');
 
-  await page.waitForURL(/\/Home\/index\.html/, { timeout: 15_000 });
+  await page.waitForURL(/\/Home\/index\.html\?auth=expired$/, { timeout: 15_000 });
 });

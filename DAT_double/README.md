@@ -2,6 +2,8 @@
 
 左右各一位玩家，規則與單人相同。選單、資料夾與成績代號都是 `DAT`。單人的題型、秒數與動物升級見 [`../DAT_single/README.md`](../DAT_single/README.md)。
 
+出題和單人用同一份 `shared/dat-questions.js`，顏色、色碼與算術範圍都一樣。2026-12-20（#188）以前，雙人另有一份題目：顏色以橘色取代黑色、色碼不同，算術是 2–9 加減 1–8；那之前的雙人紀錄都是測試資料。
+
 ## 和單人的差別
 
 | 玩家 | 移動 | 作答 |
@@ -21,7 +23,7 @@
 
 ## 動物圖
 
-兩人各向後端 `GET /api/assets/me` 要一次素材，各帶自己的 token（玩家 1 用 `student1_token`，玩家 2 用 `student2_token`）。後端用那位學生的**登入帳號**向素材平台查，回傳完整網址；不用場域內的個案編號。素材平台的位址只設在後端的環境變數 `ASSET_API_BASE`。回應由 `shared/dat-assets.js` 的 `fetchAssetList`（經 `shared/api.js` 的 `fetchAssets`）讀 `DAT.assets.files`。沒有客製圖、請求失敗或超過 5 秒，或只有一張時，那位玩家用 `assets/animals/` 的兔子、貓、狗、鳥補上。圖片要載入完成才換上去。素材平台的上傳圖是跨來源圖片，以 CORS（`crossOrigin = 'anonymous'`）載入，命中判定才讀得到圖片透明度；伺服器不給 CORS 時仍照常顯示，命中只算中央圓。
+兩人各向後端 `GET /api/assets/me` 要一次素材，各帶自己登入的 token（`WebGameAuth.players()` 的第 1、2 位）。後端用那位學生的**登入帳號**向素材平台查，回傳完整網址；不用場域內的個案編號。素材平台的位址只設在後端的環境變數 `ASSET_API_BASE`。回應由 `shared/dat-assets.js` 的 `fetchAssetList`（經 `shared/api.js` 的 `fetchAssets`）讀 `DAT.assets.files`。沒有客製圖、請求失敗或超過 5 秒，或只有一張時，那位玩家用 `assets/animals/` 的兔子、貓、狗、鳥補上。圖片要載入完成才換上去。素材平台的上傳圖是跨來源圖片，以 CORS（`crossOrigin = 'anonymous'`）載入，命中判定才讀得到圖片透明度；伺服器不給 CORS 時仍照常顯示，命中只算中央圓。
 
 兩人的成績各帶 `data.assets`，記那位玩家這一局換上過的動物圖、有沒有改用內建圖片（`shared/assets-used.js`，#154；格式見單人 README 的「成績」）。
 
@@ -34,7 +36,6 @@
 | `DAT_double.html` | 雙人畫面 |
 | `js/main.js` | 兩位玩家的開局、等待、素材網址 |
 | `js/game.js` | 單一玩家的遊玩、彩蛋與成績 |
-| `js/questions.js` | 顏色題與數學題 |
 | `assets/animals/` | 預設動物圖 |
 
 說明頁在 `Tutorial/DAT_double_tutorial.html`。
