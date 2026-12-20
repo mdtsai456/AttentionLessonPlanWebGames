@@ -61,13 +61,13 @@ const GAMES = [
   {
     name: '勇闖迷宮單人',
     session: STUDENT,
-    url: 'TGame_single/index.html',
+    url: 'TGame/single.html',
     ready: (page) => page.waitForFunction(() => typeof state !== 'undefined' && state.startedAt !== 0),
   },
   {
     name: '勇闖迷宮雙人',
     session: DOUBLE,
-    url: 'TGame_double/index.html',
+    url: 'TGame/double.html',
     ready: (page) => page.waitForFunction(() => typeof session !== 'undefined' && session.startedAt !== 0),
   },
 ];
