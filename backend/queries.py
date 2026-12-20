@@ -24,10 +24,23 @@ CORE_STAT_COLUMNS = (
     "focus_ms",
 )
 
+# DCCS 另送的細項（#195）：三種規則各自的對錯數，以及玩過哪幾關（逗號分隔，例如 "1,2,3"）。
+# 欄位名稱就是前端 stat 去掉 DCCS_ 前綴，見 routers/sessions.py 的 dccs_detail_stats。
+DCCS_DETAIL_COLUMNS = (
+    "frameCorrectCount",
+    "frameWrongCount",
+    "categoryCorrectCount",
+    "categoryWrongCount",
+    "modelCorrectCount",
+    "modelWrongCount",
+    "levelsPlayed",
+)
+
 # 只有部分遊戲的細部表才有的欄位，POST /api/sessions 寫入，/report 不讀。
 # assets_used：這一局看到的素材圖（JSON 字串，見 assets_used.py，#154）。
 RESULT_EXTRA_COLUMNS: dict[str, tuple[str, ...]] = {
-    game.result_table: ("assets_used",) for game in GAMES if game.uses_assets
+    GAME_RESULT_TABLES["DCCS"]: DCCS_DETAIL_COLUMNS,
+    **{game.result_table: ("assets_used",) for game in GAMES if game.uses_assets},
 }
 
 

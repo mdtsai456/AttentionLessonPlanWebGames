@@ -47,7 +47,8 @@
     }
     const receivedAt = realNow();
     const body = await res.json();
-    const expires = expiryOf(body, receivedAt);
+    // 用伺服器算的剩餘秒數加上本機收到回應的時間：不和伺服器時鐘的 expiresAt 比，裝置時鐘快慢不影響。
+    const expires = receivedAt + body.expiresIn * 1000;
     if (body.role !== expectedRole || !Number.isFinite(expires) || expires <= realNow()) {
       const error = new Error('登入身分不符或已過期');
       error.invalid = true;
@@ -55,13 +56,6 @@
     }
     localExpiry.set(body, expires);
     return body;
-  }
-
-  // 優先用 expiresIn（伺服器算的剩餘秒數）加上本機收到回應的時間：expiresAt 是伺服器
-  // 時鐘，直接和裝置時鐘比較時，裝置時鐘快幾分鐘就少幾分鐘，快超過 1 小時會一登入就失效。
-  function expiryOf(body, receivedAt) {
-    if (typeof body.expiresIn === 'number' && Number.isFinite(body.expiresIn)) return receivedAt + body.expiresIn * 1000;
-    return Date.parse(body.expiresAt);
   }
 
   // 本機到期時重新向後端驗證，不直接登出：heartbeat 或別的分頁可能已經延長登入。

@@ -9,6 +9,7 @@
 from datetime import date, timedelta
 
 import seed
+from queries import CORE_STAT_COLUMNS, DCCS_DETAIL_COLUMNS, RESULT_EXTRA_COLUMNS
 
 # session tuple 的欄位索引
 S_GRADE = 0
@@ -171,13 +172,37 @@ def test_stats_are_internally_consistent():
             else:
                 assert row["accuracy"] == row["correct_count"] / row["question_count"]
             if table == "dat_result":
-                assert answered + row["DAT_outOfTarget"] == row["question_count"]
+                # 沒瞄準到的題目不算答對，也不算答錯。
+                assert answered <= row["question_count"]
                 assert 0 < row["aim_ratio"] < 1
                 assert 0 < row["focus_ms"] < row["duration"]
             else:
                 assert row["aim_ratio"] is None and row["focus_ms"] is None
                 if table != "im_result":
                     assert answered == row["question_count"]
+
+
+def test_seed_writes_only_columns_real_play_writes():
+    """示範資料只填 POST /api/sessions 會寫的欄位（#195），看起來才和真實資料一樣。"""
+    _, _, details = seed.generate()
+    for table, rows in details.items():
+        written = set(rows[0]) - {"grade", "case_id", "school", "uuid"}
+        assert written <= set(CORE_STAT_COLUMNS) | set(RESULT_EXTRA_COLUMNS.get(table, ())), table
+    assert set(DCCS_DETAIL_COLUMNS) <= set(details["dccs_result"][0])
+
+
+def test_dccs_valve_counts_match_the_questions():
+    """每題兩道閥：外框一道、物件（型號或類別）一道；兩道都對才算答對。"""
+    _, _, details = seed.generate()
+    for row in details["dccs_result"]:
+        frame = row["frameCorrectCount"] + row["frameWrongCount"]
+        objects = sum(row[f"{rule}{result}Count"] for rule in ("category", "model") for result in ("Correct", "Wrong"))
+        assert frame == objects == row["question_count"]
+        assert row["correct_count"] <= min(
+            row["frameCorrectCount"], row["categoryCorrectCount"] + row["modelCorrectCount"]
+        )
+        assert row["levelsPlayed"] in {"1,2,3", "4,5,6", "1,2,3,4,5,6"}
+        assert row["levelsPlayed"].endswith(str(row["stage"]))
 
 
 def test_a_visit_takes_about_thirty_minutes_at_noon():

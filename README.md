@@ -20,6 +20,7 @@
 .
 ├── CLAUDE.md                  給 Claude 的協作規則
 ├── Dockerfile                 正式站（Railway）的建置方式
+├── package.json               ESLint（設定在 eslint.config.mjs）
 ├── Home/                      登入：身份、單人／雙人
 ├── Select/                    學生選遊戲、看當天進度
 ├── Teacher_platform/          老師看學生進度
@@ -129,7 +130,7 @@ Windows PowerShell 同樣使用上面的指令；複製環境檔可改成 `Copy-
 
 `/app/` 底下掛的是白名單裡的頁面目錄（`Home`、`Select`、各遊戲、`shared`、`Tutorial` 等），例如賽道攔截是 <http://127.0.0.1:5001/app/DCCS_single/index.html>。
 
-`/app/` 的檔案都帶 `Cache-Control: no-cache`：瀏覽器每次載入都先問伺服器，沒變回 `304`、改過就拿新版。改了 HTML、JS 或 CSS 不必再把各頁、各 import 的 `?v=` 版號加一；現有的 `?v=` 留著不影響（#174）。
+`/app/` 的檔案都帶 `Cache-Control: no-cache`：瀏覽器每次載入都先問伺服器，沒變回 `304`、改過就拿新版。所以各頁與各 import 的網址都不帶 `?v=` 版號（#174、#184）。
 
 改過 `DCCS_single/` 或 `DCCS_double/` 的 `levels.json`、`assets/` 後，要重產關卡清單：
 
@@ -157,6 +158,7 @@ python tools/build_manifest.py
 | 範圍 | 位置 | 怎麼跑 |
 | --- | --- | --- |
 | 後端 API 與資料庫 | `backend/` | `uv run pytest -q`（須設定名稱以 `_test` 結尾的 `TEST_DB_NAME`） |
+| 前端 ESLint | 根目錄 | `npm ci && npm run lint`（規則與跨檔案的全域名稱在 `eslint.config.mjs`；新增 `window.WebGameXxx` 這類全域名稱時要一起加） |
 | 動物追擊令規則與流程 | `tests/` | `cd tests && npm install && npx playwright-core install chromium && npm test` |
 | 登入、選遊戲、存檔、老師平台 | `tests/frontend/` | `cd tests/frontend && npm install && npx playwright install chromium && npm test` |
 | 賽道攔截 | `DCCS_single/tests/` | `cd DCCS_single/tests && npm ci && npx playwright install chromium && npm test` |
