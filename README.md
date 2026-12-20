@@ -18,6 +18,7 @@
 
 ```text
 .
+├── index.html                 不是入口。Railway 的建置靠它把專案認成靜態網站，換掉建置方式時刪掉（#198）
 ├── CLAUDE.md                  給 Claude 的協作規則
 ├── Home/                      登入：身份、單人／雙人
 ├── Select/                    學生選遊戲、看當天進度
