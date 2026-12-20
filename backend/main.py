@@ -48,6 +48,12 @@ from routers import (
 
 load_dotenv()
 
+# 日誌只在這裡設定一次：根 logger 收 INFO 以上，各模組的 logger 都傳到這裡，印到 stderr。
+# uvicorn 自己的 logger 有自己的 handler，不受影響。根 logger 已經有 handler 時（例如 pytest）不動。
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(name)s %(levelname)s %(message)s",
+)
 logger = logging.getLogger(__name__)
 
 # 未設定 CORS_ALLOW_ORIGINS 時，允許此清單中的本機前端開發伺服器。

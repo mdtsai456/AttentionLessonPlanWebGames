@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import logging
 import re
-import sys
 from datetime import datetime, timezone
 from typing import Any
 
@@ -55,13 +54,8 @@ MAX_LISTED = 200
 REASON_MAX_LENGTH = 255
 GAME_TYPE_MAX_LENGTH = 20
 
-# 誰處理了哪一筆要留得下來：root logger 預設只輸出 WARNING 以上，所以自己帶 handler 與 INFO 等級。
+# 誰處理了哪一筆要留得下來（INFO），輸出由 main.py 統一設定。
 rejection_log = logging.getLogger("rejected_scores")
-rejection_log.setLevel(logging.INFO)
-if not rejection_log.handlers:
-    _handler = logging.StreamHandler(sys.stderr)
-    _handler.setFormatter(logging.Formatter("%(asctime)s %(name)s %(levelname)s %(message)s"))
-    rejection_log.addHandler(_handler)
 
 
 _INT_TEXT = re.compile(r"-?[0-9]+")

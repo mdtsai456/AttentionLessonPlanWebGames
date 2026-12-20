@@ -17,7 +17,6 @@
 from __future__ import annotations
 
 import logging
-import sys
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 
@@ -30,13 +29,8 @@ router = APIRouter(tags=["asset-service"])
 
 KEY_ENV = "ASSET_SERVICE_KEY"
 
-# main.py 沒有設定 logging，root logger 預設只輸出 WARNING 以上，所以自己帶 handler 與 INFO 等級。
+# 存取紀錄（INFO），輸出由 main.py 統一設定。
 access_log = logging.getLogger("asset_service.access")
-access_log.setLevel(logging.INFO)
-if not access_log.handlers:
-    _handler = logging.StreamHandler(sys.stderr)
-    _handler.setFormatter(logging.Formatter("%(asctime)s %(name)s %(levelname)s %(message)s"))
-    access_log.addHandler(_handler)
 
 
 def _hidden() -> HTTPException:

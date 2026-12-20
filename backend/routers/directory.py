@@ -9,7 +9,6 @@ POST /api/me/students/{studentKey}/unlock-login 讓老師解除自己場域學�
 from __future__ import annotations
 
 import logging
-import sys
 
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -28,13 +27,8 @@ from deps import Identity, require_same_school, require_teacher
 
 router = APIRouter(tags=["directory"])
 
-# 誰替誰解除了鎖定要留得下來：root logger 預設只輸出 WARNING 以上，所以自己帶 handler 與 INFO 等級。
+# 誰替誰解除了鎖定要留得下來（INFO），輸出由 main.py 統一設定。
 unlock_log = logging.getLogger("auth.unlock")
-unlock_log.setLevel(logging.INFO)
-if not unlock_log.handlers:
-    _handler = logging.StreamHandler(sys.stderr)
-    _handler.setFormatter(logging.Formatter("%(asctime)s %(name)s %(levelname)s %(message)s"))
-    unlock_log.addHandler(_handler)
 
 
 @router.get("/api/schools", response_model=SchoolListResponse)

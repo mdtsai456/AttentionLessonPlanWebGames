@@ -14,7 +14,6 @@ X-Analysis-Key 標頭裡的通關碼，只存在伺服器環境變數 ANALYSIS_A
 from __future__ import annotations
 
 import logging
-import sys
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
@@ -31,14 +30,8 @@ router = APIRouter(tags=["analysis"])
 TAX_ID = "02750963"  # 分析平台規定的識別後半段，公開資訊。
 KEY_ENV = "ANALYSIS_API_KEY"
 
-# 存取紀錄要留得下來：main.py 沒有設定 logging，root logger 預設只輸出 WARNING 以上，
-# 所以這個 logger 自己帶 handler 與 INFO 等級。
+# 存取紀錄（INFO），輸出由 main.py 統一設定。
 access_log = logging.getLogger("analysis.access")
-access_log.setLevel(logging.INFO)
-if not access_log.handlers:
-    _handler = logging.StreamHandler(sys.stderr)
-    _handler.setFormatter(logging.Formatter("%(asctime)s %(name)s %(levelname)s %(message)s"))
-    access_log.addHandler(_handler)
 
 
 def _hidden() -> HTTPException:
