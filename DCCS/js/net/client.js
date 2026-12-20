@@ -1,4 +1,4 @@
-// 成績 payload（SPEC 4.13）。回傳物件就是平台實際收到的內容。
+// 成績 payload。回傳物件就是平台實際收到的內容；各欄位的意思見 DCCS/README.md 的「成績」。
 // 送出、留底與補送走 shared/score-outbox.js 的 WebGameOutbox.submit（#187），和另外四款遊戲同一條路。
 
 const STATS_PREFIX = 'DCCS_';

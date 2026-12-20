@@ -1,4 +1,4 @@
-// 單一玩家賽道（SPEC 4.12）。建構子接收所有狀態，以建立雙人模式的獨立實例。
+// 單一玩家賽道。建構子接收所有狀態，以建立雙人模式的獨立實例。
 // 每關使用固定素材。換關前，等待目前題目離場。題目產生時固定其屬性。
 import { CONFIG } from '../config.js';
 import { Valve } from './valve.js';
@@ -45,7 +45,8 @@ export class Track {
     this.levels = Array.isArray(manifest.levels) ? manifest.levels.slice() : [];
     this.trialGen = createTrialGenerator(manifest, rng);
 
-    // 每關平均分配場次時間；無關卡時避免除以零。
+    // 每關平均分配場次時間；無關卡時避免除以零。一律用這一場的 sessionSeconds，
+    // 不讀 CONFIG.SESSION_SECONDS：否則縮短場次時關卡步調不跟著縮。
     this._levelSeconds =
       this.levels.length > 0 ? this.sessionSeconds / this.levels.length : this.sessionSeconds;
 
@@ -71,7 +72,8 @@ export class Track {
     this._valveShape = null;
     this._valveObject = null;
 
-    // 按鍵時間以 target.ageMs 為共同基準，每次出題時重置。
+    // 按鍵時間以 target.ageMs 為共同基準，每次出題時重置。ageMs 是遊戲內時間，
+    // 不要改用牆上時鐘：分頁在背景或暫停的時間不能算進按鍵時間。
     this._shapePressCount = 0;
     this._shapeFirstPressAgeMs = null;
     this._shapeLastPressAgeMs = null;
@@ -199,6 +201,7 @@ export class Track {
     const lastPressAgeMs = isShape ? this._shapeLastPressAgeMs : this._objectLastPressAgeMs;
     const pressCount = isShape ? this._shapePressCount : this._objectPressCount;
 
+    // 不記 rtMs（目標出生到判定）：它由 Z_SPAWN／TARGET_SPEED 決定，每題都一樣。
     const settleMs = lastPressAgeMs === null ? null : Math.round(target.ageMs - lastPressAgeMs);
     const firstInputMs = firstPressAgeMs === null ? null : Math.round(firstPressAgeMs);
     const slotsRotated = pressCount;

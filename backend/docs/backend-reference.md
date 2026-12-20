@@ -45,7 +45,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 | GET | `/docs`、`/redoc`、`/openapi.json` | 預設關閉 | 互動式文件。環境變數 `API_DOCS=1` 才開，正式站不設 |
 | GET | `/app/<資料夾>/…` | 公開 | 網站頁面：首頁、選遊戲頁、老師平台、各款遊戲。只掛白名單裡的 9 個資料夾，見 §3.1 的 `main.py` |
 
-頁面和 API 同源，後端不設 CORS。舊網址（`/demo`、`/app/`、`/app/dms.html`、`/app/dccs/` 等）在 #198 拿掉了，回 `404`。
+頁面和 API 同源，後端不設 CORS；#198 拿掉的舊網址回 `404`，清單見 [`frontend-integration-guide.md`](frontend-integration-guide.md) §0.1。
 
 ### 1.2 帳密登入（`routers/auth.py`）
 

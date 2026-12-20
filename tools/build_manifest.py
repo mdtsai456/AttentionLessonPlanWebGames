@@ -102,7 +102,8 @@ def load_levels_config(levels_config_path: Path) -> list[dict] | None:
     """讀取遊戲資料夾的 levels.json，並驗證格式。
     錯誤時回傳 None，由呼叫端輸出錯誤並以非 0 結束。
 
-    依 SPEC 5.1，檢查缺少欄位、型別錯誤與長度不符。
+    檢查缺少欄位、型別錯誤與長度不符。關卡只來自 levels.json，不從 assets/ 的資料夾推導：
+    改素材對應只改這個檔，新增類別資料夾也不會多出一關。
     素材完整性由 compute_feasibility() 檢查。素材不足時，設定 playable=false 並產生 WARN，
     不在格式驗證階段終止執行。
     """
@@ -192,7 +193,7 @@ def load_levels_config(levels_config_path: Path) -> list[dict] | None:
 
 
 def compute_feasibility(levels_config: list[dict], categories: list[dict], num_shapes: int):
-    """回傳 (levels, warnings, table_rows)，見 SPEC 1.6、5。
+    """回傳 (levels, warnings, table_rows)。可行性的條件見 DCCS/SPEC.md 1.6。
 
     levels 使用 levels_config 的順序，補上 index／levelNo／playable／reason。
     保留各關的 sourceCategory（model 關）或 sourceCategories（category 關）。

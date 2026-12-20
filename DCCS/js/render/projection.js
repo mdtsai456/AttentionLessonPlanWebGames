@@ -1,4 +1,4 @@
-// 透視投影（SPEC 4.5）。使用無狀態的純函式，須能在 Node 中獨立測試。
+// 透視投影，公式見 SPEC 第 2 節。使用無狀態的純函式，須能在 Node 中獨立測試。
 
 import { CONFIG } from '../config.js';
 

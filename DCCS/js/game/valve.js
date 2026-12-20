@@ -1,4 +1,4 @@
-// 單向環狀選項輪盤（SPEC 4.8）。step() 將整格轉動加入佇列。update() 更新動畫。
+// 單向環狀選項輪盤（規則見 SPEC 1.2，單側佇列的排列見 SPEC 2.2）。step() 將整格轉動加入佇列。update() 更新動畫。
 // slots() 僅計算單側顯示位置。centerIndex() 決定答案。
 
 import { CONFIG } from '../config.js';

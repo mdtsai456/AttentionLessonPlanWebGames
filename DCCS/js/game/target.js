@@ -1,4 +1,4 @@
-// 目標物狀態與移動（SPEC 4.8b）。ageMs 供 Track 計算輸入相關時間。
+// 目標物狀態與移動。ageMs 供 Track 計算輸入相關時間。
 
 /**
  * @param {{frame: object|null, content: object|null}} targetSpec 來自 Trial.target

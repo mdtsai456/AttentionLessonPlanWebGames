@@ -1,4 +1,5 @@
-// 遊戲畫面層（SPEC 4.16）。節點限制在 container 內，CSS 可供多實例共用。
+// 遊戲畫面層。節點限制在 container 內，CSS 可供多實例共用。
+// class 一律 dccs- 前綴、不用 id 選擇器：同一頁掛兩個實例也不衝突，也不會和外殼頁的樣式互撞。
 
 const STYLE_ATTR = 'data-dccs-style';
 

@@ -1,8 +1,8 @@
-// 純函式的規則判斷（SPEC 4.9）。關卡指定物件規則，不從選項內容推導。
+// 純函式的規則判斷（規則見 SPEC 1.4）。關卡指定物件規則，不從選項內容推導。
 
 /**
  * @param {{kind: 'shape'|'object', items: Array<object>}} valve
- * @param {'model'|'category'} objectRule 關卡指定的物件閥規則，見 game/levels.json、SPEC 1.4/1.5。
+ * @param {'model'|'category'} objectRule 關卡指定的物件閥規則，見 levels.json、SPEC 1.4、1.5。
  *   valve.kind === 'shape' 時，不使用此參數。形狀閥固定使用 'frame'。
  * @returns {'frame'|'category'|'model'}
  */
