@@ -56,6 +56,15 @@ export async function setup(page, mode, submitOptions = {}) {
     window.DCCS_SUBMIT_URL = submitPath;
   }, { mode, submitPath: SUBMIT_PATH });
 
+  // 沒攔截的 /api 照 python -m http.server 回應：GET、HEAD 回 404，其他方法回 501。
+  // 根目錄的設定改用共用假後端（tests/support/server.mjs），它會回應 /api；回選遊戲頁時 score-outbox 補送暫存的成績，
+  // 會被它當成退回而移出暫存（4xx 是永久退回，501 不是）。#190 第二階段改用共用假後端的帳號與驗票，到時拿掉這段。
+  // 要先註冊：Playwright 後註冊的 route 先處理，下面幾個才蓋得過它。
+  await page.route('**/api/**', (route) => {
+    const method = route.request().method();
+    return route.fulfill({ status: method === 'GET' || method === 'HEAD' ? 404 : 501, body: '' });
+  });
+
   await page.route('**/api/auth/me', async (route) => {
     const token = (route.request().headers().authorization || '').replace(/^Bearer /, '');
     const student = STUDENTS[token];

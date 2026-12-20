@@ -7,7 +7,8 @@ import { SITE_ROOT } from '../site.mjs';
 const FONT = path.join(SITE_ROOT, 'shared/fonts/MaokenAssortedSans-TC.woff2');
 const files = fs.readdirSync(SITE_ROOT, { recursive: true })
   .map((file) => file.split(path.sep).join('/'))
-  .filter((file) => !/(^|\/)(node_modules|\.git|\.venv)(\/|$)/.test(file));
+  // test-results、playwright-report：Playwright 的 trace 會存頁面載入的字型與 CSS 副本。
+  .filter((file) => !/(^|\/)(node_modules|\.git|\.venv|test-results|playwright-report)(\/|$)/.test(file));
 
 // DCCS 的 overlays.js 把 @font-face 插進頁面，網址相對於遊戲頁（DCCS_*/index.html）。
 function baseOf(file) {
