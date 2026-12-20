@@ -18,7 +18,6 @@ const PARTNER_NAME = { 1: "玩家二", 2: "玩家一" };
 // 還沒搬進 <代號>/ 的遊戲先用 Tutorial/ 的舊說明頁，搬完一款刪一行。
 const OLD_TUTORIALS = {
   DCCS: { single: "../Tutorial/DCCS_tutorial.html", double: "../Tutorial/DCCS_double_tutorial.html" },
-  DAT: { single: "../DAT/tutorial.html", double: "../DAT/tutorial.html" },
 };
 
 // 模式只在這裡讀一次。require-student.js 驗證過，只會是 single 或 double。

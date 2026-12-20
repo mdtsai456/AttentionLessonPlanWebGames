@@ -55,6 +55,7 @@ def test_missing_site_directories_still_start(tmp_path):
         "DCCS_double/index.html",
         "DAT/single.html",
         "DAT/double.html",
+        "DAT/tutorial.html",
         "EFT/single.html",
         "EFT/double.html",
         "EFT/tutorial.html",

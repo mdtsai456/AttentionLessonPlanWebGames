@@ -13,7 +13,6 @@ const GAMES = window.WebGameGames;
 // 還沒搬進 <代號>/ 的遊戲（#189 一款一款搬，搬完一款刪一行）。
 const OLD_TUTORIALS = {
   DCCS: 'Tutorial/DCCS_tutorial.html',
-  DAT: 'DAT/tutorial.html',
 };
 
 /** 讀出 HTML 的 <title>，去掉共同的前綴與「・遊戲說明」等後綴，只留遊戲名稱。 */

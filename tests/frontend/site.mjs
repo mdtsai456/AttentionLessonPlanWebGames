@@ -25,10 +25,10 @@ export const GUARDED_PAGES = [
 
 // 兩種模式共用的說明頁（<代號>/tutorial.html）：列在 GUARDED_PAGES、用單人登入測；
 // 雙人登入也打得開，所以不在 DOUBLE_PAGES，也不測「進錯模式回選單」。
-export const SHARED_TUTORIALS = ["EFT/tutorial.html", "TGame/tutorial.html"];
+export const SHARED_TUTORIALS = ["DAT/tutorial.html", "EFT/tutorial.html", "TGame/tutorial.html"];
 
 // 只有雙人登入打得開的頁面。
 export const DOUBLE_PAGES = [
-  'Tutorial/DCCS_double_tutorial.html', 'DAT/tutorial.html',
+  'Tutorial/DCCS_double_tutorial.html',
   'DCCS_double/index.html', 'DAT/double.html', 'EFT/double.html', 'TGame/double.html',
 ];
