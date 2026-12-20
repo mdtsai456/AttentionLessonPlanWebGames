@@ -29,7 +29,3 @@ def test_docs_are_on_when_api_docs_is_1(monkeypatch):
     client = TestClient(FastAPI(**main._docs_urls()))
 
     assert [client.get(path).status_code for path in DOC_PATHS] == [200, 200, 200]
-
-
-def test_root_does_not_point_to_docs():
-    assert "docs" not in TestClient(main.app).get("/").json()

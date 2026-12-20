@@ -25,7 +25,6 @@
 
 CI 沒跑的：
 
-- `tests/unit/test_dat_local_sqlite_server.py`（本機 SQLite 成績後端）。
 - `DCCS_single/tests` 的正式長度（`npm run test:full`）。
 - `tests/frontend/live-check.mjs`（要真的後端與 MariaDB）。
 
@@ -158,11 +157,3 @@ env -u TEST_DB_NAME uv run pytest tests/test_dat_webgame_contract.py -q
 ```
 
 兩個案例透過 FastAPI TestClient 執行真實路由，把資料寫入函式替換為記錄器，驗證六關 `DAT_*` 統計及雙人 pairId。動物追擊令的 `lessonId` 是 `1140908_DAT`。
-
-`DAT_double/local_sqlite_server.py`（本機 SQLite 成績後端）的測試：
-
-```bash
-uv run --with fastapi --with httpx --with pytest pytest tests/unit/test_dat_local_sqlite_server.py
-```
-
-涵蓋 `levelAccuracy` 字串、同源 `/app/` 前端、轉送登入，以及 `submissionId` 冪等（同一位學生重送回同一個 sessionId、不同學生各一列、格式錯誤 422）。

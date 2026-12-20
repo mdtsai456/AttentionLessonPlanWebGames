@@ -24,7 +24,6 @@ async function holdStudentLogin(page) {
 }
 
 async function openSingleStudentForm(page) {
-  await page.addInitScript(() => { window.API_BASE_URL = location.origin + "/api"; });
   await page.goto("Home/index.html");
   await page.locator('[data-role="student"]').click();
   await page.locator('[data-mode="single"]').click();

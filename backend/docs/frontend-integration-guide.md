@@ -25,9 +25,7 @@
 存活檢查：`GET {BASE_URL}/health` → `{"status":"ok"}`。
 互動式 API 文件（Swagger UI）：`/docs` 預設關閉，正式站沒有；本機在 `backend/.env` 設 `API_DOCS=1` 後看 `http://127.0.0.1:5001/docs`。
 
-舊入口一律 `307` 轉到現行頁：`/demo` 轉 `/app/Teacher_platform/index.html`；`/app/`、`/app/index.html` 轉
-`/app/Home/index.html`（現行登入入口）；`/app/dms.html`、`/app/games.html` 及舊遊戲入口也轉到新版（清單在
-`backend/main.py` 的 `_LEGACY_REDIRECTS`）。跨網域不搬移 token，須重新登入。
+`GET /` 以 `307` 轉到登入頁 `/app/Home/index.html`。舊網址（`/demo`、`/app/dms.html`、`/app/dccs/` 等）已不再轉址，回 `404`（#198）。
 
 ### 0.2 帳密登入
 
@@ -54,25 +52,13 @@
 
 登入端點見 §2.0，畫面流程見 §6。
 
-### 0.3 CORS（前端不在同網域時才需要）
+### 0.3 同源，不設 CORS
 
-前端放在 `/app/` 底下、跟 API 同網域，**不用設 CORS**。前端放在別的網域時，放行哪些來源由後端的環境變數
-`CORS_ALLOW_ORIGINS` 決定：
+頁面由後端掛在 `/app/` 底下，跟 API 同網域。後端不設 CORS，瀏覽器裡的頁面只能從同一台後端呼叫 API（#198）。
+本機開發也一樣從後端開頁面（`http://127.0.0.1:5001/`），不另開靜態伺服器，也不用 `file://` 開 HTML。
+Unity、分析平台這類不在瀏覽器裡的用戶端不受 CORS 影響。
 
-| `CORS_ALLOW_ORIGINS` 的值 | 效果 |
-|---|---|
-| 留空（預設） | 放行常見的本機前端 dev server：`http://localhost` 與 `http://127.0.0.1` 的 `3000` / `5173` / `5500` / `8080` 埠 |
-| `*` | 放行**所有**來源（早期開發最省事，正式環境不要用） |
-| `http://localhost:5173,https://foo.example` | 只放行清單裡這幾個（逗號分隔） |
-
-- **本機開發**：dev server 是上表那 4 個埠之一（Vite 5173、CRA 3000、Live Server 5500…）就開箱即用。
-  用別的埠就加進 `backend/.env` 的 `CORS_ALLOW_ORIGINS`。
-- **用 `file://` 直接開 HTML**：CORS 對 `file://` 沒用，請至少用
-  `python -m http.server` 或 Live Server 起一個 `http://localhost:...`。
-- **部署到別的網域**：把網址加進 Railway `webgames` 服務的 `CORS_ALLOW_ORIGINS` 環境變數。
-
-> API 沒有 cookie／session，所以 `fetch` **不要**帶 `credentials: 'include'`（帶了反而會被
-> CORS 擋）。預設的 `fetch(url)` 就對了。
+> API 沒有 cookie／session，`fetch` 不用帶 `credentials`。預設的 `fetch(url)` 就對了。
 
 ### 0.4 共通規則
 

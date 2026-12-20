@@ -6,7 +6,7 @@ import { SITE_ROOT } from '../site.mjs';
 const API_BASE = fs.readFileSync(`${SITE_ROOT}/shared/api-base.js`, 'utf8');
 const student = { user_role: 'student', game_mode: 'single', token: 't1', grade: 'G1', caseId: 'S01', school: 'A' };
 const body = { role: 'student', grade: 'G1', caseId: 'S01', school: 'A', studentKey: 'G1_S01', expiresIn: 3600 };
-async function guard({ storage = { ...student }, mode = 'single', role = 'student', response = body, status = 200, offline = false, storageThrows = false, DateImpl = Date, apiBaseUrl } = {}) {
+async function guard({ storage = { ...student }, mode = 'single', role = 'student', response = body, status = 200, offline = false, storageThrows = false, DateImpl = Date } = {}) {
   const replaced = [], listeners = {}, style = {}, requests = [], delays = [], urls = [];
   const net = { offline, status: 0 };
   const document = {
@@ -24,7 +24,6 @@ async function guard({ storage = { ...student }, mode = 'single', role = 'studen
     addEventListener: (name, fn) => (listeners[name] ||= []).push(fn),
     setTimeout: (fn, ms) => { delays.push(ms); const timer = setTimeout(fn, ms); timer.unref(); return timer; }, clearTimeout,
   };
-  if (apiBaseUrl) window.API_BASE_URL = apiBaseUrl;
   const fetch = async (url, options) => { urls.push(url); requests.push(options.headers.Authorization); if (net.offline) throw new Error('offline'); if (net.status) return { ok: false, status: net.status, json: async () => ({}) }; return { ok: status === 200, status, json: async () => response }; };
   vm.runInNewContext(API_BASE, { window });
   vm.runInNewContext(fs.readFileSync(`${SITE_ROOT}/shared/require-student.js`, 'utf8'), { window, document, sessionStorage, URL, Date: DateImpl, AbortController, fetch });
@@ -115,7 +114,7 @@ test('到期時間超過 setTimeout 上限（約 24.8 天）時不會溢位而�
   assert.ok(result.delays.every((ms) => ms <= MAX_TIMEOUT), `delays=${result.delays}`);
 });
 
-test('API_BASE_URL 結尾有斜線時，/auth/me 不會變成 //auth/me', async () => {
-  const result = await guard({ apiBaseUrl: 'https://host.test/api/' });
-  assert.deepEqual(result.urls, ['https://host.test/api/auth/me']);
+test('/auth/me 打同一個 origin 的 /api', async () => {
+  const result = await guard();
+  assert.deepEqual(result.urls, ['https://example.test/api/auth/me']);
 });

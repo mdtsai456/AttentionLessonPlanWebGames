@@ -66,17 +66,14 @@ def get_current_identity(authorization: str | None = Header(default=None)) -> Id
         raise _not_authenticated()
 
     if row["subject_type"] == "teacher":
-        try:
-            teacher = queries.fetch_teacher(row["teacher_id"])
-        except Exception as exc:
-            raise db_error(exc) from exc
-        if teacher is None:
+        # 姓名與場域跟登入一起查出來（queries.fetch_login_session 的 LEFT JOIN）；老師列已不在就是 None。
+        if row.get("teacher_name") is None:
             raise _not_authenticated()
         return Identity(
             subject_type="teacher",
-            teacher_id=teacher["teacher_id"],
-            teacher_name=teacher["name"],
-            school=teacher["school"],
+            teacher_id=row["teacher_id"],
+            teacher_name=row["teacher_name"],
+            school=row["teacher_school"],
             expires_at=expires_at,
         )
 
