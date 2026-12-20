@@ -23,8 +23,8 @@ const ROUTES = {
     double: "../Tutorial/DAT_double_tutorial.html",
   },
   EFT: {
-    single: "../Tutorial/EFT_tutorial.html",
-    double: "../Tutorial/EFT_double_tutorial.html",
+    single: "../EFT/tutorial.html",
+    double: "../EFT/tutorial.html",
   },
   TGame: {
     single: "../Tutorial/TGame_tutorial.html",

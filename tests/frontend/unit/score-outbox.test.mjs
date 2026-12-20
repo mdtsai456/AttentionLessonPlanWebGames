@@ -560,7 +560,7 @@ function withRealApi({ storage = fakeStorage(), network = { offline: false } } =
     return { ok: true, status: 201, json: async () => ({ sessionId: 's' }) };
   };
   const window = {
-    location: { hostname: 'localhost', protocol: 'http:', pathname: '/app/EFT_single/EFT_single.html', origin: 'http://localhost:5001' },
+    location: { hostname: 'localhost', protocol: 'http:', pathname: '/app/EFT/single.html', origin: 'http://localhost:5001' },
     localStorage: storage,
     WebGameAuth: { active: true, session: { mode: 'single', bodies: [{ role: 'student', ...ME }], tokens: ['token-0'] }, invalidate() {} },
     setTimeout,

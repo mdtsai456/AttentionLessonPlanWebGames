@@ -12,8 +12,8 @@
 | `DCCS_double_tutorial.html` | 賽道攔截・雙人 | `DCCS_double/index.html` |
 | `DAT_tutorial.html` | 動物追擊令・單人 | `DAT_single/DAT_single.html` |
 | `DAT_double_tutorial.html` | 動物追擊令・雙人 | `DAT_double/DAT_double.html` |
-| `EFT_tutorial.html` | 漂浮泡泡・單人 | `EFT_single/EFT_single.html` |
-| `EFT_double_tutorial.html` | 漂浮泡泡・雙人 | `EFT_double/EFT_double.html` |
+| `EFT/tutorial.html` | 漂浮泡泡・單人 | `EFT/single.html` |
+| `EFT/tutorial.html` | 漂浮泡泡・雙人 | `EFT/double.html` |
 | `TGame_tutorial.html` | 勇闖迷宮・單人 | `TGame_single/index.html` |
 | `TGame_double_tutorial.html` | 勇闖迷宮・雙人 | `TGame_double/index.html` |
 | `InstructionGame_tutorial.html` | 指令出擊 | `IM_single/index.html` |

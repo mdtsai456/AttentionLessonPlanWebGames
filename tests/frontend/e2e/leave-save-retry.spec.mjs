@@ -46,7 +46,7 @@ async function openEft(page, mode) {
   const control = await controlSaves(page, mode);
   await loginAs(page, STUDENT);
   await page.clock.install();
-  await page.goto('EFT_single/EFT_single.html');
+  await page.goto('EFT/single.html');
   await expect(page.locator('#bubble-field .bubble')).toHaveCount(3);
   return { writes, control };
 }
@@ -165,7 +165,7 @@ test('EFT 雙人：離開時兩人存檔失敗會提示，再試一次成功才�
   const control = await controlSaves(page, 'fail');
   await loginAs(page, DOUBLE);
   await page.clock.install();
-  await page.goto('EFT_double/EFT_double.html');
+  await page.goto('EFT/double.html');
   await expect(page.locator('.player-1 [data-ui="bubble-field"] .bubble')).toHaveCount(3);
   await expect(page.locator('.player-2 [data-ui="bubble-field"] .bubble')).toHaveCount(3);
   for (let stage = 1; stage <= 3; stage++) {

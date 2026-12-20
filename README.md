@@ -29,8 +29,8 @@
 ├── DCCS_double/               賽道攔截・雙人入口
 ├── DAT_single/                動物追擊令・單人
 ├── DAT_double/                動物追擊令・雙人
-├── EFT_single/                漂浮泡泡・單人
-├── EFT_double/                漂浮泡泡・雙人
+├── EFT/                漂浮泡泡・單人
+├── EFT/                漂浮泡泡・雙人
 ├── TGame_single/              勇闖迷宮・單人
 ├── TGame_double/              勇闖迷宮・雙人
 ├── IM_single/                 指令出擊（只有單人）
@@ -55,8 +55,8 @@
 | `DCCS_double/` | 賽道攔截・雙人 | 雙人。自己有一份引擎、關卡表與素材，擺法和單人相同。說明見 `DCCS_double/README.md` |
 | `DAT_single/` | 動物追擊令 | 單人。說明見 `DAT_single/README.md`。 |
 | `DAT_double/` | 動物追擊令・雙人 | 雙人。說明見 `DAT_double/README.md`。 |
-| `EFT_single/` | 漂浮泡泡 | 單人。說明見 `EFT_single/README.md`。 |
-| `EFT_double/` | 漂浮泡泡・雙人 | 雙人。與單人共用 `shared/` 裡的玩家流程。說明見 `EFT_double/README.md` |
+| `EFT/` | 漂浮泡泡 | 單人。說明見 `EFT/README.md`。 |
+| `EFT/` | 漂浮泡泡・雙人 | 雙人。與單人共用 `shared/` 裡的玩家流程。說明見 `EFT/README.md` |
 | `TGame_single/` | 勇闖迷宮 | 單人。 說明見 `TGame_single/README.md`|
 | `TGame_double/` | 勇闖迷宮・雙人 | 雙人。 說明見 `TGame_double/README.md`|
 | `IM_single/` | 指令出擊 | 只有單人版。說明見 `IM_single/README.md` |
@@ -70,7 +70,7 @@
 | --- | --- | --- |
 | `DCCS` | 賽道攔截 | `DCCS_single/`、`DCCS_double/` |
 | `DAT` | 動物追擊令 | `DAT_single/`、`DAT_double/` |
-| `EFT` | 漂浮泡泡 | `EFT_single/`、`EFT_double/` |
+| `EFT` | 漂浮泡泡 | `EFT/`、`EFT/` |
 | `TGame` | 勇闖迷宮 | `TGame_single/`、`TGame_double/` |
 | `InstructionGame` | 指令出擊 | `IM_single/` |
 

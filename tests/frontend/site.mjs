@@ -13,18 +13,18 @@ export const GUARDED_PAGES = [
   "Select/index.html",
   "Tutorial/DCCS_tutorial.html",
   "Tutorial/DAT_tutorial.html",
-  "Tutorial/EFT_tutorial.html",
+  "EFT/tutorial.html",
   "Tutorial/TGame_tutorial.html",
   "Tutorial/InstructionGame_tutorial.html",
   DCCS_PAGE,
   "DAT_single/DAT_single.html",
-  "EFT_single/EFT_single.html",
+  "EFT/single.html",
   "TGame_single/index.html",
   "IM_single/index.html",
 ];
 
 export const DOUBLE_PAGES = [
   'Tutorial/DCCS_double_tutorial.html', 'Tutorial/DAT_double_tutorial.html',
-  'Tutorial/EFT_double_tutorial.html', 'Tutorial/TGame_double_tutorial.html',
-  'DCCS_double/index.html', 'DAT_double/DAT_double.html', 'EFT_double/EFT_double.html', 'TGame_double/index.html',
+  'EFT/tutorial.html', 'Tutorial/TGame_double_tutorial.html',
+  'DCCS_double/index.html', 'DAT_double/DAT_double.html', 'EFT/double.html', 'TGame_double/index.html',
 ];

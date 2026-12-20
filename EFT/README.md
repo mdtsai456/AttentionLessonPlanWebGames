@@ -2,7 +2,7 @@
 
 記住發亮泡泡的位置，再依箭頭選左或右。實線箭頭選箭頭的方向，紅色虛線要選反方向。選單、資料夾與成績代號都是 `EFT`。
 
-出題、計時與計分在 `shared/eft-player.js`。這個資料夾負責單人頁面、預設圖，以及把成績送出去。雙人頁是 `EFT_double/`，玩法相同。
+出題、計時與計分在 `shared/eft-player.js`。這個資料夾負責單人頁面、預設圖，以及把成績送出去。雙人頁是 `EFT/`，玩法相同。
 
 ## 一局怎麼進行
 
@@ -60,9 +60,9 @@ API 超過 5 秒沒回應就當作失敗。清單是「本機 `箭頭00`，後�
 
 | 檔案 | 用途 |
 | --- | --- |
-| `EFT_single.html` | 單人畫面 |
-| `EFT_single.js` | 建立一個玩家、中場與送成績 |
-| `EFT_single.css` | 版面 |
+| `single.html` | 單人畫面 |
+| `single.js` | 建立一個玩家、中場與送成績 |
+| `single.css` | 版面 |
 | `assets/arrow/` | 預設泡泡與箭頭 |
 
-說明頁在 `Tutorial/EFT_tutorial.html`。
+說明頁在 `EFT/tutorial.html`。

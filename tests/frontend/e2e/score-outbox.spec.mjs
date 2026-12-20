@@ -87,7 +87,7 @@ test('漂浮泡泡：存檔失敗後離開，成績留著；之後載入頁面�
   await loginAs(page, STUDENT);
   await page.evaluate(() => localStorage.clear());
   await page.clock.install();
-  await page.goto('EFT_single/EFT_single.html');
+  await page.goto('EFT/single.html');
   await expect(page.locator('#bubble-field .bubble')).toHaveCount(3);
   for (let stage = 1; stage <= 3; stage++) {
     await page.clock.runFor(65_000);
@@ -125,7 +125,7 @@ test('漂浮泡泡：存檔失敗後離開，成績留著；之後載入頁面�
 const PLAY_ID_SET = "typeof playId !== 'undefined' && playId !== ''";
 const GAMES = [
   { name: 'DAT_single', page: 'DAT_single/DAT_single.html', save: 'window.saveGameDataToBackend', started: "typeof saver !== 'undefined' && !!saver", session: STUDENT, count: 1 },
-  { name: 'EFT_single', page: 'EFT_single/EFT_single.html', save: 'window.EFTSingle?.saveGameDataToBackend', started: "document.querySelectorAll('#bubble-field .bubble').length === 3", session: STUDENT, count: 1 },
+  { name: 'EFT_single', page: 'EFT/single.html', save: 'window.EFTSingle?.saveGameDataToBackend', started: "document.querySelectorAll('#bubble-field .bubble').length === 3", session: STUDENT, count: 1 },
   { name: 'TGame_single', page: 'TGame_single/index.html', save: 'window.submitResult', started: PLAY_ID_SET, session: STUDENT, count: 1 },
   { name: 'IM_single', page: 'IM_single/index.html', save: 'window.submitResult', started: PLAY_ID_SET, session: STUDENT, count: 1 },
 ];
@@ -154,7 +154,7 @@ test('漂浮泡泡雙人：兩人存檔失敗後離開，兩筆都留著', async
   await loginAs(page, DOUBLE);
   await page.evaluate(() => localStorage.clear());
   await page.clock.install();
-  await page.goto('EFT_double/EFT_double.html');
+  await page.goto('EFT/double.html');
   await expect(page.locator('.player-1 [data-ui="bubble-field"] .bubble')).toHaveCount(3);
   await expect(page.locator('.player-2 [data-ui="bubble-field"] .bubble')).toHaveCount(3);
   for (let stage = 1; stage <= 3; stage++) {

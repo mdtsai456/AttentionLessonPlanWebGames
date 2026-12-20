@@ -1,6 +1,6 @@
 # 漂浮泡泡・雙人
 
-左右各一位玩家。記泡泡、看箭頭、計分與升級規則和單人相同，見 [`../EFT_single/README.md`](../EFT_single/README.md)。
+左右各一位玩家。記泡泡、看箭頭、計分與升級規則和單人相同，見 [`../EFT/README.md`](../EFT/README.md)。
 
 ## 和單人的差別
 
@@ -40,9 +40,9 @@
 
 | 檔案 | 用途 |
 | --- | --- |
-| `EFT_double.html` | 雙人畫面 |
-| `EFT_double.js` | 建立兩個玩家、等待過關、分別送成績 |
-| `EFT_double.css` | 版面 |
+| `double.html` | 雙人畫面 |
+| `double.js` | 建立兩個玩家、等待過關、分別送成績 |
+| `double.css` | 版面 |
 | `assets/arrow/` | 這頁用的預設泡泡與箭頭 |
 
-說明頁在 `Tutorial/EFT_double_tutorial.html`。出題與預載不在這個資料夾，而在 `shared/eft-game-logic.js`、`shared/eft-player.js`、`shared/eft-assets.js`。
+說明頁在 `EFT/tutorial.html`。出題與預載不在這個資料夾，而在 `shared/eft-game-logic.js`、`shared/eft-player.js`、`shared/eft-assets.js`。

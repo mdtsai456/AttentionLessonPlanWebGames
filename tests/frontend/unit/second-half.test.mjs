@@ -25,7 +25,7 @@ function load({ storage = SINGLE, reports = {}, runtime = true, outbox = null } 
   const timers = [];
   const store = new Map(Object.entries(storage));
   const window = {
-    location: { hostname: 'localhost', protocol: 'http:', pathname: '/app/EFT_single/EFT_single.html', origin: 'http://localhost:5001' },
+    location: { hostname: 'localhost', protocol: 'http:', pathname: '/app/EFT/single.html', origin: 'http://localhost:5001' },
   };
   if (runtime) window.WebGameRuntime = { nativeSetTimeout: (fn, delay) => { timers.push({ fn, delay }); return timers.length; } };
   if (outbox) window.WebGameOutbox = outbox;
