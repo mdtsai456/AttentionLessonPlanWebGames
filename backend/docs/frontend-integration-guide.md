@@ -751,7 +751,7 @@ fetch(url, { headers: { Authorization: `Bearer ${token}` } })
   填帳號+密碼 → POST /api/auth/student/login {account, password}
             → sessionStorage：登入身分（token、帳號、第幾天）
   進 Select/ → GET /api/auth/me → GET /report（各遊戲進度）、GET /api/attention/me
-  選遊戲 → Tutorial/ 說明頁 → 遊戲頁：GET /api/auth/me → 取遊戲鎖（§2.10）
+  選遊戲 → 說明頁 → 遊戲頁：GET /api/auth/me → 取遊戲鎖（§2.10）
             → DAT／EFT 另查 GET /api/assets/me → 開局拿票、送成績（見 Unity 串接指南）
 學生（雙人）：
   選模式=雙人
@@ -821,7 +821,7 @@ Windows PowerShell 環境用 curl 傳中文/JSON body 容易被殼層引號吃�
 
 ## 功能頁與成績寫入授權
 
-功能頁（遊戲頁、`Tutorial/`、`Select/`、`Teacher_platform/`）由 `shared/require-student.js` 先呼叫
+功能頁（遊戲頁、說明頁、`Select/`、`Teacher_platform/`）由 `shared/require-student.js` 先呼叫
 `GET /api/auth/me`（§2.0）驗證，成功後才載入原有腳本；雙人驗證兩個學生，老師頁僅接受老師。
 模式不符回 Select（DCCS 單人入口保留雙人轉址）。
 5 秒內無法驗證回 Home 提示重試；401 清除本機登入。bfcache 返回時重新驗證並暫停遊戲排程及輸入。

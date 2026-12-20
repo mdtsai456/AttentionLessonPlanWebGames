@@ -52,7 +52,7 @@ function api({
   };
   const events = new EventTarget();
   const window = {
-    location: { hostname: 'localhost', protocol: 'http:', pathname: '/app/EFT_single/EFT_single.html', origin: 'http://localhost:5001' },
+    location: { hostname: 'localhost', protocol: 'http:', pathname: '/app/EFT/single.html', origin: 'http://localhost:5001' },
     WebGameAuth: auth,
     WEBGAME_GAME_ID: gameId,
     navigator: { onLine: true },

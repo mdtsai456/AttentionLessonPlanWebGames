@@ -38,7 +38,7 @@ async function openEft(page, { failMidway = false } = {}) {
   if (failMidway) await failFirstSave(page, writes);
   await loginAs(page, STUDENT);
   await page.clock.install();
-  await page.goto('EFT_single/EFT_single.html');
+  await page.goto('EFT/single.html');
   await expect(page.locator('#bubble-field .bubble')).toHaveCount(3);
   return writes;
 }
