@@ -28,7 +28,7 @@
 | 誰 | 怎麼用 |
 |---|---|
 | **Unity** | 每個場域的 build 把 `data.school` 送**上表第一欄的字串**（例 `"NTHU-03"`）。寫死前請逐字對照本表 |
-| **前端** | 不要寫死。呼叫 `GET /api/schools`（須老師 token）取得清單，顯示 `displayName`，把 `school` 原樣帶回後續 API |
+| **前端** | 不要寫死。`school` 取自登入回應，原樣帶回後續 API。後端目前沒有場域清單端點（`GET /api/schools` 沒有人用，#198 刪掉了），要顯示 `displayName` 時再請後端加 |
 | **後端** | `school` 表由 `import_roster.py` 從 `schools.csv` 匯入（格式見 [`backend/README.md`](../README.md)「名錄匯入」），代碼要逐字照本表。測試庫用 [`backend/tests/roster/schools.csv`](../tests/roster/schools.csv) |
 
 ## 待廠商補（不影響開工）
@@ -43,5 +43,5 @@
 ## 為什麼用代碼不用中文
 
 避免全形／半形、空白、破折號變體（`-` vs `–` vs `—` vs `－`）造成的隱性不一致 ——
-這種錯不會報錯，只會讓資料默默對不起來。代碼放路徑參數（`/api/schools/NTHU-03/teachers`）
+這種錯不會報錯，只會讓資料默默對不起來。代碼放進網址（`/report?school=NTHU-03`）
 也乾淨、不用 URL encode。中文一律放 `display_name`。

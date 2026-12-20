@@ -10,7 +10,7 @@
 
 | 檔案 | 誰在用 | 做什麼 |
 | --- | --- | --- |
-| `games.js` | `Select/`、`Teacher_platform/` | 前端唯一的遊戲清單 `WebGameGames`：代號（資料夾名，也是後端的 `gameType`）、畫面名稱、有沒有雙人版。順序就是畫面上的順序。 |
+| `games.js` | `Select/`、`Teacher_platform/` | 前端唯一的遊戲清單 `WebGameGames`：代號（資料夾名，也是後端的 `gameType`）、畫面名稱、有沒有雙人版。順序就是畫面上的順序。後端的清單在 `backend/games.py`，增減遊戲時兩邊一起改，`tests/frontend/unit/games.test.mjs` 檢查代號與有沒有雙人版一致。 |
 | `require-student.js` | 功能頁 | 用 `GET /api/auth/me` 檢查角色、模式與學生欄位。不符回 `Select/` 或 `Home/`。頁面的 `data-mode` 是 `single` 或 `double` 時只收那個模式；`select`（選遊戲頁）或不寫（兩種模式共用的說明頁）兩種都收。驗證通過後在 `<html>` 設 `data-game-mode`（`single`／`double`），說明頁靠它只顯示這個模式的操作說明。雙人要兩個學生 token。返回 bfcache 或登入到期時重新驗證，等待期間凍結輸入與計時；功能腳本還沒載完就開始重新驗證時，`game-runtime.js` 載完那一刻補上暫停，驗證完成才恢復。 |
 | `login-share.js` | 所有頁面（在 `require-student.js` 之前） | 同一個瀏覽器的分頁共用一組登入：登入資料另存一份副本在 localStorage，新分頁複製到自己的 sessionStorage；登出、失效或換帳號時，其他分頁回登入頁。只在還有這組登入的分頁開著時共用：每個分頁每 10 秒回報一次，關閉時移除（登入頁存好副本後換到下一頁那次不移除，免得其他分頁在換頁空檔讀到「沒有分頁開著」）；30 秒內沒有分頁回報就不再沿用，整個瀏覽器關掉後下一位要重新登入。超過 3 分鐘沒有分頁回報的副本，在下次有頁面載入時刪除，並向後端登出裡面的 token。登入頁加 `data-restore="manual"`，由 `Home/app.js` 決定要不要直接進入。 |
 | `api-base.js` | 所有頁面 | 決定後端 API 位址（`window.resolveApiBase()`），規則見下方。在 `<head>` 最先同步載入，其他腳本都用它。 |
