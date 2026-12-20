@@ -17,7 +17,7 @@ for (const secondHalf of [false, true]) {
       });
     }
     await loginAs(page, DOUBLE);
-    await page.goto('DCCS_double/index.html');
+    await page.goto('DCCS/double.html');
     await expect(page.locator('#shared-continue')).toBeVisible({ timeout: 30000 });
     await expect(page.locator('#shared-level-badge')).toHaveText(secondHalf ? '第 4 關' : '第 1 關');
     await page.click('#shared-continue');
