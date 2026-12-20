@@ -50,7 +50,13 @@
       return await Promise.race([
         (async () => {
           // 經過 WebGameOutbox：送失敗或逾時就留在 localStorage，離開頁面後下次載入再補送。
-          const submit = window.WebGameOutbox?.submit || window.WebGameApi?.submitSession;
+          // 它回 true（後端收下了）或 false；被後端明確拒絕的看 rejectedByServer()。
+          const outbox = window.WebGameOutbox;
+          if (outbox?.submit) {
+            if (await outbox.submit(payload, { url, player, signal: controller.signal })) return 'saved';
+            return outbox.rejectedByServer?.() ? 'rejected' : 'failed';
+          }
+          const submit = window.WebGameApi?.submitSession;
           const response = submit
             ? await submit(payload, { url, player, signal: controller.signal })
             : await fetch(url, {

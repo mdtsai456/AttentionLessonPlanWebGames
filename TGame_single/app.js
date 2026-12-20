@@ -206,8 +206,6 @@ function startGame(rules = buildStageRules(), firstLevel = 1) {
   state.reactionSamples = [];
   state.startedAt = window.WebGameRuntime.now();
   state.endReason = "";
-  savedStage = 0;
-  savePromise = Promise.resolve();
   stageSnapshots = {};
   playId = window.WebGameApi.newSubmissionId();
   stageRules = rules;
@@ -459,9 +457,6 @@ function finishGame(reason) {
   void saveCurrentRun(STAGE_COUNT);
 }
 
-// 已送出（或正在送）的最高關卡與那次送出；同一關或更低的關卡不再另送。
-let savedStage = 0;
-let savePromise = Promise.resolve();
 // 這一局的 submissionId：中場先送的第 3 關與打完的第 6 關共用，後端用較高關卡更新同一列。
 let playId = "";
 // 第 3、6 關結束當下的成績快照。存檔與之後的每次重送都用快照，
@@ -515,15 +510,9 @@ async function leaveGame() {
   }
 }
 
+// 同一關或更低的關卡已送過（或正在送）時，WebGameOutbox.submit 不另送（shared/score-outbox.js）。
 function saveCurrentRun(stage) {
-  if (stage <= savedStage) return savePromise;
-  savedStage = stage;
-  savePromise = sendStageResult(stage).then((ok) => {
-    // 送失敗時清掉紀錄，下次離開會再送；同一個 submissionId 重送不會多一列。
-    if (!ok && savedStage === stage) savedStage = 0;
-    return ok;
-  });
-  return savePromise;
+  return sendStageResult(stage);
 }
 
 // 有該關結束快照就用快照；沒有（照理不會發生）才用現在的成績。
@@ -1017,18 +1006,7 @@ async function submitResult(data) {
     },
   };
 
-  try {
-    const res = await window.WebGameOutbox.submit(payload, { timeoutMs: window.WebGameApi.SAVE_TIMEOUT_MS });
-    if (res.status !== 201) {
-      const errData = await res.json().catch(() => ({}));
-      console.error(`成績送出失敗 ${res.status}:`, errData.detail || "寫入失敗");
-      return false;
-    }
-    return true;
-  } catch (err) {
-    console.error("成績送出失敗：", err);
-    return false;
-  }
+  return window.WebGameOutbox.submit(payload);
 }
 
 function pauseForViewport() {

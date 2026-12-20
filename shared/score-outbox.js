@@ -1,7 +1,8 @@
 // 送不出去的成績先留在 localStorage，之後替同一位登入學生補送。
 // 動物追擊令、漂浮泡泡、指令出擊、勇闖迷宮共用；規則照賽道攔截原有的做法（DCCS_*/js/net/client.js），
 // 賽道攔截仍用自己的 dccs_pending_*。要在 api.js 之後載入。
-//   const res = await WebGameOutbox.submit(payload, opts);  // 取代 WebGameApi.submitSession，參數與回傳相同
+//   const saved = await WebGameOutbox.submit(payload, { player });  // true：後端收下了；false：沒存好
+// 同一局（同一位學生、同一個 submissionId）的去重在這裡（#187）：已存好的關卡不再送，正在送的不另送。
 // 送出前就先留底，送成功才刪掉：請求還在路上時直接關掉分頁，成績也已經在這台電腦。
 // 載入這支程式時自動補送一次。暫存的是成績本文，不含 token。
 // 存檔時拿不到這一局的成績票（#147）就不送，背景補拿到票再補進留底（#175，見 noTicket）。
@@ -29,8 +30,9 @@
     return typeof status === 'number' && status >= 400 && status < 500 && !RETRYABLE_CLIENT_STATUSES.has(status);
   }
 
+  // 後端收下成績一律回 201（backend/routers/sessions.py）。其他 2xx 多半是代理或登入閘道的頁面，不算存好、留著補送。
   function succeeded(res) {
-    return Boolean(res) && (typeof res.ok === 'boolean' ? res.ok : res.status >= 200 && res.status < 300);
+    return Boolean(res) && res.status === 201;
   }
 
   function storage() {
@@ -168,20 +170,66 @@
     }
   }
 
+  // 這一頁每一局的存檔狀態，key 見 playKey：saved 是後端已收下的最高關卡；sending 是正在送的那次
+  // { stage, promise }；rejected 是被永久拒絕的最高關卡與狀態碼 { stage, status }。
+  const plays = new Map();
+
+  /** 同一位學生、同一款遊戲、同一局（同 samePlay）。沒有 submissionId 的成績不去重，回 null。 */
+  function playKey(payload) {
+    const data = payload && payload.data;
+    if (!data || !data.submissionId) return null;
+    return JSON.stringify([payload.lessonId, data.grade, data.caseId, data.school, data.submissionId]);
+  }
+
   /**
-   * 送成績。參數與回傳同 WebGameApi.submitSession：回應原樣回傳、錯誤原樣丟出，
-   * 呼叫端原本怎麼判斷成功失敗都不用改。差別只在送出前先留底、成功時刪掉。
+   * 送成績，回 true（後端收下了）或 false（沒存好），不丟錯誤。沒存好的原因看 rejectedByServer()、missingTicket()，
+   * 這一次的成績有沒有留在這台電腦看 keptLocally()（leave-confirm.js 的 saveBeforeLeave 用它們決定怎麼說）。
+   * opts 同 WebGameApi.submitSession（雙人傳 player）；沒給 timeoutMs 時用 SAVE_TIMEOUT_MS。
+   * 同一局在這一頁已經存好同一關或更高的關卡就不再送、直接回 true；同一關或更高的關卡正在送就等那一次；
+   * 同一關或更高的關卡被後端永久拒絕過就不再送（送幾次都會被拒），回 false。所以離開、中場返回、
+   * 打完時都可以直接呼叫，不必自己記送過哪一關。送失敗的下次呼叫會重送（同一個 submissionId，後端只存一列）。
    * 送出期間交給 trackSave（shared/leave-confirm.js），直接關分頁或重新整理時繼續跳離開詢問。
    */
+  function submit(payload, opts) {
+    const key = playKey(payload);
+    const play = key ? plays.get(key) || {} : null;
+    if (key) plays.set(key, play);
+    const stage = stageOf(payload);
+    if (play) {
+      if (play.saved >= stage) return Promise.resolve(true);
+      if (play.sending && play.sending.stage >= stage) return play.sending.promise;
+      if (play.rejected && play.rejected.stage >= stage) {
+        recordFailure(play.rejected.status, payload, null);
+        return Promise.resolve(false);
+      }
+    }
+    const sending = save(payload, opts).then((status) => {
+      if (play) {
+        if (status === SAVED) play.saved = Math.max(play.saved || 0, stage);
+        else if (isPermanentRejection(status)) play.rejected = { stage: Math.max(play.rejected ? play.rejected.stage : 0, stage), status };
+        if (play.sending && play.sending.promise === sending) play.sending = null;
+      }
+      return status === SAVED;
+    });
+    if (play) play.sending = { stage, promise: sending };
+    if (typeof global.trackSave === 'function') {
+      try { global.trackSave(sending); } catch (_err) { /* 少了離開詢問，成績照樣送。 */ }
+    }
+    return sending;
+  }
+
+  // save 的結果：後端收下了是 SAVED，否則是沒存好的原因（同 failures 的 status）。
+  const SAVED = 'saved';
+
   // 遊戲頁存檔：附上開局拿的成績票（#147，見 shared/api.js），留底後送出。開局沒拿到票時先標記送出中
   // （補送不會搶著送這筆沒票的），限時補拿一次，拿到就更新留底再送；拿不到就不送，背景繼續補拿（見 noTicket）。
   // 補送（flushOnce）不拿票，只送暫存裡原本的票。
-  async function submit(payload, opts) {
+  async function save(payload, opts) {
     const api = global.WebGameApi;
     let body = typeof api.attachTicket === 'function' ? api.attachTicket(payload) : payload;
     const key = keep(body);
     if (key) markSending(key);
-    const sending = (async () => {
+    try {
       if (!body.ticket && typeof api.ensureTicket === 'function') {
         const ticketed = await api.ensureTicket(body);
         if (!ticketed) return noTicket(body);
@@ -190,13 +238,7 @@
           keep(body);
         }
       }
-      return send(body, opts);
-    })();
-    if (typeof global.trackSave === 'function') {
-      try { global.trackSave(sending); } catch (_err) { /* 少了離開詢問，成績照樣送。 */ }
-    }
-    try {
-      return await sending;
+      return await send(body, { timeoutMs: api.SAVE_TIMEOUT_MS, ...opts });
     } finally {
       if (key) unmarkSending(key);
     }
@@ -209,10 +251,11 @@
   // 留在這台電腦、畫面說網路不穩，「再試一次」會再拿一次票。補送不拿票，這筆沒補到票的話之後補送一定被退回，
   // 所以畫面不說會補送（missingTicket，#175）。背景繼續補拿票（見 waitForTicket）。
   function noTicket(payload) {
+    console.error('拿不到成績票，成績先留在這台電腦');
     const key = keep(payload);
     recordFailure(NO_TICKET, payload, key);
     if (key) waitForTicket(key, payload);
-    throw new Error('拿不到成績票，成績先留在這台電腦');
+    return NO_TICKET;
   }
 
   // 正在背景補拿票的留底 key：同一局再試一次又拿不到時，不另外補拿。
@@ -253,26 +296,31 @@
     }
   }
 
+  /** 送出一次，回傳 SAVED 或沒存好的原因（HTTP 狀態碼；連不上、逾時為 null）。 */
   async function send(payload, opts) {
     let res;
     try {
       res = await global.WebGameApi.submitSession(payload, opts);
     } catch (error) {
+      console.error('成績送出失敗：', error);
+      const status = error && typeof error.status === 'number' ? error.status : null;
       // 已經先留底；送出途中被清掉（例如別處刪了）就再留一次，失敗的成績一定在這台電腦。
-      recordFailure(error && typeof error.status === 'number' ? error.status : null, payload, keep(payload));
-      throw error;
+      recordFailure(status, payload, keep(payload));
+      return status;
     }
-    if (succeeded(res)) forget(payload);
-    else {
-      const status = res ? res.status : null;
-      const permanent = isPermanentRejection(status);
-      const reason = permanent ? await rejectionReason(res) : null;
-      const key = keep(payload);
-      // 被後端永久拒絕：當場移到被退回並回報（#187），不留在待送等下次補送再送一次。
-      if (key && permanent && reject(storage(), key, payload, status, reason)) reportRejected().catch(() => {});
-      recordFailure(status, payload, key);
+    if (succeeded(res)) {
+      forget(payload);
+      return SAVED;
     }
-    return res;
+    const status = res ? res.status : null;
+    console.error('成績送出失敗：', status);
+    const permanent = isPermanentRejection(status);
+    const reason = permanent ? await rejectionReason(res) : null;
+    const key = keep(payload);
+    // 被後端永久拒絕：當場移到被退回並回報（#187），不留在待送等下次補送再送一次。
+    if (key && permanent && reject(storage(), key, payload, status, reason)) reportRejected().catch(() => {});
+    recordFailure(status, payload, key);
+    return status;
   }
 
   /** 被後端永久拒絕的那筆暫存移到被退回（記下狀態碼與原因）：不再重送，資料留著供人工處理，也不擋住後面的成績。 */

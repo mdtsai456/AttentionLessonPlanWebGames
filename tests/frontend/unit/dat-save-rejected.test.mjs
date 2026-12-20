@@ -12,9 +12,10 @@ function saver(status) {
   const changes = [];
   const window = {
     WebGameApi: { uuid: () => 'play-1' },
+    // WebGameOutbox.submit 回 true／false；被後端明確拒絕的看 rejectedByServer()。
     WebGameOutbox: {
-      submit: async () => ({ ok: status >= 200 && status < 300, status, json: async () => ({ sessionId: 1 }) }),
-      isPermanentRejection: (code) => code >= 400 && code < 500 && ![401, 403, 408, 429].includes(code),
+      submit: async () => status === 201,
+      rejectedByServer: () => status >= 400 && status < 500 && ![401, 403, 408, 429].includes(status),
     },
   };
   vm.runInNewContext(SOURCE, { window, setTimeout, clearTimeout, AbortController, JSON, Promise, Map });

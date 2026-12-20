@@ -328,7 +328,7 @@ test('有 WebGameOutbox 時經過它送出（送失敗會留在 localStorage 之
   const sent = [];
   const window = {
     WebGameApi: { uuid: () => '11111111-1111-4111-8111-111111111111', submitSession: () => { throw new Error('不該直接呼叫 submitSession'); } },
-    WebGameOutbox: { submit: async (payload, opts) => { sent.push({ payload, opts }); return { ok: true, json: async () => ({ sessionId: 's' }) }; } },
+    WebGameOutbox: { submit: async (payload, opts) => { sent.push({ payload, opts }); return true; } },
   };
   const context = vm.createContext({ window, AbortController, setTimeout, clearTimeout });
   vm.runInContext(await readFile(new URL('../../shared/dat-save.js', import.meta.url), 'utf8'), context);

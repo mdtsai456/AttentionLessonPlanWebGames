@@ -198,9 +198,6 @@ const backBtn = document.getElementById("back-btn");
 const keys = { left: false, right: false };
 window.addEventListener("webgame:pause", () => { keys.left = keys.right = false; });
 
-/** 這一局已送出（或正在送）到第幾關（3 中場 / 6 全破），與那次送出；同一關或更低的不再另送。 */
-let savedStage = 0;
-let savePromise = Promise.resolve();
 /** 這一局的 submissionId：中場先送的第 3 關與打完的第 6 關共用，後端用較高關卡更新同一列。 */
 let playId = "";
 /** 這一局從第幾關開始：1 是整局，4 是同一個課次前半已完成的後半局（沒有中場，第 4、5 關離開不送）。 */
@@ -381,8 +378,6 @@ function startGame(fromStage = 1) {
   state.taskCursor = fromStage - 1;
   state.endingStage = false;
   firstStage = fromStage;
-  savedStage = 0; // 新的一局，上一局存過哪關不算數
-  savePromise = Promise.resolve();
   playId = window.WebGameApi.newSubmissionId();
   resultEl.classList.add("is-hidden");
   midwayPanel.classList.add("is-hidden");
@@ -1090,7 +1085,7 @@ function finishGame(reason) {
 /**
  * 先在頁面內確認，確定後才存檔並回大廳；取消什麼都不送，遊戲照常繼續。
  * 確認框開著時遊戲時鐘暫停，第 6 關結束的等待不會在這時結算；確定後先存第 6 關，
- * 之後才跑完的結算看到 savedStage 就不再重送。
+ * 之後才跑完的結算再存第 6 關時，WebGameOutbox.submit 不會重送。
  */
 async function leaveGame() {
   const leaveBtn = document.getElementById("leave-btn");
@@ -1116,14 +1111,8 @@ async function leaveGame() {
  * 後半局只有第 4–6 關的紀錄，stage 6 的成績就只含這 3 關。
  */
 function saveCurrentRun(stage) {
-  if (stage <= savedStage) return savePromise;
-  savedStage = stage;
-  savePromise = sendStageResult(stage).then((ok) => {
-    // 送失敗時清掉紀錄，下次離開會再送；同一個 submissionId 重送不會多一列。
-    if (!ok && savedStage === stage) savedStage = 0;
-    return ok;
-  });
-  return savePromise;
+  // 同一關或更低的關卡已送過（或正在送）時，WebGameOutbox.submit 不另送（shared/score-outbox.js）。
+  return sendStageResult(stage);
 }
 
 function sendStageResult(stage) {
@@ -1402,16 +1391,5 @@ async function submitResult(data) {
     },
   };
 
-  try {
-    const res = await window.WebGameOutbox.submit(payload, { timeoutMs: window.WebGameApi.SAVE_TIMEOUT_MS });
-    if (res.status !== 201) {
-      const errData = await res.json().catch(() => ({}));
-      console.error(`成績送出失敗 ${res.status}:`, errData.detail || "寫入失敗");
-      return false;
-    }
-    return true;
-  } catch (err) {
-    console.error("成績送出失敗：", err);
-    return false;
-  }
+  return window.WebGameOutbox.submit(payload);
 }

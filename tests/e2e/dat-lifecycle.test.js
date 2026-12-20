@@ -250,9 +250,12 @@ describe('動物追擊令完整流程與存檔錯誤', () => {
             return true;
           },
         });
+        // 連線中斷時 WebGameOutbox.submit 回 false（成績已留在這台電腦，同一個 submissionId 重送不會多一筆），
+        // 畫面說儲存失敗、可以重試；只有 dat-save.js 自己的逾時才是結果未確認。
+        const pending = failure === 'abort' ? FAILED : UNKNOWN;
         try {
           await completeSixStages(session, game);
-          await waitStatus(session, game, UNKNOWN);
+          await waitStatus(session, game, pending);
           // 中場的第 3 關與打完的第 6 關都結果不明。
           const players = game === 'double' ? 2 : 1;
           const count = session.sessionPosts.length;
@@ -266,7 +269,7 @@ describe('動物追擊令完整流程與存檔錯誤', () => {
           // 時間推進一分鐘後仍無自動重送，並持續顯示可供確認的成績。
           await session.page.clock.runFor(60000);
           assert.equal(session.sessionPosts.length, count);
-          await waitStatus(session, game, UNKNOWN);
+          await waitStatus(session, game, pending);
 
           serverBack = true;
           if (failure === 'abort') {

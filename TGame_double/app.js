@@ -125,9 +125,6 @@ document.getElementById("mid-continue").addEventListener("click", () => {
 document.getElementById("leave-btn").addEventListener("click", leaveGame);
 // 設定重新載入題目的按鈕事件。
 
-// 已送出（或正在送）的最高關卡與那次送出；同一關或更低的關卡不再另送。
-let savedStage = 0;
-let savePromise = Promise.resolve();
 // 第 3、6 關結束當下兩位玩家的成績快照。存檔與之後的每次重送都用快照，
 // 例如中場那次沒送成、第 4、5 關離開時重送第 3 關，不能把第 4、5 關的作答與時間算進去；
 // 第 6 關在結算畫面停了幾分鐘才重送，時間也只算到第 6 關結束。
@@ -179,17 +176,12 @@ async function leaveGame() {
   }
 }
 
+// 兩人都存好才算成功。同一關或更低的關卡已送過（或正在送）時，WebGameOutbox.submit 不另送；
+// 送失敗的那位下次再存時重送（同一個 submissionId，後端只存一列）。
 function saveBoth(stage) {
-  if (!stage || stage <= savedStage) return savePromise;
-  savedStage = stage;
-  savePromise = Promise.all([players.p1, players.p2].map((player, index) => savePlayer(player, index, stage)))
-    .then((results) => {
-      // 有人送失敗時清掉紀錄，下次離開會再送兩人；同一個 submissionId 重送不會多一列。
-      const ok = results.every(Boolean);
-      if (!ok && savedStage === stage) savedStage = 0;
-      return ok;
-    });
-  return savePromise;
+  if (!stage) return Promise.resolve(true);
+  return Promise.all([players.p1, players.p2].map((player, index) => savePlayer(player, index, stage)))
+    .then((results) => results.every(Boolean));
 }
 
 function levelAccuracyText(answers, stageCount) {
@@ -260,10 +252,7 @@ async function savePlayer(player, index, stage) {
           { apiname: "TGame_questionCount", value: mine.answers.length },
         ],
       },
-  }, { player: index + 1, timeoutMs: window.WebGameApi.SAVE_TIMEOUT_MS }).then((response) => response.status === 201).catch((error) => {
-    console.error(error);
-    return false;
-  });
+  }, { player: index + 1 });
 }
 
 document.getElementById("mid-lobby").addEventListener("click", async () => {
@@ -389,8 +378,6 @@ function makePlayerAssets(base) {
 
 function startGame(rules = buildStageRules(), firstLevel = 1) {
   clearInterval(session.timerId);
-  savedStage = 0;
-  savePromise = Promise.resolve();
   stageSnapshots = {};
   session.pairId = window.WebGameApi.uuid();
   session.playId = window.WebGameApi.newSubmissionId();
