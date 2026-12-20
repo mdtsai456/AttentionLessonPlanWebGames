@@ -1,6 +1,6 @@
 // 動物追擊令：雙人和單人出一樣的題目（#188）。
 // 亂數固定成同一個值時，不管程式先抽哪個亂數，兩個頁面出的題目都要一字不差，字色也相同。
-// 規則本身（六色、算術範圍）釘在 tests/unit/dat-questions.test.js；這裡釘的是兩個頁面真的照同一份規則出題。
+// 規則本身（六色、算術範圍）釘在 tests/unit/dat-questions.test.mjs；這裡釘的是兩個頁面真的照同一份規則出題。
 import assert from 'node:assert/strict';
 import { test } from './helpers.mjs';
 import { expectNoErrors } from './animal-model.mjs';

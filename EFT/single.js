@@ -223,7 +223,7 @@ function preloadGameAssets() {
     });
 }
 
-// 瀏覽器測試與 tests/frontend/live-check.mjs 從頁面呼叫這幾個（模組裡的函式不在 window 上）。
+// 瀏覽器測試與 tests/site/live-check.mjs 從頁面呼叫這幾個（模組裡的函式不在 window 上）。
 window.EFTSingle = Object.freeze({ startGame, showMidBreak, finishGame, saveGameDataToBackend, leaveGame });
 
 bindEvents();

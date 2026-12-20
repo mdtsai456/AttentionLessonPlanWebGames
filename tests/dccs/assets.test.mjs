@@ -1,7 +1,7 @@
 // core/assets.js 的 Node 單元測試：逾時、重試、進度、錯誤訊息。不需要瀏覽器。
 // 用假的 Image／fetch 決定每次請求是成功、失敗還是卡住（永遠不回應）。
 //
-// 執行：cd DCCS/tests && npm run test:unit
+// 執行（根目錄）：npm run test:unit
 
 import assert from 'node:assert/strict';
 import { test, afterEach } from 'node:test';

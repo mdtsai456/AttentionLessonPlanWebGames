@@ -49,19 +49,9 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
 
-      # 這三套單元測試只用 node:test，不 import 任何 npm 套件，所以不必 npm ci。
-      - name: 全站（tests/frontend/unit）
-        working-directory: tests/frontend
+      # tests/unit 與 tests/dccs 的 *.test.mjs。單元測試只用 node:test，不 import 任何 npm 套件，所以不必 npm ci。
+      - name: 單元測試
         run: npm run test:unit
-
-      - name: 動物追擊令（tests/unit）
-        if: ${{ !cancelled() }}
-        working-directory: tests
-        run: npm run test:unit
-
-      - name: 賽道攔截（tests/dccs）
-        if: ${{ !cancelled() }}
-        run: node --test "tests/dccs/*.test.mjs"
 
       # manifest.json 是 levels.json 與 assets/ 產生的。改了其中一個卻沒重產，遊戲讀到的是舊關卡（#185）。
       - name: 賽道攔截的 manifest.json 與 levels.json、assets/ 一致

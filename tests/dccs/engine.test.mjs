@@ -1,6 +1,6 @@
 // 遊戲引擎的 Node 單元測試，不需要瀏覽器。
 //
-// 執行：cd DCCS/tests && npm run test:unit
+// 執行（根目錄）：npm run test:unit
 
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';

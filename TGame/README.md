@@ -66,4 +66,4 @@ CSV 每一列是一個主題，分成正確項目與錯誤項目。畫面上的�
 | `asset/主題資料.csv` | 主題與正確／錯誤項目 |
 | `img/` | 場景與物品；`img/player1/` 是單人與雙人玩家 1 的角色，`img/player2/` 是雙人玩家 2 的角色 |
 
-瀏覽器回歸測試在 `tools/tgame-tests/`。
+瀏覽器測試在 [`tests/tgame/`](../tests/tgame/)，執行方式見 [`tests/README.md`](../tests/README.md)。

@@ -1,5 +1,5 @@
 // 成績開局票（#147）：別人在這台電腦埋的待送成績送不進去；同一位學生改天在這台電腦登入，補送照常。
-// 假後端（server.mjs、recordWrites）只收本人這一局的票（fake-ticket.mjs）。
+// 假後端（server.mjs、recordWrites）只收本人這一局的票（tests/support/ticket.mjs）。
 import { test, expect } from '@playwright/test';
 import { STUDENT, loginAs, recordWrites, waitForPageScripts } from '../support/helpers.mjs';
 import { fakeTicket } from '../support/ticket.mjs';

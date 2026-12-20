@@ -7,7 +7,7 @@ assert.ok(['localhost', '127.0.0.1'].includes(new URL(base).hostname), '只允�
 // 登入帳號：後端指派的 S###／T###，只收 ASCII 英數字（62dd04b 起其他寫法一律當成不存在）。
 // 預設是 seed.py 灌進剛建好的 _test 庫的學生 S001、S002（同場域，密碼是 seed 的測試密碼）與老師 T001
 // （密碼是 import_roster.py 匯入時隨機產生、印出的，也可以用 manage_passwords.py 重設）。帳號編號不同或密碼不是
-// test1234 時，用環境變數指定。做法見 tests/README.md 的「全站流程」。
+// test1234 時，用環境變數指定。做法見 tests/README.md 的「真實後端與 MariaDB 的檢查」。
 const accounts = {
   students: [process.env.LIVE_STUDENT1 || 'S001', process.env.LIVE_STUDENT2 || 'S002'],
   studentPassword: process.env.LIVE_STUDENT_PASSWORD || 'test1234',

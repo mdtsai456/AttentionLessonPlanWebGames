@@ -1,7 +1,7 @@
 // HUD 直立進度條左右位置的 Node 單元測試，不需要瀏覽器。
 // 雙人模式玩家 2 的進度條放右側，與玩家 1 左右對稱。
 //
-// 執行：cd DCCS/tests && npm run test:unit
+// 執行（根目錄）：npm run test:unit
 
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
