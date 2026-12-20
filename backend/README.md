@@ -285,7 +285,7 @@ python3 manage_passwords.py teacher KMU 林老師 --prod
 ## 資料庫帳號與權限
 
 依最小權限拆分帳號，不再到處用 root（決策與取捨見
-[ADR-0001](docs/adr/0001-least-privilege-db-accounts.md)）：
+[ADR-0001](../docs/adr/0001-least-privilege-db-accounts.md)）：
 
 | 帳號 | 權限 | 綁定庫 | 用途 |
 |---|---|---|---|
@@ -316,7 +316,7 @@ python3 manage_passwords.py teacher KMU 林老師 --prod
 - App 啟動時會檢查 `DB_USER`、`DB_PASSWORD`、`DB_WRITE_USER`、
   `DB_WRITE_PASSWORD`，缺少或空白就拒絕啟動。
 - 成績開局票的簽章金鑰 `SCORE_TICKET_KEY` 也是必填：沒設或少於 32 個字元就拒絕啟動
-  （[ADR-0008](docs/adr/0008-score-ticket.md)）。每個部署各自產生一把，設在部署平台的環境變數，不要提交；
+  （[ADR-0008](../docs/adr/0008-score-ticket.md)）。每個部署各自產生一把，設在部署平台的環境變數，不要提交；
   換金鑰會讓還沒送出的成績被退回。每個部署都要設，含 Railway 的 `webgames` 與 `webgames-test`；
   新開的部署沒設就起不來。pytest 用 `tests/conftest.py` 的假金鑰，本機跑測試與 CI 不用另外設。
 - Railway：`webgames` 服務用 `app_ro`／`game_writer` 連 `AttentionLessonPlan`；

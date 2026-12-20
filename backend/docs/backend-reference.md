@@ -16,7 +16,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 - 詞彙（成績票、`received_at`、`assets_used` 等）：[`CONTEXT.md`](../CONTEXT.md)
 - 資料庫的完整 ER 圖與歷次結構變更：[`database-schema.md`](database-schema.md)
 - 帳密登入為什麼長這樣（決策脈絡）：
-  [`adr/0004-teacher-student-password-login.md`](adr/0004-teacher-student-password-login.md)
+  [`docs/adr/0004-teacher-student-password-login.md`](../../docs/adr/0004-teacher-student-password-login.md)
 
 最後更新：2026-12-20。
 
@@ -63,7 +63,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 |---|---|---|---|
 | POST | `/api/auth/teacher/login` | 公開 | 老師用帳號＋密碼登入，回 `token` |
 | POST | `/api/auth/student/login` | 公開 | 學生用帳號＋密碼登入，回 `token` |
-| POST | `/api/auth/student/pair-login` | 公開 | 雙人登入：兩位都核對通過，才在同一個交易裡一起接手登入；任一位失敗，兩位都不動（[ADR-0005](adr/0005-block-duplicate-login.md)） |
+| POST | `/api/auth/student/pair-login` | 公開 | 雙人登入：兩位都核對通過，才在同一個交易裡一起接手登入；任一位失敗，兩位都不動（[ADR-0005](../../docs/adr/0005-block-duplicate-login.md)） |
 | POST | `/api/auth/logout` | 公開（帶 token 才有作用） | 登出當前 token；找不到 token 也回 `204` |
 | GET | `/api/auth/me` | 老師或學生 | 由 token 查身分，帶 `Cache-Control: no-store` |
 | POST | `/api/auth/heartbeat` | 老師或學生 | 使用者仍在操作時延長登入：閒置 30 分鐘過期，最多到登入後 8 小時 |
@@ -134,13 +134,13 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 
 | 方法 | 路徑 | 驗證 | 說明 |
 |---|---|---|---|
-| POST | `/api/sessions` | 學生（本人；雙人另帶 `X-Partner-Authorization`） | 寫入一場成績，成功回 `201`。要帶開局拿的成績票（[ADR-0008](adr/0008-score-ticket.md)），沒有或不符回 `400`、不寫入。動物追擊令與漂浮泡泡另記這一局看到的素材圖（§2.3 的 `assets_used`） |
+| POST | `/api/sessions` | 學生（本人；雙人另帶 `X-Partner-Authorization`） | 寫入一場成績，成功回 `201`。要帶開局拿的成績票（[ADR-0008](../../docs/adr/0008-score-ticket.md)），沒有或不符回 `400`、不寫入。動物追擊令與漂浮泡泡另記這一局看到的素材圖（§2.3 的 `assets_used`） |
 | POST | `/api/sessions/ticket` | 學生 | 開一局時拿這一局的成績票，綁這位學生、遊戲與 `submissionId`，30 天內有效。不寫資料庫 |
 | POST | `/api/sessions/rejections` | 學生 | 那台電腦回報一筆被後端退回的成績（#139），存進 `rejected_score`，不存成績內容。身分只取 token |
 
 ### 1.7 遊戲鎖、手錶專心判定與學生素材
 
-欄位：[`frontend-integration-guide.md`](frontend-integration-guide.md) §2.10（遊戲鎖，決策見 [ADR-0006](adr/0006-game-lock.md)）、
+欄位：[`frontend-integration-guide.md`](frontend-integration-guide.md) §2.10（遊戲鎖，決策見 [ADR-0006](../../docs/adr/0006-game-lock.md)）、
 §2.11（`/api/attention/me`）、§2.12（`/api/assets/me`）。
 
 | 方法 | 路徑 | 驗證 | 說明 |
@@ -156,7 +156,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 | 方法 | 路徑 | 驗證 | 說明 |
 |---|---|---|---|
 | GET | `/api/analysis/{老師帳號}+02750963/records` | 通關碼（`X-Analysis-Key`，環境變數 `ANALYSIS_API_KEY`） | 給外部分析平台：老師所屬場域全部學生的全部遊玩紀錄（`routers/analysis.py`）。欄位見 [`analysis-export.md`](analysis-export.md) |
-| POST | `/api/service/asset-login` | 金鑰（`X-Asset-Service-Key`，環境變數 `ASSET_SERVICE_KEY`） | 給素材平台的伺服器核對老師帳號密碼，不建立 WebGames 的登入（`routers/asset_service.py`，決策見 [ADR-0007](adr/0007-asset-platform-teacher-login.md)）。欄位見 [`frontend-integration-guide.md`](frontend-integration-guide.md) §2.13 |
+| POST | `/api/service/asset-login` | 金鑰（`X-Asset-Service-Key`，環境變數 `ASSET_SERVICE_KEY`） | 給素材平台的伺服器核對老師帳號密碼，不建立 WebGames 的登入（`routers/asset_service.py`，決策見 [ADR-0007](../../docs/adr/0007-asset-platform-teacher-login.md)）。欄位見 [`frontend-integration-guide.md`](frontend-integration-guide.md) §2.13 |
 
 ### 1.9 通用錯誤
 
@@ -220,7 +220,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 | `grade`,`case_id`,`school` FK→`student` | varchar NULL | 學生登入才填 |
 | `created_at`／`expires_at` | datetime | 閒置 30 分鐘過期（heartbeat 延長，最多到 `created_at` + 8 小時） |
 
-**`game_lock`** — 同一位學生的同一款遊戲，同時只讓一個分頁玩（見 [ADR-0006](adr/0006-game-lock.md)）
+**`game_lock`** — 同一位學生的同一款遊戲，同時只讓一個分頁玩（見 [ADR-0006](../../docs/adr/0006-game-lock.md)）
 
 | 欄位 | 型別 | 說明 |
 |---|---|---|
@@ -350,7 +350,7 @@ student ──┘
 ### 3.3 資料庫帳號
 
 帳號、權限與 Railway 上的設定只寫在
-[`README.md`「資料庫帳號與權限」](../README.md#資料庫帳號與權限)（決策見 [ADR-0001](adr/0001-least-privilege-db-accounts.md)）。
+[`README.md`「資料庫帳號與權限」](../README.md#資料庫帳號與權限)（決策見 [ADR-0001](../../docs/adr/0001-least-privilege-db-accounts.md)）。
 
 ### 3.4 怎麼幫一個人設密碼／查帳號
 
@@ -372,7 +372,7 @@ uv run python manage_passwords.py student <school> <studentKey> --ask
 - `GET /api/attention/me` 的 `subject`：登入學生本人的帳號換成手錶代號（例如 `S001`），只回給本人。
 - `POST /api/service/asset-login`：伺服器對伺服器，只給持有金鑰（`ASSET_SERVICE_KEY`）的素材平台。
   回 `teacherAccount` 和該場域學生的 `account`，素材平台用學生帳號當素材資料夾名稱
-  （[ADR-0007](adr/0007-asset-platform-teacher-login.md)）。
+  （[ADR-0007](../../docs/adr/0007-asset-platform-teacher-login.md)）。
 
 `GET /api/me/rejected-scores` 原本每筆都帶學生帳號，#178 拿掉了，老師平台只用 `studentKey` 認學生。
 另外，`GET /api/assets/me` 回的圖片網址由素材服務決定；素材服務用學生帳號當資料夾名稱，網址路徑裡可能看得到學生自己的帳號。

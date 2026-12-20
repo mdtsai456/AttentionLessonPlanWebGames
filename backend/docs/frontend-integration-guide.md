@@ -10,7 +10,7 @@
 - 對應設計：
   [`specs/2026-09-08-teacher-directory-login-design.md`](superpowers/specs/2026-09-08-teacher-directory-login-design.md)（原始的選單式登入設計，**密碼相關的部分已被下面這份 ADR 推翻**）、
   [`specs/2026-09-08-single-vs-double-player-mode-design.md`](superpowers/specs/2026-09-08-single-vs-double-player-mode-design.md)（單／雙人模式，仍有效）、
-  [`adr/0004-teacher-student-password-login.md`](adr/0004-teacher-student-password-login.md)（帳密登入）
+  [`docs/adr/0004-teacher-student-password-login.md`](../../docs/adr/0004-teacher-student-password-login.md)（帳密登入）
 - 狀態：下面每支端點都已實作，`backend/tests/` 有對應的測試。
 
 ---
@@ -34,7 +34,7 @@
 ### 0.2 帳密登入
 
 老師與學生都用帳號＋密碼登入，老師只能看自己場域的學生。決策脈絡見
-[`adr/0004-teacher-student-password-login.md`](adr/0004-teacher-student-password-login.md)。
+[`docs/adr/0004-teacher-student-password-login.md`](../../docs/adr/0004-teacher-student-password-login.md)。
 
 - 登入表單**只有「帳號＋密碼」兩欄**，老師、學生皆同，**沒有選場域這一步**。
 - 帳號是後端另外指派的**全域唯一**字串（老師 `T001` 這種格式、學生 `S001` 這種
@@ -181,7 +181,7 @@ GET  /api/me/rejected-scores （帶 Authorization，§2.9）
 
 - 帳號前後的空白會去掉。帳號只收 ASCII 英數字，含其他字元一律當成帳號不存在。
 - 帳號超過 64 字、密碼超過 256 字回 `422`。
-- 新登入會接手：同一個帳號原本在別處的 token 立刻失效（[ADR-0005](adr/0005-block-duplicate-login.md)）。
+- 新登入會接手：同一個帳號原本在別處的 token 立刻失效（[ADR-0005](../../docs/adr/0005-block-duplicate-login.md)）。
 
 **Response 401**：`{"detail":"帳號或密碼錯誤"}`（帳號不存在或密碼錯，不分辨；帳號不存在時後端
 也會跑一次同樣成本的密碼雜湊，回應時間不會透露帳號是否存在）。
@@ -714,7 +714,7 @@ const url = `${BASE}/api/schools/${encodeURIComponent(school)}/teachers`;
 
 ### 2.10 遊戲鎖：`POST /api/game-lock/acquire`、`/heartbeat`、`/release`（學生）
 
-同一個學生帳號、同一款遊戲，一次只能在一個分頁玩（[ADR-0006](adr/0006-game-lock.md)）。
+同一個學生帳號、同一款遊戲，一次只能在一個分頁玩（[ADR-0006](../../docs/adr/0006-game-lock.md)）。
 擋的是同一個 token 被兩個分頁拿去各自開同一款遊戲；擋「兩次登入」的是 ADR-0005。
 `shared/game-lock.js` 包好了：遊戲頁載入後取鎖，每 10 秒送心跳，離開或結算時放掉。
 
@@ -809,7 +809,7 @@ const url = `${BASE}/api/schools/${encodeURIComponent(school)}/teachers`;
 ### 2.13 `POST /api/service/asset-login`（伺服器對伺服器：素材平台核對老師帳號）
 
 素材平台自己有登入頁，老師輸入 WebGames 的帳號密碼後，由**素材平台的伺服器**呼叫這支核對。
-瀏覽器和這個 repo 的前端都不呼叫。決策見 [ADR-0007](adr/0007-asset-platform-teacher-login.md)。
+瀏覽器和這個 repo 的前端都不呼叫。決策見 [ADR-0007](../../docs/adr/0007-asset-platform-teacher-login.md)。
 
 **Request**：標頭 `X-Asset-Service-Key: <金鑰>`（伺服器端的環境變數 `ASSET_SERVICE_KEY`，至少 32 字）；
 本文同老師登入 `{ "account": "T001", "password": "..." }`。

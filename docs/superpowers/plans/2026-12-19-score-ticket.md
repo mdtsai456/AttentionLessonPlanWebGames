@@ -212,7 +212,7 @@
 ### Task 8: 文件
 
 **Files:**
-- Create: `backend/docs/adr/0008-score-ticket.md`（背景、決定、做法比較 A～D、後果：換金鑰的影響、不防改內容）
+- Create: `docs/adr/0008-score-ticket.md`（背景、決定、做法比較 A～D、後果：換金鑰的影響、不防改內容）
 - Modify: `backend/docs/backend-reference.md`（端點表加 `POST /api/sessions/ticket`；`/api/sessions` 說明加 `ticket` 欄位與 400；環境變數）、`backend/README.md`（端點表、環境變數、`routers/sessions.py` 說明）、`backend/docs/unity-integration-guide.md`（開局先拿票、payload 帶 `ticket`）、`shared/README.md`（`api.js` 列、「成績怎麼送」的留底／補送加票）、`tests/README.md`（新測試、假後端發票與驗票）、`DCCS_single/SPEC.md` 4.13（submissionId 開局產生、帶票）
 
 - [ ] **Step 1: 寫文件**（照各檔現有寫法；不寫正式金鑰）。

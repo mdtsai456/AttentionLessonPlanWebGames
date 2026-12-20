@@ -10,7 +10,7 @@
 >
 > **前端 / DMS 不直接連 MariaDB**，一律走 FastAPI 的 `/api/*`。後端讀取的 SQL 在 `queries.py`，走唯讀帳號
 > （`app_ro`）的連線；寫入（成績、登入、遊戲鎖、被退回成績的回報）在 `writes.py`，走寫入帳號（`game_writer`）的連線。
-> DMS 用到的端點都要帶老師的 `Authorization: Bearer <token>`（帳密登入，見 [ADR-0004](adr/0004-teacher-student-password-login.md)；
+> DMS 用到的端點都要帶老師的 `Authorization: Bearer <token>`（帳密登入，見 [ADR-0004](../../docs/adr/0004-teacher-student-password-login.md)；
 > 登入端點的欄位見 `frontend-integration-guide.md` §2.0）。
 
 ---

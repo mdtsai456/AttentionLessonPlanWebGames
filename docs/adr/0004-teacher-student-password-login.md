@@ -4,7 +4,7 @@
 
 ## 脈絡
 
-[spec B](../superpowers/specs/2026-09-08-teacher-directory-login-design.md)（2026-09-08）
+[spec B](../../backend/docs/superpowers/specs/2026-09-08-teacher-directory-login-design.md)（2026-09-08）
 的定案是「選單式登入：下拉選場域→選人，無密碼、無 token，所有 API 公開」。
 `routers/directory.py` 當時的檔案說明直接寫著：「這支 router 不驗證任何身分…廠商
 定調下拉選人、無密碼」。

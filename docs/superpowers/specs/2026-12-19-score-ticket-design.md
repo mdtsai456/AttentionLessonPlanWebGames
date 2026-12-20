@@ -166,7 +166,7 @@ JSON 欄位：
   其他期待 `POST /api/sessions` 成功的測試（`test_cors.py`、`test_dat_webgame_contract.py`、`test_session_checkpoint_upgrade.py`、
   `test_session_authorization.py`、`test_session_authorization_db.py`）補票。
   補票是每個測試明確呼叫 helper，不做自動補票的 client。
-- 文件：新 `backend/docs/adr/0008-score-ticket.md`、`backend/docs/backend-reference.md`、`backend/README.md`、`backend/docs/unity-integration-guide.md`
+- 文件：新 `docs/adr/0008-score-ticket.md`、`backend/docs/backend-reference.md`、`backend/README.md`、`backend/docs/unity-integration-guide.md`
 
 前端：
 

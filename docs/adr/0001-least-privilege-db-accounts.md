@@ -35,7 +35,7 @@ root 手動執行。理由:`seeder` 是每天跑測試、且會被編進測試�
 
 - app 即使被打穿,`app_ro` 也只能讀,改不了正式庫。
 - `seed.py` 預設走 `seeder`/`_test`;`--prod` 走 root 閘門(見
-  [plan](../superpowers/plans/2026-07-10-seed-mock-data.md))。
+  [plan](../../backend/docs/superpowers/plans/2026-07-10-seed-mock-data.md))。
 - 帳密分兩處配置:DB 伺服器端建帳號,app 端的 `app_ro` 與 `game_writer`
   分別住在 **Zeabur 環境變數**與本機 `.env`。
 

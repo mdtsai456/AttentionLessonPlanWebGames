@@ -4,7 +4,7 @@
 
 ## 脈絡
 
-選單式登入（[spec](../superpowers/specs/2026-09-08-teacher-directory-login-design.md)）當初
+選單式登入（[spec](../../backend/docs/superpowers/specs/2026-09-08-teacher-directory-login-design.md)）當初
 **刻意不在 `student.school` 上加外鍵**，把 `school` 表當「軟性名單」，並把收緊成硬約束
 列為「日後的獨立決定」。當時的兩個顧慮：
 
@@ -13,7 +13,7 @@
 
 到 2026-09-09，情況變了：
 
-- 場域字串**定案**為 `KMU` / `NTHU-01`…`NTHU-07`（[docs/school-directory.md](../school-directory.md)），
+- 場域字串**定案**為 `KMU` / `NTHU-01`…`NTHU-07`（[docs/school-directory.md](../../backend/docs/school-directory.md)），
   三方共用的唯一真實來源。
 - 正式庫 `AttentionLessonPlan` 重建過，`student` 目前 **0 筆**，沒有舊的 `"測試場域"` 資料。
 - 測試庫 `_test` 的 18 筆學生，`school` 值全部落在已登記的 8 個場域內（查證無孤兒）。
