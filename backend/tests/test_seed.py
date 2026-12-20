@@ -146,7 +146,7 @@ def test_double_sessions_only_for_capable_games_and_carry_pair_id():
 
 def test_game_type_keys_match_result_tables():
     # game_type 須符合 queries 的白名單鍵，包含大寫的 TGAME，否則 report 無法取得 stats。
-    from queries import GAME_RESULT_TABLES
+    from games import GAME_RESULT_TABLES
 
     _, sessions, _ = seed.generate()
     game_types = {row[S_GAME_TYPE] for row in sessions}

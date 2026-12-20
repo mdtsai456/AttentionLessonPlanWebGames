@@ -588,8 +588,8 @@ const url = `${BASE}/api/schools/${encodeURIComponent(school)}/teachers`;
 - `doubleCapable: false` 的遊戲（`IM`）在雙人模式下**不要顯示**卡片
   （目前沒有雙人版）。
 - 現行前端沒有呼叫這支：遊戲清單寫在 `shared/api.js` 的 `GAMES`，雙人選單在
-  `Select/app.js` 排除指令出擊。新增或下架遊戲時，後端（`KNOWN_GAME_NAMES`／
-  `DOUBLE_CAPABLE_GAMES`）和 `shared/api.js` 要一起改。
+  `Select/app.js` 排除指令出擊。新增或下架遊戲時，後端（`games.py` 的 `GAMES`）和
+  `shared/api.js` 要一起改。
 
 ---
 

@@ -10,11 +10,11 @@ from contextlib import contextmanager
 import pytest
 from fastapi.testclient import TestClient
 
+import login
 import login_throttle
 import main
 import queries
 from auth import hash_password
-from routers import auth as auth_router
 
 
 def test_locks_after_max_failures_and_unlocks_after_window():
@@ -75,7 +75,7 @@ def test_login_endpoint_returns_429_without_hashing_once_locked(monkeypatch, pat
 
         hashed = []
         monkeypatch.setattr(
-            auth_router, "verify_password", lambda *a: hashed.append(a) or True
+            login, "verify_password", lambda *a: hashed.append(a) or True
         )
         fetched.clear()
         # 鎖定期間連正確密碼也要等，且不查資料庫、不跑 PBKDF2。
@@ -152,7 +152,7 @@ def test_concurrent_wrong_passwords_cannot_exceed_the_failure_limit(monkeypatch,
             verified.append(password)
         return False
 
-    monkeypatch.setattr(auth_router, "verify_password", slow_verify)
+    monkeypatch.setattr(login, "verify_password", slow_verify)
     attempts = login_throttle.MAX_FAILURES * 3
 
     with TestClient(main.app) as client:
@@ -272,7 +272,7 @@ def test_login_flood_leaves_worker_threads_for_other_requests(monkeypatch):
             hashing_now -= 1
         return False
 
-    monkeypatch.setattr(auth_router, "verify_password", slow_verify)
+    monkeypatch.setattr(login, "verify_password", slow_verify)
     flood = 60
 
     with TestClient(main.app) as client, ThreadPoolExecutor(max_workers=flood) as pool:

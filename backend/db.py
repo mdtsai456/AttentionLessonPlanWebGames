@@ -36,21 +36,17 @@ def validate_db_settings() -> None:
     _raise_for_missing_variables(_missing_variables(DB_CREDENTIAL_VARIABLES))
 
 
-def _required_credentials(
-    user_variable: str,
-    password_variable: str,
-) -> tuple[str, str]:
+def get_db_config(*, write: bool = False) -> dict:
+    """連線設定。write=True 用寫入帳號 DB_WRITE_USER，否則用讀取帳號 DB_USER（ADR 0001）。"""
+    user_variable, password_variable = (
+        ("DB_WRITE_USER", "DB_WRITE_PASSWORD") if write else ("DB_USER", "DB_PASSWORD")
+    )
     _raise_for_missing_variables(_missing_variables((user_variable, password_variable)))
-    return os.environ[user_variable], os.environ[password_variable]
-
-
-def _get_db_config(user_variable: str, password_variable: str) -> dict:
-    user, password = _required_credentials(user_variable, password_variable)
     return {
         "host": os.getenv("DB_HOST", "127.0.0.1"),
         "port": int(os.getenv("DB_PORT", "3306")),
-        "user": user,
-        "password": password,
+        "user": os.environ[user_variable],
+        "password": os.environ[password_variable],
         "database": os.getenv("DB_NAME", "AttentionLessonPlan"),
         "charset": "utf8mb4",
         "cursorclass": pymysql.cursors.DictCursor,
@@ -61,41 +57,11 @@ def _get_db_config(user_variable: str, password_variable: str) -> dict:
     }
 
 
-def get_db_config() -> dict:
-    """維護與測試的預設連線設定，沿用 DB_USER。"""
-    return _get_db_config("DB_USER", "DB_PASSWORD")
-
-
-def get_read_db_config() -> dict:
-    return _get_db_config("DB_USER", "DB_PASSWORD")
-
-
-def get_write_db_config() -> dict:
-    return _get_db_config("DB_WRITE_USER", "DB_WRITE_PASSWORD")
-
-
 @contextmanager
-def _connection(config: dict):
-    connection = pymysql.connect(**config)
+def get_connection(*, write: bool = False):
+    """開一條連線，離開時關閉；沒有 commit 的交易在關閉時由資料庫撤銷。帳號同 get_db_config。"""
+    connection = pymysql.connect(**get_db_config(write=write))
     try:
         yield connection
     finally:
         connection.close()
-
-
-@contextmanager
-def get_connection():
-    with _connection(get_db_config()) as connection:
-        yield connection
-
-
-@contextmanager
-def get_read_connection():
-    with _connection(get_read_db_config()) as connection:
-        yield connection
-
-
-@contextmanager
-def get_write_connection():
-    with _connection(get_write_db_config()) as connection:
-        yield connection
