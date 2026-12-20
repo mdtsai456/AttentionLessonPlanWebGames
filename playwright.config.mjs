@@ -31,8 +31,7 @@ export default defineConfig({
   projects: [
     {
       name: 'site',
-      // TODO(#190 第二階段)：#189 合併後搬到 tests/site。
-      testDir: 'tests/frontend/e2e',
+      testDir: 'tests/site',
       timeout: 90_000,
     },
     {
