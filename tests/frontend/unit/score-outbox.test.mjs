@@ -601,6 +601,25 @@ test('拿票立刻失敗（斷線）、網路回來後：背景重拿到票補�
   assert.deepEqual(tab.pending(), []);
 });
 
+// #187 錯誤 1：斷線時登入剛好到期，require-student 重新驗證期間 WebGameAuth.active 是 false，
+// sessionPlayer 暫時是 -1。背景補拿票不能就此放棄，要等驗證完再拿。
+test('背景補拿票遇到登入重新驗證中：不放棄，驗證完、網路回來後補上票', async () => {
+  const network = { offline: true };
+  const tab = withRealApi({ network });
+  await assert.rejects(tab.instance.submit(score(ME, 3)), /成績票/);
+  // 重新驗證中（例如登入到期），網路剛好也回來了。
+  tab.window.WebGameAuth.active = false;
+  network.offline = false;
+  tab.window.dispatchEvent(new Event('online'));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.ok(Object.keys(tab.storage.dump()).some((key) => key.startsWith('webgame_sending_')), '驗證期間還在補拿票，送出中標記要留著');
+  // 驗證通過。
+  tab.window.WebGameAuth.active = true;
+  tab.window.dispatchEvent(new Event('online'));
+  assert.equal(await until(() => tab.pending()[0]?.ticket), true, '驗證完要補上票');
+  assert.equal(tab.pending()[0].ticket, 'T|Bearer token-0|play-1');
+});
+
 test('背景等票期間保留送出中標記：別的分頁補送不會先把沒票的那筆送出去', async () => {
   const network = { offline: true };
   const storage = fakeStorage();

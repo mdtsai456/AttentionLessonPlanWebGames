@@ -573,8 +573,22 @@
   }
 
   /**
+   * 登入正在重新驗證（require-student.js 的 validate，例如登入到期、從上一頁返回）：WebGameAuth.active 暫時是 false，
+   * sessionPlayer 回 -1，但 payload 仍是這組登入的學生，驗證完就能替它拿票。
+   */
+  function revalidating(payload) {
+    const auth = global.WebGameAuth;
+    const session = auth && auth.session;
+    const data = payload && payload.data;
+    if (!auth || auth.active || !session || !data) return false;
+    if (data.mode === "double" && session.mode !== "double") return false;
+    return session.bodies.some((body) => body.role === "student" && sameStudent(body, data));
+  }
+
+  /**
    * 存檔時拿不到票、成績先留底之後，在背景替它拿票（#175）：拿不到就隔一陣子再試（TICKET_RETRY_MS 起加倍），
    * 網路恢復（online 事件）時馬上再試，直到拿到或超過 timeoutMs。斷線時拿票的請求會立刻失敗，只試一次等於沒有補拿。
+   * 登入重新驗證期間不拿、也不放棄，照樣隔一陣子再試（#187：斷線時登入剛好到期）。
    * 每次最多等 TICKET_WAIT_MS：卡住的請求不一直等，下一次重拿。
    * beforeTry：每次拿票之前呼叫（留底那邊用來把送出中標記重新計時：等票最久和標記的期限一樣長，不重新計時的話
    * 等票的最後幾秒別的分頁會當成過期）。
@@ -589,9 +603,11 @@
         const left = deadline - Date.now();
         if (left <= 0) return null;
         if (typeof beforeTry === "function") beforeTry();
-        const result = await ensureTicket(payload, { timeoutMs: Math.min(left, TICKET_WAIT_MS) });
-        if (result) return result;
-        if (sessionPlayer(payload) < 0) return null;
+        if (!revalidating(payload)) {
+          const result = await ensureTicket(payload, { timeoutMs: Math.min(left, TICKET_WAIT_MS) });
+          if (result) return result;
+          if (sessionPlayer(payload) < 0 && !revalidating(payload)) return null;
+        }
         const rest = deadline - Date.now();
         if (rest <= 0) return null;
         await waiter.wait(Math.min(pause, rest));

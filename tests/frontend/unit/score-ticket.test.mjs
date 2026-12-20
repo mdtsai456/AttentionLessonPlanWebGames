@@ -46,8 +46,8 @@ function api({
   const auth = {
     active,
     session: { mode, bodies: bodies.map((body) => ({ role: 'student', ...body })), tokens: ['one', 'two'] },
-    // 真的 invalidate 會清掉登入、導回登入頁：之後不再是驗證過的登入。
-    invalidate() { invalidated = true; auth.active = false; },
+    // 真的 invalidate 會清掉登入（session 變成 null）、導回登入頁：之後不再是驗證過的登入，也不是重新驗證中。
+    invalidate() { invalidated = true; auth.active = false; auth.session = null; },
   };
   const events = new EventTarget();
   const window = {
