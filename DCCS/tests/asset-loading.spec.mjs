@@ -5,6 +5,7 @@
 import { test, expect } from '@playwright/test';
 import { QUERY, setup } from './helpers.mjs';
 
+// image：攔截的圖。兩種模式都用 Single.png：單人畫成背景，雙人照樣預載（雙人頁的背景是 css 的同一張）。
 // ready：載入完成後出現的畫面。單人是關卡提示的「繼續」，雙人是兩人共用的第 1 關提示。
 // errorScreen／retry：學生看到的錯誤畫面與按鈕。雙人版由共用畫面蓋住兩位玩家各自的遮罩。
 const GAMES = [
@@ -13,7 +14,7 @@ const GAMES = [
     ready: '.dccs-level-continue:not([data-break])', errorScreen: '.dccs-overlay-error', retry: '.dccs-error-retry',
   },
   {
-    mode: 'double', path: '/DCCS/double.html', image: '**/DCCS/assets/Double.png*',
+    mode: 'double', path: '/DCCS/double.html', image: '**/DCCS/assets/Single.png*',
     ready: '#shared-level', errorScreen: '#shared-error', retry: '#shared-error-retry',
   },
 ];
@@ -69,7 +70,7 @@ for (const game of GAMES) {
 
       await open(page, `${path}${QUERY}`);
 
-      await expect(loading(page)).toContainText(/正在載入圖片…（20／21）/, { timeout: 30_000 });
+      await expect(loading(page)).toContainText(/正在載入圖片…（19／20）/, { timeout: 30_000 });
       release();
       await expectLoaded(page, game);
     });
@@ -99,7 +100,7 @@ for (const game of GAMES) {
       await expect(retryButton(page)).toBeFocused();
       await expect(loading(page)).toBeHidden();
       expect(triesSeen(state)).toEqual([0, 1]);
-      expect(consoleErrors.some((text) => /Double\.png|Single\.png/.test(text))).toBe(true);
+      expect(consoleErrors.some((text) => /Single\.png/.test(text))).toBe(true);
     });
 
     test('按「重新載入」後網路恢復，就能正常進入遊戲', async ({ page }) => {

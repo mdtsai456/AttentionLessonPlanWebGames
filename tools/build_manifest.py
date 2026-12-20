@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""依各遊戲資料夾的 levels.json 與 assets/ 產生 manifest.json。
+"""依賽道攔截（DCCS/）的 levels.json 與 assets/ 產生 manifest.json。
 
-DCCS_single 與 DCCS_double 分別產生各自的檔案。只使用標準函式庫。
+單人、雙人共用這一份。只使用標準函式庫。
 設定錯誤時，終止執行。素材不足時，將關卡標為不可玩。
+同樣的 levels.json 與 assets/ 每次產生的內容都相同，CI 會重產並檢查沒有差異。
 
 用法：python3 tools/build_manifest.py
 """
@@ -10,19 +11,14 @@ from __future__ import annotations
 
 import json
 import sys
-from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parent.parent
-GAME_DIRS = (ROOT / "DCCS_single", ROOT / "DCCS_double")
+GAME_DIR = ROOT / "DCCS"
 # 素材與遊戲位於同一資料夾。manifest 的 src 使用 ASSET_DIR_NAME 作為前綴，
 # 並相對於 assetBase，也就是遊戲資料夾，解析路徑。
 ASSET_DIR_NAME = "assets"
-GAME_DIR = GAME_DIRS[0]
-MATERIAL_DIR = GAME_DIR / ASSET_DIR_NAME
-LEVELS_CONFIG_PATH = GAME_DIR / "levels.json"
-MANIFEST_PATH = GAME_DIR / "manifest.json"
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
 
@@ -49,10 +45,10 @@ def list_images(dir_path: Path) -> list[Path]:
     return files
 
 
-def discover_category_dirs() -> list[Path]:
+def discover_category_dirs(material_dir: Path) -> list[Path]:
     """列出 assets/ 下的語意類別，排除 shape/ 與隱藏項目。"""
     dirs = []
-    for p in MATERIAL_DIR.iterdir():
+    for p in material_dir.iterdir():
         if not p.is_dir():
             continue
         if p.name == SHAPE_DIR_NAME:
@@ -64,8 +60,8 @@ def discover_category_dirs() -> list[Path]:
     return dirs
 
 
-def build_shapes() -> list[dict]:
-    shape_dir = MATERIAL_DIR / SHAPE_DIR_NAME
+def build_shapes(material_dir: Path) -> list[dict]:
+    shape_dir = material_dir / SHAPE_DIR_NAME
     shapes = []
     for img in list_images(shape_dir):
         rel = [ASSET_DIR_NAME, SHAPE_DIR_NAME, img.name]
@@ -102,15 +98,7 @@ def build_categories(category_dirs: list[Path]) -> list[dict]:
     return categories
 
 
-def use_game_dir(game_dir: Path) -> None:
-    global GAME_DIR, MATERIAL_DIR, LEVELS_CONFIG_PATH, MANIFEST_PATH
-    GAME_DIR = game_dir
-    MATERIAL_DIR = game_dir / ASSET_DIR_NAME
-    LEVELS_CONFIG_PATH = game_dir / "levels.json"
-    MANIFEST_PATH = game_dir / "manifest.json"
-
-
-def load_levels_config() -> list[dict] | None:
+def load_levels_config(levels_config_path: Path) -> list[dict] | None:
     """讀取遊戲資料夾的 levels.json，並驗證格式。
     錯誤時回傳 None，由呼叫端輸出錯誤並以非 0 結束。
 
@@ -118,20 +106,20 @@ def load_levels_config() -> list[dict] | None:
     素材完整性由 compute_feasibility() 檢查。素材不足時，設定 playable=false 並產生 WARN，
     不在格式驗證階段終止執行。
     """
-    if not LEVELS_CONFIG_PATH.is_file():
-        print(f"錯誤：找不到關卡設計表 {LEVELS_CONFIG_PATH}", file=sys.stderr)
+    if not levels_config_path.is_file():
+        print(f"錯誤：找不到關卡設計表 {levels_config_path}", file=sys.stderr)
         return None
 
     try:
-        with LEVELS_CONFIG_PATH.open("r", encoding="utf-8") as f:
+        with levels_config_path.open("r", encoding="utf-8") as f:
             data = json.load(f)
     except json.JSONDecodeError as exc:
-        print(f"錯誤：{LEVELS_CONFIG_PATH} 不是合法的 JSON：{exc}", file=sys.stderr)
+        print(f"錯誤：{levels_config_path} 不是合法的 JSON：{exc}", file=sys.stderr)
         return None
 
     levels = data.get("levels") if isinstance(data, dict) else None
     if not isinstance(levels, list) or len(levels) == 0:
-        print(f"錯誤：{LEVELS_CONFIG_PATH} 的 \"levels\" 必須是非空陣列", file=sys.stderr)
+        print(f"錯誤：{levels_config_path} 的 \"levels\" 必須是非空陣列", file=sys.stderr)
         return None
 
     for i, lv in enumerate(levels):
@@ -309,28 +297,28 @@ def print_feasibility_table(table_rows: list[dict]) -> None:
 
 
 def build_game(game_dir: Path) -> int:
-    use_game_dir(game_dir)
-    if not MATERIAL_DIR.is_dir():
-        print(f"錯誤：找不到素材目錄 ({MATERIAL_DIR})", file=sys.stderr)
+    material_dir = game_dir / ASSET_DIR_NAME
+    manifest_path = game_dir / "manifest.json"
+    if not material_dir.is_dir():
+        print(f"錯誤：找不到素材目錄 ({material_dir})", file=sys.stderr)
         return 1
 
-    levels_config = load_levels_config()
+    levels_config = load_levels_config(game_dir / "levels.json")
     if levels_config is None:
         return 1
 
-    category_dirs = discover_category_dirs()
+    category_dirs = discover_category_dirs(material_dir)
     if not category_dirs:
         print("警告：assets/ 底下沒有任何語意類別資料夾（shape/ 以外的子資料夾）", file=sys.stderr)
 
-    shapes = build_shapes()
+    shapes = build_shapes(material_dir)
     categories = build_categories(category_dirs)
     levels, warnings, table_rows = compute_feasibility(levels_config, categories, len(shapes))
 
+    # 雙人頁的背景是 css/double.css 的 Single.png，不從這裡讀。
     manifest = {
-        "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "backgrounds": {
             "single": url_quote_path([ASSET_DIR_NAME, "Single.png"]),
-            "double": url_quote_path([ASSET_DIR_NAME, "Double.png"]),
         },
         "shapes": shapes,
         "categories": categories,
@@ -338,12 +326,12 @@ def build_game(game_dir: Path) -> int:
         "warnings": warnings,
     }
 
-    GAME_DIR.mkdir(parents=True, exist_ok=True)
-    with MANIFEST_PATH.open("w", encoding="utf-8") as f:
+    # newline="\n"：Windows 上產生的也是 LF，和 CI 重產的逐位元相同。
+    with manifest_path.open("w", encoding="utf-8", newline="\n") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=2)
         f.write("\n")
 
-    print(f"已產生 {MANIFEST_PATH.relative_to(ROOT)}")
+    print(f"已產生 {manifest_path.relative_to(ROOT).as_posix()}")
     print()
     print("===== 各關卡出題可行性表 =====")
     print_feasibility_table(table_rows)
@@ -359,11 +347,7 @@ def build_game(game_dir: Path) -> int:
 
 
 def main() -> int:
-    status = 0
-    for game_dir in GAME_DIRS:
-        if build_game(game_dir) != 0:
-            status = 1
-    return status
+    return build_game(GAME_DIR)
 
 
 if __name__ == "__main__":

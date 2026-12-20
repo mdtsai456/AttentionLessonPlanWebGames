@@ -64,6 +64,13 @@ jobs:
         working-directory: DCCS/tests
         run: npm run test:unit
 
+      # manifest.json 是 levels.json 與 assets/ 產生的。改了其中一個卻沒重產，遊戲讀到的是舊關卡（#185）。
+      - name: 賽道攔截的 manifest.json 與 levels.json、assets/ 一致
+        if: ${{ !cancelled() }}
+        run: |
+          python3 tools/build_manifest.py
+          git diff --exit-code -- DCCS/manifest.json
+
   e2e-site:
     name: Playwright：全站流程（tests/frontend/e2e）
     runs-on: ubuntu-latest
