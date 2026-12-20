@@ -35,7 +35,7 @@
 ├── TGame_double/              勇闖迷宮・雙人
 ├── IM_single/                 指令出擊（只有單人）
 ├── backend/                   FastAPI，讀寫 MariaDB
-├── docs/                      設計與計畫的歷史紀錄（superpowers/）、審查截圖
+├── docs/                      ADR（為什麼這樣設計）、審查截圖
 ├── tools/                     產生 DCCS 關卡清單、勇闖迷宮測試
 └── tests/                     前端單元測試與瀏覽器測試
 ```
