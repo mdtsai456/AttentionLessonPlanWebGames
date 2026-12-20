@@ -30,7 +30,6 @@ test('Home 學生登入時存下輸入的帳號', async ({ page }) => {
       studentKey: 'G9_S99', grade: 'G9', caseId: 'S99', school: 'TEST', expiresIn: 3600,
     }),
   }));
-  await page.addInitScript(() => { window.API_BASE_URL = location.origin + '/api'; });
   await page.goto('Home/index.html');
   await page.locator('[data-role="student"]').click();
   await page.locator('[data-mode="single"]').click();

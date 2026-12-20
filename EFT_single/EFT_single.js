@@ -1,6 +1,6 @@
 import { buildEftStats } from '../shared/eft-game-logic.js';
-import { preloadEftAssets } from '../shared/eft-assets.js?v=2';
-import { createEftPlayer } from '../shared/eft-player.js?v=2';
+import { preloadEftAssets } from '../shared/eft-assets.js';
+import { createEftPlayer } from '../shared/eft-player.js';
 
 // 每關 60 秒，共 6 關。關卡時間內持續出題。單題 10 秒未作答時，計為錯誤並換題。
 const STAGE_COUNT = 6;
@@ -51,26 +51,10 @@ const player = createEftPlayer({
     },
 });
 
-// 隨機選取與素材輔助函式
-function shuffle(items) { return player.shuffle(items); }
-function asset(style, direction, opposite) { return player.asset(style, direction, opposite); }
-function setEnabled(enabled) { player.setEnabled(enabled); }
-
-// 關卡計時與進度介面
-function stageRemaining() { return player.stageRemaining(); }
-function updateProgress() { player.updateProgress(); }
-function startStageClock() { player.startStageClock(); }
-function stopStageClock() { player.stopStageClock(); }
-function makeQuestion() { return player.makeQuestion(); }
-function renderQuestion() { player.renderQuestion(); }
-
-// 遊戲與關卡的生命週期
-function beginStage(nextStage) { player.beginStage(nextStage); }
 function startGame(options) {
     secondHalf = Boolean(options && options.startStage >= MID_STAGE + 1);
     player.startGame(options);
 }
-function resetGame() { player.resetGame(); }
 
 function returnToLobby() {
     window.leaveTo('../Select/index.html');
@@ -78,7 +62,7 @@ function returnToLobby() {
 
 function showMidBreak() {
     player.setPhase('break');
-    setEnabled(false);
+    player.setEnabled(false);
     $('mid-break-modal').hidden = false;
     $('btn-continue').focus();
 }
@@ -100,8 +84,6 @@ function saveCurrentRun(stage) {
     savePromise = attempt;
     return attempt;
 }
-
-function levelAccuracyText(stageCount) { return player.levelAccuracyText(stageCount); }
 
 async function saveGameDataToBackend(data) {
 
@@ -152,11 +134,6 @@ async function saveGameDataToBackend(data) {
         return false;
     }
 }
-function recordOutcome(correct, reactionMs) { player.recordOutcome(correct, reactionMs); }
-function continueAfterFeedback() { player.continueAfterFeedback(); }
-function missQuestion(message) { player.missQuestion(message); }
-function endStage() { player.endStage(); }
-function answer(direction) { player.answer(direction); }
 
 // 事件處理與啟動流程
 function handleKeydown(event) {
@@ -197,7 +174,7 @@ async function leaveGame() {
 
 function handleContinue() {
     $('mid-break-modal').hidden = true;
-    beginStage(player.getState().stage + 1);
+    player.beginStage(player.getState().stage + 1);
 }
 
 async function handleMidBreakLobby() {
@@ -252,7 +229,7 @@ function preloadGameAssets() {
     // 素材由後端用這位學生的登入帳號查。
     Promise.all([
         preloadEftAssets({ player: 1 }),
-        (window.WebGameSecondHalf ? window.WebGameSecondHalf.startStage('EFT', { mode: 'single', slots: [1] }) : Promise.resolve(1)),
+        window.WebGameSecondHalf.startStage('EFT', { mode: 'single', slots: [1] }),
     ]).then(([arrowReport, startStage]) => {
         player.setArrowAssets(arrowReport.arrows, arrowReport);
         startGame({ startStage });
@@ -261,25 +238,8 @@ function preloadGameAssets() {
     });
 }
 
-const legacyApi = {
-    shuffle, asset, setEnabled, stageRemaining, updateProgress, startStageClock,
-    stopStageClock, makeQuestion, renderQuestion, beginStage, startGame,
-    returnToLobby, showMidBreak, finishGame, saveCurrentRun, levelAccuracyText,
-    saveGameDataToBackend, recordOutcome, continueAfterFeedback, missQuestion,
-    endStage, answer, leaveGame
-};
-
-// 實作封裝於模組中，並保留傳統 script 可呼叫的函式名稱。
-window.EFTSingle = Object.freeze({ ...legacyApi, resetGame });
-Object.assign(window, legacyApi);
-
-export {
-    shuffle, asset, setEnabled, stageRemaining, updateProgress, startStageClock,
-    stopStageClock, makeQuestion, renderQuestion, beginStage, startGame,
-    returnToLobby, showMidBreak, finishGame, saveCurrentRun, levelAccuracyText,
-    saveGameDataToBackend, recordOutcome, continueAfterFeedback, missQuestion,
-    endStage, answer, leaveGame, resetGame
-};
+// 瀏覽器測試與 tests/frontend/live-check.mjs 從頁面呼叫這幾個（模組裡的函式不在 window 上）。
+window.EFTSingle = Object.freeze({ startGame, showMidBreak, finishGame, saveGameDataToBackend, leaveGame });
 
 bindEvents();
 // 還沒打完六關就關掉頁面時，先跳瀏覽器的離開詢問。

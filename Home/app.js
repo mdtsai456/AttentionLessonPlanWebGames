@@ -213,13 +213,8 @@ function sameAccount(a, b) {
 }
 
 function backendErrorMessage(err) {
-  if (err && err.name === "TypeError") {
-    const host = location.hostname;
-    if (host === "localhost" || host === "127.0.0.1") {
-      return "後端連不上，請先啟動 http://127.0.0.1:5001";
-    }
-    return "後端連不上，請稍後再試";
-  }
+  // 頁面和 API 來自同一台後端：頁面載得出來，連不上就只是暫時的。
+  if (err && err.name === "TypeError") return "後端連不上，請稍後再試";
   return err && err.message ? err.message : "登入失敗，請稍後再試";
 }
 
@@ -335,7 +330,7 @@ async function submitLogin() {
         const days = accounts.map((item) => item.currentDay);
         storeStudentSession(mode, results, days, accounts.map((item) => item.username));
       }
-    } catch (_err) {
+    } catch {
       // 寫入登入狀態失敗時，清除已登出 token 的狀態，並避免將錯誤顯示為後端錯誤。
       sessionStorage.clear();
       throw new Error("無法儲存登入狀態，請重新整理頁面後再試");

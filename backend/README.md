@@ -281,6 +281,7 @@ python3 manage_passwords.py teacher KMU 林老師 --prod
   | 表 | 用到 | 用在 |
   |---|---|---|
   | `assessment_result`、五張 `*_result` | `SELECT, INSERT, UPDATE` | 送成績；第 6 關覆寫第 3 關的中途存檔 |
+  | `student`、`teacher` | `SELECT`（`SELECT ... FOR UPDATE` 鎖住那一列；MariaDB 只要 `SELECT` 權限） | 送成績（`student`）與登入接手（兩張都會）先鎖住帳號那一列，同一個帳號的這些寫入一次只做一個（#192）。改授權時不能拿掉 |
   | `login_session` | `SELECT, INSERT, UPDATE, DELETE` | 登入接手、heartbeat 延長、登出 |
   | `game_lock` | `SELECT, INSERT, UPDATE, DELETE` | 遊戲鎖取得、心跳、釋放；登入時清掉舊鎖 |
   | `rejected_score` | `SELECT, INSERT, UPDATE` | 學生電腦回報被退回的成績；老師標記已處理 |

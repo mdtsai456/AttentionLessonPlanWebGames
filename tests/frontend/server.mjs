@@ -36,19 +36,19 @@ http.createServer(async (req, res) => {
     revoked.add(url.searchParams.get('token')); return json(res, 200, {});
   }
   if (url.pathname === '/api/auth/me') {
-    if (token.startsWith('expired')) return json(res, 200, { ...fixtures['student-token'], expiresAt: new Date(Date.now() - 1000).toISOString() });
+    if (token.startsWith('expired')) return json(res, 200, { ...fixtures['student-token'], expiresIn: 0 });
     if (token.startsWith('offline')) return json(res, 503, {});
     if (token.startsWith('slow')) {
-      const timer = setTimeout(() => json(res, 200, fixtures['student-token']), 6500);
+      const timer = setTimeout(() => json(res, 200, { ...fixtures['student-token'], expiresIn: 3600 }), 6500);
       res.on('close', () => clearTimeout(timer)); return;
     }
     if (token.startsWith('delayed')) {
       await new Promise((resolve) => setTimeout(resolve, 1200));
-      return json(res, 200, { ...fixtures['student-token'], expiresAt: new Date(Date.now() + 3600000).toISOString() });
+      return json(res, 200, { ...fixtures['student-token'], expiresIn: 3600 });
     }
     const body = fixtures[token.split('.')[0]];
     if (!body || revoked.has(token)) return json(res, 401, { detail: '請重新登入' });
-    return json(res, 200, { ...body, expiresAt: new Date(Date.now() + 3600000).toISOString() });
+    return json(res, 200, { ...body, expiresIn: 3600 });
   }
   if (url.pathname === '/api/auth/logout') { revoked.add(token); res.writeHead(204); return res.end(); }
   if (url.pathname === '/api/sessions/ticket') {
