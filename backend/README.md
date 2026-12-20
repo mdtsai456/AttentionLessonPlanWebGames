@@ -1,65 +1,16 @@
-# AttentionLessonPlanTransferDataPlatform
+# 後端（FastAPI）
 
-注意力教案的遊戲資料中介 API。以 FastAPI 讀寫 MariaDB，接收 Unity 遊戲結果並供前端與研究用途查詢。
+WebGames 網站的後端：提供 `/app/` 下的遊戲頁、老師平台與首頁，處理登入、成績寫入（含成績票）與查詢；部署在 Railway 的 `webgames` 服務，`main` 一合併就自動部署。
 
 ## 端點
 
-完整清單（含帳密登入、驗證規則、錯誤碼）見 **[`docs/backend-reference.md`](docs/backend-reference.md)**——
-一站式的 API + 資料庫結構總覽。這裡只列最常用的幾支：
+每支端點要什麼驗證、做什麼，一行一支列在 [`docs/backend-reference.md`](docs/backend-reference.md) §1；
+登入的規則（失敗次數限制、同時登入上限、帳號格式）也在那裡的 §1.2。
+request／response 欄位見 [`docs/frontend-integration-guide.md`](docs/frontend-integration-guide.md)，
+寫成績（`POST /api/sessions`、成績票、被退回成績的回報）見 [`docs/unity-integration-guide.md`](docs/unity-integration-guide.md)。
+學生的唯一鍵 `(grade, case_id, school)`、單人版／雙人版（`mode`、`pair_id`）等詞彙見 [`CONTEXT.md`](CONTEXT.md)。
 
-| 方法 | 路徑 | 驗證 | 說明 |
-|---|---|---|---|
-| GET | `/health` | 公開 | 存活檢查 |
-| POST | `/api/sessions` | 學生（本人；雙人另帶 `X-Partner-Authorization`） | 接收遊戲成績，成功後回傳 `sessionId`。要帶開局拿的成績票 `ticket`，沒有或不符回 `400`（見 [ADR-0008](docs/adr/0008-score-ticket.md)） |
-| POST | `/api/sessions/ticket` | 學生 | 開一局時拿這一局的成績開局票 `{ticket}`（綁學生、遊戲、`submissionId`） |
-| POST | `/api/auth/teacher/login` / `/api/auth/student/login` | 公開 | 帳密登入，回 `token`（見 `docs/adr/0004`） |
-| POST | `/api/auth/student/pair-login` | 公開 | 雙人登入：兩位都通過才一起接手登入，任一位失敗都不動（見 [ADR-0005](docs/adr/0005-block-duplicate-login.md)） |
-| GET | `/api/me/students` | 老師 | 登入中老師名下的學生概況 |
-| POST | `/api/me/students/{studentKey}/unlock-login` | 老師 | 解除自己場域某位學生的登入鎖定，回 `{wasLocked}` |
-| GET | `/api/students/{studentKey}/report` | 老師或學生 | ★主要端點：場次明細＋各遊戲彙總＋趨勢 |
-| POST | `/api/auth/heartbeat` | 老師或學生 | 使用者仍在操作時延長登入，回 `{expiresAt, expiresIn}` |
-| POST | `/api/game-lock/acquire` / `heartbeat` / `release` | 學生 | 同帳號同款遊戲擋掉第二個分頁同時玩（見 [ADR-0006](docs/adr/0006-game-lock.md)） |
-| GET | `/api/analysis/{老師帳號}+02750963/records` | 通關碼（`X-Analysis-Key`） | 給外部分析平台：老師所屬場域全部學生的全部遊玩紀錄（見 [`docs/analysis-export.md`](docs/analysis-export.md)） |
-| POST | `/api/service/asset-login` | 金鑰（`X-Asset-Service-Key`） | 給素材平台的伺服器核對老師帳號密碼，不建立登入（見 [ADR-0007](docs/adr/0007-asset-platform-teacher-login.md)） |
-
-`studentKey` 的格式是 `grade_caseId`，例如 `G1_S03`。學生的唯一鍵是
-`(grade, case_id, school)` —— 不同場域的 `G1_S03` 是不同的學生。
-
-### 單人版／雙人版（mode）
-
-DAT／DCCS／EFT／TGame 有「單人版」與「雙人版」（一台裝置兩個小孩），IM
-永遠是 `single`。`assessment_result.mode` 記模式、`pair_id` 記同一雙人局的兩筆連結
-（由前端產生，後端只存）。`/report` 與 `/sessions` 每筆回應帶 `mode`；
-`summaryByGame`／`trends` 依 `(gameType, mode)` 分組（`single` 排在 `double` 前）。
-設計見 [`docs/superpowers/specs/2026-09-08-single-vs-double-player-mode-design.md`](docs/superpowers/specs/2026-09-08-single-vs-double-player-mode-design.md)。
-
-### 帳密登入 / 參照資料
-
-老師與學生都要帳號＋密碼登入（2026-09-11 廠商改口，取代原本的選單式免密碼），
-且老師只能查看自己場域的學生（後端強制擋，不只前端 UI 藏）。帳號是後端另外指派
-的全域唯一字串（`T001`／`S001` 格式），不是老師姓名或 `studentKey`。完整規格見
-[`docs/backend-reference.md`](docs/backend-reference.md) §1.2、決策脈絡見
-[ADR-0004](docs/adr/0004-teacher-student-password-login.md)。
-
-同一個帳號 15 分鐘內密碼錯 10 次，就暫停登入到最早那次失敗滿 15 分鐘（回 `429`，
-`Retry-After` 標頭給秒數），期間密碼正確也一樣要等；登入成功會清掉紀錄。計數只放在
-記憶體，以帳號計、不看 IP，服務重啟就歸零（`login_throttle.py`）。
-同一個帳號的登入一次只處理一個，同時送來的錯誤密碼不能繞過次數限制；同時在驗證密碼的登入最多 4 個，
-限制的是密碼雜湊吃掉的 CPU。
-大量同時登入不會拖住其他 API（#148）：已鎖定的帳號一進來就回 `429`，不排隊；同時處理中的登入
-（含排隊的）最多 16 個，超過的立刻回 `503`（`Retry-After: 3`），排隊超過 3 秒也回 `503`。所有端點共用
-AnyIO 預設的 40 條工作執行緒，登入最多占 16 條，其餘留給成績、heartbeat 等請求。`503` 沒有核對密碼，
-不算一次失敗。
-所有請求的本文最多 64 KiB，超過回 `413`（`main.py` 的 `RequestSizeLimitMiddleware`）：uvicorn、Starlette
-和 Railway 的轉送主機都不限制本文大小。實測成績本文約 1 KB，64 KiB 留了很大的餘裕；這個上限要一直遠大於
-正常的成績本文，因為 `shared/score-outbox.js` 把 `413` 當成永久拒絕，成績會被移到 rejected、不再重送。
-學生被鎖時，同場域的老師可以在老師平台解除；老師帳號被鎖只能等，或由維護者在 Railway 重啟後端服務
-（計數只在記憶體，重啟會清掉所有帳號的紀錄）。帳號是連號的，知道格式的人每 15 分鐘送幾百個請求就能把
-整份名單（所有學生和老師）一起鎖住；這是目前接受的取捨（#148），遇到時照上面的方式解除。
-用 `manage_passwords.py` 換密碼時，會一併登出該帳號所有現有登入。
-
-帳號最長 64 字、密碼最長 256 字，超過回 `422`。帳號只認英數字，含其他字元的一律當成帳號不存在
-（資料庫比對不分重音，不擋的話換個長得像的寫法就能多猜一輪密碼）。
+## 場域與老師名錄（參照資料）
 
 `school`、`teacher` 兩張表是**由人工維護、量少、變動極慢**的參照資料，用
 `seed_directory.py` 冪等灌注（不像 `seed.py` 是「先清空再灌的假成績」），順便
@@ -83,7 +34,7 @@ uv run python seed_directory.py --prod   # → DB_NAME 的正式庫
 
 ## 開發
 
-**需要 Python 3.11 以上。** 測試用 `datetime.fromisoformat` 解析結尾是 `Z` 的時間，3.11 起才支援；Railway 正式環境也是 3.11 以上。
+**需要 Python 3.11 以上。** 測試用 `datetime.fromisoformat` 解析結尾是 `Z` 的時間，3.11 起才支援；Railway 正式環境目前是 3.13.5（2026-12-20 查），但沒有釘版本，見下面「CI」。
 
 環境以 [`uv`](https://docs.astral.sh/uv/) 管理，版本鎖在 `uv.lock`（進版控，CI 與本機一致）。
 
@@ -93,6 +44,11 @@ cp .env.example .env        # 填入 DB_PASSWORD / DB_WRITE_PASSWORD / TEST_DB_N
 uv sync --group dev         # 依 uv.lock 建 .venv 並裝好相依套件
 uv run uvicorn main:app --reload --host 127.0.0.1 --port 5001
 ```
+
+`DB_USER`、`DB_PASSWORD`、`DB_WRITE_USER`、`DB_WRITE_PASSWORD` 與 `SCORE_TICKET_KEY` 都是必填：
+`main.py` 啟動時會檢查，缺任何一個（`SCORE_TICKET_KEY` 少於 32 個字元也算）後端就不啟動。
+`SCORE_TICKET_KEY` 是成績票的簽章金鑰，本機自己產生一把即可，產生方式寫在 `.env.example`；
+部署時的規則見下面「資料庫帳號與權限」。
 
 Windows PowerShell 相同，指令逐字照打即可。互動式文件（`/docs`）預設關閉，
 在 `.env` 設 `API_DOCS=1` 後重啟，看 <http://127.0.0.1:5001/docs>。正式站不設這個變數。
@@ -264,7 +220,7 @@ KMU 老師登入後，`/api/me/students` 只會看到該場域學生（S001～S0
 Railway 專案 `WebGames` 的 `webgames` 服務同時提供前端與 API：
 <https://webgames-production-a67122fc.up.railway.app/app/Home/index.html>。
 它連的是同專案 `mariadb` 服務裡的 `AttentionLessonPlan`。**裡面全部是 demo 用的假資料，
-正式收案前要清掉。**
+正式收案前要清掉。** 清掉之後這個庫會放正式收案的資料，只有代號、不含姓名（2026-12-18 決定，清單見 #121）。
 
 2026-12-16 建立。**密碼不寫在這個公開的 repo 裡**，請向專案管理者索取；忘記或要更換時用下面的
 `manage_passwords.py` 重設。8 個場域各 6 位學生、2 位老師；
@@ -334,7 +290,7 @@ python3 manage_passwords.py teacher KMU 林老師 --prod
 | 帳號 | 權限 | 綁定庫 | 用途 |
 |---|---|---|---|
 | `app_ro` | `SELECT`（含 `login_session`：每次驗證 token 都要查） | 正式庫 | 部署的讀取 API。`.env`／部署平台的環境變數設它 |
-| `game_writer` | `SELECT, INSERT, UPDATE, DELETE`（整庫） | 正式庫 | 部署的寫入：成績、登入、心跳、遊戲鎖。`manage_passwords.py`、`seed_directory.py` 也用它 |
+| `game_writer` | `SELECT, INSERT, UPDATE, DELETE`（整庫） | 正式庫 | 部署的寫入：成績、登入、心跳、遊戲鎖、被退回成績的回報。`manage_passwords.py`、`seed_directory.py` 也用它 |
 | `seeder` | `SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER` | **只** `_test` | 本機 `seed.py`（預設）與測試套件 |
 | `root` | 全權 | 全域 | 只人工維運：改表結構、建帳號 |
 
@@ -350,6 +306,9 @@ python3 manage_passwords.py teacher KMU 林老師 --prod
   | `game_lock` | `SELECT, INSERT, UPDATE, DELETE` | 遊戲鎖取得、心跳、釋放；登入時清掉舊鎖 |
   | `rejected_score` | `SELECT, INSERT, UPDATE` | 學生電腦回報被退回的成績；老師標記已處理 |
 
+  命令列工具也用寫入帳號：`seed_directory.py` 寫 `school`、`teacher`；`manage_passwords.py` 改
+  `teacher`／`student` 的密碼與帳號，並刪掉該帳號的 `login_session`。
+
 - 線上 GET 使用 `DB_USER=app_ro`；寫入使用
   `DB_WRITE_USER=game_writer`。兩組密碼分開設定。
 - 本機與測試庫可將 read/write credentials 都指向 `seeder`；正式庫不可使用
@@ -358,8 +317,8 @@ python3 manage_passwords.py teacher KMU 林老師 --prod
   `DB_WRITE_PASSWORD`，缺少或空白就拒絕啟動。
 - 成績開局票的簽章金鑰 `SCORE_TICKET_KEY` 也是必填：沒設或少於 32 個字元就拒絕啟動
   （[ADR-0008](docs/adr/0008-score-ticket.md)）。每個部署各自產生一把，設在部署平台的環境變數，不要提交；
-  換金鑰會讓還沒送出的成績被退回。Railway 的 `webgames` 與 `webgames-test` 部署到含這個功能的版本前都要先設好。
-  pytest 用 `tests/conftest.py` 的假金鑰，本機與 CI 不用另外設。
+  換金鑰會讓還沒送出的成績被退回。每個部署都要設，含 Railway 的 `webgames` 與 `webgames-test`；
+  新開的部署沒設就起不來。pytest 用 `tests/conftest.py` 的假金鑰，本機跑測試與 CI 不用另外設。
 - Railway：`webgames` 服務用 `app_ro`／`game_writer` 連 `AttentionLessonPlan`；
   `webgames-test` 服務用 `wg_stage_reader`（只有 `SELECT`）／`wg_stage_writer`
   （`SELECT, INSERT, UPDATE, DELETE`）連 `AttentionLessonPlan_test`。
@@ -492,31 +451,4 @@ gpg -d AttentionLessonPlan-YYYYMMDD-HHMM.sql.gz.gpg | gunzip \
 
 ## 模組
 
-完整清單（含每個 router 掛哪些端點）見
-[`docs/backend-reference.md`](docs/backend-reference.md) §3.1。
-
-| 檔案 | 職責 |
-|---|---|
-| `main.py` | 建立 app、掛載 router、CORS、安全標頭（含 HSTS）、採用 `X-Forwarded-Proto` 的協定、`/` 與 `/health` |
-| `db.py` | MariaDB 連線設定 |
-| `auth.py` | 密碼雜湊、登入 token 產生（純函式） |
-| `login_throttle.py` | 登入失敗次數限制（同帳號 15 分鐘內錯 10 次暫停登入） |
-| `errors.py` | 共用的資料庫錯誤轉換（避免 router 間循環匯入） |
-| `converters.py` | 純轉換工具 |
-| `models.py` | Pydantic 回應模型 |
-| `queries.py` | 讀取資料的 SQL |
-| `writes.py` | 以單一 transaction 建立學生、場次、遊戲結果、登入 token |
-| `routers/sessions.py` | 接收遊戲成績的 `POST /api/sessions`、拿成績開局票的 `POST /api/sessions/ticket`、`GET /api/games` |
-| `score_ticket.py` | 成績開局票的簽發與驗證（HMAC，金鑰 `SCORE_TICKET_KEY`） |
-| `routers/students.py` | `/api/students`、`/sessions`、`/report` 路由與組裝邏輯 |
-| `routers/directory.py` | `/api/schools`、`/api/me/students`、`/api/teachers/...` |
-| `routers/auth.py` | 登入／登出端點 |
-| `routers/identity.py` | token 驗證與授權檢查（`Depends`） |
-| `routers/game_lock.py` | `/api/game-lock/*`：同帳號兩個分頁不能同時玩同一款遊戲 |
-| `routers/analysis.py` | `/api/analysis/*`：給外部分析平台的整批匯出，用通關碼驗證並留存取紀錄 |
-| `routers/attention.py` | `/api/attention/me`：轉發手錶專心判定 |
-| `routers/assets.py` | `/api/assets/me`：轉發學生素材清單（動物追擊令、漂浮泡泡） |
-| `routers/rejected_scores.py` | `/api/sessions/rejections`（學生回報被退回的成績）、`/api/me/rejected-scores`（老師列出、標記已處理） |
-| `seed.py` | 灌假資料到 `_test`（`--prod` 才碰正式庫）。獨立 dev 工具 |
-| `seed_directory.py` | 冪等灌注 `school`／`teacher` 參照資料 + 指派帳密。獨立工具 |
-| `manage_passwords.py` | 手動重設單一老師/學生密碼的 CLI |
+每個檔案的職責見 [`docs/backend-reference.md`](docs/backend-reference.md) §3.1。

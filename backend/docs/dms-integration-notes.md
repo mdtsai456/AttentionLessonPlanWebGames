@@ -3,12 +3,15 @@
 回答前端同學的六個問題：① DB Schema ② Student／Teacher／School 關係 ③ Session Table
 ④ Game／Mode ⑤ Progress 怎麼計算 ⑥ DMS 要透過哪些 FastAPI API 查 MariaDB。
 
-> **最終依據**：正式 API 契約看 [`docs/frontend-integration-guide.md`](frontend-integration-guide.md)，
+> **最終依據**：正式 API 契約看 [`docs/frontend-integration-guide.md`](frontend-integration-guide.md)；
+> 成績寫入（`POST /api/sessions` 等）看 [`docs/unity-integration-guide.md`](unity-integration-guide.md)；
+> 完整端點清單以 [`docs/backend-reference.md`](backend-reference.md) §1 為準。
 > 互動文件（Swagger UI）：`/docs` 預設關閉，正式站沒有；本機在 `backend/.env` 設 `API_DOCS=1` 後看 `http://127.0.0.1:5001/docs`。這份是重點整理。
 >
-> **前端 / DMS 不直接連 MariaDB**，一律走 FastAPI 的 `/api/*`。後端所有 SQL 集中在
-> `queries.py` 一個模組、走唯讀連線。除 `/api/games` 與登入端點外，都要帶 `Authorization: Bearer <token>`
-> （帳密登入，見 [ADR-0004](adr/0004-teacher-student-password-login.md)）。
+> **前端 / DMS 不直接連 MariaDB**，一律走 FastAPI 的 `/api/*`。後端讀取的 SQL 在 `queries.py`，走唯讀帳號
+> （`app_ro`）的連線；寫入（成績、登入、遊戲鎖、被退回成績的回報）在 `writes.py`，走寫入帳號（`game_writer`）的連線。
+> DMS 用到的端點都要帶老師的 `Authorization: Bearer <token>`（帳密登入，見 [ADR-0004](adr/0004-teacher-student-password-login.md)；
+> 登入端點的欄位見 `frontend-integration-guide.md` §2.0）。
 
 ---
 
@@ -22,7 +25,9 @@
 - 存活檢查：`GET {BASE_URL}/health` → `{"status":"ok"}`
 - API 文件：`/docs` 預設關閉，正式站沒有；本機在 `backend/.env` 設 `API_DOCS=1` 後看 `http://127.0.0.1:5001/docs`
 - 一律 UTF-8 JSON。沒有 cookie／session，`fetch` **不要**帶 `credentials: 'include'`。
-- 時間字串格式一律 `"YYYY-MM-DD HH:MM:SS"`（空格分隔、到秒、**無時區**）。
+- 時間字串格式一律 `"YYYY-MM-DD HH:MM:SS"`（空格分隔、到秒）。字串本身不帶時區，但**一律是 UTC**；
+  顯示前要轉成當地時間（台灣 +8 小時），例如 `new Date(value.replace(" ", "T") + "Z")`。
+  例外：登入回應的 `expiresAt` 是帶時區的 ISO 8601。
 - 未結束的場次：`endTime` 是**空字串 `""`**（不是 `null`）。
 - 集合端點查無資料 → `200` + 空陣列（**不是 404**）。
 - DB 掛掉 → `500 {"detail":"資料庫查詢失敗"}`（訊息不含細節）。
@@ -37,8 +42,8 @@ MariaDB，**12 張表**。完整 DDL：[`tests/schema.sql`](../tests/schema.sql)
 | 分類 | 表 | 重點欄位 |
 |---|---|---|
 | 參照資料 | `school` | `school`（代碼）、`display_name`、`sort_order` |
-| 參照資料 | `teacher` | `teacher_id`、`name`、`school` |
-| 名冊 | `student` | `grade` + `case_id` + `school`（三欄複合主鍵） |
+| 參照資料 | `teacher` | `teacher_id`、`name`、`school`、`account`（登入帳號；DMS 用到的端點都不回傳） |
+| 名冊 | `student` | `grade` + `case_id` + `school`（三欄複合主鍵）、`account`（登入帳號；DMS 用到的端點都不回傳） |
 | 場次索引 | `assessment_result` | 見 ③ |
 | 遊戲細部成績 | `dccs_result` / `dat_result` / `eft_result` / `im_result` / `tgame_result` | 主鍵 `(grade, case_id, school, uuid)` |
 | 登入憑證 | `login_session` | `token`、`subject_type`、`expires_at` |
@@ -125,7 +130,7 @@ DMS 若要，需請後端加。
 |---|---|
 | `stats.accuracy` | **0–1 小數**（0.85 = 85%），要百分比自己 ×100 |
 | `stats.duration` | **毫秒** |
-| `stats.stage` | 本場實際作答題數／關卡數 |
+| `stats.stage` | 打到第幾關（0–6） |
 | `stats` | 可能是 `null`（場次剛開始就中斷、沒有成績列） |
 
 ### b. `summaryByGame[]` — 依 `(gameType, mode)` 彙總
@@ -176,7 +181,9 @@ DMS 若要，需請後端加。
 | （場次時間軸，輕量） | `GET /api/students/{studentKey}/sessions?school={school}` | 只有時間、沒分數；可選 `?game_type=` `?mode=` |
 | `GET /sessions` | ❌ **沒有**「全站所有場次」端點 | 場次一定掛在某學生底下查 |
 | `GET /sessions/{sessionId}` | ❌ **沒有**「用 sessionId 查單場」端點 | 單場資料在 `/report` 的 `records[]` 裡（含每場 `stats`） |
-| （遊戲寫入成績，DMS 不呼叫） | `POST /api/sessions` | — |
+| （遊戲寫入成績，DMS 不呼叫） | `POST /api/sessions` | 契約見 [`unity-integration-guide.md`](unity-integration-guide.md) |
+
+上表只列 DMS 會用到的。完整端點清單以 [`backend-reference.md`](backend-reference.md) §1 為準。
 
 ### 端點細節
 
@@ -208,10 +215,12 @@ DMS 若要，需請後端加。
 ```
 - **零場次的學生也會列出**（這是名冊，不是「玩過的人」）。
 - 排序：`school, grade, caseId`。
-- **未知 `teacherId` → `404` `{"detail":"查無此老師"}`**。
+- **`teacherId` 不是登入老師自己的（包含不存在的 `teacherId`）→ `403` `{"detail":"無權查看其他場域資料"}`**。
+  後端另有一個 `404`「查無此老師」，只在老師於請求途中被刪除時才會出現。
 
 #### `GET /api/students?school={school}`
-`students[]` 形狀同上。須老師 token。`school` 不給 → 預設登入老師自己的場域；帶別的場域 → `403`。
+回 `{school, studentCount, students}`，`students[]` 形狀同上，`school` 一律是登入老師的場域。須老師 token。
+`school` 不給 → 預設登入老師自己的場域；帶別的場域 → `403`。
 名冊**沒有「學生姓名」欄位**，只有 `studentKey`（`G1_S01` 這種）。
 
 #### `GET /api/students/{studentKey}/sessions?school={school}`
@@ -239,7 +248,8 @@ DMS 若要，需請後端加。
 | 狀況 | HTTP | body |
 |---|---|---|
 | `studentKey` 格式錯 | `400` | `{"detail":"studentKey 格式應為 G1_S03（grade_caseId）"}` |
-| `teacherId` 不是登入老師自己的、未知場域（跟登入老師的不同） | `403` | `{"detail":"無權查看其他場域資料"}` |
+| 沒帶 token、token 無效或過期 | `401` | `{"detail":"請重新登入"}`（重新登入） |
+| `teacherId` 不是登入老師自己的、未知場域（跟登入老師的不同）、用學生 token 打老師端點 | `403` | `{"detail":"無權查看其他場域資料"}` |
 | 自己場域內的未知學生／篩選後為空 | `200` | 空陣列 / 空 `records`（**不是錯誤**，顯示空狀態） |
 | 少必填 query（如漏 `school`） | `422` | FastAPI 驗證錯誤結構 |
 | DB 掛掉 | `500` | `{"detail":"資料庫查詢失敗"}` |
