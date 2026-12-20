@@ -10,15 +10,16 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
+import pymysql
 import pytest
 from fastapi.testclient import TestClient
 
+import login
 import login_throttle
 import main
 import queries
 import writes
 from auth import hash_password
-from routers import auth as auth_router
 
 PATH = "/api/auth/student/pair-login"
 PASSWORD = "right-password"
@@ -133,7 +134,7 @@ def test_busy_server_is_503_with_the_player(api, fake_db):
 
 def test_database_failure_on_takeover_is_a_generic_500(api, monkeypatch):
     def boom(grants, expires_at):
-        raise RuntimeError("Access denied for user 'game_writer'@'10.0.0.1'")
+        raise pymysql.OperationalError(1045, "Access denied for user 'game_writer'@'10.0.0.1'")
 
     monkeypatch.setattr(writes, "replace_student_login_sessions", boom, raising=False)
 
@@ -194,7 +195,7 @@ def test_many_pairs_at_once_all_log_in(api, fake_db, monkeypatch):
     hashing_now = 0
     peak = 0
     counter_lock = threading.Lock()
-    real_verify = auth_router.verify_password
+    real_verify = login.verify_password
 
     def slow_verify(password, stored):
         nonlocal hashing_now, peak
@@ -206,7 +207,7 @@ def test_many_pairs_at_once_all_log_in(api, fake_db, monkeypatch):
             hashing_now -= 1
         return real_verify(password, stored)
 
-    monkeypatch.setattr(auth_router, "verify_password", slow_verify)
+    monkeypatch.setattr(login, "verify_password", slow_verify)
     pairs = login_throttle.HASHING_SLOTS * 2
 
     def log_in(i):
@@ -305,7 +306,7 @@ def test_takeover_failing_on_the_second_student_rolls_back_the_first(client, db,
     def fail_on_second(cursor, *args, **kwargs):
         calls.append(kwargs.get("case_id"))
         if len(calls) == 2:
-            raise RuntimeError("寫入第二位時斷線")
+            raise pymysql.OperationalError(2013, "Lost connection to MySQL server during query")
         return real_take_over(cursor, *args, **kwargs)
 
     monkeypatch.setattr(writes, "_take_over", fail_on_second)
@@ -313,6 +314,7 @@ def test_takeover_failing_on_the_second_student_rolls_back_the_first(client, db,
     response = client.post(PATH, json=body(first=("S001", "pw-1"), second=("S002", "pw-2")))
 
     assert response.status_code == 500
+    assert response.json() == {"detail": "資料庫查詢失敗"}
     assert calls == ["S01", "S02"]
     assert _still_logged_in(client, first)
     assert _still_logged_in(client, second)

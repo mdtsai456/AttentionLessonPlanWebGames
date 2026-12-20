@@ -6,7 +6,7 @@ schema.sql 是資料庫結構的唯一定義，但正式庫是維護者執行 mi
     uv run python schema_diff.py           # 比對 DB_NAME
     uv run python schema_diff.py 庫名稱     # 比對另一個庫（讀取帳號要能 SELECT 那個庫）
 
-連線用讀取帳號 DB_USER（db.get_read_connection；正式站是 app_ro），在唯讀交易裡只下
+連線用讀取帳號 DB_USER（db.get_connection()；正式站是 app_ro），在唯讀交易裡只下
 information_schema 的 SELECT 與 SHOW CREATE TABLE。帳號沒有權限的表查不到，會顯示成「少了」。
 一致時回傳 0；有不同時逐條印出，回傳 1。
 
@@ -279,9 +279,9 @@ def main(argv: list[str]) -> int:
     from dotenv import load_dotenv
 
     load_dotenv()
-    from db import get_read_connection
+    from db import get_connection
 
-    with get_read_connection() as connection:
+    with get_connection() as connection:
         with connection.cursor() as cursor:
             # 就算 DB_USER 是有寫入權限的帳號，這個交易裡也寫不進任何東西。
             cursor.execute("START TRANSACTION READ ONLY")
