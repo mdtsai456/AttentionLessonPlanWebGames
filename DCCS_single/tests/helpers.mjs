@@ -51,8 +51,6 @@ export async function setup(page, mode, submitOptions = {}) {
       s.setItem('student2_token', 'token-2');
     }
     s.setItem('login_expires_at', String(Date.now() + 3600e3));
-    // 登入驗證改打同源，由下面的 route 回應，不需要真的後端。
-    window.API_BASE_URL = `${location.origin}/api`;
     window.DCCS_SUBMIT_URL = submitPath;
   }, { mode, submitPath: SUBMIT_PATH });
 

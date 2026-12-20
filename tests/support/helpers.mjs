@@ -40,11 +40,10 @@ export const TEACHER = {
 
 /**
  * 在頁面腳本執行前寫入登入資料，不經過 Home（要先裝假時鐘、或一載入就要控制頁面的測試用這個）。
- * target 是 page 或 browser context。API 指向假後端（同源）。
+ * target 是 page 或 browser context。API 和頁面同源（#198），就是假後端。
  */
 export async function storeSession(target, session) {
   await target.addInitScript((values) => {
-    window.API_BASE_URL = `${location.origin}/api`;
     for (const [key, value] of Object.entries(values)) sessionStorage.setItem(key, value);
   }, session);
 }

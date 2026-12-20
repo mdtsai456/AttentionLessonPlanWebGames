@@ -6,7 +6,7 @@
 
 ## 使用流程
 
-1. 開啟後端的 `/app/`，會進到 `Home/`。頁面都由後端提供，見「本機啟動」。
+1. 開啟網站根目錄 `/`，會轉到登入頁 `Home/`。頁面都由後端提供，見「本機啟動」。
 2. `Home/` 選擇學生或老師。學生再選單人或雙人。
 3. 學生進入 `Select/` 選遊戲。選完先到 `Tutorial/` 的說明頁，再進對應遊戲。
 4. 老師進入 `Teacher_platform/` 看學生進度。
@@ -102,7 +102,9 @@ ADR 的本文是寫下當時的紀錄，不跟著程式更新；被推翻的部�
 
 ## 本機啟動
 
-需要 Python 3.11 以上、[uv](https://docs.astral.sh/uv/)，以及一組可連線的 MariaDB。後端會一併提供前端頁面，不用另開靜態伺服器。
+本機只有一種跑法：啟動後端，由後端在 `/app/` 底下提供所有頁面，API 在同一個網址的 `/api`，和正式站一樣。不要另開靜態伺服器，也不要用 `file://` 直接開 HTML：頁面只會把 API 打到同一個網址。
+
+需要 Python 3.11 以上、[uv](https://docs.astral.sh/uv/)，以及一組可連線的 MariaDB。
 
 ```bash
 cd backend
@@ -111,7 +113,7 @@ cp .env.example .env
 
 在 `.env` 填入資料庫帳密，並設定 `SCORE_TICKET_KEY`（成績票的簽章金鑰，至少 32 個字元；沒設或太短，後端不會啟動）。產生方式寫在 `.env.example`。本機前端對測試庫時，`DB_NAME` 指到 `AttentionLessonPlan_test`。欄位說明與測試帳號見 [`backend/README.md`](backend/README.md)。
 
-啟動後端（同時提供前端頁面）：
+啟動：
 
 ```bash
 cd backend
@@ -119,13 +121,13 @@ uv sync --group dev
 uv run uvicorn main:app --reload --host 127.0.0.1 --port 5001
 ```
 
-- 登入頁：<http://127.0.0.1:5001/app/>
+- 登入頁：<http://127.0.0.1:5001/>（轉到 `/app/Home/index.html`）
 - API 文件：<http://127.0.0.1:5001/docs>（`backend/.env` 設 `API_DOCS=1` 才有）
 - 存活檢查：<http://127.0.0.1:5001/health>
 
 Windows PowerShell 同樣使用上面的指令；複製環境檔可改成 `Copy-Item .env.example .env`。
 
-`/app/` 底下掛的是白名單裡的頁面目錄（`Home`、`Select`、各遊戲、`shared`、`Tutorial` 等）。在 `localhost` 或 `127.0.0.1` 另開靜態伺服器時，前端會把 API 打到同一台機器的 `5001` port。
+`/app/` 底下掛的是白名單裡的頁面目錄（`Home`、`Select`、各遊戲、`shared`、`Tutorial` 等），例如賽道攔截是 <http://127.0.0.1:5001/app/DCCS_single/index.html>。
 
 `/app/` 的檔案都帶 `Cache-Control: no-cache`：瀏覽器每次載入都先問伺服器，沒變回 `304`、改過就拿新版。改了 HTML、JS 或 CSS 不必再把各頁、各 import 的 `?v=` 版號加一；現有的 `?v=` 留著不影響（#174）。
 
@@ -142,7 +144,7 @@ python tools/build_manifest.py
 - 建置：根目錄的 [`Dockerfile`](Dockerfile)。Railway 看到它就用它建置，照 `backend/uv.lock` 裝相依套件（`uv sync --locked --no-dev`），再用 uvicorn 在 8080 埠啟動。Railway 後台只留 healthcheck 路徑 `/health`：新版通過檢查才換上去，沒通過就繼續跑舊版（#198）。
 - `main` 一有新 commit 就部署，不等 CI。新版有問題時，在 Railway 的 `webgames` 服務 → Deployments，對上一個成功的部署按 **Rollback**。
 - 登入頁：<https://webgames-production-a67122fc.up.railway.app/app/Home/index.html>
-- 頁面在 `/app/` 底下，API 走同一個網域的 `/api`，不需要設定 `CORS_ALLOW_ORIGINS`。
+- 頁面在 `/app/` 底下，API 走同一個網域的 `/api`。後端不設 CORS，沒有把前端放在別的網域的部署方式（#198）。
 - 後端只提供白名單內的前端目錄（見 `backend/main.py`），不會提供 `backend/`、`tests/`、`tools/`；每個回應都帶安全標頭（含 HSTS，瀏覽器之後一年內直接走 HTTPS）。Railway 用 HTTPS 收件、HTTP 轉進來，後端照 `X-Forwarded-Proto` 認定原本是 HTTPS，補斜線的轉址不會轉到 `http://`。
 - 登入帳號與維運方式見 [`backend/README.md`](backend/README.md) 的「Railway 站登入帳號」。
 - 動物追擊令、漂浮泡泡的學生素材放在另一個服務：[素材平台](https://attentionlessonplan-production.up.railway.app/)（Railway 專案 `AttentionLessonPlan`，原始碼 `mdtsai456/AttentionLessonPlan`）。後端 `/api/assets/me` 用學生的登入帳號向它查，位址設在 `webgames` 服務的環境變數 `ASSET_API_BASE`，沒設就一律用內建圖片。
@@ -150,15 +152,13 @@ python tools/build_manifest.py
   - 素材平台把帳號密碼送到這裡的 `POST /api/service/asset-login` 核對，不會建立登入，所以不會把老師從老師平台踢出去；錯太多次和老師平台共用同一把鎖。兩個 Railway 專案的環境變數 `ASSET_SERVICE_KEY` 要設同一個值，見 [ADR 0007](backend/docs/adr/0007-asset-platform-teacher-login.md)。
   - 誰在什麼時候上傳、刪除了哪張圖，記在素材平台的 `/data/audit.jsonl`；刪除的圖搬進 `/data/trash/`，可以手動還原。查看方式見素材平台的 README。
 
-前端若另外放在別的網域，要用 `window.API_BASE_URL` 指定後端位址，並在後端的 `CORS_ALLOW_ORIGINS` 放行該網域（只填 origin，不含路徑或結尾斜線，多個用逗號分隔）。
-
 ## 測試
 
 | 範圍 | 位置 | 怎麼跑 |
 | --- | --- | --- |
 | 後端 API 與資料庫 | `backend/` | `uv run pytest -q`（須設定名稱以 `_test` 結尾的 `TEST_DB_NAME`） |
 | 前端單元測試（全站、動物追擊令、賽道攔截） | `tests/frontend/unit/`、`tests/unit/`、`DCCS_single/tests/` | 在根目錄 `npm run test:unit` |
-| 登入、選遊戲、存檔、舊網址、老師平台 | `tests/frontend/e2e/` | 在根目錄 `npx playwright test --project=site` |
+| 登入、選遊戲、存檔、老師平台 | `tests/frontend/e2e/` | 在根目錄 `npx playwright test --project=site` |
 | 賽道攔截 | `DCCS_single/tests/` | 在根目錄 `npx playwright test --project=dccs` |
 | 動物追擊令 | `tests/dat/` | 在根目錄 `npx playwright test --project=dat` |
 | 勇闖迷宮 | `tests/tgame/` | 在根目錄 `npx playwright test --project=tgame` |
