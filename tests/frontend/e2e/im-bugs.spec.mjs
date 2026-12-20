@@ -1,4 +1,4 @@
-// 指令出擊（IM_single）回歸測試：點門、側門自動走路、存檔次數、前往題計時、背包滿提示、長按空白鍵、中場存檔統計。
+// 指令出擊（IM_single）回歸測試：點門、側門自動走路、門的開關、存檔次數、前往題計時、背包滿提示、長按空白鍵、中場存檔統計。
 import { test, expect } from "@playwright/test";
 import { STUDENT, loginAs, recordWrites, waitForPageScripts } from "./helpers.mjs";
 
@@ -98,6 +98,34 @@ test("#55 走過左右側門進入下一個房間，小狗一進門就在可走�
   expect(await enter("right")).toEqual({ row: 0, col: 1, x: 10, left: "10%" });
   // 再從左門回去，由原本房間的右側進來。
   expect(await enter("left")).toEqual({ row: 0, col: 0, x: 90, left: "90%" });
+});
+
+// 門與放置點的位置放在 state，不每一幀從畫面讀；門的圖片只在開關改變時換，不每一幀重設（#191）。
+test("走向門再走開：門只在靠近時開、離開時關，中間不重設圖片", async ({ page }) => {
+  await openGame(page);
+  await waitForPageScripts(page);
+  await beginStage(page);
+  await fixStartRoom(page, { doors: ["right"], playerX: 70 });
+  await page.evaluate(() => {
+    const img = document.querySelector('#doors .door[data-dir="right"] img');
+    window.doorSrcChanges = [];
+    new MutationObserver((records) => {
+      records.forEach(() => window.doorSrcChanges.push(img.getAttribute("src")));
+    }).observe(img, { attributes: true, attributeFilter: ["src"] });
+  });
+  const door = page.locator('#doors .door[data-dir="right"]');
+
+  await page.keyboard.down("ArrowRight");
+  await page.waitForFunction(() => state.playerX >= 90);
+  await page.waitForTimeout(300); // 停在邊界多跑幾幀
+  await page.keyboard.up("ArrowRight");
+  await expect(door).toHaveClass(/is-near/);
+  await page.keyboard.down("ArrowLeft");
+  await page.waitForFunction(() => state.playerX <= 75);
+  await page.keyboard.up("ArrowLeft");
+  await expect(door).not.toHaveClass(/is-near/);
+
+  expect(await page.evaluate(() => window.doorSrcChanges)).toEqual(["img/item/opendoor.png", "img/item/closedoor.png"]);
 });
 
 test("#27 按住空白鍵（自動重複）不會反覆撿起又放回", async ({ page }) => {
