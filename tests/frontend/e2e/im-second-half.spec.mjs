@@ -15,7 +15,7 @@ async function openIm(page, records = []) {
   const writes = await recordWrites(page);
   await mockReport(page, { [STUDENT.student1_key]: records });
   await loginAs(page, STUDENT);
-  await page.goto('IM_single/index.html');
+  await page.goto('IM/single.html');
   await page.waitForFunction(() => typeof state !== 'undefined' && state.task && state.rooms.length);
   await expect(page.locator('#problem-panel')).toBeVisible();
   return writes;
@@ -184,7 +184,7 @@ test('IM：第 3 關成績還在這台電腦，載入時先補送完才查報表
       },
     }));
   });
-  await page.goto('IM_single/index.html');
+  await page.goto('IM/single.html');
   await page.waitForFunction(() => typeof state !== 'undefined' && state.task && state.rooms.length);
   await expect(page.locator('#problem-title')).toHaveText('第 4 關');
   expect(await taskId(page)).toBe('P004');

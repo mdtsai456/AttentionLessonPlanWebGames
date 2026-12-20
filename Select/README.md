@@ -16,7 +16,7 @@
 | `DAT` | 動物追擊令 | `Tutorial/DAT_tutorial.html` | `Tutorial/DAT_double_tutorial.html` |
 | `EFT` | 漂浮泡泡 | `EFT/tutorial.html` | `EFT/tutorial.html` |
 | `TGame` | 勇闖迷宮 | `Tutorial/TGame_tutorial.html` | `Tutorial/TGame_double_tutorial.html` |
-| `IM` | 指令出擊 | `Tutorial/InstructionGame_tutorial.html` | 雙人沒有這個遊戲 |
+| `IM` | 指令出擊 | `IM/tutorial.html` | 雙人沒有這個遊戲 |
 
 模式看 `sessionStorage` 的 `game_mode`（`single` 或 `double`）。
 

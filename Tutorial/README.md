@@ -16,7 +16,7 @@
 | `DAT_double_tutorial.html` | 動物追擊令・雙人 | `DAT_double/DAT_double.html` |
 | `TGame_tutorial.html` | 勇闖迷宮・單人 | `TGame_single/index.html` |
 | `TGame_double_tutorial.html` | 勇闖迷宮・雙人 | `TGame_double/index.html` |
-| `InstructionGame_tutorial.html` | 指令出擊 | `IM_single/index.html` |
+| `IM/tutorial.html` | 指令出擊 | `IM/single.html` |
 
 動物追擊令的兩個說明頁可以選「進入練習模式」（`?mode=practice`）或「不練習，直接挑戰」（`?mode=game`）。其餘遊戲從說明頁直接開始。
 

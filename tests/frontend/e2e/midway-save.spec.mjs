@@ -125,7 +125,7 @@ async function openIm(page, { failMidway = false } = {}) {
   const writes = await recordWrites(page);
   if (failMidway) await failFirstSave(page, writes);
   await loginAs(page, STUDENT);
-  await page.goto('IM_single/index.html');
+  await page.goto('IM/single.html');
   await page.waitForFunction(() => typeof state !== 'undefined' && state.task && state.rooms.length);
   return writes;
 }

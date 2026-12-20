@@ -6,7 +6,7 @@ import { DOUBLE, STUDENT, loginAs, waitForPageScripts } from "./helpers.mjs";
 const PAGES = [
   ["TGame_single/index.html", STUDENT],
   ["EFT/single.html", STUDENT],
-  ["IM_single/index.html", STUDENT],
+  ["IM/single.html", STUDENT],
   ["TGame_double/index.html", DOUBLE],
   ["EFT/double.html", DOUBLE],
   ["DAT_single/DAT_single.html?mode=game", STUDENT],
@@ -82,7 +82,7 @@ test("確定離開後按上一頁回來（bfcache），遊戲不會一直停住"
 });
 
 test("確認框開著時按鍵不傳給遊戲；Esc 等於取消；Tab 只在兩個按鈕間循環", async ({ page }) => {
-  await openGame(page, "IM_single/index.html", STUDENT);
+  await openGame(page, "IM/single.html", STUDENT);
   await page.evaluate(() => {
     window.__gameKeys = [];
     document.addEventListener("keydown", (event) => window.__gameKeys.push(event.key));

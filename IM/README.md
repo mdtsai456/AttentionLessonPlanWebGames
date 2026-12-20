@@ -40,4 +40,4 @@
 | `style.css` | 版面 |
 | `img/` | 角色、房間與物品 |
 
-說明頁在 `Tutorial/InstructionGame_tutorial.html`。
+說明頁在 `IM/tutorial.html`。

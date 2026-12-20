@@ -30,7 +30,7 @@ test("進入遊戲會呼叫 acquire，帶正確的 gameId", async ({ page }) => 
   const calls = await stubGameLock(page);
   await loginAs(page, STUDENT);
 
-  await page.goto("IM_single/index.html");
+  await page.goto("IM/single.html");
   await page.waitForFunction(() => typeof state !== "undefined" && state.task);
 
   expect(calls.filter((c) => c.path === "acquire")).toHaveLength(1);
@@ -42,7 +42,7 @@ test("acquire 回 409 時顯示提示並暫停遊戲，不能繼續作答", asyn
   await stubGameLock(page, { acquireStatus: 409 });
   await loginAs(page, STUDENT);
 
-  await page.goto("IM_single/index.html");
+  await page.goto("IM/single.html");
 
   await expect(page.locator("#webgame-lock-blocked")).toBeVisible();
   await expect(page.locator("#webgame-lock-blocked p")).toHaveText("此遊戲已在另一個分頁進行中，請先關閉該分頁再繼續。");
@@ -58,7 +58,7 @@ test("acquire 回 409 的提示有出口：可重新載入再取鎖，或返回�
   await page.route("**/api/game-lock/release", (route) => route.fulfill({ status: 204, body: "" }));
   await page.route("**/api/game-lock/heartbeat", (route) => route.fulfill({ status: 204, body: "" }));
   await loginAs(page, STUDENT);
-  await page.goto("IM_single/index.html");
+  await page.goto("IM/single.html");
   const blocked = page.locator("#webgame-lock-blocked");
   await expect(blocked.getByRole("button", { name: "返回選遊戲" })).toBeVisible();
 
@@ -72,7 +72,7 @@ test("acquire 回 409 的提示有出口：可重新載入再取鎖，或返回�
 test("acquire 回 409 時按「返回選遊戲」回到選遊戲頁", async ({ page }) => {
   await stubGameLock(page, { acquireStatus: 409 });
   await loginAs(page, STUDENT);
-  await page.goto("IM_single/index.html");
+  await page.goto("IM/single.html");
 
   await page.locator("#webgame-lock-blocked").getByRole("button", { name: "返回選遊戲" }).click();
   await expect(page).toHaveURL(/Select\/index\.html/);
@@ -83,7 +83,7 @@ test("心跳逾時被換掉後，下一次心跳回 409 會顯示提示並暫停
   await stubGameLock(page, { heartbeatStatus: 409 });
   await loginAs(page, STUDENT);
 
-  await page.goto("IM_single/index.html");
+  await page.goto("IM/single.html");
   await page.waitForFunction(() => typeof state !== "undefined" && state.task);
   await page.clock.runFor(10001);
 
@@ -96,7 +96,7 @@ test("遊戲暫停時（例如離開確認框開著）心跳照常送出，鎖�
   const calls = await stubGameLock(page);
   await loginAs(page, STUDENT);
 
-  await page.goto("IM_single/index.html");
+  await page.goto("IM/single.html");
   await page.waitForFunction(() => typeof state !== "undefined" && state.task);
   await expect.poll(() => calls.some((c) => c.path === "acquire")).toBe(true);
   await page.evaluate(() => window.WebGameRuntime.pause("test"));
@@ -121,7 +121,7 @@ test("取鎖回應回來前就離開頁面，鎖一回來就立刻放掉", async
   await page.route("**/api/game-lock/heartbeat", (route) => route.fulfill({ status: 204, body: "" }));
   await loginAs(page, STUDENT);
 
-  await page.goto("IM_single/index.html");
+  await page.goto("IM/single.html");
   await expect.poll(() => typeof answerAcquire).toBe("function");
   await page.evaluate(() => window.WebGameLock.release());
   await answerAcquire();
@@ -135,7 +135,7 @@ test("取鎖回應回來前就離開頁面，鎖一回來就立刻放掉", async
 test("確定離開時會送 release，帶正確的 gameId 與 lockId", async ({ page }) => {
   const calls = await stubGameLock(page);
   await loginAs(page, STUDENT);
-  await page.goto("IM_single/index.html");
+  await page.goto("IM/single.html");
   await page.waitForFunction(() => typeof state !== "undefined" && state.task);
   await expect.poll(() => calls.some((c) => c.path === "acquire")).toBe(true);
 

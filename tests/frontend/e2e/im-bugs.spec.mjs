@@ -2,7 +2,7 @@
 import { test, expect } from "@playwright/test";
 import { STUDENT, loginAs, recordWrites, waitForPageScripts } from "./helpers.mjs";
 
-const GAME = "IM_single/index.html";
+const GAME = "IM/single.html";
 
 /** 開遊戲並等第 1 關題目卡出現；回傳記錄寫入請求的陣列。 */
 async function openGame(page) {

@@ -7,13 +7,13 @@ test('IM：HTML 沒載入 second-half.js 時從第 1 關開始（即使這個課
   await recordWrites(page);
   // 就算後端說前半已完成，模組不在就不會有人去查，只能從第 1 關。
   await mockReport(page, { [STUDENT.student1_key]: [firstHalfRecord('IM')] });
-  await page.route('**/IM_single/index.html', async (route) => {
+  await page.route('**/IM/single.html', async (route) => {
     const response = await route.fetch();
     const html = (await response.text()).replace(/^.*second-half\.js.*\n/m, '');
     await route.fulfill({ response, body: html });
   });
   await loginAs(page, STUDENT);
-  await page.goto('IM_single/index.html');
+  await page.goto('IM/single.html');
   await page.waitForFunction(() => typeof state !== 'undefined' && state.task && state.rooms.length);
   expect(await page.evaluate(() => window.WebGameSecondHalf)).toBeUndefined();
   await expect(page.locator('#problem-title')).toHaveText('第 1 關');

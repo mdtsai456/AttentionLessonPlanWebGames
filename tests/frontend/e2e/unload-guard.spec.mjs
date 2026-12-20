@@ -54,7 +54,7 @@ const GAMES = [
   {
     name: '指令出擊',
     session: STUDENT,
-    url: 'IM_single/index.html',
+    url: 'IM/single.html',
     ready: (page) => page.waitForFunction(() => typeof state !== 'undefined' && state.playing && state.rooms.length),
   },
   {
