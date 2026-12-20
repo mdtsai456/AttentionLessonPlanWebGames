@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <script src="../shared/api-base.js"></script>
   <script src="../shared/login-share.js"></script>
-  <script src="../shared/require-student.js" data-role="student" data-mode="double"></script>
+  <script src="../shared/require-student.js" data-role="student"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Attention Lesson Plan - 賽道攔截・雙人遊戲說明</title>
+  <title>Attention Lesson Plan - 賽道攔截・遊戲說明</title>
   <link rel="icon" type="image/png" href="../shared/itri-mark.png">
   <link rel="stylesheet" href="../shared/theme.css">
   <link rel="stylesheet" href="../shared/tutorial.css">
@@ -16,7 +16,12 @@
     <section class="tutorial-card">
       <div class="header-badge">遊戲說明</div>
       <div class="card-content">
-        <div class="player-grid">
+        <div class="rule-box" data-only="single">
+          <h3>怎麼操作</h3>
+          <p>上排：← 或 A，每按一下轉一格。</p>
+          <p>下排：→ 或 D，每按一下轉一格。</p>
+        </div>
+        <div class="player-grid" data-only="double">
           <article class="player-card">
             <h2>玩家一（左側）</h2>
             <p>上排：A</p>
@@ -33,11 +38,14 @@
           <ol class="rule-list">
             <li>物件通過兩排選項時，停在正中間的圖案就是答案。</li>
             <li>答錯不扣分，遊戲也不會重來。</li>
+            <li>共 6 關，每關 60 秒。</li>
+            <li>第 3 關結束可以選擇繼續或返回選單。</li>
           </ol>
         </div>
       </div>
       <div class="action-buttons">
-        <a class="btn-green" href="../DCCS/double.html">開始遊戲</a>
+        <a class="btn-green" href="single.html" data-only="single">開始遊戲</a>
+        <a class="btn-green" href="double.html" data-only="double">開始遊戲</a>
         <a class="btn-back" href="../Select/index.html">返回選遊戲</a>
       </div>
     </section>
