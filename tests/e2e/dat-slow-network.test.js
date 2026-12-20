@@ -2,7 +2,7 @@
 // 頁面上等網路的逾時（素材清單、後半局報表、圖片、成績都是 5 秒）用的是測試的假時鐘。以前 waitFor 不管請求回來了沒
 // 就照推，CI 慢一點時頁面先走逾時那條路，或 waitFor 的 240 步在約 1 秒內用完，出現「等待逾時：遊戲載入完成」。
 // 這裡讓每個請求都晚 DELAY_MS 毫秒（真實時間）才處理，結果要和網路快時一樣。
-/* global saveGameDataToBackend -- DAT_single.js 的頂層函式，在 page.evaluate 裡呼叫 */
+/* global saveGameDataToBackend -- DAT/single.js 的頂層函式，在 page.evaluate 裡呼叫 */
 import { describe, test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startStaticServer, launchBrowser, openGame, ASSET_HOST } from './helpers.js';

@@ -4,7 +4,7 @@
 // 推進模擬時鐘前先用真實時間等頁面的請求回來（GameDriver.tick）：網路不佔遊戲時間，結果不看機器快慢。
 // 攔截所有 /api 與外部請求。學生素材 API（後端 /api/assets/me）回傳指定清單，成績 API 僅記錄請求，報表 API 預設沒有紀錄，並阻止字型請求。
 // 在頁面注入觀測函式，記錄回饋文字、動物圖片、data-result 與準心的瞄準狀態。
-/* global questions, index -- DAT_single.js 的頂層變數，在 page.evaluate 裡讀 */
+/* global questions, index -- DAT/single.js 的頂層變數，在 page.evaluate 裡讀 */
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -217,7 +217,7 @@ export async function openGame(browser, origin, { game, mode = 'game', assetFile
     if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
   });
 
-  const placeholderPng = await readFile(path.join(SITE_ROOT, 'DAT_double/assets/animals/rabbit.png'));
+  const placeholderPng = await readFile(path.join(SITE_ROOT, 'DAT/assets/animals/rabbit.png'));
   // 假時鐘起點（page.clock.install）。
   const start = new Date('2026-10-04T09:00:00+08:00').getTime();
   const SESSION_TTL_MS = 6 * 60 * 60 * 1000;
@@ -333,7 +333,7 @@ export async function openGame(browser, origin, { game, mode = 'game', assetFile
     const logins = players.map((player) => ({ token: `student-${player.caseId}`, account: player.caseId, currentDay: 1 }));
     sessionStorage.setItem('webgame_identity', JSON.stringify({ role: 'student', mode, logins }));
   }, game);
-  const file = game === 'double' ? 'DAT_double/DAT_double.html' : 'DAT_single/DAT_single.html';
+  const file = game === 'double' ? 'DAT/double.html' : 'DAT/single.html';
   await page.goto(`${origin}/${file}?mode=${mode}`, { waitUntil: 'domcontentloaded' });
 
   const players = game === 'double' ? [0, 1] : [0];

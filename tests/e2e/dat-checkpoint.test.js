@@ -37,7 +37,7 @@ for (const game of ['single', 'double']) {
       // 到中場就自動送第 3 關；第一次失敗，畫面提示可重試，還留在遊戲頁。
       await waitNotice(session, () => document.querySelector('#checkpoint-save-status').textContent.includes('成績儲存失敗，請重試'));
       assert.ok(await session.page.locator('#save-notice').isVisible());
-      assert.ok(session.page.url().includes(`DAT_${game}.html`));
+      assert.ok(session.page.url().includes(`DAT/${game}.html`));
       assert.equal(session.sessionPosts.length, game === 'single' ? 1 : 2);
       const original = structuredClone(session.sessionPosts.find((post) => post.data.caseId === (game === 'single' ? 'S03' : 'S01')));
       for (const post of session.sessionPosts) {
