@@ -1,19 +1,22 @@
 // 每個說明頁都有「返回選遊戲」，選錯遊戲不必按瀏覽器的上一頁。
+// 兩種模式共用的說明頁只顯示這個模式的操作說明與開始鈕。
 import { test, expect } from '@playwright/test';
 import { STUDENT, DOUBLE, loginAs } from './helpers.mjs';
-import { GUARDED_PAGES, DOUBLE_PAGES } from '../site.mjs';
+import { GUARDED_PAGES, DOUBLE_PAGES, SHARED_TUTORIALS } from '../site.mjs';
 
+const isTutorial = (path) => /tutorial\.html$/.test(path);
 const tutorials = [
-  ...GUARDED_PAGES.filter((path) => path.startsWith('Tutorial/')).map((path) => [path, STUDENT, '#single-stage']),
-  ...DOUBLE_PAGES.filter((path) => path.startsWith('Tutorial/')).map((path) => [path, DOUBLE, '#dual-stage']),
+  ...GUARDED_PAGES.filter(isTutorial).map((path) => [path, '單人', STUDENT, '#single-stage']),
+  ...DOUBLE_PAGES.filter(isTutorial).map((path) => [path, '雙人', DOUBLE, '#dual-stage']),
+  ...SHARED_TUTORIALS.map((path) => [path, '雙人', DOUBLE, '#dual-stage']),
 ];
 
-test('九個說明頁都列入測試', () => {
+test('五款遊戲的單人說明與四款的雙人說明都列入測試', () => {
   expect(tutorials).toHaveLength(9);
 });
 
-for (const [path, session, stage] of tutorials) {
-  test(`${path}：按「返回選遊戲」回到 Select，仍保持登入`, async ({ page }) => {
+for (const [path, label, session, stage] of tutorials) {
+  test(`${path}（${label}）：按「返回選遊戲」回到 Select，仍保持登入`, async ({ page }) => {
     await loginAs(page, session);
     await page.goto(path);
     const back = page.getByRole('link', { name: '返回選遊戲' });
@@ -22,4 +25,21 @@ for (const [path, session, stage] of tutorials) {
     await expect(page).toHaveURL(/\/Select\/index\.html$/);
     await expect(page.locator(stage)).toBeVisible();
   });
+}
+
+for (const path of SHARED_TUTORIALS) {
+  for (const [mode, other, session] of [['single', 'double', STUDENT], ['double', 'single', DOUBLE]]) {
+    test(`${path}：${mode} 登入只顯示這個模式的說明，開始鈕連到 ${mode}.html`, async ({ page }) => {
+      await loginAs(page, session);
+      await page.goto(path);
+      // 先等這個模式的內容出現（驗證完成、設好模式），再確認另一個模式的都不顯示。
+      for (const element of await page.locator(`[data-only="${mode}"]`).all()) await expect(element).toBeVisible();
+      for (const element of await page.locator(`[data-only="${other}"]`).all()) await expect(element).toBeHidden();
+      const starts = await page.locator('.action-buttons a:visible:not(.btn-back)').evaluateAll(
+        (links) => links.map((link) => link.getAttribute('href')),
+      );
+      expect(starts.length).toBeGreaterThan(0);
+      for (const href of starts) expect(href).toMatch(new RegExp(`^${mode}\\.html(?:\\?|$)`));
+    });
+  }
 }

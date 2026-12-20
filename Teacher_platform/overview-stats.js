@@ -1,23 +1,16 @@
 // 場域總覽的計算，以及逐日頁面也用的「同一天同一款挑哪一列、前後半怎麼合併」（playDetail）。
-// 只有純函式，不碰畫面與網路，單元測試直接載入這個檔。
+// 只有純函式，不碰畫面與網路，單元測試直接載入這個檔（先載 shared/games.js）。
 //
 // 療程：做一個月、休一個月、做一個月，每週 3 次，共 24 次。
 // 每 3 次算一個訓練週（共 8 週）；第 1～12 次是第一個月，第 13～24 次是第二個月。
 // 平均只算單人場：雙人是兩人合作，正確率的意義不同。
 (function (global) {
-  const GAME_IDS = ["DCCS", "DAT", "EFT", "TGame", "InstructionGame"];
+  const GAME_IDS = global.WebGameGames.map((game) => game.id);
   const TOTAL_DAYS = 24;
   const DAYS_PER_WEEK = 3;
   const WEEKS = TOTAL_DAYS / DAYS_PER_WEEK;
   const WEEKS_PER_CYCLE = WEEKS / 2;
   const ALL_GAMES = "all";
-
-  function gameIdOf(gameType) {
-    const text = String(gameType || "");
-    if (text === "IM" || text === "InstructionGame") return "InstructionGame";
-    if (text.toUpperCase() === "TGAME") return "TGame";
-    return text;
-  }
 
   function finiteOrNull(value) {
     // Number(null) 是 0，要先排除，才不會把沒有紀錄當成 0。
@@ -206,7 +199,7 @@
     const grouped = {};
     (records || []).forEach((record) => {
       const day = Number(record.currentDay);
-      const gameId = gameIdOf(record.gameType);
+      const gameId = record.gameType;
       if (!Number.isInteger(day) || day < 1 || day > TOTAL_DAYS || !GAME_IDS.includes(gameId)) return;
       const byGame = (grouped[day] = grouped[day] || {});
       const byMode = (byGame[gameId] = byGame[gameId] || {});

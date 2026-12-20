@@ -248,7 +248,7 @@ async function init() {
   document.getElementById("leave-btn").addEventListener("click", leaveGame);
   const imagesReady = preloadImages();
   renderBackpack();
-  const startStageReady = window.WebGameSecondHalf.startStage("InstructionGame", { mode: "single", slots: [1] });
+  const startStageReady = window.WebGameSecondHalf.startStage("IM", { mode: "single", slots: [1] });
   try {
     await imagesReady;
   } catch (error) {

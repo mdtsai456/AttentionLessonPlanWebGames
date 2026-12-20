@@ -32,7 +32,7 @@
 
   /** 指令出擊量的是完成一個任務的時間，不是按鍵反應。 */
   function reactionLabel(gameId) {
-    return gameId === "InstructionGame" ? "平均任務用時" : "平均反應時間";
+    return gameId === "IM" ? "平均任務用時" : "平均反應時間";
   }
 
   function formatPercent(value, digits = 0) {
