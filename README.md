@@ -61,7 +61,7 @@
 | `TGame_double/` | 勇闖迷宮・雙人 | 雙人。 說明見 `TGame_double/README.md`|
 | `IM_single/` | 指令出擊 | 只有單人版。說明見 `IM_single/README.md` |
 | `backend/` | — | 登入、成績、學生報告 API。說明見 `backend/README.md`。 |
-| `tools/` | — | `build_manifest.py` 依 `DCCS_single/`、`DCCS_double/` 各自的關卡表產生 `manifest.json`。`tools/tgame-tests/` 是勇闖迷宮的瀏覽器測試。 |
+| `tools/` | — | `build_manifest.py` 依 `DCCS_single/`、`DCCS_double/` 各自的關卡表產生 `manifest.json`。`tools/tgame-tests/` 是舊的勇闖迷宮瀏覽器測試，已改用 `tests/tgame/`，#190 搬完資料夾後刪掉。 |
 | `tests/` | — | 遊戲規則與全站登入、流程、存檔的自動化測試。說明見 `tests/README.md`。 |
 
 選單代號、資料夾和成績代號一致：動物追擊令送 `DAT`，漂浮泡泡送 `EFT`。
@@ -157,9 +157,10 @@ python tools/build_manifest.py
 | 範圍 | 位置 | 怎麼跑 |
 | --- | --- | --- |
 | 後端 API 與資料庫 | `backend/` | `uv run pytest -q`（須設定名稱以 `_test` 結尾的 `TEST_DB_NAME`） |
-| 動物追擊令規則與流程 | `tests/` | `cd tests && npm install && npx playwright-core install chromium && npm test` |
-| 登入、選遊戲、存檔、舊網址、老師平台 | `tests/frontend/` | `cd tests/frontend && npm install && npx playwright install chromium && npm test` |
-| 賽道攔截 | `DCCS_single/tests/` | `cd DCCS_single/tests && npm ci && npx playwright install chromium && npm test` |
-| 勇闖迷宮 | `tools/tgame-tests/` | `npm ci --prefix tools/tgame-tests && npm --prefix tools/tgame-tests test` |
+| 前端單元測試（全站、動物追擊令、賽道攔截） | `tests/frontend/unit/`、`tests/unit/`、`DCCS_single/tests/` | 在根目錄 `npm run test:unit` |
+| 登入、選遊戲、存檔、舊網址、老師平台 | `tests/frontend/e2e/` | 在根目錄 `npx playwright test --project=site` |
+| 賽道攔截 | `DCCS_single/tests/` | 在根目錄 `npx playwright test --project=dccs` |
+| 動物追擊令 | `tests/dat/` | 在根目錄 `npx playwright test --project=dat` |
+| 勇闖迷宮 | `tests/tgame/` | 在根目錄 `npx playwright test --project=tgame` |
 
-各套測試的環境變數與覆蓋範圍寫在對應 README，不在這份重複。
+瀏覽器測試全部用根目錄的 `package.json` 與 `playwright.config.mjs`，第一次先在根目錄 `npm ci && npx playwright install chromium`。各套測試的環境變數與覆蓋範圍寫在 [`tests/README.md`](tests/README.md) 與對應 README，不在這份重複。

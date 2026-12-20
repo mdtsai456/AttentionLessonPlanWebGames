@@ -14,13 +14,15 @@
 
 | Job | 跑什麼 | 指令 |
 | --- | --- | --- |
-| 單元測試 | `tests/frontend/unit`、`tests/unit`（`*.test.js`）、`DCCS_single/tests` 的引擎單元測試 | 各資料夾的 `npm run test:unit` |
-| Playwright：全站流程 | `tests/frontend/e2e` | `npm run test:e2e` |
-| Playwright：賽道攔截 | `DCCS_single/tests` 的 `*.spec.mjs`（單人與雙人） | `npx playwright test` |
-| 瀏覽器測試：動物追擊令 | `tests/e2e` | `npm run test:e2e` |
-| 瀏覽器測試：勇闖迷宮 | `tools/tgame-tests` | `npm test`（用 Google Chrome） |
+| 單元測試 | `tests/frontend/unit`、`tests/unit`（`*.test.js`）、`DCCS_single/tests` 的引擎單元測試 | 各資料夾的 `npm run test:unit`；在根目錄 `npm run test:unit` 一次跑三套 |
+| Playwright：全站流程 | `tests/frontend/e2e` | `npx playwright test --project=site` |
+| Playwright：賽道攔截 | `DCCS_single/tests` 的 `*.spec.mjs`（單人與雙人） | `npx playwright test --project=dccs` |
+| Playwright：動物追擊令 | `tests/dat` | `npx playwright test --project=dat` |
+| Playwright：勇闖迷宮 | `tests/tgame` | `npx playwright test --project=tgame` |
 
-另外 `.github/workflows/dependency-audit.yml` 每週一對 `tests/`、`tests/frontend/`、`DCCS_single/tests/`、`tools/tgame-tests/` 跑 `npm audit`（只讀 `package-lock.json`），改到 `package.json` 或 `package-lock.json` 的 PR 也會跑（#142）。
+四個 Playwright job 都在根目錄跑，用根目錄的 `package.json` 與 `playwright.config.mjs`（每個範圍一個 project），共用一個假後端 [`support/server.mjs`](support/server.mjs)。執行方式見下方「瀏覽器測試」。
+
+另外 `.github/workflows/dependency-audit.yml` 每週一對根目錄、`tests/`、`tests/frontend/`、`DCCS_single/tests/`、`tools/tgame-tests/` 跑 `npm audit`（只讀 `package-lock.json`），改到 `package.json` 或 `package-lock.json` 的 PR 也會跑（#142）。
 
 CI 沒跑的：
 
@@ -33,9 +35,30 @@ CI 沒跑的：
 - 全站流程：`cross-tab-login` 換帳號時另一個分頁偶爾停在登入頁，是 `shared/login-share.js` 的問題（登入頁換頁時先把自己從「還開著的分頁」移除），已修；`score-outbox` 的 TGame／IM 案例改成等開局有 submissionId 才存。
 - 全站流程（#167）：測試在功能腳本還沒載完時就操作。`require-student.js` 驗證通過就先顯示頁面，之後才依序載入功能腳本；CI 上 `/auth/me` 比 `load` 事件晚回時，`page.goto` 返回時腳本還沒載完，按鍵沒人接，用預設原因的 `pause()` 也會被開局的 `resume()` 解除。開守門頁之後要先 `waitForPageScripts`（`e2e/helpers.mjs`），不要只等頁面可見、前面某支腳本的函式或固定秒數。同時修了 `require-student.js`：腳本還沒載完就離開、從 bfcache 回來時，前一次載入不會在重新驗證完成前讓遊戲繼續跑。
 - 賽道攔截：`asset-loading` 雙人版兩位玩家載同一張圖，瀏覽器有時合成一個請求、有時分開送，改成依「第幾次嘗試」判斷，不數請求總數；`single-leave`、`double-leave` 的 `watchedTracks is not iterable` 是延遲送出的成績送完、頁面已回大廳才檢查，改成先擋住送出。
-- 動物追擊令：`Execution context was destroyed` 是登入驗證的 5 秒逾時被假時鐘推到，頁面被導回登入頁；`helpers.js` 改成先等驗證通過才推進假時鐘。
+- 動物追擊令：`Execution context was destroyed` 是登入驗證的 5 秒逾時被假時鐘推到，頁面被導回登入頁；`helpers.js`（現在是 `dat/helpers.mjs`）改成先等驗證通過才推進假時鐘。
 
-再看到時好時壞的測試，要查原因修測試或遊戲，不要加回重試。賽道攔截失敗時 trace 會上傳成 `dccs-test-results`。
+再看到時好時壞的測試，要查原因修測試或遊戲，不要加回重試。每個 Playwright job 失敗時，`test-results/`（含 trace）會上傳成 `<project>-test-results`（`site`、`dccs`、`dat`、`tgame`），下載後用 `npx playwright show-trace <trace.zip>` 看。
+
+## 瀏覽器測試
+
+在 repo 根目錄：
+
+```bash
+npm ci
+npx playwright install chromium
+npx playwright test --project=site    # 全站流程
+npx playwright test --project=dccs    # 賽道攔截
+npx playwright test --project=dat     # 動物追擊令
+npx playwright test --project=tgame   # 勇闖迷宮
+npx playwright test --project=tgame -g viewport   # 只跑名稱含 viewport 的測試
+```
+
+- 全部用 Playwright 自己的 Chromium，不需要電腦上裝 Google Chrome（勇闖迷宮以前寫死用 Chrome，換成 Chromium 一樣通過）。
+- 篩選對不到任何測試時會回報「No tests found」並失敗，打錯名稱不會被當成通過。
+- 假後端 [`support/server.mjs`](support/server.mjs)：靜態頁、登入（[`support/helpers.mjs`](support/helpers.mjs) 的 `STUDENT`、`DOUBLE`、`TEACHER`）、照 ADR 0008 發票與驗票的成績 API（[`support/ticket.mjs`](support/ticket.mjs)）。動物追擊令、勇闖迷宮的 fixture 收尾時會檢查每筆成績都帶本人這一局的票。
+- 失敗的測試在 `test-results/` 留下 trace。同一份程式不要同時跑兩次 `playwright test`：每次開跑都會清空 `test-results/`，另一邊寫 trace 時會出錯或卡住。
+- `E2E_PORT` 指定假後端的連接埠（預設 18931，已被佔用就失敗）；`E2E_WORKERS` 指定同時跑幾個（預設 4，賽道攔截固定 3）；`SITE_ROOT` 改測另一份程式；動物追擊令的 `FRAME_MS` 是畫格間隔（預設 100 毫秒）。
+- 下面「全站流程」「動物追擊令」各自資料夾裡的舊執行方式在 #190 搬完資料夾後刪掉；`tests/e2e`、`tools/tgame-tests` 已不在 CI 跑，改用上面的 `tests/dat`、`tests/tgame`。
 
 ## 全站流程
 
