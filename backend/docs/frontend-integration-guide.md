@@ -7,7 +7,7 @@
 - 成績寫入（`POST /api/sessions`、`POST /api/sessions/ticket`、`POST /api/sessions/rejections`）不在這份，
   契約在 [`unity-integration-guide.md`](unity-integration-guide.md)。
 - 有哪些端點、各要什麼驗證：完整清單以 [`backend-reference.md`](backend-reference.md) §1 為準。這份只寫欄位。
-- 對應設計：[`adr/0004-teacher-student-password-login.md`](adr/0004-teacher-student-password-login.md)（帳密登入）。
+- 對應設計：[`docs/adr/0004-teacher-student-password-login.md`](../../docs/adr/0004-teacher-student-password-login.md)（帳密登入）。
   單／雙人模式與雙人局（pair）的意思見 [`CONTEXT.md`](../CONTEXT.md)。
 - 狀態：下面每支端點都已實作，`backend/tests/` 有對應的測試。
 
@@ -30,7 +30,7 @@
 ### 0.2 帳密登入
 
 老師與學生都用帳號＋密碼登入，老師只能看自己場域的學生。決策脈絡見
-[`adr/0004-teacher-student-password-login.md`](adr/0004-teacher-student-password-login.md)。
+[`docs/adr/0004-teacher-student-password-login.md`](../../docs/adr/0004-teacher-student-password-login.md)。
 
 - 登入表單**只有「帳號＋密碼」兩欄**，老師、學生皆同，**沒有選場域這一步**。
 - 帳號是後端另外指派的**全域唯一**字串（老師 `T001` 這種格式、學生 `S001` 這種
@@ -166,7 +166,7 @@ GET  /api/me/rejected-scores （帶 Authorization，§2.9）
 
 - 帳號前後的空白會去掉。帳號只收 ASCII 英數字，含其他字元一律當成帳號不存在。
 - 帳號超過 64 字、密碼超過 256 字回 `422`。
-- 新登入會接手：同一個帳號原本在別處的 token 立刻失效（[ADR-0005](adr/0005-block-duplicate-login.md)）。
+- 新登入會接手：同一個帳號原本在別處的 token 立刻失效（[ADR-0005](../../docs/adr/0005-block-duplicate-login.md)）。
 
 **Response 401**：`{"detail":"帳號或密碼錯誤"}`（帳號不存在或密碼錯，不分辨；帳號不存在時後端
 也會跑一次同樣成本的密碼雜湊，回應時間不會透露帳號是否存在）。
@@ -204,7 +204,7 @@ GET  /api/me/rejected-scores （帶 Authorization，§2.9）
 `{"detail":"兩位學生要使用不同的帳號"}`（不核對密碼）。兩位密碼都對、但不是同一個場域的學生回 `400`
 `{"detail":"兩位學生要是同一個場域"}`，沒有 `player`（#196；雙人成績也只收同場域的搭檔）。
 學生 2 密碼錯時，回應等於說出學生 1 的密碼是對的；這是刻意的取捨，見
-[ADR-0005](adr/0005-block-duplicate-login.md) 文末的補記。
+[ADR-0005](../../docs/adr/0005-block-duplicate-login.md) 文末的補記。
 `shared/api.js` 的 `loginStudentPair()` 包好了：成功回 `{students}`，`401` 回 `{wrongPlayer}`，
 其他失敗拋出的錯誤帶 `err.player`；`Home/app.js` 據此顯示「學生 2 帳號或密碼錯誤」「學生 1：…」。
 
@@ -550,7 +550,7 @@ fetch(url, { headers: { Authorization: `Bearer ${token}` } })
 
 ### 2.10 遊戲鎖：`POST /api/game-lock/acquire`、`/heartbeat`、`/release`（學生）
 
-同一個學生帳號、同一款遊戲，一次只能在一個分頁玩（[ADR-0006](adr/0006-game-lock.md)）。
+同一個學生帳號、同一款遊戲，一次只能在一個分頁玩（[ADR-0006](../../docs/adr/0006-game-lock.md)）。
 擋的是同一個 token 被兩個分頁拿去各自開同一款遊戲；擋「兩次登入」的是 ADR-0005。
 `shared/game-lock.js` 包好了：遊戲頁載入後取鎖，每 10 秒送心跳，離開或結算時放掉。
 
@@ -645,7 +645,7 @@ fetch(url, { headers: { Authorization: `Bearer ${token}` } })
 ### 2.13 `POST /api/service/asset-login`（伺服器對伺服器：素材平台核對老師帳號）
 
 素材平台自己有登入頁，老師輸入 WebGames 的帳號密碼後，由**素材平台的伺服器**呼叫這支核對。
-瀏覽器和這個 repo 的前端都不呼叫。決策見 [ADR-0007](adr/0007-asset-platform-teacher-login.md)。
+瀏覽器和這個 repo 的前端都不呼叫。決策見 [ADR-0007](../../docs/adr/0007-asset-platform-teacher-login.md)。
 
 **Request**：標頭 `X-Asset-Service-Key: <金鑰>`（伺服器端的環境變數 `ASSET_SERVICE_KEY`，至少 32 字）；
 本文同老師登入 `{ "account": "T001", "password": "..." }`。

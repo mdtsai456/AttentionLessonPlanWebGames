@@ -60,7 +60,7 @@
 
   /**
    * 401 回應表示帳號或密碼錯誤，回傳 null。其他失敗拋出 Error（見 loginFailure）。
-   * 同帳號在別處登入時，新登入直接接手（見 backend/docs/adr/0005-block-duplicate-login.md），不會回 409。
+   * 同帳號在別處登入時，新登入直接接手（見 docs/adr/0005-block-duplicate-login.md），不會回 409。
    */
   async function readLoginResponse(res, contact) {
     if (res.status === 401) return null;
