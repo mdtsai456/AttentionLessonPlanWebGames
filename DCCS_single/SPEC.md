@@ -139,8 +139,7 @@ Target = { frame: ShapeAsset | null , content: ImageAsset | null }
 任一不可行 → 該關無法出題：`trialGen.next()` 回 `null`，
 `build_manifest.py` 把該關標成 `playable: false` 並寫一行
 `WARN: level <關卡序號> unplayable (<原因>)` 進 manifest 的 `warnings`。
-遊戲照常進行，只是那一關空過；warnings 只留在 `DCCSResult`，不送平台、
-也不寫入成績 TXT。
+遊戲照常進行，只是那一關空過；warnings 只留在 `DCCSResult`，不送平台。
 
 **目前沒有素材缺口**：六關全部 playable，`warnings` 為空。
 
@@ -297,8 +296,10 @@ AttentionLessonPlanWebGames/
         └── net/{client,apiBase}.js
 ```
 
-前端使用 **原生 ES modules**（`<script type="module">`），無框架、無打包工具、
-無 CDN 相依。
+前端使用 **原生 ES modules**（`<script type="module">`），無框架、無打包工具。
+唯一的外部資源是 `index.html` 從 Google Fonts 載入的 Nunito 字型，只用在
+`ui/overlays.js` 畫面層的文字；連不上時字型清單退回本機的 `MaokenAssortedSans`
+（`shared/fonts/`）與微軟正黑體。畫布上的 HUD 本來就不用 Nunito。
 
 ---
 
@@ -693,14 +694,17 @@ export function createStats() -> {
   例如 `"1,2,3,4,5,6"`
 - `record()` 收到的 `level` 欄位即**關卡序號**（`levelNo`），由 `track.js` 傳入
 
-> **計分語意變更（待正式部署時確認實際生效時間）**：新版本正式部署生效前的
-> `dccs_result` 資料，`correct_count`／`wrong_count`／`accuracy` 是逐閥
-> （判定次數）計算；生效後是逐題計算（兩道閥都對才算對）。部署時須補上實際
-> 生效時間，再以 `assessment_result.start_time` 作為分界，兩者不能直接比較。
-> `question_count` 可作為輔助判別：完整一場（`duration`
+> **計分語意變更**：`dccs_result` 的 `correct_count`／`wrong_count`／`accuracy`
+> 原本逐閥（判定次數）計算，改成逐題計算（兩道閥都對才算對），兩者不能直接比較。
+> 逐題計分的程式在 2026-10-07 13:30（台灣時間）合併進 main（PR #36），當時部署在
+> Zeabur，實際部署時間沒有紀錄。Railway 站 2026-12-16 才啟用，從一開始就是逐題
+> 計分，所以 Railway 上的 DCCS 資料都以「題」為單位，逐閥只出現在已退役的 Zeabur
+> 資料。若要用到 Zeabur 時期的資料，以 `question_count` 判別：完整一場（`duration`
 > 為 360000）逐閥時期是 112、逐題之後是 56；為 NULL 的是 2026-09-29 以前、
-> 還沒有這個欄位的逐閥資料。中斷的場次不適用。部署初期瀏覽器可能仍快取舊版
-> 計分程式，分界附近的資料以 `question_count` 判別為準。
+> 還沒有這個欄位的逐閥資料。中斷的場次不適用。「`duration` 為 360000」只適用
+> 2026-10-20 以前的資料；之後 `duration` 是實際遊玩時間，完整一場大於 360000、
+> 沒有固定值（多出關卡提示與中場休息停留的時間，見上方 `duration` 的定義變更）。
+> 2026-12-20 查過：Railway 正式庫目前只有種子資料，無法從資料本身看出分界。
 
 > `stage` 是**關卡序號**、不是選項數（選項數 2/3/4/4/5/4 不嚴格遞增，用它會讓
 > 第 3、4 關算出同一個值）。資料庫欄位型別不變，只是填進去的語意是關卡序號。
@@ -811,8 +815,10 @@ export async function flushPendingResults({ url = resolveSubmitUrl() } = {}) -> 
   所有 DCCS 專屬欄位都必須照送；中介平台目前若尚未寫入這些欄位，可以忽略，
   但遊戲端不得因此省略。
 - 回傳值**只能**包含中介平台實際收到的 `{ lessonId, data }`；不得混入
-  `sessionId`、`seed`、`rows`、`summary`、`warnings` 或 `notes`。本機 TXT
-  直接保存這個回傳值，因此 TXT 的欄位和值必須與送出的 request body 相同。
+  `sessionId`、`seed`、`rows`、`summary`、`warnings` 或 `notes`。這個回傳值就是
+  送出的 request body（另補 `submissionId` 與 `ticket`，見下方；送出當下
+  `WebGameApi.submitSession` 再加 `sentAt`）；成績只送
+  平台，沒有本機 TXT（見第 6 節）。
 - `submitResult` 的**預設**目標由 `js/net/apiBase.js` 的 `resolveSubmitUrl()`
   決定（見 4.13b）。**本模組內不得寫死任何外部網址**；要送到別處由呼叫端用
   第二個參數明示覆寫（`mountDCCS` 的 `submitUrl` 會傳進來）。
@@ -840,8 +846,8 @@ export async function flushPendingResults({ url = resolveSubmitUrl() } = {}) -> 
   最多 10 秒再試，`online` 事件時馬上試，最多 60 秒，#175），期間留著送出中標記，晚到就補進暫存（始終沒票的，
   之後補送時後端回 400，移到 `dccs_rejected_`；所以 `failureMessage` 不說會補送）。交給 `trackSave` 的 promise
   涵蓋存檔時的等票。`newSubmissionId` 在裝置說斷線時才取頁面載入時預拿的局（#175）。`flushPendingResults`
-  不拿票，只送暫存裡原本的票。上面「回傳值只能包含 `{ lessonId, data }`」指本機 TXT 的內容；
-  送出與暫存的本文另帶 `ticket`。
+  不拿票，只送暫存裡原本的票。上面「回傳值只能包含 `{ lessonId, data }`」指 `buildPayload`
+  的回傳值；送出與暫存的本文最外層另帶 `ticket`。
 
 ### 4.13b `js/net/apiBase.js`
 
@@ -856,12 +862,13 @@ export function resolveSubmitUrl() -> string
 2. `window.resolveApiBase()`（`shared/api-base.js`）加上 `/sessions`。API 位址的判斷
    （`window.API_BASE_URL`、`/app/` 同源、本機 `5001`、正式後端）只寫在那一支。
 
-> **（已過時）** 下列舊版大廳路徑已移除。正式前端是 repo 根目錄；後端 /app 以目錄白名單提供現行頁。下段描述的同源前提已不成立。
-
-第 3 條是關鍵。前端由中介平台後端一併提供（`backend/main.py` 把
-`frontend/` 掛在 `/app`），API 必然與頁面同源，因此**本模組不得出現任何
-硬寫的網域或 port**——硬寫過一次正式站網址，結果是本機測雙人把成績灌進
-正式庫。同源也讓 CORS 完全不需要設定。
+**本模組不得出現任何硬寫的網域或 port**——硬寫過一次正式站網址，結果是
+本機測雙人把成績灌進正式庫。前端由中介平台後端一併提供（`backend/main.py` 把
+各頁資料夾掛在 `/app/<資料夾>/`，見第 7 節），頁面在 `/app/` 底下時
+`resolveApiBase()` 回同一個 origin 的 `/api`，API 與頁面同源，不需要設定 CORS。
+頁面改由別的本機伺服器提供時才會打到 `5001` port，這時後端要在
+`CORS_ALLOW_ORIGINS` 允許那個 origin（沒設時預設允許 localhost／127.0.0.1 的
+3000、5173、5500、8080）。
 
 ### 4.13c `js/lobby.js`
 
@@ -872,14 +879,16 @@ export async function resolveCurrentDay(player) -> number
 export function returnToLobby() -> void
 ```
 
-> **（已過時）** 下列舊版大廳路徑已移除。正式前端是 repo 根目錄；後端 /app 以目錄白名單提供現行頁。`frontend/games.html` 大廳已不存在。
+與登入頁、選遊戲頁的銜接。登入頁（`/app/Home/index.html`）、選遊戲頁
+（`/app/Select/index.html`）與本遊戲都在 `/app/` 底下，**同源**；學生登入後由
+`Home/app.js` 寫進 `sessionStorage` 的資料這裡直接讀得到，因此不必透過 URL 或
+postMessage 傳遞受試者資料，只需把使用者導過來。`returnToLobby()` 回選遊戲頁。
 
-與中介平台大廳（`frontend/games.html`）的銜接。大廳與本遊戲**同源**，學生
-登入後由 `frontend/js/app.js` 寫進 `sessionStorage` 的資料這裡直接讀得到，
-因此大廳不必透過 URL 或 postMessage 傳遞受試者資料，只需把使用者導過來。
-
-- 讀的鍵：`student{1,2}_key`（`G1_S03` 形式）、`student{1,2}_school`、
-  `student{1,2}_token` / `token`、`game_mode`。
+- 讀的鍵：`student{1,2}_grade`、`student{1,2}_case`、`student{1,2}_key`
+  （`G1_S03` 形式）、`student{1,2}_school`（第 1 位沒有時用 `school`）、
+  `student{1,2}_day`（沒有時用 `current_day`）、`student{1,2}_token`（第 1 位
+  沒有時用 `token`）、`game_mode`。
+  `grade`／`caseId` 先讀 `_grade`／`_case`，沒有才從 `_key` 切；
   `studentKey` **只切第一個底線**，因為 caseId 本身可能含底線。
 - `game_mode` 為 `double` 且第二位玩家存在，才回 `mode: 'double'`；否則
   一律 `'single'`。兩位玩家**可以屬於不同 school**（school 是學生身分的
@@ -892,17 +901,27 @@ export function returnToLobby() -> void
 - **推導失敗一律 `throw`，不得默默猜值**——`currentDay` 猜錯會污染研究
   資料，寧可退回讓現場人員手動填。雙人時兩位算出來不一致也視為失敗。
 
-這是權宜做法；正解是後端擁有此值，見 `docs/dccs-lobby-handoff.md`。
+`currentDay` 平常來自登入時填的「第幾天」（`student{1,2}_day`，沒有時用
+`current_day`），`resolveCurrentDay` 只是沒有這個值時的備案：目前只有雙人版
+（`DCCS_double/js/double.js`）會呼叫，單人版缺值就回登入頁。
 
 ### 4.14 `js/main.js`（**獨立執行用的殼**）
 
 **真正的進入點是 `js/dccs.js`（4.15）**；`main.js` 只是「不靠 main 專案也能
 自己跑一場」的殼，只負責蒐集受試者資料，遊戲本身一行都不做：
 
-1. 解析 URL query：`grade`、`caseId`、`school`、`currentDay`、`seed`。
-   缺前四項任何一項則顯示 `index.html` 裡的輸入表單，填完才開始。
-2. 呼叫 `mountDCCS({ container, student, seed })`，`await handle.done`。
-3. 拿到結果後不做任何額外處理（成績由遊戲自己送出，見 4.15）。
+1. 用 `lobby.js` 的 `readLobbySession()` 讀登入時寫進 `sessionStorage` 的受試者
+   資料（見 4.13c），不讀 URL、不顯示輸入表單。`game_mode` 是雙人且有第二位
+   就轉到 `DCCS_double/index.html`；沒有登入資料，或 `grade`、`caseId`、`school`、
+   `currentDay` 缺任何一項，就回登入頁（`Home/index.html`）。
+2. 用 `shared/second-half.js` 的 `startStage` 決定起始關（同一個課次已完成前半就從
+   第 4 關開始，見 README），查之前先等這台電腦的暫存補送完（`flushPendingResults`，最多 3 秒）。
+   不等它回來，先掛上遊戲。
+3. 呼叫 `mountDCCS({ container, student, startLevel, seed, showTutorial: false,
+   autoStart: true, viewportAspect: null })`；`?seed=`、`?sessionSeconds=` 只在本機
+   開發時生效（`debugParams.js`）。「離開」鈕呼叫 `handle.leave()`。
+4. `await handle.done` 後回選遊戲頁（`returnToLobby()`），不做其他處理（成績由遊戲
+   自己送出，見 4.15）。
 
 **`main.js` 不得再包含**：canvas 建立、loop、Track、stats、buildPayload、
 submitResult、載入中／標題／關卡提示／結算／錯誤畫面 —— 這些全部搬進 `dccs.js`
@@ -992,7 +1011,7 @@ export function createOverlays(container) -> {
 ```
 
 - 在 `container` 內建出載入中／標題／關卡提示／結算／錯誤五個畫面層，**不含輸入表單**
-  （表單是 `index.html` 那個殼的，見 4.14）。
+  （受試者資料來自登入，見 4.14）。
 - 每一關（包含第 1 關）開始前顯示關卡提示。版面採橘黃漸層背景、白色大圓角
   卡片、上方藍色「第 N 關」標籤、中央「準備開始第 N 關！」文字，以及下方
   綠色「繼續」按鈕。`showLevelPrompt()` 在按鈕按下前不得 resolve。
@@ -1002,7 +1021,7 @@ export function createOverlays(container) -> {
   誤觸的形狀／物件操作鍵必須清掉，不可在按下繼續後補轉。
 - 樣式由本模組注入一個 `<style>`（以 `data-dccs-style` 屬性做只注入一次的
   防護），class 一律 `dccs-` 前綴，**不得使用 id 選擇器**，
-  才不會跟 main 的樣式互撞。`DCCS_single/css/style.css` 只留殼（body、表單）的樣式。
+  才不會跟 main 的樣式互撞。`DCCS_single/css/style.css` 只留殼（頁面容器與「離開」鈕）的樣式。
 
 ---
 
@@ -1150,26 +1169,38 @@ settle 時解除，不得殘留到遊戲中。
 送不出去的下次開場由 `flushPendingResults()` 重送（見 4.13）；只有這台電腦有這筆暫存，
 選遊戲頁會列出這台電腦上還沒送出的成績（不分學生）與目前登入學生自己被拒絕的成績，可下載交給管理人員；被拒絕的也會回報給老師平台（#139）。
 **不再有本機 txt 落地**
-——先前那支 `serve.py` 已整併進中介平台後端，落地檔在雲端部署上也是暫存性質，
-留著只會讓人誤以為資料安全。
+——早期另有一支伺服器提供靜態檔並把成績寫成 txt，已整併進中介平台後端並移除；
+落地檔在雲端部署上也是暫存性質，留著只會讓人誤以為資料安全。
 
 payload 的欄位與型別要求見 4.13；遊戲端須完整輸出全部 12 筆 stats，平台暫時
 不寫入 DCCS 專屬欄位也沒關係。
 
 ## 7. 前端怎麼被提供
 
-> **（已過時）** 下列舊版大廳路徑已移除。正式前端是 repo 根目錄；後端 /app 以目錄白名單提供現行頁。
+由中介平台後端一併提供，**不另外起靜態伺服器**。前端就在 repo 根目錄，每個頁面
+一個資料夾；`backend/main.py` 結尾的 `mount_site_directories` 依白名單
+`_SITE_DIRECTORIES`，把每個資料夾各自掛在 `/app/<資料夾>/`（`SiteFiles`，
+`StaticFiles(html=True)` 的子類別）。
 
-由中介平台後端一併提供，**不另外起靜態伺服器**：`backend/main.py` 結尾把
-repo 的 `frontend/` 以 `StaticFiles(html=True)` 掛在 `/app`。
-
-- 入口 `/app/`（登入頁）；~~大廳 `/app/games.html`~~；本遊戲
-  `/app/dccs/index.html`、`/app/dccs/double.html`。
-- 掛載點固定為 `/app`，**不得改掛在 `/`**：那會遮蔽 `/api/*`、`/health`、
+- 本遊戲是 `/app/DCCS_single/index.html`，雙人版是 `/app/DCCS_double/index.html`；
+  登入頁 `/app/Home/index.html`，選遊戲頁 `/app/Select/index.html`，共用腳本在
+  `/app/shared/`。
+- 舊網址由 `_LEGACY_REDIRECTS` 以 307 轉到現行頁，轉址優先於靜態掛載：
+  `/app`、`/app/`、`/app/index.html` → 登入頁；`/app/games.html` → 選遊戲頁；
+  `/app/dccs/`、`/app/dccs/index.html` → `/app/DCCS_single/index.html`；
+  `/app/dccs/double.html` → `/app/DCCS_double/index.html`。
+- 掛載點都在 `/app/` 底下，**不得改掛在 `/`**：那會遮蔽 `/api/*`、`/health`、
   `/demo`，也會跟日後新增的 API 路由相撞。
-- **只掛 `frontend/` 一個目錄**。後端原始碼與 `.env` 不在其中，因此不需要
-  任何黑名單——白名單本來就比「伺服整個 repo 再擋掉 backend/」可靠。
-- 因為同源，瀏覽器端不需要任何 CORS 放行。
+- **只掛白名單裡的資料夾**，不掛 repo 根目錄、`backend/`、`.env`、`tests/`、
+  `tools/`；白名單本來就比「伺服整個 repo 再擋掉 backend/」可靠。資料夾不存在就
+  略過，只部署 `backend/` 時照樣能啟動。新增頁面資料夾要加進 `_SITE_DIRECTORIES`。
+- 資料夾裡也只送遊戲用的檔案（`.html`、`.js`、`.css`、`.png`、`.csv`、`.woff2`
+  與 `manifest.json`）；`README.md`、`SPEC.md`、`levels.json`、`tests/`、`.py`
+  與點開頭的檔案回 404（`is_site_file`，#158）。
+- `/app/` 底下的檔案一律帶 `Cache-Control: no-cache`：瀏覽器每次載入都帶
+  `If-None-Match`（ETag）問伺服器，沒變回 304、改過就拿新版（#174）。改了 JS、
+  CSS 不必再把引用處的 `?v=` 加一。
+- 頁面與 API 同源，瀏覽器端不需要任何 CORS 放行（見 4.13b）。
 
 啟動：
 
@@ -1291,11 +1322,9 @@ uv run uvicorn main:app --reload --host 127.0.0.1 --port 5001
 
 ### 其他
 
-- > **（已過時）** 下列舊版大廳路徑已移除。正式前端是 repo 根目錄；後端 /app 以目錄白名單提供現行頁。
-
-  後端啟動後（見第 7 節），瀏覽
-  `http://127.0.0.1:5001/app/dccs/index.html?grade=G1&caseId=S03&school=KMU&currentDay=1&seed=42`
-  可以進入遊戲並實際遊玩。
+- 後端啟動後（見第 7 節），在 `http://127.0.0.1:5001/app/Home/index.html` 用學生帳號
+  以單人模式登入，再瀏覽 `http://127.0.0.1:5001/app/DCCS_single/index.html?seed=42`
+  可以進入遊戲並實際遊玩（`?seed=` 只在本機生效，見 `js/debugParams.js`）。
 - 逐題紀錄的每一個 `#` 都恰好有兩列（`shape` 與 `object` 各一），
   且 `object` 那列的規則等於該關設計表的 `objectRule`：
   第 1、2、4、5 關為 `model`，第 3、6 關為 `category`。

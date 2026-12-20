@@ -2,7 +2,7 @@
 
 注意力教案的網頁遊戲。學生登入後選單人或雙人，再進入遊戲；老師登入後看自己場域學生的進度。成績寫進 MariaDB，由 `backend/` 的 API 負責。
 
-各資料夾的玩法、規則與實作寫在該資料夾的 README。這份只說明目錄、每個資料夾做什麼，以及怎麼把專案跑起來。
+各資料夾的玩法、規則與實作寫在該資料夾的 README。這份只說明目錄、每個資料夾做什麼、哪件事看哪份文件，以及怎麼把專案跑起來。
 
 ## 使用流程
 
@@ -19,6 +19,7 @@
 ```text
 .
 ├── index.html                 入口，轉到 Home/
+├── CLAUDE.md                  給 Claude 的協作規則
 ├── Home/                      登入：身份、單人／雙人
 ├── Select/                    學生選遊戲、看當天進度
 ├── Teacher_platform/          老師看學生進度
@@ -34,6 +35,7 @@
 ├── TGame_double/              勇闖迷宮・雙人
 ├── IM_single/                 指令出擊（只有單人）
 ├── backend/                   FastAPI，讀寫 MariaDB
+├── docs/                      設計與計畫的歷史紀錄（superpowers/）、審查截圖
 ├── tools/                     產生 DCCS 關卡清單、勇闖迷宮測試
 └── tests/                     前端單元測試與瀏覽器測試
 ```
@@ -74,6 +76,30 @@
 
 成績怎麼送、素材怎麼抓，寫在各遊戲資料夾的 README。
 
+## 文件地圖
+
+每件事只有一份文件寫完整，其他地方只放連結。改到 API 端點、請求或回應欄位、資料表、環境變數或部署設定時，同一個 PR 要更新下表對應的那份。
+
+| 想知道 | 以這份為準 |
+| --- | --- |
+| 有哪些 API 端點、後端模組在哪個檔案 | [`backend/docs/backend-reference.md`](backend/docs/backend-reference.md) |
+| 某支 API 的請求與回應欄位、狀態碼 | [`backend/docs/frontend-integration-guide.md`](backend/docs/frontend-integration-guide.md) |
+| 成績怎麼寫入：開局拿票、送成績、回報被退回的成績 | [`backend/docs/unity-integration-guide.md`](backend/docs/unity-integration-guide.md) |
+| 資料表與欄位 | [`backend/docs/database-schema.md`](backend/docs/database-schema.md) |
+| 資料庫帳號與權限、Railway 站帳號、備份與還原 | [`backend/README.md`](backend/README.md) |
+| 名詞：Session、pair、成績票、被退回的成績…… | [`backend/CONTEXT.md`](backend/CONTEXT.md) |
+| 為什麼這樣設計 | [`backend/docs/adr/`](backend/docs/adr/) |
+| 給分析平台的匯出 | [`backend/docs/analysis-export.md`](backend/docs/analysis-export.md) |
+| 中介平台（DMS）串接 | [`backend/docs/dms-integration-notes.md`](backend/docs/dms-integration-notes.md) |
+| 場域名錄怎麼維護 | [`backend/docs/school-directory.md`](backend/docs/school-directory.md) |
+| 前端共用模組 | [`shared/README.md`](shared/README.md) |
+| 各遊戲的玩法與實作 | 各遊戲資料夾的 README；賽道攔截另有 [`DCCS_single/SPEC.md`](DCCS_single/SPEC.md) |
+| 怎麼跑測試 | 下面的「測試」與各測試資料夾的 README |
+
+`dms-integration-notes.md` 和 `unity-integration-guide.md` 是給 repo 以外的人看的，所以保留他們用得到的端點，並註明以哪份為準。
+
+下面這些是某個時間點的紀錄，不跟著程式更新：ADR 的本文（被推翻的部分寫在各 ADR 文末的補記）、`backend/docs/next-steps.md`、`backend/docs/progress-2026-09-08.md`、`tests/EVALUATION.md`、`backend/docs/superpowers/`、`docs/superpowers/`。
+
 ## 本機啟動
 
 需要 Python 3.11 以上、[uv](https://docs.astral.sh/uv/)，以及一組可連線的 MariaDB。後端會一併提供前端頁面，不用另開靜態伺服器。
@@ -83,7 +109,7 @@ cd backend
 cp .env.example .env
 ```
 
-在 `.env` 填入資料庫帳密。本機前端對測試庫時，`DB_NAME` 指到 `AttentionLessonPlan_test`。欄位說明與測試帳號見 [`backend/README.md`](backend/README.md)。
+在 `.env` 填入資料庫帳密，並設定 `SCORE_TICKET_KEY`（成績票的簽章金鑰，至少 32 個字元；沒設或太短，後端不會啟動）。產生方式寫在 `.env.example`。本機前端對測試庫時，`DB_NAME` 指到 `AttentionLessonPlan_test`。欄位說明與測試帳號見 [`backend/README.md`](backend/README.md)。
 
 啟動後端（同時提供前端頁面）：
 

@@ -36,7 +36,7 @@
 
 ## 箭頭與泡泡
 
-箭頭由 `shared/eft-assets.js` 向後端 `GET /api/assets/me` 要（`shared/api.js` 的 `fetchAssetFiles`，帶學生自己的 token），讀 `EFT.assets.files`。後端用學生的**登入帳號**（例如 `S017`）向素材平台查，回傳完整網址；不用場域內的個案編號。素材平台的位址只設在後端的環境變數 `ASSET_API_BASE`。
+箭頭由 `shared/eft-assets.js` 向後端 `GET /api/assets/me` 要（`shared/api.js` 的 `fetchAssets`，帶學生自己的 token），讀 `EFT.assets.files`。後端用學生的**登入帳號**（例如 `S017`）向素材平台查，回傳完整網址；不用場域內的個案編號。素材平台的位址只設在後端的環境變數 `ASSET_API_BASE`。
 
 API 超過 5 秒沒回應就當作失敗。清單是「本機 `箭頭00`，後面接上傳的箭頭」。連續答對 5 題升一階，答錯或漏答降一階。到最後一階就停在那裡。有上傳圖時，本機的 `箭頭01` 到 `箭頭03` 不在清單裡。API 是空的或請求失敗時，才改用 `箭頭00` 到 `箭頭03` 整組。某一張上傳圖載入失敗時，只換掉那一階，用本機箭頭依位置循環替補。
 
@@ -53,6 +53,8 @@ API 超過 5 秒沒回應就當作失敗。清單是「本機 `箭頭00`，後�
 ## 成績
 
 `lessonId` 是 `1140908_EFT`。欄位由 `shared/eft-game-logic.js` 的 `buildEftStats()` 組成，前綴是 `EFT_`。
+
+每筆成績另帶 `data.assets`，記這一局答題畫面出現過的箭頭（`shared/assets-used.js`，#154），泡泡與反向提示不記：`shown` 依出現順序列檔名，上傳圖是網址最後一段，內建圖片是 `builtin:箭頭00.png` 這種；`fallback` 是改用內建箭頭的原因（`asset-timeout`、`asset-unavailable`、`image-failed`，老師沒上傳是 `null`）；`failed` 是載不到而換掉的上傳箭頭。後端存進 `eft_result.assets_used`，只供分析，格式不對存 NULL，成績照收。
 
 ## 檔案
 

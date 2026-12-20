@@ -21,7 +21,9 @@
 
 ## 動物圖
 
-兩人各向後端 `GET /api/assets/me` 要一次素材，各帶自己的 token（玩家 1 用 `student1_token`，玩家 2 用 `student2_token`）。後端用那位學生的**登入帳號**向素材平台查，回傳完整網址；不用場域內的個案編號。素材平台的位址只設在後端的環境變數 `ASSET_API_BASE`。回應由 `shared/dat-assets.js` 的 `fetchAssetList`（經 `shared/api.js` 的 `fetchAssetFiles`）讀 `DAT.assets.files`。沒有客製圖、請求失敗或超過 5 秒，或只有一張時，那位玩家用 `assets/animals/` 的兔子、貓、狗、鳥補上。圖片要載入完成才換上去。素材平台的上傳圖是跨來源圖片，以 CORS（`crossOrigin = 'anonymous'`）載入，命中判定才讀得到圖片透明度；伺服器不給 CORS 時仍照常顯示，命中只算中央圓。
+兩人各向後端 `GET /api/assets/me` 要一次素材，各帶自己的 token（玩家 1 用 `student1_token`，玩家 2 用 `student2_token`）。後端用那位學生的**登入帳號**向素材平台查，回傳完整網址；不用場域內的個案編號。素材平台的位址只設在後端的環境變數 `ASSET_API_BASE`。回應由 `shared/dat-assets.js` 的 `fetchAssetList`（經 `shared/api.js` 的 `fetchAssets`）讀 `DAT.assets.files`。沒有客製圖、請求失敗或超過 5 秒，或只有一張時，那位玩家用 `assets/animals/` 的兔子、貓、狗、鳥補上。圖片要載入完成才換上去。素材平台的上傳圖是跨來源圖片，以 CORS（`crossOrigin = 'anonymous'`）載入，命中判定才讀得到圖片透明度；伺服器不給 CORS 時仍照常顯示，命中只算中央圓。
+
+兩人的成績各帶 `data.assets`，記那位玩家這一局換上過的動物圖、有沒有改用內建圖片（`shared/assets-used.js`，#154；格式見單人 README 的「成績」）。
 
 成績裡的 `caseId` 仍用原本的編號，不補成三位數。
 

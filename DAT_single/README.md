@@ -25,7 +25,7 @@
 
 連續 5 題都答對且準心在動物上，動物升一張。答錯、漏答或沒瞄準只把連擊歸零，已經換成的動物留著。門檻是 `STREAK_TO_EVOLVE`。連擊中提示還要再對幾題，中斷時提示連擊歸零。到最後一張後維持該張。
 
-圖的順序來自素材平台上這位學生的上傳圖。遊戲向後端 `GET /api/assets/me` 要（`shared/api.js` 的 `fetchAssetFiles`，帶學生自己的 token），後端用學生的**登入帳號**（例如 `S017`）向素材平台查，回傳完整網址。不用場域內的個案編號：每個場域都有 `S01`，用它查會拿到別的場域學生的圖。素材平台的位址只設在後端的環境變數 `ASSET_API_BASE`。
+圖的順序來自素材平台上這位學生的上傳圖。遊戲向後端 `GET /api/assets/me` 要（`shared/api.js` 的 `fetchAssets`，帶學生自己的 token），後端用學生的**登入帳號**（例如 `S017`）向素材平台查，回傳完整網址。不用場域內的個案編號：每個場域都有 `S01`，用它查會拿到別的場域學生的圖。素材平台的位址只設在後端的環境變數 `ASSET_API_BASE`。
 
 回應讀 `DAT.assets.files`。沒有客製圖、請求失敗或超過 5 秒，或只有一張時，用 `assets/animals/` 的兔子、貓、狗、鳥補上。圖片要載入完成才換上去。
 
@@ -36,6 +36,8 @@
 `DAT_levelAccuracy` 是實際玩過各關的正確率，以逗號分隔：完整一局 6 個值，第 3 關檢查點 3 個值，後半那一局的 stage 6 也只有 3 個值（依序是第 4、5、6 關）。所以一個課次分兩次玩完時，報表裡是兩列：stage 3 那列是第 1～3 關，stage 6 那列是第 4～6 關。
 
 `DAT_avgReactionMs` 只平均有按鍵的題目（從出題到按下的時間）；「不要按」而等滿 10 秒或漏答的題目沒有反應時間。
+
+每筆成績另帶 `data.assets`，記這一局畫面上真的換上過的動物圖（`shared/assets-used.js`，#154）：`shown` 依出現順序列檔名，上傳圖是網址最後一段，內建圖片是 `builtin:rabbit.png` 這種；`fallback` 是改用內建圖片的原因（`asset-timeout`、`asset-unavailable`、`image-failed`，老師沒上傳是 `null`）；`failed` 是載不到的上傳圖。後端存進 `dat_result.assets_used`，只供分析，格式不對存 NULL，成績照收。
 
 ## 檔案
 
