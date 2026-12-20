@@ -13,6 +13,8 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
+import deps
+import login
 import main
 import queries
 import writes
@@ -25,16 +27,15 @@ from auth import (
     token_digest,
     verify_password,
 )
-from models import StudentLoginRequest, TeacherLoginRequest
-from routers import auth as auth_router
-from routers import identity as identity_router
-from routers.identity import (
+from deps import (
     Identity,
     get_current_identity,
     require_same_school,
     require_student,
     require_teacher,
 )
+from models import LoginRequest
+from routers import auth as auth_router
 
 # 不存取資料庫
 
@@ -107,10 +108,10 @@ def test_auth_errors_are_fresh_exception_objects_per_request(monkeypatch):
         "學生端點擋老師": lambda: require_student(teacher),
         "跨場域": lambda: require_same_school(teacher, "B"),
         "老師登入失敗": lambda: auth_router.teacher_login(
-            TeacherLoginRequest(account="T9999", password="secret-1")
+            LoginRequest(account="T9999", password="secret-1")
         ),
         "學生登入失敗": lambda: auth_router.student_login(
-            StudentLoginRequest(account="S9999", password="secret-2")
+            LoginRequest(account="S9999", password="secret-2")
         ),
     }
     for label, call in calls.items():
@@ -158,7 +159,7 @@ def test_auth_me_failures_do_not_grow_shared_traceback():
     with TestClient(main.app) as client:
         for _ in range(20):
             assert client.get("/api/auth/me").status_code == 401
-    for module in (identity_router, auth_router):
+    for module in (deps, auth_router, login):
         for name, value in vars(module).items():
             if isinstance(value, BaseException):
                 assert value.__traceback__ is None, f"{module.__name__}.{name}"
@@ -180,7 +181,7 @@ def test_login_unknown_account_still_runs_password_hash(monkeypatch, path, fetch
         verified.append((password, stored))
         return verify_password(password, stored)
 
-    monkeypatch.setattr(auth_router, "verify_password", spy_verify)
+    monkeypatch.setattr(login, "verify_password", spy_verify)
 
     with TestClient(main.app) as client:
         response = client.post(path, json={"account": "NOBODY", "password": "guess"})
@@ -229,7 +230,7 @@ def test_login_with_unusable_stored_hash_still_runs_password_hash(
         verified.append(stored_hash)
         return verify_password(password, stored_hash)
 
-    monkeypatch.setattr(auth_router, "verify_password", spy_verify)
+    monkeypatch.setattr(login, "verify_password", spy_verify)
 
     with TestClient(main.app) as client:
         response = client.post(path, json={"account": "A1", "password": "guess"})

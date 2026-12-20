@@ -10,7 +10,7 @@ const stageOf = (post) => post.data.stats.find((stat) => stat.apiname === 'DAT_s
 async function waitUntil(session, predicate, label) {
   for (let i = 0; i < 100; i++) {
     if (await session.page.evaluate(predicate)) return;
-    await session.page.clock.runFor(100);
+    await session.driver.tick(100);
   }
   throw new Error(`等待逾時：${label}`);
 }

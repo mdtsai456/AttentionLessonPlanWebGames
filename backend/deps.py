@@ -1,8 +1,9 @@
-"""驗證每次 API 請求身分所需的依賴。
+"""每次 API 請求驗證身分用的 FastAPI 依賴（Depends）。
 
-routers/students.py 的 /api/students、/report、/sessions 使用此模組的依賴。
-routers/auth.py 使用 routers/students.py 的 parse_student_key。
-將 Identity 與依賴放在獨立模組，且不匯入 routers/students，可避免循環匯入。
+get_current_identity 用 Authorization 標頭的登入 token 查出 Identity（老師或學生）；
+require_teacher／require_student 限定角色；require_same_school 與
+require_own_student_or_same_school_teacher 檢查能不能查這個場域、這位學生。
+需要登入的 router 都從這裡取，不放在任何 router 裡。
 
 見 docs/adr/0004-teacher-student-password-login.md。
 """
@@ -15,7 +16,6 @@ from datetime import datetime, timezone
 from fastapi import Depends, Header, HTTPException
 
 import queries
-from errors import db_error
 
 
 # 每次 raise 都要建新的例外物件：重複 raise 同一個模組層級實例，Python 會把每次的
@@ -51,11 +51,7 @@ def get_current_identity(authorization: str | None = Header(default=None)) -> Id
     if token is None:
         raise _not_authenticated()
 
-    try:
-        row = queries.fetch_login_session(token)
-    except Exception as exc:
-        raise db_error(exc) from exc
-
+    row = queries.fetch_login_session(token)
     if row is None:
         raise _not_authenticated()
 
