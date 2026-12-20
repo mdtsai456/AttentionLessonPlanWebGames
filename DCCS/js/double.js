@@ -164,7 +164,7 @@ async function startSession(player1, player2, startLevel = 1) {
 
     showSharedScreen(sharedLoading);
 
-    // 進入遊戲前，由 Tutorial/DCCS_tutorial.html 顯示操作說明。
+    // 進入遊戲前，由 DCCS/tutorial.html 顯示操作說明。
 
     if (sharedPlayerInfo) {
       sharedPlayerInfo.textContent =

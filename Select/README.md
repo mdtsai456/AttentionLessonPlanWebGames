@@ -8,15 +8,9 @@
 
 雙人按確認後，該側蓋上等待遮罩，顯示「已選：遊戲名（點此取消）」，點一下取消。選不一樣會清掉兩邊的確認，並列出兩人各選了什麼。兩人選同一個時，遮罩改成「準備進入遊戲…」且不能取消，直到說明頁開啟；從說明頁按上一頁回來時遮罩收起，重新選。
 
-遊戲清單來自 `shared/games.js`（代號、名稱、有沒有雙人版）。選好後進該遊戲資料夾的說明頁 `<代號>/tutorial.html`，兩種模式共用。還沒搬進單一資料夾的遊戲先用 `Tutorial/` 的舊說明頁（`app.js` 的 `OLD_TUTORIALS`）：
+遊戲清單來自 `shared/games.js`（代號、名稱、有沒有雙人版）。選好後進該遊戲資料夾的說明頁 `<代號>/tutorial.html`，例如 `DCCS/tutorial.html`。指令出擊只有單人。
 
-| 代號 | 畫面 | 單人說明頁 | 雙人說明頁 |
-| --- | --- | --- | --- |
-| `DCCS` | 賽道攔截 | `Tutorial/DCCS_tutorial.html` | `Tutorial/DCCS_double_tutorial.html` |
-| `DAT` | 動物追擊令 | `DAT/tutorial.html` | `DAT/tutorial.html` |
-| `EFT` | 漂浮泡泡 | `EFT/tutorial.html` | `EFT/tutorial.html` |
-| `TGame` | 勇闖迷宮 | `TGame/tutorial.html` | `TGame/tutorial.html` |
-| `IM` | 指令出擊 | `IM/tutorial.html` | 雙人沒有這個遊戲 |
+說明頁兩種模式共用一份：先經過 `shared/require-student.js`，單人、雙人登入都收，依登入模式顯示那個模式的操作方式與開始鈕（`shared/tutorial.css` 的 `data-only`）。動物追擊令的說明頁可以選「進入練習模式」（`?mode=practice`）或「不練習，直接挑戰」（`?mode=game`），其餘遊戲從說明頁直接開始。每個說明頁最下方都有「返回選遊戲」，不必按瀏覽器的上一頁。說明頁只放給玩家看的操作與規則摘要，完整行為寫在各遊戲資料夾的 README。
 
 模式看 `WebGameAuth.mode`（`single` 或 `double`），只在 `app.js` 開頭讀一次。
 

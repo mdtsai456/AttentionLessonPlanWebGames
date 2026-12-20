@@ -18,7 +18,7 @@ for (const how of ['abort', '500']) {
 
     await page.locator('#game-list [data-select-game]', { hasText: '賽道攔截' }).click();
     await page.click('#enter-btn');
-    await expect(page).toHaveURL(/DCCS_tutorial\.html$/);
+    await expect(page).toHaveURL(/\/DCCS\/tutorial\.html$/);
   });
 }
 

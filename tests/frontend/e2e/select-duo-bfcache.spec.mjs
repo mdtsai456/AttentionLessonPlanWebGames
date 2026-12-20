@@ -24,7 +24,7 @@ test('從說明頁按上一頁回到 Select，遮罩收起，可以重新選遊�
     await page.locator(`[data-game-list="${slot}"] [data-select-game]`, { hasText: '賽道攔截' }).click();
     await page.click(`[data-enter="${slot}"]`);
   }
-  await expect(page).toHaveURL(/DCCS_double_tutorial\.html$/);
+  await expect(page).toHaveURL(/\/DCCS\/tutorial\.html$/);
   await page.waitForTimeout(500);
 
   await page.goBack({ waitUntil: 'commit' });

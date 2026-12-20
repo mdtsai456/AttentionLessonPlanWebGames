@@ -52,7 +52,7 @@ test("學生仍登入時從教學頁按上一頁，留在還原的 Select", asyn
   await page.goto("Select/index.html");
   await page.locator("#game-list [data-select-game]").first().click();
   await page.click("#enter-btn");
-  await expect(page).toHaveURL(/\/Tutorial\//);
+  await expect(page).toHaveURL(/\/tutorial\.html$/);
   await page.waitForTimeout(500);
 
   await page.goBack({ waitUntil: "commit" });
