@@ -147,7 +147,10 @@ export function createPlayer(element, bindings, answerCodes, answerLabel, player
 
   // startStage 為 4 時是後半那一局：統計從 0 開始，只算第 4～6 關。
   function startGame(startStage = 1) {
-    saver = window.DatSave.create({ url: `${window.resolveApiBase()}/sessions`, onChange: showSaveStatus, player: playerIndex + 1 });
+    saver = window.DatSave.create({
+      url: `${window.resolveApiBase()}/sessions`, onChange: showSaveStatus, player: playerIndex + 1,
+      submissionId: getState().currentGameSubmissionId,
+    });
     $('save-status').textContent = '';
     $('retry-save').hidden = true;
 
@@ -599,7 +602,6 @@ export function createPlayer(element, bindings, answerCodes, answerLabel, player
         startTime: window.WebGameRuntime.toWallTime(startedAt),
         endTime: window.WebGameRuntime.toWallTime(stats.at),
         mode: 'double',
-        pairId: getState().currentGamePairId,
         stats: datStats(stage, stats, stats.at - startedAt),
         assets: assetsTracker.snapshot(),
       },

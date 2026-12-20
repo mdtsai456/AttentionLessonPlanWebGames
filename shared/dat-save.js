@@ -77,13 +77,13 @@
     }
   }
 
-  // player：雙人時這個 saver 是第幾位（1 或 2），開局只替那位拿成績票；單人不傳。
-  function create({ url, onChange = () => {}, timeoutMs = 10000, player }) {
+  // player：雙人時這個 saver 是第幾位（1 或 2），送出時用那位的登入；單人不傳。
+  // submissionId：雙人一局兩位玩家共用的那一個，頁面已替兩位一起拿票（#196）；不傳時 saver 自己產生。
+  function create({ url, onChange = () => {}, timeoutMs = 10000, player, submissionId }) {
     const records = new Map();
     // 這一局的 submissionId，saver 每局重建一次；同時在背景拿這一局的成績票（#147，見 shared/api.js）。
     const api = window.WebGameApi;
-    const student = player ? window.WebGameAuth?.session?.bodies?.[player - 1] : undefined;
-    const playId = (api?.newSubmissionId ? api.newSubmissionId(student) : api?.uuid?.()) || null;
+    const playId = submissionId || (api?.newSubmissionId ? api.newSubmissionId() : api?.uuid?.()) || null;
     let latestStage = 0;
     let savedStage = 0;
     let status = 'idle';

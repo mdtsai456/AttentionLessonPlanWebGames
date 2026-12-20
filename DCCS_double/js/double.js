@@ -118,14 +118,13 @@ function hideSharedOverlay() {
   );
 }
 
-function makeDoublePayload(result, pairId) {
+function makeDoublePayload(result) {
   const payload =
     JSON.parse(
       JSON.stringify(result.payload)
     );
 
   payload.data.mode = 'double';
-  payload.data.pairId = pairId;
 
   return payload;
 }
@@ -265,9 +264,10 @@ async function startSession(player1, player2, startLevel = 1) {
         ? { sessionSeconds: sessionSecondsOverride }
         : {};
 
-    // UUID 由 shared/api.js 產生（遊戲頁都會先載入它）。
-    const pairId =
-      window.WebGameApi.uuid();
+    // 這一局兩位玩家共用一個 submissionId，同時替兩位各拿成績開局票（shared/api.js）。
+    // 後端用它和兩位學生推導 pair_id，把兩筆配成同一局（#196）。
+    const submissionId =
+      window.WebGameApi.newSubmissionId();
 
     form.hidden = true;
     const setupShell = document.getElementById('setup-shell');
@@ -654,6 +654,7 @@ async function startSession(player1, player2, startLevel = 1) {
 
         student: player1,
         seed: sharedSeed,
+        submissionId,
 
         onPhase(phase) {
           handlePlayerPhase(
@@ -704,7 +705,7 @@ async function startSession(player1, player2, startLevel = 1) {
     function saveMidwayCheckpoint() {
       const payloads = [player1Handle, player2Handle]
         .map((handle) => handle.buildLeavePayload(3))
-        .map((payload) => payload && makeDoublePayload({ payload }, pairId));
+        .map((payload) => payload && makeDoublePayload({ payload }));
       void submitStageOnce(3, payloads);
     }
 
@@ -740,7 +741,7 @@ async function startSession(player1, player2, startLevel = 1) {
           try {
             const payloads = [player1Handle, player2Handle]
               .map((handle) => handle.buildLeavePayload(stage))
-              .map((payload) => payload && makeDoublePayload({ payload }, pairId));
+              .map((payload) => payload && makeDoublePayload({ payload }));
             const results = await submitStageOnce(stage, payloads);
             for (const result of results) {
               if (result.status === 'rejected') console.error(result.reason);
@@ -771,6 +772,7 @@ async function startSession(player1, player2, startLevel = 1) {
 
         student: player2,
         seed: sharedSeed,
+        submissionId,
 
         onPhase(phase) {
           handlePlayerPhase(
@@ -814,16 +816,10 @@ async function startSession(player1, player2, startLevel = 1) {
       leaveButton.disabled = true;
 
       const payload1 =
-        makeDoublePayload(
-          result1,
-          pairId
-        );
+        makeDoublePayload(result1);
 
       const payload2 =
-        makeDoublePayload(
-          result2,
-          pairId
-        );
+        makeDoublePayload(result2);
 
       console.log(
         '玩家 1 雙人成績：',
@@ -867,11 +863,6 @@ async function startSession(player1, player2, startLevel = 1) {
 
       finalResult.innerHTML = `
         <h1 class="result-title">雙人遊戲完成</h1>
-
-        <p class="result-pair-id">
-          本局 pairId：
-          ${pairId}
-        </p>
 
         <div class="result-players">
           <section class="result-player-card">

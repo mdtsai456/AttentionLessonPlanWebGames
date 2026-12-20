@@ -606,33 +606,32 @@ await test('round TGame_double 按鍵開始前的等待不計入反應時間',as
     assert.equal(after[0].length,1);assert.ok(after.flat().every(ms=>ms<5000),`之後的題目照常計時：${after}`);
   }finally{await t.close();}
 });
-await test('flow TGame_double 兩位玩家成績共用同一個 pairId，重玩換新',async()=>{
+await test('flow TGame_double 兩位玩家成績共用同一個 submissionId、不送 pairId，重玩換新',async()=>{
   const t=await gamePage('TGame_double');try{
     await t.toMidBreak();await t.page.click('#mid-continue');await t.ready();
     for(let level=4;level<=6;level++){await t.answer();await t.advance(60100);if(level<6){await t.page.click('.shared-stage-clear-btn');await t.ready();}}
-    // 中場兩筆第 3 關＋六關結束兩筆第 6 關，都是同一局的 pairId。
+    // 中場兩筆第 3 關＋六關結束兩筆第 6 關，都是同一局的 submissionId；後端用它推導 pair_id（#196）。
     await until(t,()=>t.saves.length===4,'六關結束應再存兩筆');
-    const first=t.saves.map(s=>s.data.pairId);
-    assert.match(first[0],UUID_V4,`pairId 應為 UUID v4：${first[0]}`);assert.ok(first.every(id=>id===first[0]));
-    const firstPlay=t.saves[0].data.submissionId;
+    const first=t.saves.map(s=>s.data.submissionId);
+    assert.match(first[0],UUID_V4,`submissionId 應為 UUID v4：${first[0]}`);assert.ok(first.every(id=>id===first[0]));
+    assert.ok(t.saves.every(s=>!('pairId' in s.data)),'不送 pairId');
     await t.page.click('#replay-btn');await t.toMidBreak();
     await Promise.all([t.page.waitForURL('**/Select/index.html',{timeout:5000}),t.page.click('#mid-lobby')]);
-    const second=t.saves.slice(4).map(s=>s.data.pairId);
-    assert.equal(second.length,2);assert.equal(second[0],second[1]);assert.notEqual(second[0],first[0],'重玩應換新的 pairId');
-    assert.notEqual(t.saves[4].data.submissionId,firstPlay,'重玩應換新的 submissionId，不能蓋掉上一局');
+    const second=t.saves.slice(4).map(s=>s.data.submissionId);
+    assert.equal(second.length,2);assert.equal(second[0],second[1]);assert.notEqual(second[0],first[0],'重玩應換新的 submissionId，不能蓋掉上一局');
   }finally{await t.close();}
 });
-// 區網 http 網址沒有 crypto.randomUUID：pairId 仍須是用 getRandomValues 產生的 UUID v4，不得退回 Math.random（review R10）。
-await test('flow TGame_double 沒有 randomUUID 時 pairId 仍是安全亂數 UUID v4',async()=>{
+// 區網 http 網址沒有 crypto.randomUUID：submissionId 仍須是用 getRandomValues 產生的 UUID v4，不得退回 Math.random（review R10）。
+await test('flow TGame_double 沒有 randomUUID 時 submissionId 仍是安全亂數 UUID v4',async()=>{
   const t=await gamePage('TGame_double');try{
     await t.ready();
     const ids=await t.page.evaluate(()=>{
       Object.defineProperty(crypto,'randomUUID',{value:undefined,configurable:true});
       const random=Math.random;Math.random=()=>0;
-      try{startGame();const a=session.pairId;startGame();return [a,session.pairId];}finally{Math.random=random;}
+      try{startGame();const a=session.playId;startGame();return [a,session.playId];}finally{Math.random=random;}
     });
-    for(const id of ids)assert.match(id,UUID_V4,`pairId 應為 UUID v4：${id}`);
-    assert.notEqual(ids[0],ids[1],'每局 pairId 應不同');
+    for(const id of ids)assert.match(id,UUID_V4,`submissionId 應為 UUID v4：${id}`);
+    assert.notEqual(ids[0],ids[1],'每局 submissionId 應不同');
     assert.equal(await t.page.evaluate(()=>typeof window.createPairId),'undefined','不應保留本地 UUID 產生器');
   }finally{await t.close();}
 });
@@ -671,7 +670,7 @@ await test('flow TGame_double 沒有 randomUUID 時 pairId 仍是安全亂數 UU
           assert.ok(duration >= 180000 && duration < 190000, `duration 只算後半約 180 秒：${duration}`);
         }
         assert.match(t.saves[0].data.submissionId, UUID_V4);
-        if (game === 'TGame_double') assert.equal(t.saves[0].data.pairId, t.saves[1].data.pairId);
+        if (game === 'TGame_double') assert.equal(t.saves[0].data.submissionId, t.saves[1].data.submissionId);
         // 再玩一次是新的一局，從第 1 關開始
         await t.page.click('#replay-btn'); await t.ready(); const s = await t.snapshot();
         assert.equal(s.level, 1); assert.ok(s.players.every(p => p.score === 0 && p.answers.length === 0));
