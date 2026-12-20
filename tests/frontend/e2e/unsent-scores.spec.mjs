@@ -291,8 +291,9 @@ test('清除被退回的成績：確認後只刪本人被退回的，待補送�
   await expect(notice(page)).toContainText('這台電腦有 1 筆成績');
   expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => /^webgame_(rejected|pending)_/.test(key)).sort()))
     .toEqual(['webgame_pending_3', 'webgame_rejected_2']);
-  // 清除完沒有導頁，確認框的暫停要解除，頁面的計時器照常跑。
-  expect(await page.evaluate(() => window.WebGameRuntime.paused)).toBe(false);
+  // 清除完確認框關掉，焦點回到清單的關閉鈕（清單還有待補送的那筆）。
+  await expect(confirmBox(page)).toHaveCount(0);
+  await expect(page.locator('#unsent-close')).toBeFocused();
   expect(native).toEqual([]);
 });
 

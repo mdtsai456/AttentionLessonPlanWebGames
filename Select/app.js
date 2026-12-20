@@ -380,8 +380,6 @@ async function clearRejectedScores() {
     clear.focus();
     return;
   }
-  // 確認框按確定時會維持暫停等導頁；這裡不導頁，解除它。
-  window.cancelLeave();
   WebGameOutbox.clearOwnRejected();
   renderUnsentScores();
   const close = document.getElementById("unsent-close");
