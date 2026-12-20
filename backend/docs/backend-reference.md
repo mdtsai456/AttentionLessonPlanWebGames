@@ -86,8 +86,8 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 
 `account` 是後端另外指派的**全域唯一**帳號（老師 `T001`、學生 `S001` 這種格式），
 **不是**老師姓名或 `studentKey`——兩者都只在單一 `school` 內唯一，撐不住不選場域、
-單靠帳號查到唯一一個人的登入表單。帳號由管理者用 `seed_directory.py`／
-`manage_passwords.py` 指派，見 §3.4。
+單靠帳號查到唯一一個人的登入表單。帳號由 `import_roster.py` 匯入名錄時產生，
+`manage_passwords.py` 重設密碼時替還沒帳號的人補一個，見 §3.4。
 
 ### 1.3 場域／老師名錄（`routers/directory.py`、`routers/rejected_scores.py`）
 
@@ -306,37 +306,41 @@ student ──┘
 
 | 檔案 | 職責 |
 |---|---|
-| `main.py` | 建立 app、掛載所有 router；安全標頭（含 HSTS）、採用 `X-Forwarded-Proto` 的協定；所有請求的本文最多 64 KiB，超過回 `413`（`RequestSizeLimitMiddleware`，見 §1.9）；啟動時檢查四個 DB 帳密變數與 `SCORE_TICKET_KEY`，缺了不啟動；`/`（轉到登入頁）、`/health`。依白名單把專案根目錄的 14 個資料夾掛在 `/app/<資料夾>/`（本機沒有的資料夾略過），只送 `.html`、`.js`、`.css`、`.png`、`.csv`、`.woff2` 與 `manifest.json`，其餘回 `404`；`/app/*` 一律帶 `Cache-Control: no-cache`，瀏覽器每次帶 ETag 問伺服器，沒變回 `304`，前端改版不必再加 `?v=`（#174） |
-| `db.py` | MariaDB 連線設定：讀取用 `DB_USER`、寫入用 `DB_WRITE_USER` 兩組帳密 |
+| `main.py` | 建立 app、掛載所有 router；安全標頭（含 HSTS）、採用 `X-Forwarded-Proto` 的協定；所有請求的本文最多 64 KiB，超過回 `413`（`RequestSizeLimitMiddleware`，見 §1.9）；啟動時檢查四個 DB 帳密變數與 `SCORE_TICKET_KEY`，缺了不啟動；`/`（轉到登入頁）、`/health`。依白名單把專案根目錄的 14 個資料夾掛在 `/app/<資料夾>/`（本機沒有的資料夾略過），只送 `.html`、`.js`、`.css`、`.png`、`.csv`、`.woff2` 與 `manifest.json`，其餘回 `404`；`/app/*` 一律帶 `Cache-Control: no-cache`，瀏覽器每次帶 ETag 問伺服器，沒變回 `304`，前端改版不必再加 `?v=`（#174）。日誌格式只在這裡設定一次；任何 `pymysql.MySQLError` 都由這裡唯一的例外處理器記下完整錯誤、回不洩漏細節的 `500`（`資料庫查詢失敗`），router 不再各自包 `try/except` |
+| `db.py` | MariaDB 連線：`get_connection()` 用讀取帳號 `DB_USER`，`get_connection(write=True)` 用寫入帳號 `DB_WRITE_USER` |
 | `auth.py` | 密碼雜湊（`hash_password`/`verify_password`）、帳號格式（`S001`／`T001`）、隨機密碼與 token、token 的 SHA-256（`token_digest`），純函式 |
 | `login_throttle.py` | 登入失敗次數限制（同帳號 15 分鐘內錯 10 次暫停登入）與同時登入上限（處理中 16 個、算 PBKDF2 的 4 個），計數只在記憶體，見 §1.2 |
 | `score_ticket.py` | 成績票的簽發與驗證（HMAC-SHA256，金鑰 `SCORE_TICKET_KEY`，30 天有效）；金鑰沒設或少於 32 個字元時丟例外，後端不啟動 |
 | `assets_used.py` | 檢查成績帶的 `data.assets`，轉成 `dat_result`／`eft_result` 的 `assets_used` JSON 字串；格式不對回 NULL，成績照收（#154） |
 | `service_key.py` | 伺服器對伺服器的共用金鑰：讀環境變數（少於 32 個字元視同沒設）、固定時間比對、記下呼叫者。分析匯出與素材平台核對共用 |
-| `errors.py` | 共用的 `db_error()`（DB 例外轉成不洩漏細節的 500） |
-| `converters.py` | 純轉換工具（型別正規化、時間格式） |
-| `models.py` | 所有 Pydantic 回應/請求模型 |
+| `games.py` | 遊戲清單 `GAMES`（§3.2 那張表在程式裡唯一的一份）與由它推出的常數，加上多個 router 共用的轉換與組裝：`game_type` 正規化、毫秒轉時間、`submissionId` 正規化、`parse_student_key`、學生成績與報表的 `build_*` |
+| `converters.py` | 純轉換工具（`mode` 與學校篩選值的正規化、`studentKey` 拆成年級與個案編號、數值、時間格式） |
+| `models.py` | 所有 API 請求與回應的 Pydantic 模型；老師登入、學生登入與素材平台核對老師共用 `LoginRequest` |
+| `deps.py` | 每次 API 請求驗身分的 FastAPI 依賴（`Identity`／`get_current_identity`／`require_teacher`／`require_student`／授權檢查），需要登入的 router 都從這裡取 |
+| `login.py` | 核對帳號密碼：帳號查詢、密碼比對、失敗次數與同時登入的限制（見 §1.2）；`routers/auth.py` 的登入與 `routers/asset_service.py` 的核對共用 |
 | `queries.py` | 讀取用 SQL，走讀取帳號 |
 | `writes.py` | 寫入用 SQL，走寫入帳號：成績、登入 token、遊戲鎖、被退回成績的回報 |
 | `routers/sessions.py` | `POST /api/sessions`、`POST /api/sessions/ticket`、`GET /api/games` |
-| `routers/students.py` | `/api/students`、`/sessions`、`/report` |
+| `routers/students.py` | `/api/students`、`/sessions`、`/report`（組裝函式在 `games.py`） |
 | `routers/directory.py` | `/api/schools`、`/api/me/students`（含解除學生登入鎖定）、`/api/teachers/{id}/students` |
 | `routers/auth.py` | 登入、雙人登入、登出、`/api/auth/me`、heartbeat |
-| `routers/identity.py` | 「每次 API 呼叫都驗身份」的 dependency（`Identity`/`get_current_identity`/`require_teacher`/`require_student`/授權檢查），獨立成模組是為了避免 `routers/auth.py` 和 `routers/students.py` 互相 import 造成循環匯入 |
 | `routers/game_lock.py` | `/api/game-lock/acquire`、`heartbeat`、`release` |
 | `routers/attention.py` | `/api/attention/me`（轉發手錶專心判定） |
 | `routers/assets.py` | `/api/assets/me`（轉發學生素材清單） |
 | `routers/rejected_scores.py` | `/api/sessions/rejections`（學生回報被退回的成績）、`/api/me/rejected-scores`（老師列出、標記已處理） |
 | `routers/analysis.py` | `/api/analysis/{老師帳號}+統編/records`（外部分析平台整批匯出；通關碼驗證、存取紀錄） |
 | `routers/asset_service.py` | `/api/service/asset-login`（素材平台的伺服器核對老師帳號密碼；金鑰驗證、存取紀錄） |
-| `seed.py` | 灌假成績到 `_test`（`--prod` 才碰正式庫），假學生密碼固定 `test1234` |
-| `seed_directory.py` | 冪等灌注 `school`／`teacher`，順便幫還沒帳號的老師指派 `account`+密碼並印出 |
+| `seed.py` | 灌假成績到測試庫，資料庫名稱不以 `_test` 結尾就拒絕執行；假學生密碼固定 `test1234` |
+| `import_roster.py` | 從 CSV 匯入場域、老師、學生，只新增；新帳號的密碼隨機產生，只印到標準輸出一次（見 README「名錄匯入」） |
 | `manage_passwords.py` | CLI，手動重設單一老師/學生的密碼（帳號缺的話順便補一個），並登出該帳號現有的所有登入 |
+| `cli_db.py` | 命令列腳本共用：預設連 `TEST_DB_NAME`（須以 `_test` 結尾），允許 `--prod` 的腳本才連 `DB_NAME` |
 | `railway_db_accounts.sh` | 在 Railway 建立或輪換 `app_ro`、`game_writer`，寫進 `webgames` 的四個 `DB_*` 變數；`--grants-only` 只套用權限（見 README） |
 | `db_grants.sql` | 讀取與寫入帳號的權限，`railway_db_accounts.sh` 與 `tests/test_db_grants.py` 共用 |
 | `schema.sql` | 資料庫結構的唯一定義（測試庫、CI、`seed.py` 照它建表） |
 | `migrations/*.sql` | 正式庫的結構變更，可重複執行；`tests/test_migrations.py` 比對它和 `schema.sql`，改了 `schema.sql` 沒附遷移時 CI 失敗 |
 | `schema_diff.py` | 唯讀：比對資料庫的 `information_schema` 和 `schema.sql`，印出差異 |
+
+`routers/` 底下的檔案只放端點，彼此不互相 import；兩個以上 router 要用的東西放在上面的頂層模組。
 
 ### 3.2 五個 `game_type` 對應表
 
@@ -348,6 +352,8 @@ student ──┘
 | `IM` | `IM` | `im_result` | 沒有 |
 | `TGame` | `TGAME`（DB 全大寫） | `tgame_result` | 有 |
 
+程式裡這張表只有一份：`games.py` 的 `GAMES`。`KNOWN_GAME_NAMES`、`DOUBLE_CAPABLE_GAMES`、`GAME_RESULT_TABLES` 等常數都由它推出。
+
 ### 3.3 資料庫帳號
 
 帳號、權限與 Railway 上的設定只寫在
@@ -356,8 +362,8 @@ student ──┘
 ### 3.4 怎麼幫一個人設密碼／查帳號
 
 ```bash
-# 批次：幫還沒帳號的老師指派帳號+密碼（印出一次，冪等，不覆蓋既有的）
-uv run python seed_directory.py
+# 批次：匯入名錄，新老師、新學生的帳號+密碼印出一次（只新增，已有的列略過）
+uv run python import_roster.py teachers teachers.csv
 
 # 單一：重設某位老師/學生的密碼（帳號缺的話順便補一個）
 # 預設產生隨機密碼並印出一次；加 --ask 改成自己輸入（不顯示、問兩次、至少 8 個字）

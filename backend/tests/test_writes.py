@@ -220,10 +220,10 @@ def test_insert_session_with_stats_accepts_unfinished_session(db):
 
 
 def test_insert_session_with_stats_rejects_unknown_game_before_connecting(monkeypatch):
-    def unexpected_connection():
+    def unexpected_connection(**_):
         raise AssertionError("未知 game_type 不應連線資料庫")
 
-    monkeypatch.setattr(writes, "get_write_connection", unexpected_connection)
+    monkeypatch.setattr(writes, "get_connection", unexpected_connection)
 
     with pytest.raises(ValueError, match="不支援的遊戲類型：UNKNOWN"):
         writes.insert_session_with_stats(
@@ -239,11 +239,9 @@ def test_insert_session_with_stats_rejects_unknown_game_before_connecting(monkey
 
 
 class FailingConnection:
-    def __init__(self, rollback_error: Exception | None = None) -> None:
+    def __init__(self) -> None:
         self.committed = False
-        self.rolled_back = False
         self.execute_count = 0
-        self.rollback_error = rollback_error
 
     @contextmanager
     def cursor(self):
@@ -257,20 +255,16 @@ class FailingConnection:
     def commit(self) -> None:
         self.committed = True
 
-    def rollback(self) -> None:
-        self.rolled_back = True
-        if self.rollback_error is not None:
-            raise self.rollback_error
 
-
-def test_insert_session_with_stats_rolls_back_and_preserves_write_error(monkeypatch):
+def test_insert_session_with_stats_does_not_commit_and_preserves_write_error(monkeypatch):
+    """第二句失敗就不 commit；連線關閉時整筆撤銷（真的資料庫見下一個測試）。"""
     connection = FailingConnection()
 
     @contextmanager
-    def failing_connection():
+    def failing_connection(**_):
         yield connection
 
-    monkeypatch.setattr(writes, "get_write_connection", failing_connection)
+    monkeypatch.setattr(writes, "get_connection", failing_connection)
 
     with pytest.raises(RuntimeError, match="result insert failed"):
         writes.insert_session_with_stats(
@@ -284,7 +278,6 @@ def test_insert_session_with_stats_rolls_back_and_preserves_write_error(monkeypa
             STATS,
         )
 
-    assert connection.rolled_back is True
     assert connection.committed is False
 
 
@@ -309,33 +302,6 @@ def test_insert_session_with_stats_leaves_no_partial_rows_after_result_failure(d
     assert not db.query("SELECT uuid FROM dccs_result")
 
 
-def test_insert_session_with_stats_preserves_write_error_when_rollback_fails(
-    monkeypatch,
-):
-    connection = FailingConnection(RuntimeError("rollback failed"))
-
-    @contextmanager
-    def failing_connection():
-        yield connection
-
-    monkeypatch.setattr(writes, "get_write_connection", failing_connection)
-
-    with pytest.raises(RuntimeError, match="result insert failed"):
-        writes.insert_session_with_stats(
-            "G1",
-            "S03",
-            "測試場域",
-            START,
-            "DCCS",
-            1,
-            END,
-            STATS,
-        )
-
-    assert connection.rolled_back is True
-    assert connection.committed is False
-
-
 # 素材紀錄（#154）：只有 dat_result／eft_result 有 assets_used。以記錄 SQL 的假連線檢查，不需要資料庫。
 class RecordingConnection:
     def __init__(self) -> None:
@@ -356,19 +322,16 @@ class RecordingConnection:
     def commit(self) -> None:
         pass
 
-    def rollback(self) -> None:
-        pass
-
 
 @pytest.fixture
 def recording_connection(monkeypatch):
     connection = RecordingConnection()
 
     @contextmanager
-    def connect():
+    def connect(**_):
         yield connection
 
-    monkeypatch.setattr(writes, "get_write_connection", connect)
+    monkeypatch.setattr(writes, "get_connection", connect)
     return connection
 
 

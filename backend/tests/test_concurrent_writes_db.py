@@ -13,11 +13,11 @@ import pytest
 from fastapi import HTTPException
 
 from auth import token_digest
-from models import StudentLoginRequest, StudentPairLoginRequest, TeacherLoginRequest
+from deps import Identity
+from models import LoginRequest, SessionAcceptResponse, StudentPairLoginRequest, UnityGameDataRequest
 from race_helpers import meet_before, run_together
 from routers import auth as auth_router
 from routers import sessions
-from routers.identity import Identity
 from ticket_helpers import with_ticket
 
 PASSWORD = "right-password"
@@ -29,7 +29,7 @@ def inserting_login(sql: str) -> bool:
 
 
 def student_login(account: str):
-    return lambda: auth_router.student_login(StudentLoginRequest(account=account, password=PASSWORD))
+    return lambda: auth_router.student_login(LoginRequest(account=account, password=PASSWORD))
 
 
 def login_tokens(db, grade: str, case_id: str, school: str) -> list[str]:
@@ -61,7 +61,7 @@ def test_same_student_logging_in_twice_at_once_keeps_exactly_one_login(db):
 def test_same_teacher_logging_in_twice_at_once_keeps_exactly_one_login(db):
     db.insert_school("A")
     teacher_id = db.insert_teacher("吳老師", "A", password=PASSWORD, account="T001")
-    login = lambda: auth_router.teacher_login(TeacherLoginRequest(account="T001", password=PASSWORD))  # noqa: E731
+    login = lambda: auth_router.teacher_login(LoginRequest(account="T001", password=PASSWORD))  # noqa: E731
 
     with meet_before(inserting_login):
         results = run_together(login, login)
@@ -96,7 +96,7 @@ def test_pair_login_and_single_login_of_the_same_student_at_once(db, pair_accoun
     db.insert_student("G1", "S01", "A", password=PASSWORD, account="S001")
     db.insert_student("G1", "S02", "A", password=PASSWORD, account="S002")
     pair = StudentPairLoginRequest(students=[
-        StudentLoginRequest(account=account, password=PASSWORD) for account in pair_accounts
+        LoginRequest(account=account, password=PASSWORD) for account in pair_accounts
     ])
 
     with meet_before(inserting_login):
@@ -115,7 +115,7 @@ def inserting_play(sql: str) -> bool:
     return sql.lstrip().startswith("INSERT INTO assessment_result")
 
 
-def new_play() -> sessions.UnityGameDataRequest:
+def new_play() -> UnityGameDataRequest:
     payload = {
         "lessonId": "lesson25_DCCS",
         "data": {
@@ -135,10 +135,10 @@ def new_play() -> sessions.UnityGameDataRequest:
             ],
         },
     }
-    return sessions.UnityGameDataRequest.model_validate(with_ticket(payload))
+    return UnityGameDataRequest.model_validate(with_ticket(payload))
 
 
-def submit(play: sessions.UnityGameDataRequest):
+def submit(play: UnityGameDataRequest):
     student = Identity(subject_type="student", grade="G1", case_id="S03", school="測試場域")
     return lambda: sessions.create_session(play, student, x_partner_authorization=None)
 
@@ -164,7 +164,7 @@ def test_two_new_plays_at_once_cannot_pass_the_daily_limit(one_play_left):
     with meet_before(inserting_play):
         results = run_together(submit(new_play()), submit(new_play()))
 
-    accepted = [result for result in results if isinstance(result, sessions.SessionAcceptResponse)]
+    accepted = [result for result in results if isinstance(result, SessionAcceptResponse)]
     rejected = [result for result in results if isinstance(result, HTTPException)]
     assert len(accepted) == 1, results
     assert [exc.status_code for exc in rejected] == [409]

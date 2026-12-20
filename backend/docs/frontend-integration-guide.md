@@ -588,8 +588,8 @@ const url = `${BASE}/api/schools/${encodeURIComponent(school)}/teachers`;
 - `doubleCapable: false` 的遊戲（`IM`）在雙人模式下**不要顯示**卡片
   （目前沒有雙人版）。
 - 現行前端沒有呼叫這支：遊戲清單寫在 `shared/games.js`（`double: false` 的指令出擊不列在
-  雙人選單）。新增或下架遊戲時，後端（`KNOWN_GAME_NAMES`／`DOUBLE_CAPABLE_GAMES`）和
-  `shared/games.js` 要一起改。
+  雙人選單）。新增或下架遊戲時，後端（`games.py` 的 `GAMES`）和 `shared/games.js` 要一起改；
+  `tests/frontend/unit/games.test.mjs` 檢查兩邊的代號與有沒有雙人版一致。
 
 ---
 
@@ -924,9 +924,10 @@ const url = `${BASE}/api/schools/${encodeURIComponent(school)}/teachers`;
 ## 7. 快速自測（curl）
 
 後端本機跑起來（`backend/.env` 要有資料庫帳密與 `SCORE_TICKET_KEY`，然後
-`uv run uvicorn main:app --port 5001`）+ 灌好參照資料
-（`uv run python seed_directory.py`，會印出這次新指派的老師「場域/姓名/帳號/密碼」，
-記下帳號+密碼）+ 灌好假學生（`uv run python seed.py`，假學生密碼統一是
+`uv run uvicorn main:app --port 5001`）+ 匯入場域與老師
+（`uv run python import_roster.py schools tests/roster/schools.csv` 再
+`uv run python import_roster.py teachers tests/roster/teachers.csv`，第二個會印出新老師的
+「帳號,密碼,場域,姓名」，記下帳號+密碼）+ 灌好假學生（`uv run python seed.py`，假學生密碼統一是
 `test1234`，帳號印出一個範例如 `S001`，其餘依序 `S002`…）後：
 
 ```bash
@@ -935,7 +936,7 @@ BASE=http://127.0.0.1:5001
 # 公開端點，不用登入
 curl "$BASE/api/games"
 
-# 登入（把下面換成 seed_directory.py 印出來的帳號/密碼，不是姓名）
+# 登入（把下面換成 import_roster.py 印出來的帳號/密碼，不是姓名）
 TOKEN=$(curl -s -X POST "$BASE/api/auth/teacher/login" \
   -H "Content-Type: application/json" \
   -d '{"account":"T001","password":"<貼上印出來的密碼>"}' \
@@ -965,7 +966,7 @@ Windows PowerShell 環境用 curl 傳中文/JSON body 容易被殼層引號吃�
 
 | 項目 | 影響 | 現況 |
 |---|---|---|
-| 16 位老師正式名單 | 無 —— 前端從 API 動態取得 | 佔位名字（吳老師…），等廠商提供（`seed_directory.py`） |
+| 16 位老師正式名單 | 無 —— 前端從 API 動態取得 | 佔位名字（吳老師…），等廠商提供；收案前用 `import_roster.py` 匯入（`backend/README.md`「收案前」） |
 | 學生密碼怎麼實際發放給小朋友 | 中 —— 影響學生端能不能真的開始用 | 後端能設密碼（`manage_passwords.py`），但「紙本？email？」這個流程還沒跟廠商定案 |
 
 成績寫入（開局票、送成績、回報被退回的成績）的契約與上線狀態見 [`unity-integration-guide.md`](unity-integration-guide.md)。
