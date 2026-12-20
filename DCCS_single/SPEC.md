@@ -859,16 +859,13 @@ export function resolveSubmitUrl() -> string
 `resolveSubmitUrl()` 的優先序：
 
 1. `window.DCCS_SUBMIT_URL`——整支端點覆寫。
-2. `window.resolveApiBase()`（`shared/api-base.js`）加上 `/sessions`。API 位址的判斷
-   （`window.API_BASE_URL`、`/app/` 同源、本機 `5001`、正式後端）只寫在那一支。
+2. `window.resolveApiBase()`（`shared/api-base.js`，一律回同一個 origin 的 `/api`）
+   加上 `/sessions`。API 位址的判斷只寫在那一支。
 
 **本模組不得出現任何硬寫的網域或 port**——硬寫過一次正式站網址，結果是
 本機測雙人把成績灌進正式庫。前端由中介平台後端一併提供（`backend/main.py` 把
-各頁資料夾掛在 `/app/<資料夾>/`，見第 7 節），頁面在 `/app/` 底下時
-`resolveApiBase()` 回同一個 origin 的 `/api`，API 與頁面同源，不需要設定 CORS。
-頁面改由別的本機伺服器提供時才會打到 `5001` port，這時後端要在
-`CORS_ALLOW_ORIGINS` 允許那個 origin（沒設時預設允許 localhost／127.0.0.1 的
-3000、5173、5500、8080）。
+各頁資料夾掛在 `/app/<資料夾>/`，見第 7 節），API 與頁面同源，後端不設 CORS；
+本機開發也是由後端提供頁面，沒有另開靜態伺服器的方式（#198）。
 
 ### 4.13c `js/lobby.js`
 
@@ -1200,7 +1197,7 @@ payload 的欄位與型別要求見 4.13；遊戲端須完整輸出全部 12 筆
 - `/app/` 底下的檔案一律帶 `Cache-Control: no-cache`：瀏覽器每次載入都帶
   `If-None-Match`（ETag）問伺服器，沒變回 304、改過就拿新版（#174）。改了 JS、
   CSS 不必再把引用處的 `?v=` 加一。
-- 頁面與 API 同源，瀏覽器端不需要任何 CORS 放行（見 4.13b）。
+- 頁面與 API 同源，後端不設 CORS（見 4.13b）。
 
 啟動：
 
