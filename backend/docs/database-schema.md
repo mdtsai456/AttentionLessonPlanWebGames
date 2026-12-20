@@ -387,7 +387,7 @@ ER 圖，關係見「關係說明」表。
 ### 2026-09-08：新增 `school`、`teacher`
 
 做「場域 → 老師 → 學生 → 進度」的選單式登入（無密碼，廠商定調下拉選人）。
-兩張都是「人工維護、量少、變動極慢」的參照資料，由 `seed_directory.py` 冪等灌注。
+兩張都是「人工維護、量少、變動極慢」的參照資料，當時由 `seed_directory.py` 冪等灌注（2026-12-20 起改用 `import_roster.py` 匯入，見 `backend/README.md`「名錄匯入」）。
 
 - `school.school` = 與 `student.school` 完全相同的字串。目前定案為 `KMU`、`NTHU-01`…`NTHU-07`
 - 當時 `teacher` 沒有密碼欄位（不驗證）；2026-09-11 改成帳密登入，加了 `password_hash`、`account`（見上方）。

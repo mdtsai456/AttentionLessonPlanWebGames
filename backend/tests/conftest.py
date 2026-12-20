@@ -25,6 +25,8 @@ load_dotenv()
 os.environ.setdefault("SCORE_TICKET_KEY", "test-only-score-ticket-key-0123456789abcdef")
 
 SCHEMA_PATH = pathlib.Path(__file__).parent.parent / "schema.sql"
+# 測試結束灌回用的場域與老師名錄，也是 import_roster.py 的 CSV 範例。
+ROSTER_DIR = pathlib.Path(__file__).parent / "roster"
 
 # 先刪除子表，再刪除父表，避免違反外鍵約束。
 TABLES_CHILD_FIRST = (
@@ -203,9 +205,9 @@ def _reseed_test_database() -> None:
     previous_name = os.environ.get("DB_NAME")
     os.environ["DB_NAME"] = name
     try:
+        import import_roster
         import manage_passwords
         import seed
-        import seed_directory
         from db import get_connection
 
         with get_connection() as connection:
@@ -214,7 +216,9 @@ def _reseed_test_database() -> None:
             connection.commit()
             _reset_autoincrement(connection, "student")
             _reset_autoincrement(connection, "teacher")
-            seed_directory.seed(connection)
+            for kind in ("schools", "teachers"):
+                with open(ROSTER_DIR / f"{kind}.csv", encoding="utf-8", newline="") as stream:
+                    import_roster.import_rows(connection, kind, import_roster.read_rows(kind, stream))
             teacher_account = manage_passwords.set_teacher_password(
                 connection, "KMU", "吳老師", seed.TEST_STUDENT_PASSWORD
             )
