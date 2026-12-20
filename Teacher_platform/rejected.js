@@ -2,7 +2,7 @@
 // Teacher_platform / 被退回的成績（#139）
 // 學生那台電腦上被系統退回的成績會回報後端（shared/score-outbox.js）。這裡列出老師場域還沒處理的，
 // 老師不必走到那台電腦就知道；處理好（在那台電腦下載檔案交給管理人員，或確認不必補）後按「已處理」。
-// 沒有任何一筆時整塊不顯示。要在 api.js 之後載入。
+// 沒有任何一筆時整塊不顯示。要在 api.js、format.js 之後載入。
 // =============================================================================
 
 (function (global) {
@@ -12,21 +12,12 @@
   const status = document.getElementById("rejected-status");
   const refresh = document.getElementById("rejected-refresh");
 
-  const TAIPEI = new Intl.DateTimeFormat("zh-TW", {
-    timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-  });
-
   let token = null;
   let loading = null;
 
-  /** 後端的 UTC「YYYY-MM-DD HH:MM:SS」轉成台灣時間。 */
-  function taipeiTime(value) {
-    if (typeof value !== "string" || !value) return "--";
-    const date = new Date(`${value.trim().replace(" ", "T")}Z`);
-    if (Number.isNaN(date.getTime())) return value;
-    const part = Object.fromEntries(TAIPEI.formatToParts(date).map(({ type, value: text }) => [type, text]));
-    return `${part.year}-${part.month}-${part.day} ${part.hour}:${part.minute}`;
+  /** 回報時間只到分鐘，台灣時間。 */
+  function reportedText(value) {
+    return global.WebGameTeacherFormat.taipeiTime(value, { seconds: false }) || "--";
   }
 
   function gameText(item) {
@@ -60,7 +51,7 @@
       const row = document.createElement("tr");
       const student = item.studentKey;
       const day = Number.isFinite(item.currentDay) ? `第 ${item.currentDay} 天` : "--";
-      row.append(cell(student), cell(gameText(item)), cell(day), cell(reasonText(item)), cell(taipeiTime(item.reportedAt)));
+      row.append(cell(student), cell(gameText(item)), cell(day), cell(reasonText(item)), cell(reportedText(item.reportedAt)));
       const action = document.createElement("td");
       const button = document.createElement("button");
       button.type = "button";

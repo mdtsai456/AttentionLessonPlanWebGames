@@ -2,6 +2,7 @@
 // 整體趨勢、每位學生的小卡、五款遊戲第一個月對第二個月。數字都由 overview-stats.js 算。
 (function (global) {
   const Stats = global.WebGameOverviewStats;
+  const { escapeHtml } = global.WebGameTeacherFormat;
   const { ALL_GAMES, WEEKS, WEEKS_PER_CYCLE, TOTAL_DAYS } = Stats;
 
   /** 同時最多抓幾位學生的成績。名冊很長時不要一次全部送出。 */
@@ -24,12 +25,6 @@
     loadId: 0, // 每次重新讀取加一，舊的回應回來時直接丟掉
     loadedAt: null,
   };
-
-  function escapeHtml(value) {
-    return String(value).replace(/[&<>"']/g, (ch) => (
-      { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]
-    ));
-  }
 
   function gameName(gameId) {
     const game = options.games.find((item) => item.id === gameId);
