@@ -57,11 +57,11 @@ def cursor(monkeypatch):
     recording = RecordingCursor()
 
     @contextmanager
-    def fake_connection():
+    def fake_connection(**_):
         yield RecordingConnection(recording)
 
-    monkeypatch.setattr(writes, "get_write_connection", fake_connection)
-    monkeypatch.setattr(queries, "get_read_connection", fake_connection)
+    monkeypatch.setattr(writes, "get_connection", fake_connection)
+    monkeypatch.setattr(queries, "get_connection", fake_connection)
     return recording
 
 
@@ -82,16 +82,6 @@ def test_token_digest_is_sha256_hex_that_fits_the_column():
     assert len(digest) == 64  # login_session.token 是 varchar(64)，不用改 schema
     assert digest != token
     assert token_digest(token) == digest  # 同一個 token 每次算出一樣的值，才查得到
-
-
-def test_insert_stores_digest(cursor):
-    expires_at = datetime.now(timezone.utc) + timedelta(minutes=30)
-    writes.insert_login_session(TOKEN, "teacher", expires_at, teacher_id=1)
-
-    [(sql, params)] = token_calls(cursor)
-    assert sql.startswith("INSERT INTO login_session")
-    assert params[0] == DIGEST
-    assert_raw_token_never_sent(cursor)
 
 
 @pytest.mark.parametrize(

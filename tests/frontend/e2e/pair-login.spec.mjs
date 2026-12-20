@@ -128,19 +128,14 @@ test("雙人登入兩位都對：一次接手兩位，存下兩位的 token，�
   await page.waitForURL(/\/Select\/index\.html/);
 
   expect(backend.calls).toEqual([["pair-login", "S001", "S002"]]);
-  const stored = await page.evaluate(() => ({
-    mode: sessionStorage.getItem("game_mode"),
-    token: sessionStorage.getItem("token"),
-    first: sessionStorage.getItem("student1_token"),
-    second: sessionStorage.getItem("student2_token"),
-    secondKey: sessionStorage.getItem("student2_key"),
-  }));
+  const stored = await page.evaluate(() => JSON.parse(sessionStorage.getItem("webgame_identity")));
   expect(stored).toEqual({
+    role: "student",
     mode: "double",
-    token: backend.live.get("S001"),
-    first: backend.live.get("S001"),
-    second: backend.live.get("S002"),
-    secondKey: "G8_S88",
+    logins: [
+      { token: backend.live.get("S001"), account: "S001", currentDay: 3 },
+      { token: backend.live.get("S002"), account: "S002", currentDay: 3 },
+    ],
   });
   await context.close();
 });

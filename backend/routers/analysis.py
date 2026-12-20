@@ -14,16 +14,14 @@ X-Analysis-Key 標頭裡的通關碼，只存在伺服器環境變數 ANALYSIS_A
 from __future__ import annotations
 
 import logging
-import sys
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 
 import queries
-from errors import db_error
 from converters import format_optional_datetime
+from games import build_game_stats, session_fields_from_row
 from models import AnalysisExport, AnalysisRecord, AnalysisStudent
-from routers.students import build_game_stats, session_fields_from_row
 from service_key import caller as _caller
 from service_key import configured_key, key_matches
 
@@ -32,14 +30,8 @@ router = APIRouter(tags=["analysis"])
 TAX_ID = "02750963"  # 分析平台規定的識別後半段，公開資訊。
 KEY_ENV = "ANALYSIS_API_KEY"
 
-# 存取紀錄要留得下來：main.py 沒有設定 logging，root logger 預設只輸出 WARNING 以上，
-# 所以這個 logger 自己帶 handler 與 INFO 等級。
+# 存取紀錄（INFO），輸出由 main.py 統一設定。
 access_log = logging.getLogger("analysis.access")
-access_log.setLevel(logging.INFO)
-if not access_log.handlers:
-    _handler = logging.StreamHandler(sys.stderr)
-    _handler.setFormatter(logging.Formatter("%(asctime)s %(name)s %(levelname)s %(message)s"))
-    access_log.addHandler(_handler)
 
 
 def _hidden() -> HTTPException:
@@ -95,22 +87,17 @@ def export_records(probe_id: str, request: Request, response: Response) -> Analy
         )
         raise
 
-    try:
-        # 整份匯出在同一個快照裡讀：名冊、場次與各關統計是同一個時間點的資料（#192）。
-        with queries.read_snapshot() as snapshot:
-            teacher = queries.fetch_teacher_by_account(account, connection=snapshot)
-            if teacher is None:
-                access_log.warning("拒絕：查無老師 ip=%s account=%s", _caller(request), account)
-                raise _hidden()
-            school = teacher["school"]
-            roster = queries.fetch_students(school, connection=snapshot)
-            rows = queries.fetch_school_session_rows(school, connection=snapshot)
-            stats_by_uuid = queries.fetch_stats_for_rows(rows, connection=snapshot)
-        grouped = group_by_student(rows, stats_by_uuid)
-    except HTTPException:
-        raise
-    except Exception as exc:
-        raise db_error(exc) from exc
+    # 整份匯出在同一個快照裡讀：名冊、場次與各關統計是同一個時間點的資料（#192）。
+    with queries.read_snapshot() as snapshot:
+        teacher = queries.fetch_teacher_by_account(account, connection=snapshot)
+        if teacher is None:
+            access_log.warning("拒絕：查無老師 ip=%s account=%s", _caller(request), account)
+            raise _hidden()
+        school = teacher["school"]
+        roster = queries.fetch_students(school, connection=snapshot)
+        rows = queries.fetch_school_session_rows(school, connection=snapshot)
+        stats_by_uuid = queries.fetch_stats_for_rows(rows, connection=snapshot)
+    grouped = group_by_student(rows, stats_by_uuid)
 
     # 名冊在前（含沒玩過的）；有場次但不在名冊的學生接在後面，不讓資料無聲消失。
     keys = [(s["grade"], s["case_id"]) for s in roster]

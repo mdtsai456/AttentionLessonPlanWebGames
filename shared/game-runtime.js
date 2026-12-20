@@ -18,7 +18,7 @@
   const tasks = new Map();
   const offsets = [];
   // 編號從 10 億起算，不與瀏覽器原生計時器的編號（從 1 起算的小整數）重疊。
-  // 否則用 nativeSetTimeout 拿到的編號交給 clearTimeout 時，會誤刪同號的遊戲排程，
+  // 否則原生計時器（WebGameTimers，見 require-student.js）的編號交給 clearTimeout 時，會誤刪同號的遊戲排程，
   // 例如雙人賽道攔截其中一位玩家的 requestAnimationFrame，那一側畫面就整個停住。
   let serial = 1e9;
   let paused = false;
@@ -52,7 +52,7 @@
     const task = { id, callback, args, frame, interval, delay: Math.max(0, Number(delay) || 0), remaining: Math.max(0, Number(delay) || 0) };
     tasks.set(id, task); arm(task); return id;
   }
-  // fallback：不是這裡排的編號（例如 nativeSetTimeout 的回傳值），交給原生的清除函式。
+  // fallback：不是這裡排的編號（例如 WebGameTimers.setTimeout 的回傳值），交給原生的清除函式。
   function remove(id, fallback) {
     const task = tasks.get(id);
     if (!task) { if (id != null) fallback(id); return; }
@@ -65,9 +65,6 @@
   global.requestAnimationFrame = (fn) => schedule(fn, 0, false, [], true);
   global.cancelAnimationFrame = (id) => remove(id, cancelRaf);
   global.WebGameRuntime = {
-    // 不受暫停影響的原生計時器：給網路請求的逾時用（例如確認離開後遊戲暫停、成績照常送出）。
-    nativeSetTimeout: (fn, delay, ...args) => timeout(fn, delay, ...args),
-    nativeClearTimeout: (id) => clear(id),
     now: () => clockBase + Math.floor(paused ? pausedPerf : perfNow()) - perfOffset,
     /**
      * 把 now() 的值換成那一刻的裝置時間（加回那一刻以前的暫停，再換成裝置時鐘）。

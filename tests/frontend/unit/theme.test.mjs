@@ -49,7 +49,8 @@ test('樣式用到 theme.css 變數的頁面，都在自己的樣式表前面載
     assert.ok(at >= 0, `${page} 用了 ${users.join('、')} 卻沒載入 shared/theme.css`);
     for (const sheet of users) assert.ok(at < sheets.indexOf(sheet), `${page}：theme.css 要排在 ${sheet} 前面`);
   }
-  assert.ok(checked >= 20, `只檢查到 ${checked} 頁`);
+  // 只防這項測試什麼都沒檢查就通過；頁數會隨合併資料夾、說明頁變少，所以不寫死。
+  assert.ok(checked >= 10, `只檢查到 ${checked} 頁`);
 });
 
 test('沒有頁面另外定義 theme.css 的變數', () => {

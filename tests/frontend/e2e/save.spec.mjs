@@ -1,4 +1,4 @@
-// 010：單人遊戲未取得登入學生資料時，不送出成績。有登入資料時，payload 使用該學生資料。
+// 010：單人遊戲的成績 payload 是登入的學生：年級、個案編號、場域來自 /auth/me，第幾天是登入時填的。
 import { test, expect } from "@playwright/test";
 import { STUDENT, loginAs, recordWrites } from "./helpers.mjs";
 
@@ -8,7 +8,7 @@ const RESULT = { score: 3, wrong: 1, accuracy: 75, duration: 1000, stage: 3, lev
 // DAT_single 的存檔器在 startGame() 才建立，且須等素材預載完成。測試也等到開局後再呼叫。
 const GAMES = [
   { name: "DAT_single", page: "DAT_single/DAT_single.html", save: "window.saveGameDataToBackend", started: "typeof saver !== 'undefined' && !!saver" },
-  { name: "EFT_single", page: "EFT_single/EFT_single.html", save: "window.EFTSingle?.saveGameDataToBackend" },
+  { name: "EFT_single", page: "EFT/single.html", save: "window.EFTSingle?.saveGameDataToBackend" },
   { name: "TGame_single", page: "TGame_single/index.html", save: "window.submitResult" },
   { name: "IM_single", page: "IM_single/index.html", save: "window.submitResult" },
 ];
@@ -34,22 +34,6 @@ async function openGameAndSave(page, game, session) {
 }
 
 for (const game of GAMES) {
-  for (const missing of ['grade', 'caseId', 'school']) {
-    test(`${game.name}：登入後清除 ${missing}，不使用預設學生存檔`, async ({ page }) => {
-      const writes = await recordWrites(page);
-      await loginAs(page, STUDENT);
-      await page.goto(game.page);
-      await waitForGame(page, game);
-      await page.evaluate((missing) => {
-        sessionStorage.removeItem(missing);
-        sessionStorage.removeItem({ grade: 'student1_grade', caseId: 'student1_case', school: 'student1_school' }[missing]);
-      }, missing);
-      writes.length = 0;
-      await page.evaluate(`${game.save}(${JSON.stringify(RESULT)})`);
-      expect(writes).toEqual([]);
-    });
-  }
-
   test(`${game.name}：學生登入時照常送出，payload 是登入學生`, async ({ page }) => {
     const { writes } = await openGameAndSave(page, game, STUDENT);
     expect(writes).toHaveLength(1);
@@ -63,15 +47,11 @@ for (const game of GAMES) {
     expect(writes[0].body.data.endTime).toBeGreaterThanOrEqual(writes[0].body.data.startTime);
   });
 
-  test(`${game.name}：只有 student1_* 欄位時用 student1_* 的值`, async ({ page }) => {
+  test(`${game.name}：換一位學生登入時用那位的身分與第幾天`, async ({ page }) => {
     const { writes } = await openGameAndSave(page, game, {
-      user_role: "student",
-      game_mode: "single",
-      student1_token: "alternate-token",
-      student1_grade: "G8",
-      student1_case: "S77",
-      student1_school: "T2",
-      student1_day: "2",
+      role: "student",
+      mode: "single",
+      logins: [{ token: "alternate-token", account: "S0077", currentDay: 2 }],
     });
     expect(writes).toHaveLength(1);
     expect(writes[0].body.data).toMatchObject({ grade: "G8", caseId: "S77", school: "T2", currentDay: 2 });

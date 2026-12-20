@@ -17,39 +17,32 @@ from __future__ import annotations
 
 import logging
 import re
-import sys
 from datetime import datetime, timezone
 from typing import Any
 
 import pymysql
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict
 
 import queries
 import writes
-from converters import (
-    INT_MAX,
-    INT_MIN,
-    format_datetime,
-    format_optional_datetime,
-    normalize_game_type_for_db,
-    normalize_game_type_from_db,
-)
-from errors import db_error
-from models import (
-    RejectedScoreItem,
-    RejectedScoreListResponse,
-    RejectedScoreReportResponse,
-    ResolveRejectedScoreResponse,
-)
-from routers.identity import Identity, require_student, require_teacher
-from routers.sessions import (
+from converters import INT_MAX, INT_MIN, format_datetime, format_optional_datetime
+from games import (
     KNOWN_GAME_NAMES,
     InvalidTimestampError,
     ms_to_datetime,
+    normalize_game_type_for_db,
+    normalize_game_type_from_db,
     normalize_submission_id,
     parse_game_name,
 )
+from models import (
+    RejectedScoreItem,
+    RejectedScoreListResponse,
+    RejectedScoreReport,
+    RejectedScoreReportResponse,
+    ResolveRejectedScoreResponse,
+)
+from deps import Identity, require_student, require_teacher
 
 router = APIRouter(tags=["rejected-scores"])
 
@@ -61,28 +54,8 @@ MAX_LISTED = 200
 REASON_MAX_LENGTH = 255
 GAME_TYPE_MAX_LENGTH = 20
 
-# 誰處理了哪一筆要留得下來：root logger 預設只輸出 WARNING 以上，所以自己帶 handler 與 INFO 等級。
+# 誰處理了哪一筆要留得下來（INFO），輸出由 main.py 統一設定。
 rejection_log = logging.getLogger("rejected_scores")
-rejection_log.setLevel(logging.INFO)
-if not rejection_log.handlers:
-    _handler = logging.StreamHandler(sys.stderr)
-    _handler.setFormatter(logging.Formatter("%(asctime)s %(name)s %(levelname)s %(message)s"))
-    rejection_log.addHandler(_handler)
-
-
-class RejectedScoreReport(BaseModel):
-    """被退回的那筆成績的摘要。欄位都可省略、型別不拘：格式不對的就存 NULL。"""
-
-    model_config = ConfigDict(extra="ignore")
-
-    lessonId: Any = None
-    submissionId: Any = None
-    mode: Any = None
-    currentDay: Any = None
-    stage: Any = None
-    endTime: Any = None
-    status: Any = None
-    reason: Any = None
 
 
 _INT_TEXT = re.compile(r"-?[0-9]+")
@@ -172,9 +145,7 @@ def report_rejected_score(
         if exc.args and exc.args[0] == 1452:
             # 學生在請求途中被刪除：token 驗過了，正常走不到。
             raise HTTPException(status_code=400, detail="找不到這位學生") from exc
-        raise db_error(exc) from exc
-    except Exception as exc:
-        raise db_error(exc) from exc
+        raise
     rejection_log.info(
         "收到被退回的成績回報：school=%s grade=%s caseId=%s submissionId=%s",
         school, grade, case_id, submission_id,
@@ -185,10 +156,7 @@ def report_rejected_score(
 @router.get("/api/me/rejected-scores", response_model=RejectedScoreListResponse)
 def list_rejected_scores(identity: Identity = Depends(require_teacher)) -> RejectedScoreListResponse:
     """登入老師所屬場域還沒處理的被退回成績。場域只取自 token。"""
-    try:
-        rows, total = queries.fetch_open_rejected_scores(identity.school, MAX_LISTED)
-    except Exception as exc:
-        raise db_error(exc) from exc
+    rows, total = queries.fetch_open_rejected_scores(identity.school, MAX_LISTED)
     return RejectedScoreListResponse(
         school=identity.school,
         total=total,
@@ -217,13 +185,10 @@ def resolve_rejected_score(
     rejection_id: int, identity: Identity = Depends(require_teacher)
 ) -> ResolveRejectedScoreResponse:
     """老師處理完（例如已在那台電腦下載 JSON、補登或確認不必補）後標記，從清單拿掉。"""
-    try:
-        resolved = writes.resolve_rejected_score(
-            rejection_id, identity.school, identity.teacher_id,
-            datetime.now(timezone.utc).replace(tzinfo=None),
-        )
-    except Exception as exc:
-        raise db_error(exc) from exc
+    resolved = writes.resolve_rejected_score(
+        rejection_id, identity.school, identity.teacher_id,
+        datetime.now(timezone.utc).replace(tzinfo=None),
+    )
     if resolved is None:
         raise HTTPException(status_code=404, detail="查無這筆紀錄")
     if resolved:

@@ -62,5 +62,5 @@ test('兩人選同一個遊戲：導頁期間兩邊都顯示「準備進入遊�
     { text: '準備進入遊戲…', hidden: false, disabled: true },
     { text: '準備進入遊戲…', hidden: false, disabled: true },
   ]);
-  await expect(page).toHaveURL(/EFT_double_tutorial\.html$/);
+  await expect(page).toHaveURL(/EFT\/tutorial\.html$/);
 });

@@ -3,12 +3,11 @@
 療程規則：做一個月、休一個月、做一個月。做的月份每週一、三、五各一次，共 24 次。
 每次玩 5 款遊戲，每款 6 關；可以一口氣玩完，也可以前 3 關、後 3 關分兩段玩。
 
-預設使用 TEST_DB_NAME，名稱須以 _test 結尾，此模式不讀取 DB_NAME。
-使用 --prod 時，改用 DB_NAME 指定的正式資料庫。固定亂數種子使結果可重現。
+只能用在測試庫：寫入 TEST_DB_NAME，名稱不以 _test 結尾就拒絕執行，不讀 DB_NAME，
+也不接受 --prod（#197）。正式庫的名錄用 import_roster.py 匯入。固定亂數種子使結果可重現。
 
-    uv run python seed.py                       # _test 資料庫：清空學生與成績後重灌
+    uv run python seed.py                       # 清空學生與成績後重灌
     uv run python seed.py --scores-only         # 只清成績，替資料庫裡現有的學生重灌
-    uv run python seed.py --prod --scores-only  # 正式庫：保留帳號密碼，只換成績
     uv run python seed.py --preview             # 不連資料庫，只印出每週平均
 """
 
@@ -23,6 +22,9 @@ from datetime import date, datetime, timedelta
 
 from dotenv import load_dotenv
 
+import games
+from cli_db import assert_test_database, select_database
+
 load_dotenv()
 
 # 資料產生參數。修改常數可調整資料量與趨勢。
@@ -30,17 +32,17 @@ load_dotenv()
 SEED = 20261218
 SCHEMA_PATH = pathlib.Path(__file__).parent / "schema.sql"
 
-# 使用 seed_directory.py 的前三個預留場域代碼，支援老師、學生與報告的驗收流程。
-# 老師隸屬這些場域。場域字串變更時，須同步修改兩個腳本。
+# 使用 tests/roster/schools.csv 的前三個場域代碼，支援老師、學生與報告的驗收流程。
+# 老師隸屬這些場域。場域字串變更時，兩邊要一起改。
 SCHOOLS = ["KMU", "NTHU-01", "NTHU-02"]
 STUDENTS = [("G1", "S01"), ("G1", "S02"), ("G1", "S03"),
             ("G2", "S04"), ("G2", "S05"), ("G2", "S06")]
 
-# 每日使用固定順序。game_type 須符合 queries.GAME_RESULT_TABLES 的鍵，TGAME 須使用大寫。
-GAMES = ["DCCS", "DAT", "EFT", "IM", "TGAME"]
+# 每天依 games.GAMES 的順序各玩一次。存的是資料庫的 game_type（TGame 存成 TGAME）。
+GAMES = [game.db_type for game in games.GAMES]
 
 # 模擬學生使用此密碼登入，僅供測試與本機展示。
-# 正式老師的密碼由 seed_directory.py 隨機產生。
+# 真實帳號的密碼由 import_roster.py 隨機產生。
 TEST_STUDENT_PASSWORD = "test1234"
 # hash_password() 每次呼叫皆產生新的隨機 salt。若在 generate() 中計算，
 # 相同 SEED 的兩次 generate() 結果將不同，造成 test_seed.py 的
@@ -51,19 +53,10 @@ TEST_STUDENT_PASSWORD_HASH = (
     "0aa3fbae00fe840815feecee3ec4a5a7ba703e8a62feb369a6edc08042b780e9"
 )
 
-GAME_TABLE = {
-    "DCCS": "dccs_result",
-    "DAT": "dat_result",
-    "EFT": "eft_result",
-    "IM": "im_result",
-    "TGAME": "tgame_result",
-}
+GAME_TABLE = games.GAME_RESULT_TABLES
 
 # 先刪除子表，再刪除父表，避免違反外鍵約束。
-SCORE_TABLES_CHILD_FIRST = (
-    "dat_result", "dccs_result", "eft_result", "im_result", "tgame_result",
-    "assessment_result",
-)
+SCORE_TABLES_CHILD_FIRST = (*GAME_TABLE.values(), "assessment_result")
 TABLES_CHILD_FIRST = SCORE_TABLES_CHILD_FIRST + ("student",)
 
 # 施測日曆：兩個週期各四週，週一、三、五施測，中間休息四週。第二個週期在 2026-12-18 結束。
@@ -94,8 +87,8 @@ GAME_PROFILE = {
 # 後面的關卡比較難。
 LEVEL_DRIFT = (0.04, 0.02, 0.0, 0.0, -0.02, -0.04)
 
-# 這四款遊戲支援雙人模式。雙人場取代當次該款的單人場，一次仍是五款、約 30 分鐘。
-DOUBLE_GAMES = {"DCCS", "DAT", "EFT", "TGAME"}
+# 有雙人模式的遊戲（指令出擊以外的四款）。雙人場取代當次該款的單人場，一次仍是五款、約 30 分鐘。
+DOUBLE_GAMES = {game.db_type for game in games.GAMES if game.double_capable}
 DOUBLE_RATE = 0.25
 DOUBLE_BONUS = 0.04  # 兩人合作的正確率略高。
 
@@ -215,7 +208,7 @@ def play_levels(rng: random.Random, profile: dict, game: str, current_day: int,
     mean = expected_accuracy(profile, game, current_day, mode) + day_shift
     total = correct = missed = 0
     level_accuracy: list[str] = []
-    passed: list[bool] = []
+    valves = {f"{rule}{result}Count": 0 for rule in ("frame", "category", "model") for result in ("Correct", "Wrong")}
     for level in levels:
         chance = _clamp(mean + LEVEL_DRIFT[level], 0.05, 0.98)
         questions = rng.randint(*spec["questions"])
@@ -223,10 +216,20 @@ def play_levels(rng: random.Random, profile: dict, game: str, current_day: int,
         if game == "DAT":
             # 動物追擊令有沒瞄準到的題目：不算答對，也不算答錯。
             missed += sum(rng.random() < 0.25 for _ in range(questions - right))
+        if game == "DCCS":
+            # 每題兩道閥：外框閥（frame）與物件閥（第 3、6 關看類別，其他關看型號，見 DCCS_single/levels.json）。
+            # 答錯的題依序算成只錯外框、只錯物件、兩道都錯。不抽亂數，其他遊戲的成績才不會跟著變。
+            object_rule = "category" if level in (2, 5) else "model"
+            wrong_questions = range(questions - right)
+            frame_wrong = sum(index % 3 != 1 for index in wrong_questions)
+            object_wrong = sum(index % 3 != 0 for index in wrong_questions)
+            valves["frameWrongCount"] += frame_wrong
+            valves["frameCorrectCount"] += questions - frame_wrong
+            valves[f"{object_rule}WrongCount"] += object_wrong
+            valves[f"{object_rule}CorrectCount"] += questions - object_wrong
         total += questions
         correct += right
         level_accuracy.append(f"{right / questions:.4f}")
-        passed.append(right == questions)
     wrong = total - correct - missed
 
     speedup = 1 - profile["reaction_gain"] * progress(current_day)
@@ -256,14 +259,10 @@ def play_levels(rng: random.Random, profile: dict, game: str, current_day: int,
         aim = _clamp(0.25 + 0.55 * mean + rng.gauss(0, 0.04), 0.2, 0.95)
         row["aim_ratio"] = aim
         row["focus_ms"] = float(round(aim * duration_ms * 0.93))
-        row["DAT_outOfTarget"] = missed
-    if game == "IM":
-        # 六關依序是拿取、放置、前往各兩次。
-        for index, name in enumerate(("take", "place", "goto")):
-            results = [ok for level, ok in zip(levels, passed) if level % 3 == index]
-            row[f"{name}_played"] = len(results)
-            row[f"{name}_passed"] = sum(results)
-            row[f"{name}_failed"] = len(results) - sum(results)
+    if game == "DCCS":
+        # 真實遊玩也會存的 DCCS 細項（#195）。其他遊戲只有上面的共同欄位，和 POST /api/sessions 寫的一樣。
+        row.update(valves)
+        row["levelsPlayed"] = ",".join(str(level + 1) for level in levels)
     return row
 
 
@@ -380,40 +379,10 @@ def print_preview() -> None:
               f"正確率 {row['accuracy'] * 100:5.1f}%  反應時間 {row['reaction_ms'] / 1000:.2f} 秒{note}")
 
 
-def _assert_test_database(name: str) -> None:
-    # 不用 assert：python -O 會把 assert 拿掉，這道防線就沒了。
-    if not name.endswith("_test"):
-        raise SystemExit(f"拒絕在非測試資料庫上執行:{name}")
-
-
 def _schema_statements() -> list[str]:
     raw = SCHEMA_PATH.read_text(encoding="utf-8")
     lines = [line for line in raw.splitlines() if not line.strip().startswith("--")]
     return [stmt.strip() for stmt in "\n".join(lines).split(";") if stmt.strip()]
-
-
-def _resolve_target() -> str:
-    """回傳資料插入的目標資料庫名稱。
-
-    預設使用 TEST_DB_NAME，且名稱須以 _test 結尾。
-    只有使用 --prod 時，才改用 DB_NAME 指定的正式資料庫。
-    """
-    scores_only = "--scores-only" in sys.argv
-    if "--prod" in sys.argv:
-        name = os.getenv("DB_NAME")
-        if not name:
-            raise SystemExit("未設定 DB_NAME,無法定位正式庫。")
-        if scores_only:
-            print(f"⚠️  --prod --scores-only:即將刪除正式庫 {name} 的全部成績後重灌(學生與老師帳號保留)。")
-        else:
-            print(f"⚠️  --prod:即將『先清空再灌』正式庫 {name}(所有現有資料會被刪除)。")
-        return name
-
-    name = os.getenv("TEST_DB_NAME")
-    if not name:
-        raise SystemExit("未設定 TEST_DB_NAME,拒絕執行(不會去猜正式庫)。")
-    _assert_test_database(name)
-    return name
 
 
 def _insert_details(cursor, detail_rows: dict[str, list]) -> None:
@@ -434,19 +403,15 @@ def main() -> None:
         return
 
     scores_only = "--scores-only" in sys.argv
-    target_db = _resolve_target()
-
-    # 讓 db.get_db_config() 連線至已解析的目標資料庫。
-    os.environ["DB_NAME"] = target_db
+    target_db = select_database(sys.argv[1:], allow_prod=False)
     from auth import student_account
     from db import get_connection
 
     sample_account = None
     with get_connection() as connection:
         with connection.cursor() as cursor:
-            # 未使用 --prod 時，再次確認目標名稱以 _test 結尾。
-            if "--prod" not in sys.argv:
-                _assert_test_database(os.environ["DB_NAME"])
+            # 刪資料前再確認一次目標名稱以 _test 結尾。
+            assert_test_database(os.environ["DB_NAME"])
 
             if scores_only:
                 # 帳號、密碼與 student_id 都不動，只替現有的學生換一批成績。
@@ -466,7 +431,7 @@ def main() -> None:
                     cursor.execute(f"DELETE FROM {table}")
 
                 # student.school 的外鍵指向 school。插入模擬學生前，先以冪等操作補齊場域。
-                # 保留 school 既有資料。seed_directory.py 負責顯示名稱與排序。
+                # 保留 school 既有資料。顯示名稱與排序來自 tests/roster/schools.csv。
                 cursor.executemany(
                     "INSERT INTO school (school, display_name, sort_order) "
                     "VALUES (%s, %s, %s) ON DUPLICATE KEY UPDATE school = school",
@@ -480,7 +445,7 @@ def main() -> None:
 
                 # 模擬學生的 account 在 INSERT 後產生。
                 # 帳號格式為 S001，使用插入時才產生的 student_id（AUTO_INCREMENT）。
-                # 插入後以 UPDATE 補上帳號。seed_directory.py 也使用此流程建立老師的 account。
+                # 插入後以 UPDATE 補上帳號。import_roster.py 也用這個做法。
                 cursor.execute("SELECT grade, case_id, school, student_id FROM student")
                 for row in cursor.fetchall():
                     account = student_account(row["student_id"])

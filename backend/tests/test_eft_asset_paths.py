@@ -1,4 +1,4 @@
-"""EFT_single／EFT_double 引用的本地素材須有完全相同的檔名。不存取資料庫。
+"""EFT/ 的頁面與 shared/eft-assets.js 引用的本地素材須有完全相同的檔名。不存取資料庫。
 
 正式站使用 Linux，檔名區分大小寫。macOS 本機的檔案系統不區分大小寫。
 因此引用 `箭頭00.png`，而檔案為 `箭頭00.PNG` 時，本機可載入，正式站則回傳 404。
@@ -20,7 +20,9 @@ import subprocess
 import pytest
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
-GAME_DIRS = ("EFT_single", "EFT_double")
+GAME_DIR = "EFT"
+# 單人、雙人頁共用 EFT/assets/（#189）。
+PAGES = ("single", "double")
 
 # 取得字串常值或 CSS url() 中的相對路徑。排除包含 ${} 的樣板字串。
 LOCAL_ASSET_LITERAL = re.compile(r"""['"`]((?:assets|fonts)/[^'"`$]+)['"`]""")
@@ -47,18 +49,16 @@ def _tracked_names(repo: pathlib.Path, subdir: str) -> frozenset[str]:
     )
 
 
-def _shared_cases() -> list[tuple[str, str]]:
-    # shared/eft-assets.js 的路徑以載入它的頁面為基準，兩個版本各自解析一次。
-    paths = _referenced_paths(REPO_ROOT / "shared" / "eft-assets.js")
-    return [(game, path) for game in GAME_DIRS for path in paths]
+def _shared_cases() -> list[str]:
+    # shared/eft-assets.js 的路徑以載入它的頁面（EFT/single.html、EFT/double.html）為基準。
+    return _referenced_paths(REPO_ROOT / "shared" / "eft-assets.js")
 
 
-def _own_file_cases() -> list[tuple[str, str]]:
+def _own_file_cases() -> list[str]:
     cases = set()
-    for game in GAME_DIRS:
+    for page in PAGES:
         for suffix in (".js", ".css", ".html"):
-            source = REPO_ROOT / game / f"{game}{suffix}"
-            cases.update((game, path) for path in _referenced_paths(source))
+            cases.update(_referenced_paths(REPO_ROOT / GAME_DIR / f"{page}{suffix}"))
     return sorted(cases)
 
 
@@ -70,14 +70,14 @@ def test_shared_eft_assets_declares_the_expected_files():
     assert len(paths) == 7
 
 
-@pytest.mark.parametrize(("game", "path"), _shared_cases())
-def test_shared_eft_asset_is_tracked_with_exact_name(game: str, path: str):
-    assert path in _tracked_names(REPO_ROOT, game), f"{game}/{path}"
+@pytest.mark.parametrize("path", _shared_cases())
+def test_shared_eft_asset_is_tracked_with_exact_name(path: str):
+    assert path in _tracked_names(REPO_ROOT, GAME_DIR), f"{GAME_DIR}/{path}"
 
 
-@pytest.mark.parametrize(("game", "path"), _own_file_cases())
-def test_game_page_asset_is_tracked_with_exact_name(game: str, path: str):
-    assert path in _tracked_names(REPO_ROOT, game), f"{game}/{path}"
+@pytest.mark.parametrize("path", _own_file_cases())
+def test_game_page_asset_is_tracked_with_exact_name(path: str):
+    assert path in _tracked_names(REPO_ROOT, GAME_DIR), f"{GAME_DIR}/{path}"
 
 
 def test_tracked_names_reports_the_index_name_not_the_worktree_name(tmp_path: pathlib.Path):

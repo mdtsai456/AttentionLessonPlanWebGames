@@ -248,7 +248,7 @@ async function init() {
   document.getElementById("leave-btn").addEventListener("click", leaveGame);
   const imagesReady = preloadImages();
   renderBackpack();
-  const startStageReady = window.WebGameSecondHalf.startStage("InstructionGame", { mode: "single", slots: [1] });
+  const startStageReady = window.WebGameSecondHalf.startStage("IM", { mode: "single", slots: [1] });
   try {
     await imagesReady;
   } catch (error) {
@@ -1247,21 +1247,7 @@ function wait(ms) {
 
 /** 送出到第 data.stage 關為止的成績（經 WebGameOutbox，送失敗會留在這台電腦之後補送）。送成功或沒有登入學生（不送）時回傳 true。 */
 async function submitResult(data) {
-  const grade = sessionStorage.getItem("grade") || sessionStorage.getItem("student1_grade");
-  const caseId = sessionStorage.getItem("caseId") || sessionStorage.getItem("student1_case");
-  const school = sessionStorage.getItem("school") || sessionStorage.getItem("student1_school");
-  // 未取得登入學生資料時，不送出成績，避免將未登入的成績寫入正式資料庫。
-  if (!grade || !caseId || !school) {
-    console.warn("找不到登入學生資料，成績不送出");
-    return true;
-  }
-  const currentDay = parseInt(
-    sessionStorage.getItem("currentDay")
-      || sessionStorage.getItem("student1_day")
-      || sessionStorage.getItem("current_day")
-      || "1",
-    10
-  );
+  const { grade, caseId, school, currentDay } = window.WebGameAuth.players()[0];
 
   const payload = {
     lessonId: "1140908_IM",
