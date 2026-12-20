@@ -2,7 +2,6 @@
 // 以前先存檔再跳瀏覽器的離開詢問，取消後打完全場會多一筆檢查點。
 // 成績 POST 一律由測試攔截，不會打到真的後端。
 
-import { test, expect } from '@playwright/test';
 import {
   FULL_SESSION_STAGE,
   LEVEL_TIMEOUT,
@@ -22,6 +21,8 @@ import {
   trackStates,
   unloadGuardActive,
   watchTracks,
+  expect,
+  test,
 } from './helpers.mjs';
 
 async function continueAfterBreak(page) {

@@ -2,10 +2,10 @@
 // 身分要和假後端（server.mjs 的 FIXTURES）一致：student-token 是 G9_S99，student2-token 是 G8_S88（PLAYER1、PLAYER2）。
 import { ticketMatches } from './ticket.mjs';
 
-// 兩位測試學生：假後端（server.mjs 的 FIXTURES）依 token 回的學生編號、個案編號，以及登入的課次。
+// 兩位測試學生：假後端（server.mjs 的 FIXTURES）依 token 回的學生編號、年級、個案編號、場域，以及登入的課次。
 // 第 2 位的課次是 1，和第 1 位不同，測得出各自用自己的課次。
-export const PLAYER1 = { token: 'student-token', key: 'G9_S99', caseId: 'S99', day: 3 };
-export const PLAYER2 = { token: 'student2-token', key: 'G8_S88', caseId: 'S88', day: 1 };
+export const PLAYER1 = { token: 'student-token', key: 'G9_S99', grade: 'G9', caseId: 'S99', school: 'TEST', day: 3 };
+export const PLAYER2 = { token: 'student2-token', key: 'G8_S88', grade: 'G8', caseId: 'S88', school: 'TEST', day: 1 };
 
 // 登入身分同 Home/app.js 的 storeStudentSession：只有 token、帳號、第幾天（#186）。
 // 年級、個案編號、場域與學生編號由 /auth/me 依 token 回應。
@@ -152,15 +152,17 @@ export function firstHalfRecord(gameType, { mode = 'single', day = 3, stats = {}
 
 /**
  * 模擬 GET /api/students/{key}/report：recordsByKey[studentKey] 是該生的 records，沒列到的學生回空陣列。
- * onRequest({ key, authorization }) 在每次查詢時呼叫，用來記下查了誰、帶哪個 token。
+ * onRequest({ key, authorization, url }) 在每次查詢時呼叫，用來記下查了誰、帶哪個 token；回傳 promise 時等它
+ * resolve 才回應（模擬後端很慢）。
  * target 是 page 或 browser context；要在頁面查報表前呼叫，也要在用 route.continue() 的攔截之後呼叫
  * （Playwright 後註冊的 route 先處理，continue 不會再交給先註冊的 route）。
  */
 export async function mockReport(target, recordsByKey = {}, onRequest = () => {}) {
-  await target.route('**/api/students/*/report*', (route) => {
+  await target.route('**/api/students/*/report*', async (route) => {
     const request = route.request();
-    const key = decodeURIComponent(new URL(request.url()).pathname.split('/')[3]);
-    onRequest({ key, authorization: request.headers().authorization });
+    const url = new URL(request.url());
+    const key = decodeURIComponent(url.pathname.split('/')[3]);
+    await onRequest({ key, authorization: request.headers().authorization, url });
     return route.fulfill({
       status: 200,
       contentType: 'application/json',

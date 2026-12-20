@@ -2,8 +2,7 @@
 // 同一個檔案用兩種網址 import（例如一邊帶 ?v=、一邊不帶），瀏覽器會當成兩個模組各執行一次，
 // 模組裡的狀態也變成兩份：雙人頁以前就把 ui/overlays.js 載成兩份。
 
-import { test, expect } from '@playwright/test';
-import { QUERY, setup } from './helpers.mjs';
+import { QUERY, setup, expect, test } from './helpers.mjs';
 
 const PAGES = [
   { mode: 'single', path: '/DCCS/single.html', ready: '.dccs-level-continue:not([data-break])' },

@@ -1,10 +1,9 @@
 // 第 3 關後中場休息畫面的 E2E 測試，涵蓋單人與雙人模式。
 //
-// 執行：cd DCCS/tests && npm install && npx playwright test
+// 執行（根目錄）：npx playwright test --project=dccs break-prompt
 // 預設使用 ?sessionSeconds=60，將每關縮短為 10 秒。DCCS_FULL_LENGTH=1 時，每關使用正式長度 60 秒。
 // 測試攔截所有成績 POST 請求，不連線至正式後端。
 
-import { test, expect } from '@playwright/test';
 import {
   FULL_SESSION_LEVELS,
   FULL_SESSION_STAGE,
@@ -17,6 +16,8 @@ import {
   stat,
   TRACK_MODULE_URL,
   unloadGuardActive,
+  expect,
+  test,
 } from './helpers.mjs';
 // 觀察既有的 Track 實例，保留題目、計時與判定。透過鍵盤事件作答。
 async function observeTracks(page, mode) {
@@ -135,7 +136,7 @@ test.describe('雙人版 第 3 關後中場休息', () => {
     const midway = posts.filter((p) => stat(p, 'stage') === 3);
     const finals = posts.filter((p) => stat(p, 'stage') === FULL_SESSION_STAGE);
     expect(midway).toHaveLength(2);
-    expect(finals.map((p) => p.data.caseId).sort()).toEqual(['T01', 'T02']);
+    expect(finals.map((p) => p.data.caseId).sort()).toEqual(['S88', 'S99']);
     for (const payload of finals) {
       expect(payload.data.mode).toBe('double');
       expect(stat(payload, 'levelsPlayed')).toBe(FULL_SESSION_LEVELS);
@@ -175,7 +176,7 @@ test.describe('雙人版 第 3 關後中場休息', () => {
 
     expect(dialogs).toEqual([]);
     expect(posts).toHaveLength(2);
-    expect(posts.map((p) => p.data.caseId).sort()).toEqual(['T01', 'T02']);
+    expect(posts.map((p) => p.data.caseId).sort()).toEqual(['S88', 'S99']);
     for (const payload of posts) {
       expect(payload.data.mode).toBe('double');
       expect(stat(payload, 'stage')).toBe(3);
@@ -210,7 +211,7 @@ test.describe('雙人版 第 3 關後中場休息', () => {
     const pending = await page.evaluate(() => Object.keys(localStorage)
       .filter((key) => key.startsWith('dccs_pending_'))
       .map((key) => JSON.parse(localStorage.getItem(key))));
-    expect(pending.map((p) => p.data.caseId).sort()).toEqual(['T01', 'T02']);
+    expect(pending.map((p) => p.data.caseId).sort()).toEqual(['S88', 'S99']);
     expect(pending.every((p) => p.data.mode === 'double' && stat(p, 'stage') === 3)).toBe(true);
     expect(pageErrors).toEqual([]);
   });

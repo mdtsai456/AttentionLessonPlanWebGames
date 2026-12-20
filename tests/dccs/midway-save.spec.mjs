@@ -1,9 +1,8 @@
 // 到中場就先送第 3 關成績：之後直接關掉頁面，前三關也已經在後端。
 // 同一局的第 3 關與全場成績共用 submissionId，後端用較高關卡更新同一列。
 //
-// 執行：cd DCCS/tests && npx playwright test midway-save
+// 執行（根目錄）：npx playwright test --project=dccs midway-save
 
-import { test, expect } from '@playwright/test';
 import {
   LEVEL_SECONDS,
   LEVEL_TIMEOUT,
@@ -15,6 +14,8 @@ import {
   setup,
   stat,
   unloadGuardActive,
+  expect,
+  test,
 } from './helpers.mjs';
 
 const V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -115,7 +116,7 @@ test.describe('雙人版 中場先送第 3 關', () => {
     await reachBreak(page, 'double');
 
     await expect.poll(() => posts.length).toBe(2);
-    expect(posts.map((p) => p.data.caseId).sort()).toEqual(['T01', 'T02']);
+    expect(posts.map((p) => p.data.caseId).sort()).toEqual(['S88', 'S99']);
     for (const payload of posts) {
       expect(stat(payload, 'stage')).toBe(3);
       expect(payload.data.mode).toBe('double');
@@ -131,7 +132,7 @@ test.describe('雙人版 中場先送第 3 關', () => {
     const { posts, pageErrors, releaseSubmit } = await setup(page, 'double', { hold: true });
     await reachBreak(page, 'double');
     await expect.poll(() => posts.length).toBe(2);
-    expect((await pendingResults(page)).map((p) => p.data.caseId).sort()).toEqual(['T01', 'T02']);
+    expect((await pendingResults(page)).map((p) => p.data.caseId).sort()).toEqual(['S88', 'S99']);
     expect(await unloadGuardActive(page)).toBe(true);
 
     releaseSubmit();

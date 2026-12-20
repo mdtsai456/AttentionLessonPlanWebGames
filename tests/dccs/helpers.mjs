@@ -1,17 +1,34 @@
-// DCCS 瀏覽器測試共用的登入設定、成績攔截與關卡推進工具。
+// 賽道攔截瀏覽器測試共用的登入設定、成績攔截與關卡推進工具。
+// 登入、拿成績票、送成績都由共用假後端（tests/support/server.mjs）回應；學生是共用的 PLAYER1、PLAYER2。
 
-import { expect } from '@playwright/test';
+import { test as base, expect } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
+import { DOUBLE, STUDENT, checkTicket, leaveDialog, storeSession } from '../support/helpers.mjs';
+
+export { expect, leaveDialog };
+
+// 每個測試送出的成績有沒有帶本人這一局的票（setup() 記下沒帶的）。
+const badTicketsByPage = new WeakMap();
+
+/** 同 @playwright/test 的 test，另外在測試結束時檢查 setup() 攔到的成績都帶本人這一局的票。 */
+export const test = base.extend({
+  page: async ({ page }, use) => {
+    const badTickets = [];
+    badTicketsByPage.set(page, badTickets);
+    await use(page);
+    expect(badTickets, '送出的成績要帶本人這一局的票').toEqual([]);
+  },
+});
 
 export const FULL_LENGTH = process.env.DCCS_FULL_LENGTH === '1';
 export const LEVEL_SECONDS = FULL_LENGTH ? 60 : 10;
 export const QUERY = FULL_LENGTH ? '' : '?sessionSeconds=60';
-// 成績送到同源的 /api/sessions，由 setup() 的 route 回應（和登入驗證、拿票一樣）。
+// 成績送到同源的 /api/sessions，經過 setup() 的 route 再交給共用假後端。
 export const SUBMIT_PATH = '/api/sessions';
 
 /**
  * 這個成績請求是不是賽道攔截的頁面送的（看 Referer）。回到選遊戲頁後，shared/score-outbox.js
- * 會補送這台電腦的暫存，那些不是遊戲送的，setup() 交給下面沒攔截的 /api（不收 POST，回 501），不算進 posts。
+ * 會補送這台電腦的暫存，那些不是遊戲送的，不算進 setup() 的 posts。
  */
 export async function sentFromGamePage(request) {
   const referer = await request.headerValue('referer');
@@ -22,88 +39,41 @@ export const screenshotPath = (name) => fileURLToPath(new URL(`../../.context/${
 // 一關的時間加上等待題目離場的餘裕。機器忙時影格變慢，遊戲時間會落後實際時間，所以抓寬一點。
 export const LEVEL_TIMEOUT = (LEVEL_SECONDS * 2 + 30) * 1000;
 
-// 假的登入 token 與後端 /auth/me 回傳的學生身分。
-const STUDENTS = {
-  'token-1': { caseId: 'T01' },
-  'token-2': { caseId: 'T02' },
-};
-
 /**
- * 寫入大廳登入資料，並攔截登入驗證、拿票與送成績。
+ * 寫入大廳登入資料（共用的 STUDENT／DOUBLE），記下拿票的請求，並攔截送成績。
+ * submitOptions 模擬後端的狀況，遊戲頁送的與回選遊戲頁後 score-outbox 補送的成績都一樣；
+ * 沒有指定時交給共用假後端，它驗票後回 201。
  * @param {import('@playwright/test').Page} page
  * @param {'single' | 'double'} mode
  * @param {{delayMs?: number, fail?: boolean, hang?: boolean, hold?: boolean}} [submitOptions]
- *   hold：成績請求先不回應，等測試呼叫回傳的 releaseSubmit() 才回 200。要在「送出中」檢查畫面時用這個，
+ *   hold：成績請求先不回應，等測試呼叫回傳的 releaseSubmit() 才送出。要在「送出中」檢查畫面時用這個，
  *   不要用 delayMs：機器慢時檢查還沒做完，成績就送完、頁面已經導走了（#141）。
  */
 export async function setup(page, mode, submitOptions = {}) {
+  // 遊戲頁送的成績本文（不含 score-outbox 補送的）。
   const posts = [];
-  // 開局拿成績票（#147）的每一次請求：{ token, gameId, submissionId }。
+  // 開局拿成績票（#147）的每一次請求：{ token, gameId, submissionId }。票由共用假後端發。
   const tickets = [];
   const pageErrors = [];
+  const badTickets = badTicketsByPage.get(page);
+  if (!badTickets) throw new Error('要用 helpers.mjs 的 test，才會在測試結束時檢查成績票');
   page.on('pageerror', (error) => pageErrors.push(error.message));
-
-  await page.addInitScript((mode) => {
-    // Home 登入時存的身分（shared/login-share.js）；學生的年級、代號、學校由下面的 /auth/me 回應。
-    const logins = [{ token: 'token-1', account: 'T0001', currentDay: 1 }];
-    if (mode === 'double') logins.push({ token: 'token-2', account: 'T0002', currentDay: 1 });
-    window.sessionStorage.setItem('webgame_identity', JSON.stringify({ role: 'student', mode, logins }));
-  }, mode);
-
-  // 沒攔截的 /api 照 python -m http.server 回應：GET、HEAD 回 404，其他方法回 501。
-  // 根目錄的設定改用共用假後端（tests/support/server.mjs），它會回應 /api；回選遊戲頁時 score-outbox 補送暫存的成績，
-  // 會被它當成退回而移出暫存（4xx 是永久退回，501 不是）。#190 第二階段改用共用假後端的帳號與驗票，到時拿掉這段。
-  // 要先註冊：Playwright 後註冊的 route 先處理，下面幾個才蓋得過它。
-  await page.route('**/api/**', (route) => {
-    const method = route.request().method();
-    return route.fulfill({ status: method === 'GET' || method === 'HEAD' ? 404 : 501, body: '' });
-  });
-
-  await page.route('**/api/auth/me', async (route) => {
-    const token = (route.request().headers().authorization || '').replace(/^Bearer /, '');
-    const student = STUDENTS[token];
-    if (!student) {
-      await route.fulfill({ status: 401, contentType: 'application/json', body: '{}' });
-      return;
-    }
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        role: 'student',
-        grade: 'G1',
-        caseId: student.caseId,
-        school: 'TEST',
-        studentKey: `G1_${student.caseId}`,
-        expiresAt: new Date(Date.now() + 3600e3).toISOString(),
-        expiresIn: 3600,
-      }),
-    });
-  });
-
-  // 拿成績票：票寫明是哪個 token、哪一局拿的，測試才能確認送出的成績帶的是本人這一局的票。
-  await page.route('**/api/sessions/ticket', async (route) => {
-    const token = (route.request().headers().authorization || '').replace(/^Bearer /, '');
-    const { gameId, submissionId } = route.request().postDataJSON();
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname !== '/api/sessions/ticket') return;
+    const token = (request.headers().authorization || '').replace(/^Bearer /, '');
+    const { gameId, submissionId } = request.postDataJSON();
     tickets.push({ token, gameId, submissionId });
-    if (!STUDENTS[token]) {
-      await route.fulfill({ status: 401, contentType: 'application/json', body: '{}' });
-      return;
-    }
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ ticket: `test-ticket|${token}|${submissionId}` }),
-    });
   });
+
+  await storeSession(page, mode === 'double' ? DOUBLE : STUDENT);
 
   let releaseSubmit = () => {};
   const held = submitOptions.hold ? new Promise((resolve) => { releaseSubmit = resolve; }) : null;
 
   await page.route(`**${SUBMIT_PATH}`, async (route) => {
-    // fallback 才會交給先註冊的 /api 攔截（回 501）；continue 會直接送到共用假後端，它驗票後回 4xx，補送被當成退回。
-    if (!(await sentFromGamePage(route.request()))) return route.fallback();
-    posts.push(route.request().postDataJSON());
+    const body = route.request().postDataJSON();
+    if (await sentFromGamePage(route.request())) posts.push(body);
+    checkTicket(body, badTickets);
     if (submitOptions.hang) return;
     if (held) await held;
     if (submitOptions.delayMs) {
@@ -113,7 +83,7 @@ export async function setup(page, mode, submitOptions = {}) {
       await route.abort();
       return;
     }
-    await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+    await route.continue();
   });
 
   return { posts, pageErrors, releaseSubmit, tickets };
@@ -200,11 +170,6 @@ export async function drive(page, mode, stopWhen, timeoutMs) {
 export async function reachBreak(page, mode) {
   await page.goto(`${mode === 'double' ? '/DCCS/double.html' : '/DCCS/single.html'}${QUERY}`);
   await drive(page, mode, 'break', 3 * LEVEL_TIMEOUT + 15_000);
-}
-
-/** 頁面內的離開確認框（shared/leave-confirm.js）。 */
-export function leaveDialog(page) {
-  return page.getByRole('dialog', { name: '確定要離開嗎？' });
 }
 
 /** 確認框裡的按鈕：'stay' 是「繼續遊戲」，'leave' 是「離開」。 */

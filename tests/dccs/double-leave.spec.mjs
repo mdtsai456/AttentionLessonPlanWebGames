@@ -1,7 +1,6 @@
 // 雙人版「離開」按鈕：先在頁面內確認，確定後才送出檢查點並回大廳（第 41 項）。
 // 也驗兩側面板的個案編號。成績 POST 一律由測試攔截，不會打到真的後端。
 
-import { test, expect } from '@playwright/test';
 import {
   FULL_SESSION_STAGE,
   LEVEL_SECONDS,
@@ -19,9 +18,11 @@ import {
   trackStates,
   unloadGuardActive,
   watchTracks,
+  expect,
+  test,
 } from './helpers.mjs';
 
-/** 每位玩家各送了哪些 stage，例如 { T01: [3, 6], T02: [3, 6] }。 */
+/** 每位玩家各送了哪些 stage，例如 { S99: [3, 6], S88: [3, 6] }。 */
 function stagesByCase(posts) {
   const result = {};
   for (const payload of posts) {
@@ -70,8 +71,8 @@ test.describe('雙人版 離開：先確認，確定後才存檔', () => {
     await page.waitForURL(/\/Select\/index\.html/);
 
     expect(stagesByCase(posts)).toEqual({
-      T01: [3, FULL_SESSION_STAGE],
-      T02: [3, FULL_SESSION_STAGE],
+      S99: [3, FULL_SESSION_STAGE],
+      S88: [3, FULL_SESSION_STAGE],
     });
     expect(new Set(posts.map((payload) => payload.data.pairId)).size).toBe(1);
     expect(dialogs).toEqual([]);
@@ -105,7 +106,7 @@ test.describe('雙人版 離開：先確認，確定後才存檔', () => {
     releaseSubmit();
     await page.waitForURL(/\/Select\/index\.html/);
 
-    expect(stagesByCase(posts)).toEqual({ T01: [3], T02: [3] });
+    expect(stagesByCase(posts)).toEqual({ S99: [3], S88: [3] });
     expect(new Set(posts.map((payload) => payload.data.pairId)).size).toBe(1);
     expect(dialogs).toEqual([]);
     expect(pageErrors).toEqual([]);
@@ -164,8 +165,8 @@ test.describe('雙人版 離開：先確認，確定後才存檔', () => {
     await page.waitForURL(/\/Select\/index\.html/);
 
     expect(stagesByCase(posts)).toEqual({
-      T01: [3, FULL_SESSION_STAGE],
-      T02: [3, FULL_SESSION_STAGE],
+      S99: [3, FULL_SESSION_STAGE],
+      S88: [3, FULL_SESSION_STAGE],
     });
     for (const payload of posts.slice(2)) {
       expect(Math.abs(payload.data.endTime - payload.data.startTime - stat(payload, 'duration')))
@@ -188,8 +189,8 @@ test('雙人版遊戲開始後，兩側面板各自顯示該玩家的個案編�
   const player2 = page.locator('#player2-case');
   await expect(player1).toBeVisible();
   await expect(player2).toBeVisible();
-  await expect(player1).toHaveText('玩家 1：T01');
-  await expect(player2).toHaveText('玩家 2：T02');
+  await expect(player1).toHaveText('玩家 1：S99');
+  await expect(player2).toHaveText('玩家 2：S88');
 
   // 編號要落在各自那一側的面板裡。
   const inside = async (label, panel) => {

@@ -2,8 +2,7 @@
 // 以前任何一張圖卡住，畫面就永遠停在「載入中」，沒有進度、錯誤訊息或重試按鈕。
 // 圖片請求由 page.route 攔截，決定要正常回應、失敗還是永遠不回應。
 
-import { test, expect } from '@playwright/test';
-import { QUERY, setup } from './helpers.mjs';
+import { QUERY, setup, expect, test } from './helpers.mjs';
 
 // image：攔截的圖。兩種模式都用 Single.png：單人畫成背景，雙人照樣預載（雙人頁的背景是 css 的同一張）。
 // ready：載入完成後出現的畫面。單人是關卡提示的「繼續」，雙人是兩人共用的第 1 關提示。

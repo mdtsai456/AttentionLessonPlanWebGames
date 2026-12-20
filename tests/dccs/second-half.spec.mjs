@@ -1,8 +1,8 @@
 // 同一個課次已完成前半（後端有這個課次的 stage 3）：下次進遊戲從第 4 關開始，涵蓋單人與雙人。
-// 學生報表（/api/students/{key}/report）由測試模擬；成績 POST 一律攔截，不會打到真的後端。
+// 學生報表（/api/students/{key}/report）由測試模擬；成績經 setup() 的攔截交給共用假後端。
 // 預設使用 ?sessionSeconds=60（每關 10 秒），後半那一局約 30 秒遊戲時間。
 
-import { test, expect } from '@playwright/test';
+import { PLAYER1, PLAYER2, mockReport } from '../support/helpers.mjs';
 import {
   LEVEL_SECONDS,
   LEVEL_TIMEOUT,
@@ -16,19 +16,19 @@ import {
   stat,
   trackStates,
   watchTracks,
+  expect,
+  test,
 } from './helpers.mjs';
 
-// helpers.mjs 的假登入：課次 1、學生 key 與 token 一一對應。
-const STUDENT_KEYS = { 1: 'G1_T01', 2: 'G1_T02' };
-const TOKENS = { G1_T01: 'token-1', G1_T02: 'token-2' };
+// 第幾位玩家是共用的哪位學生。登入的課次不同：PLAYER1 是 3，PLAYER2 是 1。
+const PLAYERS = { 1: PLAYER1, 2: PLAYER2 };
 const FIRST_HALF_SUBMISSION_ID = 'first-half-submission';
 
-/** 課次 1 只完成前半的 stage 3 紀錄。 */
+/** 只完成前半的 stage 3 紀錄。沒給 currentDay 時，mockReports 填那位玩家登入的課次。 */
 function firstHalf(mode, overrides = {}) {
   return {
     gameType: 'DCCS',
     mode,
-    currentDay: 1,
     submissionId: FIRST_HALF_SUBMISSION_ID,
     ...overrides,
     stats: { stage: 3, ...(overrides.stats || {}) },
@@ -36,35 +36,18 @@ function firstHalf(mode, overrides = {}) {
 }
 
 /**
- * 設定 student{n}_key 並模擬報表。recordsBySlot 是 { slot: records }。
- * 只回該生自己的報表（token 不對就 403），回傳收到的報表請求。
- * 傳 gate（promise）時，報表等它 resolve 才回應，用來模擬後端很慢。
- * 要在 setup() 之後呼叫，sessionStorage 才會在它的設定之後補上 key。
+ * 模擬兩位玩家的報表（共用的 mockReport）。recordsBySlot 是 { 第幾位: records }，回傳收到的報表請求
+ * { key, token, school }。傳 gate（promise）時，報表等它 resolve 才回應，用來模擬後端很慢。
  */
-async function mockReport(page, recordsBySlot, { gate } = {}) {
+async function mockReports(page, recordsBySlot, { gate } = {}) {
   const requests = [];
-  await page.addInitScript((keys) => {
-    for (const [slot, key] of Object.entries(keys)) {
-      window.sessionStorage.setItem(`student${slot}_key`, key);
-    }
-  }, Object.fromEntries(Object.keys(recordsBySlot).map((slot) => [slot, STUDENT_KEYS[slot]])));
-
-  await page.route('**/api/students/*/report*', async (route) => {
-    const url = new URL(route.request().url());
-    const key = decodeURIComponent(url.pathname.split('/').at(-2));
-    const token = (route.request().headers().authorization || '').replace(/^Bearer /, '');
-    requests.push({ key, token, school: url.searchParams.get('school') });
+  const recordsByKey = Object.fromEntries(Object.entries(recordsBySlot).map(([slot, records]) => [
+    PLAYERS[slot].key,
+    records.map((record) => ({ ...record, currentDay: record.currentDay ?? PLAYERS[slot].day })),
+  ]));
+  await mockReport(page, recordsByKey, async ({ key, authorization, url }) => {
+    requests.push({ key, token: (authorization || '').replace(/^Bearer /, ''), school: url.searchParams.get('school') });
     if (gate) await gate;
-    const slot = Object.keys(STUDENT_KEYS).find((n) => STUDENT_KEYS[n] === key);
-    if (!slot || TOKENS[key] !== token || !recordsBySlot[slot]) {
-      await route.fulfill({ status: 403, contentType: 'application/json', body: '{}' });
-      return;
-    }
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ students: [], sessions: [], records: recordsBySlot[slot] }),
-    });
   });
   return requests;
 }
@@ -99,12 +82,12 @@ function expectSecondHalfPayload(payload) {
 test.describe('單人版 同一個課次已完成前半：從第 4 關開始', () => {
   test('一進場就是第 4 關、沒有中場；打完只送一筆 stage 6，只含第 4～6 關', async ({ page }) => {
     const { posts, pageErrors } = await setup(page, 'single');
-    const reports = await mockReport(page, { 1: [firstHalf('single')] });
+    const reports = await mockReports(page, { 1: [firstHalf('single')] });
     await page.goto(`/DCCS/single.html${QUERY}`);
 
     await expect(singleLevelMessage(page)).toHaveText('準備開始第 4 關！', { timeout: 30_000 });
     // 選遊戲頁之後也會讀報表，所以在這裡就先核對。
-    expect(reports).toEqual([{ key: 'G1_T01', token: 'token-1', school: 'TEST' }]);
+    expect(reports).toEqual([{ key: PLAYER1.key, token: PLAYER1.token, school: PLAYER1.school }]);
     await page.locator('.dccs-level-continue:not([data-break])').click();
     await watchTracks(page, 'single');
     // 賽道時間從第 3 關結束接著算，進度條從一半開始。
@@ -125,7 +108,7 @@ test.describe('單人版 同一個課次已完成前半：從第 4 關開始', (
 
   test('第 4 關離開：什麼都不送，直接回大廳', async ({ page }) => {
     const { posts, pageErrors } = await setup(page, 'single');
-    await mockReport(page, { 1: [firstHalf('single')] });
+    await mockReports(page, { 1: [firstHalf('single')] });
     await page.goto(`/DCCS/single.html${QUERY}`);
     await expect(singleLevelMessage(page)).toHaveText('準備開始第 4 關！', { timeout: 30_000 });
     await page.locator('.dccs-level-continue:not([data-break])').click();
@@ -144,7 +127,7 @@ test.describe('單人版 同一個課次已完成前半：從第 4 關開始', (
 
   test('第 5 關離開：不送 stage 3（前半那一列已在後端），什麼都不送', async ({ page }) => {
     const { posts, pageErrors } = await setup(page, 'single');
-    await mockReport(page, { 1: [firstHalf('single')] });
+    await mockReports(page, { 1: [firstHalf('single')] });
     await page.goto(`/DCCS/single.html${QUERY}`);
     await drive(page, 'single', 'level4-clear', 2 * LEVEL_TIMEOUT);
     await page.locator('.shared-stage-clear-btn').click();
@@ -164,7 +147,7 @@ test.describe('單人版 同一個課次已完成前半：從第 4 關開始', (
 
   test('打完第 6 關、成績送出中確定離開：等送完才回大廳，只有一筆 stage 6', async ({ page }) => {
     const { posts, pageErrors } = await setup(page, 'single', { delayMs: 3000 });
-    await mockReport(page, { 1: [firstHalf('single')] });
+    await mockReports(page, { 1: [firstHalf('single')] });
     await page.goto(`/DCCS/single.html${QUERY}`);
     await drive(page, 'single', 'result', 4 * LEVEL_TIMEOUT);
     await expect.poll(() => posts.length).toBe(1);
@@ -189,7 +172,7 @@ test.describe('單人版 同一個課次已完成前半：從第 4 關開始', (
     const { posts, pageErrors } = await setup(page, 'single');
     let release;
     const gate = new Promise((resolve) => { release = resolve; });
-    const reports = await mockReport(page, { 1: [firstHalf('single')] }, { gate });
+    const reports = await mockReports(page, { 1: [firstHalf('single')] }, { gate });
     await page.goto(`/DCCS/single.html${QUERY}`);
     await expect.poll(() => reports.length).toBe(1);
     await expect(page.locator('.dccs-loading-detail:visible')).toHaveCount(1);
@@ -208,7 +191,7 @@ test.describe('單人版 同一個課次已完成前半：從第 4 關開始', (
 
   test('報表晚 2 秒才回來：等到結果才出關卡提示，照樣從第 4 關開始', async ({ page }) => {
     const { pageErrors } = await setup(page, 'single');
-    await mockReport(page, { 1: [firstHalf('single')] }, {
+    await mockReports(page, { 1: [firstHalf('single')] }, {
       gate: new Promise((resolve) => setTimeout(resolve, 2000)),
     });
     await page.goto(`/DCCS/single.html${QUERY}`);
@@ -225,7 +208,7 @@ test.describe('單人版 同一個課次已完成前半：從第 4 關開始', (
   ]) {
     test(`${name}：照舊從第 1 關開始`, async ({ page }) => {
       const { pageErrors } = await setup(page, 'single');
-      const reports = await mockReport(page, { 1: records });
+      const reports = await mockReports(page, { 1: records });
       await page.goto(`/DCCS/single.html${QUERY}`);
       await expect(singleLevelMessage(page)).toHaveText('準備開始第 1 關！', { timeout: 30_000 });
       expect(reports).toHaveLength(1);
@@ -237,13 +220,13 @@ test.describe('單人版 同一個課次已完成前半：從第 4 關開始', (
 test.describe('雙人版 同一個課次已完成前半：兩人都符合才從第 4 關開始', () => {
   test('兩人都只完成前半：第 4 關開始、沒有中場；打完各送一筆 stage 6，同一個新的 pairId', async ({ page }) => {
     const { posts, pageErrors } = await setup(page, 'double');
-    const reports = await mockReport(page, { 1: [firstHalf('double')], 2: [firstHalf('double')] });
+    const reports = await mockReports(page, { 1: [firstHalf('double')], 2: [firstHalf('double')] });
     await page.goto(`/DCCS/double.html${QUERY}`);
 
     await expect(page.locator('#shared-level-message')).toHaveText('準備開始第 4 關！', { timeout: 30_000 });
     // 第 2 位用自己的 token 讀自己的報表。選遊戲頁之後也會讀報表，所以在這裡就先核對。
     expect(reports.map(({ key, token }) => `${key}:${token}`).sort())
-      .toEqual(['G1_T01:token-1', 'G1_T02:token-2']);
+      .toEqual([`${PLAYER1.key}:${PLAYER1.token}`, `${PLAYER2.key}:${PLAYER2.token}`].sort());
     await page.locator('#shared-continue').click();
     await watchTracks(page, 'double');
     for (const state of await trackStates(page)) {
@@ -255,7 +238,7 @@ test.describe('雙人版 同一個課次已完成前半：兩人都符合才從�
     await page.waitForURL(/\/Select\/index\.html/);
 
     expect(posts).toHaveLength(2);
-    expect(posts.map((payload) => payload.data.caseId).sort()).toEqual(['T01', 'T02']);
+    expect(posts.map((payload) => payload.data.caseId).sort()).toEqual(['S88', 'S99']);
     for (const payload of posts) {
       expectSecondHalfPayload(payload);
       expect(payload.data.mode).toBe('double');
@@ -267,7 +250,7 @@ test.describe('雙人版 同一個課次已完成前半：兩人都符合才從�
 
   test('只有一人完成前半：從第 1 關開始', async ({ page }) => {
     const { pageErrors } = await setup(page, 'double');
-    await mockReport(page, { 1: [firstHalf('double')], 2: [firstHalf('single')] });
+    await mockReports(page, { 1: [firstHalf('double')], 2: [firstHalf('single')] });
     await page.goto(`/DCCS/double.html${QUERY}`);
     await expect(page.locator('#shared-level-message')).toHaveText('準備開始第 1 關！', { timeout: 30_000 });
     expect(pageErrors).toEqual([]);
@@ -278,7 +261,7 @@ test.describe('雙人版 同一個課次已完成前半：兩人都符合才從�
     const { pageErrors } = await setup(page, 'double');
     let release;
     const gate = new Promise((resolve) => { release = resolve; });
-    const reports = await mockReport(page, { 1: [firstHalf('double')], 2: [firstHalf('double')] }, { gate });
+    const reports = await mockReports(page, { 1: [firstHalf('double')], 2: [firstHalf('double')] }, { gate });
     await page.goto(`/DCCS/double.html${QUERY}`);
     await expect.poll(() => reports.length).toBe(2);
     await expect(page.locator('#shared-loading')).toBeVisible();
@@ -291,7 +274,7 @@ test.describe('雙人版 同一個課次已完成前半：兩人都符合才從�
 
   test('報表晚 2 秒才回來：照樣從第 4 關開始', async ({ page }) => {
     const { pageErrors } = await setup(page, 'double');
-    await mockReport(page, { 1: [firstHalf('double')], 2: [firstHalf('double')] }, {
+    await mockReports(page, { 1: [firstHalf('double')], 2: [firstHalf('double')] }, {
       gate: new Promise((resolve) => setTimeout(resolve, 2000)),
     });
     await page.goto(`/DCCS/double.html${QUERY}`);
@@ -301,7 +284,7 @@ test.describe('雙人版 同一個課次已完成前半：兩人都符合才從�
 
   test('第 5 關離開：兩位都不送 stage 3，什麼都不送', async ({ page }) => {
     const { posts, pageErrors } = await setup(page, 'double');
-    await mockReport(page, { 1: [firstHalf('double')], 2: [firstHalf('double')] });
+    await mockReports(page, { 1: [firstHalf('double')], 2: [firstHalf('double')] });
     await page.goto(`/DCCS/double.html${QUERY}`);
     await drive(page, 'double', 'level4-clear', 2 * LEVEL_TIMEOUT);
     await page.locator('.shared-stage-clear-btn').click();
@@ -333,21 +316,21 @@ test('單人版 第 3 關成績還在這台電腦：先補送完才查報表，�
     saved = true;
     await route.fulfill({ status: 201, contentType: 'application/json', body: '{"sessionId":1}' });
   });
-  await page.addInitScript(() => {
+  await page.addInitScript((player) => {
     if (window.sessionStorage.getItem('seeded')) return;
     window.sessionStorage.setItem('seeded', '1');
     window.localStorage.setItem('dccs_pending_1_seed', JSON.stringify({
       lessonId: 'lesson_DCCS',
       data: {
-        grade: 'G1', caseId: 'T01', school: 'TEST', currentDay: 1, mode: 'single',
+        grade: player.grade, caseId: player.caseId, school: player.school, currentDay: player.day, mode: 'single',
         startTime: 1765000000000, endTime: 1765000060000, submissionId: 'midway-play',
         stats: [{ apiname: 'DCCS_stage', value: 3 }],
       },
     }));
-  });
+  }, PLAYER1);
   await page.route('**/api/students/*/report*', (route) => route.fulfill({
     status: 200, contentType: 'application/json',
-    body: JSON.stringify({ records: saved ? [firstHalf('single', { submissionId: 'midway-play' })] : [] }),
+    body: JSON.stringify({ records: saved ? [firstHalf('single', { submissionId: 'midway-play', currentDay: PLAYER1.day })] : [] }),
   }));
   await page.goto(`/DCCS/single.html${QUERY}`);
 

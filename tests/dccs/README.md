@@ -8,7 +8,7 @@ npx playwright install chromium
 npx playwright test --project=dccs
 ```
 
-Playwright 會自動啟動共用的假後端（[`../support/server.mjs`](../support/server.mjs)）提供頁面；這套測試用 `helpers.mjs` 的假登入資料，自己攔截登入驗證（`/api/auth/me`）、成績開局票（`/api/sessions/ticket`）與成績 POST（`/api/sessions`），其他沒攔截的 `/api` 照靜態伺服器回 404／501（#190 之後改用共用假後端的帳號與驗票）。測試不會寫入正式後端或資料庫。共用的登入設定與關卡推進工具在 `helpers.mjs`。
+Playwright 會自動啟動共用的假後端（[`../support/server.mjs`](../support/server.mjs)），頁面、登入驗證、成績開局票與成績都由它回應；學生是共用的 `PLAYER1`、`PLAYER2`（[`../support/helpers.mjs`](../support/helpers.mjs)）。`helpers.mjs` 的 `setup()` 記下遊戲送出的成績，可以模擬後端很慢、失敗或一直不回應，測試結束時檢查每筆成績都帶本人這一局的票。測試不會寫入正式後端或資料庫。關卡推進工具也在 `helpers.mjs`。
 
 引擎單元測試（出題、整場關卡推進、按鍵計數）不需要瀏覽器。根目錄的 `npm run test:unit` 會跑這個資料夾所有的 `*.test.mjs`，包括 HUD 進度條左右位置（`hud.test.mjs`）；只跑這幾個：
 
@@ -51,6 +51,6 @@ DCCS_FULL_LENGTH=1 npx playwright test --project=dccs --grep '共用遮罩關閉
 
 ## 測試範圍與既有問題
 
-成績 API 使用攔截回應，因此不代表正式環境的登入、資料庫寫入或部署已通過驗證。瀏覽器停用本機儲存時，無法保證失敗成績可保存。
+登入與成績由假後端回應，因此不代表正式環境的登入、資料庫寫入或部署已通過驗證。瀏覽器停用本機儲存時，無法保證失敗成績可保存。
 
-`SITE_ROOT` 可指定修正前的程式根目錄，`E2E_PORT` 可更換測試埠（見 [`../README.md`](../README.md) 的「瀏覽器測試」）。用同一組測試驗證修正前版本時，「共用遮罩關閉」案例應失敗。
+`SITE_ROOT` 可指定修正前的程式根目錄，`E2E_PORT` 可更換測試埠（見 [`../README.md`](../README.md) 的「執行」）。用同一組測試驗證修正前版本時，「共用遮罩關閉」案例應失敗。
