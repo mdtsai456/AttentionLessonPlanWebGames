@@ -1,4 +1,5 @@
 // Home 登入：「登入中…」期間切換身份／模式，不可改變這次登入要存的模式。
+/* global selectMode, selectRole -- Home/app.js 的頂層函式，在 page.evaluate 裡讀 */
 import { test, expect } from "@playwright/test";
 
 /** 攔截學生登入，回應要等 release() 才送出，用來卡在「登入中…」。 */
@@ -23,7 +24,6 @@ async function holdStudentLogin(page) {
 }
 
 async function openSingleStudentForm(page) {
-  await page.addInitScript(() => { window.API_BASE_URL = location.origin + "/api"; });
   await page.goto("Home/index.html");
   await page.locator('[data-role="student"]').click();
   await page.locator('[data-mode="single"]').click();
