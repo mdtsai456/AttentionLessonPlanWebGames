@@ -1,7 +1,7 @@
 // 漂浮泡泡：同一個課次已完成前半（第 1～3 關）時，下次進遊戲直接從第 4 關開始，只玩並只送後半。
 // 後端這個課次的成績用 mockReport 模擬；用 page.clock 快轉關卡時間，不作答，每關固定 5 題逾時算錯。
 import { test, expect } from '@playwright/test';
-import { STUDENT, DOUBLE, loginAs, recordWrites, mockReport, firstHalfRecord } from './helpers.mjs';
+import { STUDENT, STUDENT_KEY, DOUBLE, loginAs, recordWrites, mockReport, firstHalfRecord } from './helpers.mjs';
 
 // 一關 60 秒，最後一題回饋最晚 60.5 秒結束；多留幾秒確保停在過關畫面。
 const STAGE_RUN_MS = 65_000;
@@ -40,7 +40,7 @@ async function failFirstSave(page, writes) {
 async function openSingle(page, { records = [firstHalfRecord('EFT')], failFirst = false } = {}) {
   const writes = await recordWrites(page);
   if (failFirst) await failFirstSave(page, writes);
-  await mockReport(page, { [STUDENT.student1_key]: records });
+  await mockReport(page, { [STUDENT_KEY]: records });
   await loginAs(page, STUDENT);
   await page.clock.install();
   await page.goto('EFT/single.html');

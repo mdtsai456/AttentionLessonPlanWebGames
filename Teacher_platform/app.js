@@ -51,18 +51,11 @@ const state = {
 
 init();
 
-/** 進入頁面後，先確認老師 token，再讀取學生名單。 */
+/** 進入頁面後讀取學生名單。require-student.js 已驗證過老師登入。 */
 async function init() {
-  const token = sessionStorage.getItem("token");
-  if (!token || sessionStorage.getItem("user_role") !== "teacher") {
-    location.href = "../Home/index.html";
-    return;
-  }
-
-  document.getElementById("view-teacher-name").textContent =
-    `${sessionStorage.getItem("teacher_name") || "--"} 老師`;
-  document.getElementById("view-teacher-school").textContent =
-    sessionStorage.getItem("teacher_school") || "--";
+  const { token, teacherName, school } = WebGameAuth.teacher();
+  document.getElementById("view-teacher-name").textContent = `${teacherName} 老師`;
+  document.getElementById("view-teacher-school").textContent = school;
 
   // 被退回的成績（#139，rejected.js）和學生名單各自讀，誰慢都不拖住誰。
   window.WebGameRejected?.init(token);
@@ -453,11 +446,11 @@ function formatUtcTimestamp(value) {
 }
 
 function teacherToken() {
-  return sessionStorage.getItem("token");
+  return WebGameAuth.teacher().token;
 }
 
 function teacherSchool() {
-  return sessionStorage.getItem("teacher_school") || "";
+  return WebGameAuth.teacher().school;
 }
 
 function finiteOrNull(value) {

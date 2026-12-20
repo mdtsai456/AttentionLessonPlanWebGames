@@ -22,7 +22,10 @@ const OLD_TUTORIALS = {
   TGame: { single: "../Tutorial/TGame_tutorial.html", double: "../Tutorial/TGame_double_tutorial.html" },
 };
 
-const isDouble = ["double", "dual"].includes(sessionStorage.getItem("game_mode") || "single");
+// 模式只在這裡讀一次。require-student.js 驗證過，只會是 single 或 double。
+const isDouble = WebGameAuth.mode === "double";
+// 登入的學生（單人 1 位、雙人 2 位），見 shared/require-student.js。
+const loggedIn = WebGameAuth.players();
 
 const singleStage = document.getElementById("single-stage");
 const dualStage = document.getElementById("dual-stage");
@@ -96,20 +99,11 @@ function resentScores() {
   ]);
 }
 
-/** 學生登入時填的第幾天。slot 1 可沿用舊版的 current_day。 */
-function studentDay(slot) {
-  return sessionStorage.getItem(`student${slot}_day`)
-    || (slot === 1 ? sessionStorage.getItem("current_day") || sessionStorage.getItem("currentDay") : "")
-    || "1";
-}
-
-/** 在標題下顯示登入帳號與第幾天，讓學生確認沒有登錯。舊的登入沒有存帳號，改顯示個案編號。 */
+/** 在標題下顯示登入帳號與第幾天（登入時填的），讓學生確認沒有登錯。 */
 function renderAccounts() {
   document.querySelectorAll("[data-who]").forEach((element) => {
-    const slot = Number(element.dataset.who);
-    const account = sessionStorage.getItem(`student${slot}_account`)
-      || sessionStorage.getItem(`student${slot}_case`) || "--";
-    element.textContent = `帳號 ${account}・第 ${studentDay(slot)} 天`;
+    const player = loggedIn[Number(element.dataset.who) - 1];
+    if (player) element.textContent = `帳號 ${player.account}・第 ${player.currentDay} 天`;
   });
 }
 
@@ -278,18 +272,11 @@ function goToGame(gameId, doubleMode) {
   location.href = old ? old[doubleMode ? "double" : "single"] : `../${gameId}/tutorial.html`;
 }
 
-/** 讀取學生當日的進度。slot 1 使用 student1_*，slot 2 使用 student2_*。 */
+/** 讀取第 slot 位學生（1 或 2）當日的進度。 */
 async function fetchStudentProgress(slot) {
   const games = isDouble ? DUO_GAMES : GAMES;
   const progress = dayProgress([], 0, games); // 讀不到成績時，各遊戲都是 0
-  const token = sessionStorage.getItem(`student${slot}_token`)
-    || (slot === 1 ? sessionStorage.getItem("token") : "");
-  const studentKey = sessionStorage.getItem(`student${slot}_key`);
-  const school = sessionStorage.getItem(`student${slot}_school`)
-    || (slot === 1 ? sessionStorage.getItem("school") : "");
-  const day = studentDay(slot);
-
-  if (!token || !studentKey || !school) return progress;
+  const { token, studentKey, school, currentDay: day } = loggedIn[slot - 1];
 
   try {
     const res = await WebGameApi.authGet(
@@ -317,11 +304,7 @@ async function celebrateAttention() {
   const SHOWN_KEY = "attention_fireworks_shown";
   if (sessionStorage.getItem(SHOWN_KEY) || !window.showFireworks) return;
 
-  const isDouble = sessionStorage.getItem("game_mode") === "double";
-  const tokens = isDouble
-    ? [sessionStorage.getItem("student1_token"), sessionStorage.getItem("student2_token")]
-    : [sessionStorage.getItem("student1_token") || sessionStorage.getItem("token")];
-  const results = await Promise.all(tokens.map((token) => WebGameApi.fetchAttention(token)));
+  const results = await Promise.all(loggedIn.map((player) => WebGameApi.fetchAttention(player.token)));
   if (!results.includes(1)) return;
 
   const message = isDouble

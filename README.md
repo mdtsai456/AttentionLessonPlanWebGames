@@ -89,13 +89,12 @@
 | 名詞：Session、pair、成績票、被退回的成績…… | [`backend/CONTEXT.md`](backend/CONTEXT.md) |
 | 為什麼這樣設計 | [`backend/docs/adr/`](backend/docs/adr/) |
 | 給分析平台的匯出 | [`backend/docs/analysis-export.md`](backend/docs/analysis-export.md) |
-| 中介平台（DMS）串接 | [`backend/docs/dms-integration-notes.md`](backend/docs/dms-integration-notes.md) |
 | 場域名錄怎麼維護 | [`backend/docs/school-directory.md`](backend/docs/school-directory.md) |
 | 前端共用模組 | [`shared/README.md`](shared/README.md) |
 | 各遊戲的玩法與實作 | 各遊戲資料夾的 README；賽道攔截另有 [`DCCS_single/SPEC.md`](DCCS_single/SPEC.md) |
 | 怎麼跑測試 | 下面的「測試」與各測試資料夾的 README |
 
-`dms-integration-notes.md` 和 `unity-integration-guide.md` 是給 repo 以外的人看的，所以保留他們用得到的端點，並註明以哪份為準。
+`unity-integration-guide.md` 是給 repo 以外的人看的，所以保留他們用得到的端點，並註明以哪份為準。
 
 ADR 的本文是寫下當時的紀錄，不跟著程式更新；被推翻的部分寫在各 ADR 文末的補記。已完成的計畫與規格（原本的 `backend/docs/superpowers/`、`docs/superpowers/`）和過期的進度快照（`backend/docs/next-steps.md`、`backend/docs/progress-2026-09-08.md`、`tests/EVALUATION.md`）在 #199 刪掉了，要查就看 git 歷史，例如 commit `6da0836`。
 

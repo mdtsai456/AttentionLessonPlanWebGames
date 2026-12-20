@@ -9,20 +9,14 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class SessionItem(BaseModel):
+    """報表一筆場次的共用欄位；PlayRecord 再加上成績。"""
+
     sessionId: str
     gameType: str
     mode: str  # "single" | "double"；取自 assessment_result.mode
     currentDay: int
     startTime: str
     endTime: str
-
-
-class SessionsResponse(BaseModel):
-    studentKey: str
-    grade: str
-    caseId: str
-    school: str
-    sessions: list[SessionItem] = Field(default_factory=list)
 
 
 class GameStats(BaseModel):
@@ -88,34 +82,6 @@ class StudentListItem(BaseModel):
     lastPlayedAt: str | None = None  # MAX(start_time)；零場次為 None
 
 
-class StudentListResponse(BaseModel):
-    school: str | None = None  # 一律是登入老師的場域；查詢沒帶 school 時也會填上
-    studentCount: int
-    students: list[StudentListItem] = Field(default_factory=list)
-
-
-# 參照資料：場域與老師名錄，用於選單式登入。
-
-
-class SchoolItem(BaseModel):
-    school: str  # 場域識別字串，等同 student.school。前端後續請求須傳回相同值。
-    displayName: str  # 下拉選單的顯示文字，可與 school 相同。
-
-
-class SchoolListResponse(BaseModel):
-    schools: list[SchoolItem] = Field(default_factory=list)
-
-
-class TeacherItem(BaseModel):
-    teacherId: int
-    name: str
-
-
-class TeacherListResponse(BaseModel):
-    school: str  # 回顯路徑參數
-    teachers: list[TeacherItem] = Field(default_factory=list)
-
-
 class TeacherStudentsResponse(BaseModel):
     teacherId: int
     teacherName: str
@@ -174,15 +140,6 @@ class RejectedScoreListResponse(BaseModel):
 class ResolveRejectedScoreResponse(BaseModel):
     # 這次才標記為已處理（False 表示之前已經有人處理過）。
     resolved: bool
-
-
-class GameItem(BaseModel):
-    gameType: str
-    doubleCapable: bool
-
-
-class GameListResponse(BaseModel):
-    games: list[GameItem] = Field(default_factory=list)
 
 
 # 成績（POST /api/sessions、POST /api/sessions/ticket）。

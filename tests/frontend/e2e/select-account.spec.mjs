@@ -3,22 +3,16 @@ import { test, expect } from '@playwright/test';
 import { STUDENT, DOUBLE, loginAs } from './helpers.mjs';
 
 test('單人顯示帳號與第幾天', async ({ page }) => {
-  await loginAs(page, { ...STUDENT, student1_account: 'S0001' });
+  await loginAs(page, STUDENT);
   await page.goto('Select/index.html');
-  await expect(page.locator('#single-stage [data-who="1"]')).toHaveText('帳號 S0001・第 3 天');
+  await expect(page.locator('#single-stage [data-who="1"]')).toHaveText('帳號 S0099・第 3 天');
 });
 
 test('雙人兩邊各顯示自己的帳號與第幾天', async ({ page }) => {
-  await loginAs(page, { ...DOUBLE, student1_account: 'S0001', student2_account: 'S0002' });
+  await loginAs(page, DOUBLE);
   await page.goto('Select/index.html');
-  await expect(page.locator('#dual-stage [data-who="1"]')).toHaveText('帳號 S0001・第 3 天');
-  await expect(page.locator('#dual-stage [data-who="2"]')).toHaveText('帳號 S0002・第 1 天');
-});
-
-test('舊的登入沒有存帳號時，改顯示個案編號', async ({ page }) => {
-  await loginAs(page, STUDENT);
-  await page.goto('Select/index.html');
-  await expect(page.locator('#single-stage [data-who="1"]')).toHaveText('帳號 S99・第 3 天');
+  await expect(page.locator('#dual-stage [data-who="1"]')).toHaveText('帳號 S0099・第 3 天');
+  await expect(page.locator('#dual-stage [data-who="2"]')).toHaveText('帳號 S0088・第 1 天');
 });
 
 test('Home 學生登入時存下輸入的帳號', async ({ page }) => {

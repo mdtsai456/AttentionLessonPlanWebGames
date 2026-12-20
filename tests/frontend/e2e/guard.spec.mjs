@@ -1,18 +1,17 @@
 // 010：學生單人頁面的登入驗證。
 import { test, expect } from "@playwright/test";
 import { GUARDED_PAGES, DCCS_PAGE } from "../site.mjs";
-import { HOME_URL, STUDENT, TEACHER, loginAs, recordWrites, waitForPageScripts } from "./helpers.mjs";
+import { HOME_URL, STUDENT, DOUBLE, TEACHER, loginAs, recordWrites, waitForPageScripts, withLogin } from "./helpers.mjs";
 
 const STUDENT_WITHOUT_ROLE = { ...STUDENT };
-delete STUDENT_WITHOUT_ROLE.user_role;
-delete STUDENT_WITHOUT_ROLE.login_role;
+delete STUDENT_WITHOUT_ROLE.role;
 
 const REJECTED_SESSIONS = [
-  ["未登入", {}],
+  ["未登入", null],
   ["老師登入", TEACHER],
-  ["學生資料但沒有 token", { ...STUDENT, token: "", student1_token: "" }],
+  ["學生資料但沒有 token", withLogin(STUDENT, 0, { token: "" })],
   ["學生資料與 token 但缺少角色", STUDENT_WITHOUT_ROLE],
-  ["老師登入且殘留學生資料", { ...STUDENT, ...TEACHER }],
+  ["學生登入但模式是老師", { ...STUDENT, mode: "teacher" }],
 ];
 
 for (const [label, session] of REJECTED_SESSIONS) {
@@ -49,52 +48,22 @@ for (const pagePath of GUARDED_PAGES) {
 }
 
 test("學生雙人登入：Select 不會被擋", async ({ page }) => {
-  await loginAs(page, {
-    ...STUDENT,
-    game_mode: "double",
-    student2_token: "student2-token",
-    student2_key: "G8_S88",
-    student2_case: "S88",
-    student2_grade: "G8",
-    student2_school: "TEST",
-    student2_day: "1",
-  });
+  await loginAs(page, DOUBLE);
   await page.goto("Select/index.html");
   await page.waitForTimeout(1000);
   expect(new URL(page.url()).pathname).toBe("/Select/index.html");
 });
 
-for (const tokenKey of ["token", "student1_token"]) {
-  test(`DCCS：學生只有 ${tokenKey} 也能進入`, async ({ page }) => {
-    const session = { ...STUDENT };
-    delete session[tokenKey === "token" ? "student1_token" : "token"];
-    await loginAs(page, session);
-    await page.goto(DCCS_PAGE);
-    await expect(page.locator("#game-root canvas")).toBeVisible();
-    expect(new URL(page.url()).pathname).toBe(`/${DCCS_PAGE}`);
-  });
-}
-
-test("DCCS：學生有 role 與 token 但缺少學生欄位，仍導回 Home 且不送成績", async ({ page }) => {
-  const writes = await recordWrites(page);
-  await loginAs(page, { user_role: "student", token: "student-token" });
+test("DCCS：學生單人登入看得到遊戲畫面", async ({ page }) => {
+  await loginAs(page, STUDENT);
   await page.goto(DCCS_PAGE);
-  await expect(page).toHaveURL(HOME_URL);
-  expect(writes).toEqual([]);
+  await expect(page.locator("#game-root canvas")).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe(`/${DCCS_PAGE}`);
 });
 
 test("DCCS：學生雙人登入仍轉到雙人遊戲頁", async ({ page }) => {
   await recordWrites(page);
-  await loginAs(page, {
-    ...STUDENT,
-    game_mode: "double",
-    student2_token: "student2-token",
-    student2_key: "G8_S88",
-    student2_case: "S88",
-    student2_grade: "G8",
-    student2_school: "TEST",
-    student2_day: "1",
-  });
+  await loginAs(page, DOUBLE);
   await page.goto(DCCS_PAGE);
   await expect(page).toHaveURL(/\/DCCS_double\/index\.html$/);
 });
@@ -113,7 +82,7 @@ test("功能腳本載入中重新驗證登入：驗證完成前遊戲時鐘不�
   // 攔著的腳本會延後 load 事件，只等 DOM。
   await page.goto("TGame_single/index.html", { waitUntil: "domcontentloaded" });
   // 第一次驗證已通過、開始載功能腳本：game-runtime.js 已經插入，被攔著還沒載完。
-  await expect.poll(() => page.evaluate(() => !!window.WebGameAuth
+  await expect.poll(() => page.evaluate(() => window.WebGameAuth.mode !== null
     && !document.querySelector('script[type="application/x-webgame-script"][data-src*="game-runtime.js"]'))).toBe(true);
   expect(await page.evaluate(() => typeof window.WebGameRuntime)).toBe("undefined");
 

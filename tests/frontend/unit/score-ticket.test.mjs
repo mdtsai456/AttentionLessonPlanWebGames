@@ -45,7 +45,8 @@ function api({
   let invalidated = false;
   const auth = {
     active,
-    session: { mode, bodies: bodies.map((body) => ({ role: 'student', ...body })), tokens: ['one', 'two'] },
+    mode,
+    players: () => bodies.map((body, index) => ({ ...body, token: ['one', 'two'][index] })),
     // 真的 invalidate 會清掉登入、導回登入頁：之後不再是驗證過的登入。
     invalidate() { invalidated = true; auth.active = false; },
   };
@@ -55,8 +56,8 @@ function api({
     WebGameAuth: auth,
     WEBGAME_GAME_ID: gameId,
     navigator: { onLine: true },
-    setTimeout: fast ? (fn, ms) => setTimeout(fn, ms / 100) : setTimeout,
-    clearTimeout,
+    // 頁面上 require-student.js 給的原生計時器（拿票的等待與重試用它）。
+    WebGameTimers: { setTimeout: fast ? (fn, ms) => setTimeout(fn, ms / 100) : setTimeout, clearTimeout },
     addEventListener: events.addEventListener.bind(events),
     removeEventListener: events.removeEventListener.bind(events),
     dispatchEvent: events.dispatchEvent.bind(events),
