@@ -746,7 +746,7 @@ async function bootFromLobby() {
   if (!day1 || !day2) return false;
 
   // 兩位學生這個課次都已完成前半才從第 4 關開始；不會 reject。
-  // 先等這台電腦的待送成績補送完（最多 3 秒，和 mountDCCS 的補送是同一次），再查報表（最多 5 秒）。
+  // 先等這台電腦的待送成績補送完（最多 3 秒；補送是 shared/score-outbox.js 載入時做的那一次），再查報表（最多 5 秒）。
   // 不在這裡等：startSession 先顯示載入畫面、綁好離開，查詢和載入關卡資料、圖片同時進行。
   const startLevel = window.WebGameSecondHalf.startStage('DCCS', { mode: 'double', slots: [1, 2] });
 

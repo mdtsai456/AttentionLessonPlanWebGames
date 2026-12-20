@@ -69,13 +69,6 @@ def to_float(value: Any) -> float:
     return _finite_number(value, float)
 
 
-def normalize_school(school: str | None) -> str | None:
-    """school 為空字串或只有空白時，視為未提供，不加入場域篩選條件。"""
-    if school is None:
-        return None
-    return school.strip() or None
-
-
 def split_student_key(student_key: str) -> tuple[str, str]:
     """G1_S03 → (G1, S03)。只在第一個底線切開，個案編號可以有底線，年級不行。格式不對時拋 ValueError。"""
     parts = student_key.strip().split("_", 1)

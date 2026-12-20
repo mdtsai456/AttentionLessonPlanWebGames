@@ -20,7 +20,9 @@
 .
 ├── CLAUDE.md                  給 Claude 的協作規則
 ├── Dockerfile                 正式站（Railway）的建置方式
-├── package.json               ESLint（設定在 eslint.config.mjs）
+├── package.json               ESLint、單元測試與 Playwright 的套件與指令
+├── eslint.config.mjs          ESLint 規則
+├── playwright.config.mjs      瀏覽器測試設定（每個範圍一個 project）
 ├── Home/                      登入：身份、單人／雙人
 ├── Select/                    學生選遊戲、看當天進度
 ├── Teacher_platform/          老師看學生進度
@@ -32,7 +34,7 @@
 ├── IM/                        指令出擊（只有單人）
 ├── backend/                   FastAPI，讀寫 MariaDB
 ├── docs/                      ADR（為什麼這樣設計）、審查截圖
-├── tools/                     產生 DCCS 關卡清單、勇闖迷宮測試
+├── tools/                     產生 DCCS 關卡清單（manifest.json）
 └── tests/                     前端單元測試與瀏覽器測試
 ```
 

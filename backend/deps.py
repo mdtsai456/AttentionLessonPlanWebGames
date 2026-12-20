@@ -5,7 +5,7 @@ require_teacher／require_student 限定角色；require_same_school 與
 require_own_student_or_same_school_teacher 檢查能不能查這個場域、這位學生。
 需要登入的 router 都從這裡取，不放在任何 router 裡。
 
-見 docs/adr/0004-teacher-student-password-login.md。
+見 ../docs/adr/0004-teacher-student-password-login.md。
 """
 
 from __future__ import annotations

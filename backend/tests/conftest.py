@@ -405,7 +405,7 @@ def login_as_teacher(client: Any, db: DbHelper) -> Any:
     """回傳工廠函式，建立帳號與密碼已知的老師，再登入並回傳 (teacher_id, headers)。
 
     account 預設使用隨機字串。登入使用全域唯一的 account，不使用 school+name。
-    見 docs/adr/0004。
+    見 ../docs/adr/0004。
     """
 
     def _login(

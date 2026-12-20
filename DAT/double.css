@@ -548,70 +548,6 @@ button:disabled {
 }
 
 
-/* double.css 的補充樣式 */
-
-/* 教學說明覆蓋層樣式 */
-.tutorial-card {
-  width: 80%;
-  max-width: 900px;
-  padding: 3cqw;
-  border: .5cqw solid #fff;
-  border-radius: 3cqw;
-  background: #fff8e9;
-  text-align: center;
-  box-shadow: 0 1cqw 3cqw rgba(0, 0, 0, 0.4);
-}
-
-.tutorial-card h1 {
-  margin-top: 0;
-  font-size: 3.5cqw;
-  color: #65462f;
-}
-
-.instructions-content {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2cqw;
-  margin: 2cqw 0;
-}
-
-.instruction-col {
-  padding: 1.5cqw;
-  border-radius: 1.5cqw;
-  background: #fff0d6;
-  text-align: left;
-}
-
-.instruction-col h2 {
-  margin-top: 0;
-  font-size: 2.2cqw;
-  color: #a253d5;
-}
-
-.instruction-col p {
-  font-size: 1.8cqw;
-  margin: .5em 0;
-}
-
-.rule-box {
-  padding: 1.5cqw;
-  border-radius: 1.5cqw;
-  background: #faebd7;
-  text-align: left;
-  margin-bottom: 2cqw;
-}
-
-.rule-box h3 {
-  margin-top: 0;
-  font-size: 2cqw;
-  color: #c48221;
-}
-
-.rule-box p {
-  font-size: 1.6cqw;
-  margin: .4em 0;
-}
-
 /* 練習模式的狀態提示 */
 .animal-field[data-mode="practice"]::after {
   content: "【練習測試中】";
@@ -625,16 +561,8 @@ button:disabled {
   pointer-events: none;
 }
 
-/* 中途離開警告彈窗與按鈕樣式 */
-.warning-text {
-  color: #c52c35;
-  font-size: 2cqw;
-  font-weight: bold;
-  margin: 1.5cqw 0;
-  line-height: 1.4;
-}
-
-.result-actions, .warning-actions {
+/* 結果畫面的按鈕 */
+.result-actions {
   display: flex;
   justify-content: center;
   gap: 1.5cqw;
@@ -651,18 +579,7 @@ button.secondary {
   cursor: pointer;
 }
 
-button.danger {
-  background: #d9534f;
-  color: #fff;
-  border: none;
-  padding: 0.6em 1.5em;
-  border-radius: 1cqw;
-  font-size: 1.8cqw;
-  cursor: pointer;
-}
-
 button.secondary:hover { background: #65462f; }
-button.danger:hover { background: #c9302c; }
 
 
 /* 存檔完成前保留結果。重玩與離開按鈕顯示停用狀態。 */

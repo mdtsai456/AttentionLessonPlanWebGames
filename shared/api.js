@@ -1,4 +1,4 @@
-// Home / Select / Teacher_platform 共用的登入、查詢與遊戲進度。後端位址見 api-base.js。
+// 全站共用的登入、查詢、遊戲進度與送成績（Home、Select、Teacher_platform 與五款遊戲）。後端位址見 api-base.js。
 (function (global) {
   /** 進度只接受這三個值。 */
   const PROGRESS_STEPS = [0, 50, 100];
@@ -267,8 +267,8 @@
     return sameStudent(players[index], data) ? index : -1;
   }
 
-  /** 雙人模式的每筆成績使用本人與搭檔的 token。payload 不包含 token。 */
   /**
+   * 雙人模式的每筆成績使用本人與搭檔的 token。payload 不包含 token。
    * timeoutMs：後端這麼久沒回應就中斷請求並 reject，呼叫端當成送出失敗（可重送，submissionId 相同不會多一列）。
    * 逾時用原生計時器（WebGameTimers）：確定離開後遊戲時鐘是暫停的，一般的 setTimeout 不會走。
    */
@@ -299,7 +299,7 @@
     }
   }
 
-  /** 漂浮泡泡、勇闖迷宮、指令出擊送成績時等後端的上限（同動物追擊令的 10 秒）。 */
+  /** 送成績時等後端的上限；五款遊戲都經 score-outbox.js 用這個值。 */
   const SAVE_TIMEOUT_MS = 10000;
 
   /** UUID v4（成績的 submissionId 用）。非 https 的區網網址沒有 randomUUID，改用 getRandomValues。 */
