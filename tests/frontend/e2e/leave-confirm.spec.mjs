@@ -58,8 +58,8 @@ test("確定離開後維持暫停，存檔期間遊戲不會打完下一關；�
   expect(await page.evaluate(() => window.WebGameRuntime.paused)).toBe(true);
   // 存檔的逾時要用原生計時器，暫停時仍會觸發。
   const fired = await page.evaluate(() => new Promise((resolve) => {
-    window.WebGameRuntime.nativeSetTimeout(() => resolve(true), 50);
-    window.WebGameRuntime.nativeSetTimeout(() => resolve(false), 1000);
+    window.WebGameTimers.setTimeout(() => resolve(true), 50);
+    window.WebGameTimers.setTimeout(() => resolve(false), 1000);
   }));
   expect(fired).toBe(true);
 });

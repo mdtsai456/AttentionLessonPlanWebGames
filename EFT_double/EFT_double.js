@@ -25,22 +25,8 @@ function handlePlayerStageEnd(playerIndex, { stage, setPhase, setFeedback, resum
 }
 
 function getPlayerIdentity(playerIndex) {
-    const isP1 = playerIndex === 0;
-    const studentKey = sessionStorage.getItem(isP1 ? 'student1_key' : 'student2_key') || '';
-    const caseId =
-        sessionStorage.getItem(isP1 ? 'student1_case' : 'student2_case') ||
-        (studentKey.includes('_') ? studentKey.slice(studentKey.indexOf('_') + 1) : studentKey);
-    return {
-        grade: sessionStorage.getItem(isP1 ? 'student1_grade' : 'student2_grade'),
-        school: sessionStorage.getItem(isP1 ? 'student1_school' : 'student2_school'),
-        caseId,
-        currentDay: parseInt(
-            sessionStorage.getItem(isP1 ? 'student1_day' : 'student2_day')
-            || (isP1 ? sessionStorage.getItem('current_day') || sessionStorage.getItem('currentDay') : '')
-            || '1',
-            10
-        ),
-    };
+    const { grade, school, caseId, currentDay } = window.WebGameAuth.players()[playerIndex];
+    return { grade, school, caseId, currentDay };
 }
 
 // 這一局的 submissionId：中場先送的第 3 關與打完的第 6 關共用，後端用較高關卡更新同一列。

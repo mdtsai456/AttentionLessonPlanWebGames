@@ -32,7 +32,8 @@ function harness(fetchImpl = async () => ok({}), { tokens = ['one', 'two'], auth
   if (auth) {
     window.WebGameAuth = {
       active: true,
-      session: { mode: tokens.length > 1 ? 'double' : 'single', tokens, bodies: [] },
+      mode: tokens.length > 1 ? 'double' : 'single',
+      players: () => tokens.map((token) => ({ token })),
       invalidate() { invalidated = true; },
     };
   }

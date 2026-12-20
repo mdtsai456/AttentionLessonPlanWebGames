@@ -33,17 +33,10 @@
     return record.status === 'saved' || Boolean(record.rejected);
   }
 
-  // 確認離開後遊戲時鐘維持暫停，被包裝的 setTimeout 不會觸發；逾時改用原生計時器。
-  function timers() {
-    const runtime = window.WebGameRuntime;
-    return runtime?.nativeSetTimeout
-      ? { set: runtime.nativeSetTimeout, clear: runtime.nativeClearTimeout }
-      : { set: setTimeout, clear: clearTimeout };
-  }
-
   async function request(url, body, timeoutMs, player) {
     const controller = new AbortController();
-    const clock = timers();
+    // 確認離開後遊戲時鐘維持暫停，被包裝的 setTimeout 不會觸發；逾時改用原生計時器。
+    const clock = window.WebGameTimers;
     let timer;
     const payload = JSON.parse(body);
     try {
@@ -61,13 +54,13 @@
           return data?.sessionId ? 'saved' : 'unknown';
         })(),
         new Promise((resolve) => {
-          timer = clock.set(() => { resolve('unknown'); controller.abort(); }, timeoutMs);
+          timer = clock.setTimeout(() => { resolve('unknown'); controller.abort(); }, timeoutMs);
         }),
       ]);
     } catch {
       return 'unknown';
     } finally {
-      clock.clear(timer);
+      clock.clearTimeout(timer);
     }
   }
 
@@ -77,7 +70,7 @@
   function create({ url, onChange = () => {}, timeoutMs = 10000, player, submissionId }) {
     const records = new Map();
     // 這一局的 submissionId，saver 每局重建一次；同時在背景拿這一局的成績票（#147，見 shared/api.js）。
-    const student = player ? window.WebGameAuth?.session?.bodies?.[player - 1] : undefined;
+    const student = player ? window.WebGameAuth?.players()[player - 1] : undefined;
     const playId = submissionId || window.WebGameApi.newSubmissionId(student);
     let latestStage = 0;
     let savedStage = 0;

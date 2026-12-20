@@ -29,7 +29,7 @@ async function test(name, fn) {
   try { await fn();console.log(`PASS ${name}`); }
   catch (e) { failures++;console.error(`FAIL ${name}: ${e.stack}`); }
 }
-// report：{ [studentKey]: records }。有給才設登入的 student{n}_key／_day 並模擬 /report（後半功能用）；沒給就照舊從第 1 關開始。
+// report：{ [studentKey]: records }。有給才模擬 /report（後半功能用）；沒給時 /report 是空的，從第 1 關開始。
 async function gamePage(game, { stall = false, width = 1440, height = 810, noCsv = false, report = null } = {}) {
   const context = await browser.newContext({ viewport: { width, height } });
   const page = await context.newPage();const saves = [], errors = [], held = [], dialogs = [];
@@ -65,33 +65,13 @@ async function gamePage(game, { stall = false, width = 1440, height = 810, noCsv
     }
     return route.continue();
   });
-  await page.addInitScript(({ mode, withKeys }) => {
-    sessionStorage.setItem('user_role', 'student');
-    sessionStorage.setItem('game_mode', mode);
-    sessionStorage.setItem('token', 't1');
-    sessionStorage.setItem('student1_token', 't1');
-    sessionStorage.setItem('grade', 'G1');
-    sessionStorage.setItem('student1_grade', 'G1');
-    sessionStorage.setItem('caseId', 'S01');
-    sessionStorage.setItem('student1_case', 'S01');
-    sessionStorage.setItem('school', 'KMU');
-    sessionStorage.setItem('student1_school', 'KMU');
-    if (mode === 'double') {
-      sessionStorage.setItem('student2_token', 't2');
-      sessionStorage.setItem('student2_grade', 'G1');
-      sessionStorage.setItem('student2_case', 'S02');
-      sessionStorage.setItem('student2_school', 'KMU');
-    }
-    if (withKeys) {
-      sessionStorage.setItem('student1_key', 'G1_S01');
-      sessionStorage.setItem('student1_day', '3');
-      if (mode === 'double') {
-        sessionStorage.setItem('student2_key', 'G1_S02');
-        sessionStorage.setItem('student2_day', '3');
-      }
-    }
+  await page.addInitScript(({ mode }) => {
+    // Home 登入時存的身分（shared/login-share.js）；年級、代號、學校由上面的 /auth/me 回應。
+    const logins = [{ token: 't1', account: 'S0001', currentDay: 3 }];
+    if (mode === 'double') logins.push({ token: 't2', account: 'S0002', currentDay: 3 });
+    sessionStorage.setItem('webgame_identity', JSON.stringify({ role: 'student', mode, logins }));
     let seed=12345;Math.random=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
-  }, { mode: game === 'TGame_double' ? 'double' : 'single', withKeys: Boolean(report) });
+  }, { mode: game === 'TGame_double' ? 'double' : 'single' });
   // 安裝後假時鐘會跟著真實時間走，偶爾已超過 Node 端的 new Date()；暫停點往後留 1 秒，避免「Cannot fast-forward to the past」。
   await page.clock.install();await page.clock.pauseAt(new Date(Date.now() + 1000));
   await page.goto(`${base}${process.env.TGAME_TEST_PATH || ""}/${game}/index.html`, { waitUntil: 'domcontentloaded' });

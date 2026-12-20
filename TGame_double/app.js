@@ -201,23 +201,7 @@ function levelAccuracyText(answers, stageCount) {
 }
 
 async function savePlayer(player, index, stage) {
-  const isP1 = index === 0;
-  const studentKey = sessionStorage.getItem(isP1 ? "student1_key" : "student2_key") || "";
-  const grade = sessionStorage.getItem(isP1 ? "student1_grade" : "student2_grade");
-  const school = sessionStorage.getItem(isP1 ? "student1_school" : "student2_school");
-  const caseId =
-    sessionStorage.getItem(isP1 ? "student1_case" : "student2_case") ||
-    (studentKey.includes("_") ? studentKey.slice(studentKey.indexOf("_") + 1) : studentKey);
-  if (!grade || !caseId || !school) {
-    console.warn("找不到登入學生資料，成績不送出");
-    return true;
-  }
-  const currentDay = parseInt(
-    sessionStorage.getItem(isP1 ? "student1_day" : "student2_day")
-      || (isP1 ? sessionStorage.getItem("current_day") || sessionStorage.getItem("currentDay") : "")
-      || "1",
-    10
-  );
+  const { grade, caseId, school, currentDay } = window.WebGameAuth.players()[index];
   // 有該關結束快照就用快照；沒有（照理不會發生）才用現在的成績。
   const snapshot = stageSnapshots[stage] || takeSnapshot();
   const mine = snapshot[player.id];
