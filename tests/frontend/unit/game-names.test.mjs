@@ -15,7 +15,6 @@ const OLD_TUTORIALS = {
   DCCS: 'Tutorial/DCCS_tutorial.html',
   DAT: 'Tutorial/DAT_tutorial.html',
   TGame: 'Tutorial/TGame_tutorial.html',
-  IM: 'Tutorial/InstructionGame_tutorial.html',
 };
 
 /** 讀出 HTML 的 <title>，去掉共同的前綴與「・遊戲說明」等後綴，只留遊戲名稱。 */

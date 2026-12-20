@@ -20,7 +20,6 @@ const OLD_TUTORIALS = {
   DCCS: { single: "../Tutorial/DCCS_tutorial.html", double: "../Tutorial/DCCS_double_tutorial.html" },
   DAT: { single: "../Tutorial/DAT_tutorial.html", double: "../Tutorial/DAT_double_tutorial.html" },
   TGame: { single: "../Tutorial/TGame_tutorial.html", double: "../Tutorial/TGame_double_tutorial.html" },
-  IM: { single: "../Tutorial/InstructionGame_tutorial.html" },
 };
 
 // 模式只在這裡讀一次。require-student.js 驗證過，只會是 single 或 double。
