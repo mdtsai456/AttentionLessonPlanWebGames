@@ -9,13 +9,12 @@ import pytest
 
 from converters import (
     format_datetime,
-    normalize_game_type_for_db,
-    normalize_game_type_from_db,
     normalize_mode_for_db,
     normalize_school,
     to_float,
     to_int,
 )
+from games import normalize_game_type_for_db, normalize_game_type_from_db
 
 
 def test_format_datetime_of_none_is_none():

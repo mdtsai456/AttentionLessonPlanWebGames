@@ -1,11 +1,15 @@
-"""所有 API 回應模型。"""
+"""所有 API 請求與回應模型。"""
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class SessionItem(BaseModel):
+    """報表一筆場次的共用欄位；PlayRecord 再加上成績。"""
+
     sessionId: str
     gameType: str
     mode: str  # "single" | "double"；取自 assessment_result.mode
@@ -13,14 +17,6 @@ class SessionItem(BaseModel):
     # API 回傳的時間都是 ISO 8601 UTC、結尾帶 Z（converters.format_datetime）；沒有值是 None。
     startTime: str
     endTime: str | None = None
-
-
-class SessionsResponse(BaseModel):
-    studentKey: str
-    grade: str
-    caseId: str
-    school: str
-    sessions: list[SessionItem] = Field(default_factory=list)
 
 
 class GameStats(BaseModel):
@@ -86,34 +82,6 @@ class StudentListItem(BaseModel):
     lastPlayedAt: str | None = None  # MAX(start_time)；零場次為 None
 
 
-class StudentListResponse(BaseModel):
-    school: str | None = None  # 一律是登入老師的場域；查詢沒帶 school 時也會填上
-    studentCount: int
-    students: list[StudentListItem] = Field(default_factory=list)
-
-
-# 參照資料：場域與老師名錄，用於選單式登入。
-
-
-class SchoolItem(BaseModel):
-    school: str  # 場域識別字串，等同 student.school。前端後續請求須傳回相同值。
-    displayName: str  # 下拉選單的顯示文字，可與 school 相同。
-
-
-class SchoolListResponse(BaseModel):
-    schools: list[SchoolItem] = Field(default_factory=list)
-
-
-class TeacherItem(BaseModel):
-    teacherId: int
-    name: str
-
-
-class TeacherListResponse(BaseModel):
-    school: str  # 回顯路徑參數
-    teachers: list[TeacherItem] = Field(default_factory=list)
-
-
 class TeacherStudentsResponse(BaseModel):
     teacherId: int
     teacherName: str
@@ -125,6 +93,21 @@ class TeacherStudentsResponse(BaseModel):
 class UnlockLoginResponse(BaseModel):
     # 解除前這個帳號是否正被鎖定。沒被鎖也回 200，畫面據此顯示不同訊息。
     wasLocked: bool
+
+
+class RejectedScoreReport(BaseModel):
+    """被退回的那筆成績的摘要。欄位都可省略、型別不拘：格式不對的就存 NULL。"""
+
+    model_config = ConfigDict(extra="ignore")
+
+    lessonId: Any = None
+    submissionId: Any = None
+    mode: Any = None
+    currentDay: Any = None
+    stage: Any = None
+    endTime: Any = None
+    status: Any = None
+    reason: Any = None
 
 
 class RejectedScoreReportResponse(BaseModel):
@@ -159,13 +142,102 @@ class ResolveRejectedScoreResponse(BaseModel):
     resolved: bool
 
 
-class GameItem(BaseModel):
-    gameType: str
-    doubleCapable: bool
+# 成績（POST /api/sessions、POST /api/sessions/ticket）。
 
 
-class GameListResponse(BaseModel):
-    games: list[GameItem] = Field(default_factory=list)
+class UnityStat(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    apiname: str
+    value: Any
+
+
+class UnityGamePayload(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    grade: str
+    caseId: str
+    school: str
+    currentDay: int
+
+    @field_validator("currentDay")
+    @classmethod
+    def current_day_in_range(cls, value: int) -> int:
+        if value < 1 or value > 24:
+            raise ValueError("第幾天必須是 1 到 24")
+        return value
+
+    startTime: int
+    endTime: int
+    stats: list[UnityStat]
+    mode: str = "single"
+    # 前端為每一局產生一次的 UUID；逾時後重送同一筆時沿用。後端用「學生身分 +
+    # submissionId」推導場次 UUID（見 submission_session_id），重複寫入撞主鍵就當作
+    # 已收過（見 create_session）。必填：沒帶的話每次送出都會多一列。
+    # 雙人局兩位玩家送同一個 submissionId，後端用它和兩位學生推導 pair_id（見 derive_pair_id）。
+    # 前端不再送 pairId（#196）；舊前端送了也會被忽略。
+    submissionId: str
+    # 這一局看到的素材圖（DAT／EFT，shared/assets-used.js 的快照，#154）。不在這裡驗證：
+    # 格式不對只存 NULL，不能讓整筆成績被 422 退回。舊前端與暫存中的舊成績沒有這個欄位。
+    assets: Any = None
+
+    @field_validator("grade", "caseId", "school")
+    @classmethod
+    def strip_required_text(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("不可為空白")
+        return stripped
+
+    @field_validator("mode")
+    @classmethod
+    def normalize_mode(cls, value: str) -> str:
+        normalized = (value or "single").strip().lower()
+        if normalized not in {"single", "double"}:
+            raise ValueError("mode 必須是 single 或 double")
+        return normalized
+
+
+class UnityGameDataRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    lessonId: str
+    data: UnityGamePayload
+    # 送出當下的裝置時間（Unix 毫秒）。前端每次送出（含補送）都重新填，不跟著成績暫存。
+    # 後端用它和伺服器時間的差算出裝置時鐘偏差（見 device_clock_offset）。舊前端不帶，照舊處理。
+    sentAt: int | None = None
+    # 開局時向 POST /api/sessions/ticket 拿的成績票（#147，見 score_ticket.py）。
+    # 跟著成績暫存、補送時原樣送；沒有或不符時拒收（400）。
+    ticket: str | None = None
+
+
+class TicketRequest(BaseModel):
+    gameId: str
+    submissionId: str
+
+
+class TicketResponse(BaseModel):
+    ticket: str
+
+
+class SessionAcceptResponse(BaseModel):
+    sessionId: str
+    message: str = "已接收"
+
+
+# 同帳號雙分頁玩同一款遊戲的鎖定，見 docs/adr/0006-game-lock.md。
+
+
+class GameLockRequest(BaseModel):
+    gameId: str
+
+
+class GameLockActionRequest(GameLockRequest):
+    lockId: str
+
+
+class GameLockResponse(BaseModel):
+    lockId: str
 
 
 # 帳號與密碼登入，見 docs/adr/0004-teacher-student-password-login.md。
@@ -177,12 +249,9 @@ ACCOUNT_MAX_LENGTH = 64
 PASSWORD_MAX_LENGTH = 256
 
 
-class TeacherLoginRequest(BaseModel):
-    account: str = Field(max_length=ACCOUNT_MAX_LENGTH)
-    password: str = Field(max_length=PASSWORD_MAX_LENGTH)
+class LoginRequest(BaseModel):
+    """老師登入、學生登入與素材平台核對老師帳號共用。"""
 
-
-class StudentLoginRequest(BaseModel):
     account: str = Field(max_length=ACCOUNT_MAX_LENGTH)
     password: str = Field(max_length=PASSWORD_MAX_LENGTH)
 
@@ -190,7 +259,7 @@ class StudentLoginRequest(BaseModel):
 class StudentPairLoginRequest(BaseModel):
     """雙人登入：依序是學生 1、學生 2 的帳號密碼（issue #138）。"""
 
-    students: list[StudentLoginRequest] = Field(min_length=2, max_length=2)
+    students: list[LoginRequest] = Field(min_length=2, max_length=2)
 
 
 class TeacherLoginResponse(BaseModel):

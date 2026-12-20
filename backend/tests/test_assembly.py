@@ -7,7 +7,7 @@ from datetime import datetime
 import pytest
 from fastapi import HTTPException
 
-from routers.students import (
+from games import (
     build_game_stats,
     build_play_records,
     build_summary_by_game,
@@ -178,7 +178,7 @@ def test_build_summary_by_game_splits_single_and_double_of_same_game():
 
 
 def test_build_student_list_items_composes_student_key():
-    from routers.students import build_student_list_items
+    from games import build_student_list_items
 
     items = build_student_list_items(
         [
@@ -201,7 +201,7 @@ def test_build_student_list_items_composes_student_key():
 
 
 def test_build_student_list_items_of_zero_session_student_has_null_last_played():
-    from routers.students import build_student_list_items
+    from games import build_student_list_items
 
     items = build_student_list_items(
         [
@@ -220,7 +220,7 @@ def test_build_student_list_items_of_zero_session_student_has_null_last_played()
 
 
 def test_build_student_list_items_of_empty_rows_is_empty():
-    from routers.students import build_student_list_items
+    from games import build_student_list_items
 
     assert build_student_list_items([]) == []
 

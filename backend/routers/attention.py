@@ -27,9 +27,8 @@ import urllib.request
 from fastapi import APIRouter, Depends
 
 import queries
-from errors import db_error
 from models import AttentionResponse
-from routers.identity import Identity, require_student
+from deps import Identity, require_student
 
 logger = logging.getLogger(__name__)
 
@@ -86,10 +85,7 @@ def my_attention(identity: Identity = Depends(require_student)) -> AttentionResp
     """查詢目前登入學生的專心狀態。失敗時回傳 result=0，不阻止前端顯示。"""
     if _mock_enabled():
         return AttentionResponse(result=1, source="mock")
-    try:
-        account = queries.fetch_student_account(identity.grade, identity.case_id, identity.school)
-    except Exception as exc:
-        raise db_error(exc) from exc
+    account = queries.fetch_student_account(identity.grade, identity.case_id, identity.school)
     subject = watch_subject_id(account)
     if subject is None:
         return AttentionResponse(result=0, reason="登入帳號無法對應手錶受試者")

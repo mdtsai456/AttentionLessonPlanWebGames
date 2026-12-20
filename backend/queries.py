@@ -7,16 +7,8 @@ from contextlib import contextmanager
 from typing import Any
 
 from auth import token_digest
-from db import get_read_connection
-
-# assessment_result.game_type → 各遊戲細部表
-GAME_RESULT_TABLES = {
-    "DCCS": "dccs_result",
-    "DAT": "dat_result",
-    "EFT": "eft_result",
-    "IM": "im_result",
-    "TGAME": "tgame_result",
-}
+from db import get_connection
+from games import GAME_RESULT_TABLES, GAMES
 
 # /report 回傳的核心統計欄位（duration 單位為毫秒）
 CORE_STAT_COLUMNS = (
@@ -47,9 +39,8 @@ DCCS_DETAIL_COLUMNS = (
 # 只有部分遊戲的細部表才有的欄位，POST /api/sessions 寫入，/report 不讀。
 # assets_used：這一局看到的素材圖（JSON 字串，見 assets_used.py，#154）。
 RESULT_EXTRA_COLUMNS: dict[str, tuple[str, ...]] = {
-    "dccs_result": DCCS_DETAIL_COLUMNS,
-    "dat_result": ("assets_used",),
-    "eft_result": ("assets_used",),
+    GAME_RESULT_TABLES["DCCS"]: DCCS_DETAIL_COLUMNS,
+    **{game.result_table: ("assets_used",) for game in GAMES if game.uses_assets},
 }
 
 
@@ -61,7 +52,7 @@ def read_snapshot() -> Iterator[Any]:
     名冊、場次與各關統計才不會一部分是新寫進來的成績、一部分還是舊的。
     WITH CONSISTENT SNAPSHOT 讓快照在交易開始時就定下來。連線關閉時交易跟著結束。
     """
-    with get_read_connection() as connection:
+    with get_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
             cursor.execute("START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY")
@@ -75,7 +66,7 @@ def _read_cursor(connection: Any = None) -> Iterator[Any]:
         with connection.cursor() as cursor:
             yield cursor
         return
-    with get_read_connection() as own_connection:
+    with get_connection() as own_connection:
         with own_connection.cursor() as cursor:
             yield cursor
 
@@ -109,7 +100,7 @@ def fetch_assessment_rows(
 
     sql += " ORDER BY start_time DESC"
 
-    with get_read_connection() as connection:
+    with get_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(sql, params)
             return list(cursor.fetchall())
@@ -141,7 +132,7 @@ def fetch_game_stats_by_uuids(
 ) -> dict[str, dict[str, Any]]:
     """依 uuid 批次查詢遊戲明細表。
 
-    table_name 以 f-string 加入 SQL，來源僅限 GAME_RESULT_TABLES 白名單，不接受外部輸入。
+    table_name 以 f-string 加入 SQL，來源僅限 games.GAME_RESULT_TABLES 白名單，不接受外部輸入。
     uuids 使用參數化查詢。
     """
     if not uuids:
@@ -226,47 +217,6 @@ def fetch_students(school: str | None = None, connection: Any = None) -> list[di
 # 參照資料：場域與老師名錄。
 
 
-def fetch_schools() -> list[dict[str, Any]]:
-    """場域清單，依 sort_order、再依 school 排序。"""
-    with get_read_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                """
-                SELECT school, display_name, sort_order
-                FROM school
-                ORDER BY sort_order, school
-                """
-            )
-            return list(cursor.fetchall())
-
-
-def fetch_teachers(school: str) -> list[dict[str, Any]]:
-    """某場域的老師清單，依 teacher_id（建立順序）排序。"""
-    with get_read_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                """
-                SELECT teacher_id, name
-                FROM teacher
-                WHERE school = %s
-                ORDER BY teacher_id
-                """,
-                [school],
-            )
-            return list(cursor.fetchall())
-
-
-def fetch_teacher(teacher_id: int) -> dict[str, Any] | None:
-    """查詢單一老師。查無資料時，回傳 None，由 router 轉為 404。"""
-    with get_read_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "SELECT teacher_id, name, school FROM teacher WHERE teacher_id = %s",
-                [teacher_id],
-            )
-            return cursor.fetchone()
-
-
 # 帳號與密碼登入，見 docs/adr/0004-teacher-student-password-login.md。
 
 
@@ -291,7 +241,7 @@ def fetch_student_by_account(account: str) -> dict[str, Any] | None:
     grade_caseId，也就是 studentKey，可能在不同場域重複，不用於登入。
     登入使用全域唯一的 account，見 ADR 0004。
     """
-    with get_read_connection() as connection:
+    with get_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 "SELECT grade, case_id, school, password_hash FROM student "
@@ -303,7 +253,7 @@ def fetch_student_by_account(account: str) -> dict[str, Any] | None:
 
 def fetch_student_account(grade: str, case_id: str, school: str) -> str | None:
     """某場域某位學生的登入帳號。查無此學生或尚未設定帳號時，回傳 None。"""
-    with get_read_connection() as connection:
+    with get_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 "SELECT account FROM student WHERE grade = %s AND case_id = %s AND school = %s",
@@ -318,7 +268,7 @@ def fetch_student_accounts(school: str) -> list[dict[str, Any]]:
 
     只給素材平台核對老師帳號時用（routers/asset_service.py）：老師只能替自己場域的學生上傳素材。
     """
-    with get_read_connection() as connection:
+    with get_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 "SELECT account, grade, case_id FROM student "
@@ -336,7 +286,7 @@ def fetch_login_session(token: str) -> dict[str, Any] | None:
     老師的登入一起帶出 teacher_name、teacher_school，每次請求不必再查一次 teacher 表（#192）；
     老師列已不在（或是學生的登入）時這兩欄是 None。
     """
-    with get_read_connection() as connection:
+    with get_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 "SELECT s.subject_type, s.teacher_id, s.grade, s.case_id, s.school, s.expires_at, "
@@ -348,14 +298,12 @@ def fetch_login_session(token: str) -> dict[str, Any] | None:
             return cursor.fetchone()
 
 
-
-
 # 被退回的成績（#139，routers/rejected_scores.py）。
 
 
 def count_open_rejected_scores(grade: str, case_id: str, school: str) -> int:
     """這位學生還沒處理的被退回回報筆數。"""
-    with get_read_connection() as connection:
+    with get_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 "SELECT COUNT(*) AS n FROM rejected_score "
@@ -367,7 +315,7 @@ def count_open_rejected_scores(grade: str, case_id: str, school: str) -> int:
 
 def fetch_open_rejected_scores(school: str, limit: int) -> tuple[list[dict[str, Any]], int]:
     """某場域還沒處理的被退回回報（新到舊，最多 limit 筆）與總筆數。不帶學生的登入帳號（ADR-0004）。"""
-    with get_read_connection() as connection:
+    with get_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 "SELECT r.id, r.grade, r.case_id, r.game_type, r.mode, r.current_day, "

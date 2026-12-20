@@ -15,7 +15,7 @@ def payload(grade='G1', case_id='S03', school='測試場域', mode='single'):
     ('missing',401), ('fake',401), ('expired',401), ('revoked',401),
     ('teacher',403), ('grade',403), ('caseId',403), ('school',403),
     ('partner_missing',401), ('partner_invalid',401), ('partner_expired',401),
-    ('partner_revoked',401), ('partner_teacher',403), ('partner_other_school',400),
+    ('partner_revoked',401), ('partner_teacher',403), ('partner_self',400), ('partner_other_school',400),
 ])
 def test_invalid_session_never_writes(client, db, login_as_student, login_as_teacher, reason, status):
     _, owner = login_as_student(grade='G1', case_id='S03', school='測試場域')
@@ -23,15 +23,23 @@ def test_invalid_session_never_writes(client, db, login_as_student, login_as_tea
     _, teacher = login_as_teacher(school='測試場域')
     body = payload(mode='double' if reason.startswith('partner_') else 'single')
     headers = {**owner, 'X-Partner-Authorization': partner['Authorization']}
-    if reason == 'missing': headers.pop('Authorization')
-    if reason == 'fake': headers['Authorization'] = 'Bearer fake'
+    if reason == 'missing':
+        headers.pop('Authorization')
+    if reason == 'fake':
+        headers['Authorization'] = 'Bearer fake'
     if reason == 'teacher':
         headers.update(teacher)
         body['data']['role'] = 'student'  # 偽造 payload 角色不能覆蓋 token 身分。
-    if reason in ('grade', 'caseId', 'school'): body['data'][reason] = 'OTHER'
-    if reason == 'partner_missing': headers.pop('X-Partner-Authorization')
-    if reason == 'partner_invalid': headers['X-Partner-Authorization'] = 'Bearer fake'
-    if reason == 'partner_teacher': headers['X-Partner-Authorization'] = teacher['Authorization']
+    if reason in ('grade', 'caseId', 'school'):
+        body['data'][reason] = 'OTHER'
+    if reason == 'partner_missing':
+        headers.pop('X-Partner-Authorization')
+    if reason == 'partner_invalid':
+        headers['X-Partner-Authorization'] = 'Bearer fake'
+    if reason == 'partner_teacher':
+        headers['X-Partner-Authorization'] = teacher['Authorization']
+    if reason == 'partner_self':
+        headers['X-Partner-Authorization'] = owner['Authorization']
     if reason == 'partner_other_school':
         _, stranger = login_as_student(grade='G2', case_id='S05', school='別的場域')
         headers['X-Partner-Authorization'] = stranger['Authorization']

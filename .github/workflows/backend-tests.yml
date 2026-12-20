@@ -1,6 +1,6 @@
 name: 後端測試
 
-# 每個 PR 與每次推到 main 都帶真的 MariaDB 跑 backend 的整套 pytest。
+# 每個 PR 與每次推到 main 都帶真的 MariaDB 跑 backend 的整套 pytest，並用 ruff 做 lint。
 # 沒有資料庫時，需要資料庫的測試會被跳過而 pytest 仍顯示通過（見 issue #127），
 # 所以這裡只要有任何測試被跳過就算失敗。
 
@@ -17,6 +17,33 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # 只做 lint，不檢查格式；規則寫在 backend/pyproject.toml 的 [tool.ruff]（#193）。
+  ruff:
+    name: ruff
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: 安裝 uv 與 Python
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.13"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      # ruff 的版本照 uv.lock，只裝 dev 群組，不裝執行時的相依套件。
+      - name: 依 uv.lock 安裝 ruff
+        run: uv sync --locked --only-group dev
+
+      - name: ruff check
+        run: uv run --no-sync ruff check --output-format=github .
+
   pytest:
     name: pytest（MariaDB 13.0.2）
     runs-on: ubuntu-latest

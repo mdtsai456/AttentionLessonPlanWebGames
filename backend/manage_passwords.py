@@ -128,9 +128,9 @@ def main() -> None:
     new_password = _ask_password() if asked else generate_password()
 
     target_db = select_database(sys.argv[1:], allow_prod=True)
-    from db import get_write_connection
+    from db import get_connection
 
-    with get_write_connection() as connection:
+    with get_connection(write=True) as connection:
         if role == "teacher":
             account = set_teacher_password(connection, school, identifier, new_password)
         else:
