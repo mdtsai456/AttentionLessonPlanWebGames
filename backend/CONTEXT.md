@@ -7,7 +7,7 @@
 - **Student(學生)** — 唯一鍵是 `(grade, case_id, school)`。同一個 `grade_caseId`(例如 `G1_S03`)在不同 `school` 是**不同的學生**。
 - **School(場域)** — 學生所屬的施測場域,是學生身分的一部分,不只是屬性。`school` 表把「散落在資料裡的 school 字串」正規化成一份清單(識別字串 + 顯示名稱),是這份字串的唯一真實來源。
 - **Teacher(老師)** — 隸屬於**單一**場域。同場域的老師看得到該場域的**所有**學生(廠商定調,不做老師↔學生對應表)。以後端指派的帳號(`T001` 格式)加密碼登入,見 [ADR-0004](docs/adr/0004-teacher-student-password-login.md)。
-- **參照資料(reference data)** — `school`、`teacher` 這種「由人工維護、量少、變動極慢」的資料。用 `seed_directory.py`「冪等補齊、絕不清空」;相對於 `seed.py` 灌的「假成績」是「先清空再灌」。
+- **名錄(roster)** — `school`、`teacher`、`student` 這種「由人工維護、量少、變動極慢」的資料。用 `import_roster.py` 從 CSV 匯入,「只新增、不更新、不刪除」,可以重跑;相對於 `seed.py` 灌的「假成績」是「先清空再灌」,而且只能用在測試庫。
 - **Session(場次)** — 一位學生某天玩某一個遊戲的一次紀錄,對應 `assessment_result` 一列,唯一鍵 `(grade, case_id, school, uuid)`。帶 `start_time`、`end_time`、`current_day`、`game_type`。
 - **game_type(遊戲類型)** — 一場 Session 玩的是哪一個遊戲,取值為以下五種之一。
 - **mode(模式)** — 一場 Session 是 `single`(單人版)或 `double`(雙人版)。存在 `assessment_result.mode`,預設 `single`;既有所有資料視為 `single`。DAT/DCCS/EFT/TGame 有雙人版,IM 只有單人版。
@@ -32,7 +32,7 @@
 
 ## 環境術語
 
-- **正式庫(production)** — `AttentionLessonPlan`,Railway `WebGames` 專案的 `mariadb` 服務。**現況:全部是 DEMO 假資料**(48 位學生、16 位老師的帳號,成績由 `seed.py --prod --scores-only` 產生),之後會放真實收案資料(只有代號,不含姓名;2026-12-18 決定),收案前要清掉 DEMO 資料(見 issue #121)。不要跑不帶 `--scores-only` 的 `seed.py --prod`:它會清空全部學生帳號。真資料進來後 `--prod` 一律不能再用,#121 會把它拿掉。細節見 `README.md`「Railway 站登入帳號」。
+- **正式庫(production)** — `AttentionLessonPlan`,Railway `WebGames` 專案的 `mariadb` 服務。**現況:全部是 DEMO 假資料**(48 位學生、16 位老師的帳號,成績是以前用 `seed.py --prod --scores-only` 產生的),之後會放真實收案資料(只有代號,不含姓名;2026-12-18 決定)。收案前用一次性的 root SQL 清掉 DEMO 資料、再用 `import_roster.py` 匯入真實名錄(issue #121、#197),步驟見 `README.md`「收案前：清掉 DEMO 資料、匯入真實名錄」。`seed.py` 已拿掉 `--prod`(#197),只能用在測試庫。
 - **測試庫(test DB)** — `AttentionLessonPlan_test`,名稱以 `_test` 結尾。測試套件每次跑會清空它;`tests/conftest.py` 拒絕在非 `_test` 庫上執行。
 
 ## 存取帳號(最小權限,見 [ADR-0001](docs/adr/0001-least-privilege-db-accounts.md))
@@ -40,4 +40,4 @@
 - **`app_ro`** — 只 `SELECT`,綁正式庫。部署的 GET API 用它,也用它查 `login_session` 驗證 token。
 - **`seeder`** — `SELECT/INSERT/UPDATE/DELETE/CREATE/ALTER`,**只**綁測試庫 `_test`。`seed.py`(預設)與測試套件用它。刻意不給正式庫,擋掉「測試帳號毀掉真資料」。
 - **`root`** — 全權,只留人工維運:改表結構、建帳號。
-- **`game_writer`** — 後端所有寫入用的帳號,正式庫整庫 `SELECT/INSERT/UPDATE`,`DELETE` 只有 `login_session` 與 `game_lock`(成績刪不了,#195),不能改表結構:成績(第 6 關會覆寫第 3 關的中途存檔)、登入與 heartbeat(`login_session`)、遊戲鎖(`game_lock`)、被退回成績的回報(`rejected_score`)。`manage_passwords.py`、`seed_directory.py` 也用它。完整權限表見 `README.md`「資料庫帳號與權限」。DB 帳密只放伺服器端,不上受試者機器。
+- **`game_writer`** — 後端所有寫入用的帳號,正式庫整庫 `SELECT/INSERT/UPDATE`,`DELETE` 只有 `login_session` 與 `game_lock`(成績刪不了,#195),不能改表結構:成績(第 6 關會覆寫第 3 關的中途存檔)、登入與 heartbeat(`login_session`)、遊戲鎖(`game_lock`)、被退回成績的回報(`rejected_score`)。`manage_passwords.py`、`import_roster.py` 也用它。完整權限表見 `README.md`「資料庫帳號與權限」。DB 帳密只放伺服器端,不上受試者機器。
