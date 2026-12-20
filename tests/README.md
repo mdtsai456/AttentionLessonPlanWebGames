@@ -37,7 +37,7 @@ npx playwright test --project=tgame -g viewport   # 只跑名稱含 viewport 的
 
 ## 假後端與共用 helpers
 
-- [`support/server.mjs`](support/server.mjs) 是唯一的假後端，Playwright 開跑時自動啟動。它提供整個 repo 的靜態頁，回應登入驗證、照 ADR 0008 發成績票並驗票，其他 `/api` 回最少的內容。`/api/auth/me` 依 token 的第一段（`.` 之前）回身分：`student-token` 是 G9_S99、`student2-token` 是 G8_S88、`alternate-token` 是另一個場域的 G8_S77、`teacher-token` 是老師。
+- [`support/server.mjs`](support/server.mjs) 是唯一的假後端，Playwright 開跑時自動啟動。它提供整個 repo 的靜態頁，回應登入驗證、照 ADR 0008 發成績票並驗票，其他 `/api` 回最少的內容。`/api/auth/me` 依 token 的第一段（`.` 之前）回身分：`student-token` 是 G9_S99、`student2-token` 是 G8_S88、`alternate-token` 是另一個場域的 G8_S77、`teacher-token` 是老師。測試用的 `/__test/revoke?token=…` 撤銷一個 token；`/__test/hold?token=…` 讓這個 token 的 `/api/auth/me` 先不回，等 `/__test/release?token=…` 才回（bfcache 的測試不能攔截請求，用它決定登入驗證何時完成）。
 - [`support/helpers.mjs`](support/helpers.mjs) 是所有範圍共用的 helpers：
   - 登入資料 `STUDENT`、`DOUBLE`、`TEACHER`（`sessionStorage` 的 `webgame_identity`），兩位學生的編號與課次在 `PLAYER1`、`PLAYER2`。
   - `loginAs` 先開 Home 再寫入登入身分，每個 token 加上這次的亂數，登出只撤銷這一個；`storeSession` 在頁面腳本執行前寫入，要先裝假時鐘或一載入就要控制頁面時用它。
