@@ -1,6 +1,6 @@
 # Tutorial
 
-還沒搬進遊戲資料夾的說明頁（#189 一款一款搬，搬完這個資料夾就刪掉）。已經搬的遊戲，說明頁是 `<代號>/tutorial.html`，兩種模式共用：漂浮泡泡在 `EFT/tutorial.html`；指令出擊只有單人，說明頁在 `IM/tutorial.html`。
+還沒搬進遊戲資料夾的說明頁（#189 一款一款搬，搬完這個資料夾就刪掉）。已經搬的遊戲，說明頁是 `<代號>/tutorial.html`，兩種模式共用：漂浮泡泡在 `EFT/tutorial.html`，勇闖迷宮在 `TGame/tutorial.html`；指令出擊只有單人，說明頁在 `IM/tutorial.html`。
 
 各遊戲開始前的說明頁。`Select/` 選完遊戲後先到這裡，玩家按開始才進入遊戲本體。
 
@@ -14,8 +14,6 @@
 | `DCCS_double_tutorial.html` | 賽道攔截・雙人 | `DCCS_double/index.html` |
 | `DAT_tutorial.html` | 動物追擊令・單人 | `DAT_single/DAT_single.html` |
 | `DAT_double_tutorial.html` | 動物追擊令・雙人 | `DAT_double/DAT_double.html` |
-| `TGame/tutorial.html` | 勇闖迷宮・單人 | `TGame/single.html` |
-| `TGame/tutorial.html` | 勇闖迷宮・雙人 | `TGame/double.html` |
 
 動物追擊令的兩個說明頁可以選「進入練習模式」（`?mode=practice`）或「不練習，直接挑戰」（`?mode=game`）。其餘遊戲從說明頁直接開始。
 

@@ -19,7 +19,6 @@ const PARTNER_NAME = { 1: "玩家二", 2: "玩家一" };
 const OLD_TUTORIALS = {
   DCCS: { single: "../Tutorial/DCCS_tutorial.html", double: "../Tutorial/DCCS_double_tutorial.html" },
   DAT: { single: "../Tutorial/DAT_tutorial.html", double: "../Tutorial/DAT_double_tutorial.html" },
-  TGame: { single: "../TGame/tutorial.html", double: "../TGame/tutorial.html" },
 };
 
 // 模式只在這裡讀一次。require-student.js 驗證過，只會是 single 或 double。

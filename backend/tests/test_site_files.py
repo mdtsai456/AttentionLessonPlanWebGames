@@ -60,6 +60,7 @@ def test_missing_site_directories_still_start(tmp_path):
         "EFT/tutorial.html",
         "TGame/single.html",
         "TGame/double.html",
+        "TGame/tutorial.html",
         "IM/single.html",
         "IM/tutorial.html",
         "shared/require-student.js",
