@@ -29,10 +29,9 @@ function getPlayerIdentity(playerIndex) {
     return { grade, school, caseId, currentDay };
 }
 
-// 同一局兩人共用 pairId；再玩一次時兩人一起開新局並換新的 pairId。
-let pairId = '';
 // 這一局的 submissionId：中場先送的第 3 關與打完的第 6 關共用，後端用較高關卡更新同一列。
-// 後端以「學生身分 + submissionId」區分，兩位玩家共用同一個值也不會撞在一起。
+// 後端以「學生身分 + submissionId」區分，兩位玩家共用同一個值也不會撞在一起；
+// 後端也用它和兩位學生推導 pair_id，把兩筆配成同一局（#196）。再玩一次時兩人一起換新的。
 let playId = '';
 // 兩人都打完六關才開放「再玩一次」，避免先打完的人把還在玩的搭檔一起重設。
 const finished = [false, false];
@@ -53,7 +52,6 @@ function savePlayerRun(player, playerIndex, stage) {
                 startTime: window.WebGameRuntime.toWallTime(state.startTimeMs),
                 endTime: checkpoint.endTime,
                 mode: 'double',
-                pairId,
                 submissionId: playId,
                 stats: buildEftStats(checkpoint),
                 assets: player.assetsSnapshot(),
@@ -133,11 +131,10 @@ document.getElementById('mid-continue').addEventListener('click', () => {
     resumes.forEach((resume) => resume && resume());
 });
 
-// 開新的一局：兩人一起重來、換新的 pairId，並清掉過關與中場的等待狀態。
+// 開新的一局：兩人一起重來、換新的 submissionId，並清掉過關與中場的等待狀態。
 // startStage 是起始關；兩位都只完成前半時從第 4 關開始，這一局只玩並只送後半。
 function startSession(startStage = 1) {
     secondHalf = startStage >= MID_STAGE + 1;
-    pairId = window.WebGameApi.uuid();
     playId = window.WebGameApi.newSubmissionId();
     finished.fill(false);
     midWait.fill(false);

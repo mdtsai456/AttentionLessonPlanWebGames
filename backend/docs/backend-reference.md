@@ -224,10 +224,10 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 | 欄位 | 型別 | 說明 |
 |---|---|---|
 | `grade`,`case_id`,`school`,`uuid` PK | varchar | 前三欄 FK→`student` |
-| `start_time`／`end_time` | datetime | 未結束時 `end_time` 為 NULL（API 回應轉成 `""`） |
+| `start_time`／`end_time` | datetime | UTC；未結束時 `end_time` 為 NULL（API 回應是 `null`）。API 回傳的時間一律是 ISO 8601 UTC、結尾帶 `Z`（`converters.format_datetime`，#196） |
 | `game_type` | varchar(20) | `DAT`／`DCCS`／`EFT`／`IM`／`TGAME` |
 | `mode` | enum('single','double') | 預設 `single` |
-| `pair_id` | varchar(36) NULL | 雙人局的兩筆共用；後端只存，僅分析匯出會回傳 |
+| `pair_id` | varchar(36) NULL | 雙人局的兩筆共用；後端由「場域＋兩位學生＋`submissionId`」推導（`routers/sessions.py` 的 `derive_pair_id`，#196），僅分析匯出會回傳 |
 | `current_day` | int | 第幾個施測日 |
 | `received_at` | datetime NULL | 伺服器收到這筆成績的時間（UTC，#140）；第 6 關覆寫時更新。僅分析匯出回傳 |
 | `clock_correction_seconds` | int NULL | 起訖時間校正了幾秒（正值往後移＝裝置時鐘慢）。和 `received_at` 一起更新；第 6 關覆寫時是第 6 關那次的校正，`start_time` 沿用第 3 關的 |

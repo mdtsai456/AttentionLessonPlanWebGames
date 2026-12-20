@@ -2,7 +2,8 @@
 import { createPlayer } from './double-player.js';
 
 let playerPracticeFinished = [false, false];
-let currentGamePairId = "";
+// 這一局兩位玩家共用的 submissionId，每次進正式關換新的。後端用它和兩位學生推導 pair_id（#196）。
+let currentGameSubmissionId = "";
 let sessionStartStage = 1; // 這一局的起始關；4 表示後半那一局（兩人同一個課次都已完成前半）
 
 const midWait = [false, false];
@@ -87,7 +88,7 @@ function syncStart() {
 
 const state = {
   get playerPracticeFinished() { return playerPracticeFinished; },
-  get currentGamePairId() { return currentGamePairId; },
+  get currentGameSubmissionId() { return currentGameSubmissionId; },
   get players() { return players; },
   get playMode() { return playMode; },
   safeNavigateTo,
@@ -127,12 +128,17 @@ function secondHalfStartStage() {
   return window.WebGameSecondHalf.startStage('DAT', { mode: 'double', slots: [1, 2] });
 }
 
+// 兩位玩家一起開正式的一局：產生這一局共用的 submissionId，同時替兩位各拿成績開局票（shared/api.js）。
+function startFormalGame(startStage) {
+  currentGameSubmissionId = window.WebGameApi.newSubmissionId();
+  players.forEach((player) => player.startGame(startStage));
+}
+
 function beginSession(startStage = 1) {
   stageWait[0] = stageWait[1] = null;
   stageResume[0] = stageResume[1] = null;
   playerPracticeFinished = [false, false];
   clearMidBreak();
-  currentGamePairId = window.WebGameApi.uuid();
   sessionStartStage = startStage;
   const formalButton = document.getElementById('enter-formal-btn');
   if (playMode === 'game') {
@@ -140,7 +146,7 @@ function beginSession(startStage = 1) {
     document.querySelectorAll('[data-ui="pause"]').forEach((button) => {
       button.hidden = true;
     });
-    players.forEach((player) => player.startGame(startStage));
+    startFormalGame(startStage);
     return;
   }
   if (formalButton) formalButton.hidden = false;
@@ -156,9 +162,8 @@ if (enterFormalButton) {
       button.hidden = true;
     });
     const startStage = await secondHalfStartStage();
-    currentGamePairId = window.WebGameApi.uuid();
     sessionStartStage = startStage;
-    players.forEach((player) => player.startGame(startStage));
+    startFormalGame(startStage);
   });
 }
 

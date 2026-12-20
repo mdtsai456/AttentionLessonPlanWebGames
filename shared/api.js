@@ -302,7 +302,7 @@
   /** 漂浮泡泡、勇闖迷宮、指令出擊送成績時等後端的上限（同動物追擊令的 10 秒）。 */
   const SAVE_TIMEOUT_MS = 10000;
 
-  /** UUID v4（成績的 submissionId、雙人局的 pairId 共用）。非 https 的區網網址沒有 randomUUID，改用 getRandomValues。 */
+  /** UUID v4（成績的 submissionId 用）。非 https 的區網網址沒有 randomUUID，改用 getRandomValues。 */
   function uuid() {
     if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
     const bytes = crypto.getRandomValues(new Uint8Array(16));

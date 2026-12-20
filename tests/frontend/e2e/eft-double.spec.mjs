@@ -62,7 +62,7 @@ async function playStages(page, fromStage, lastStage) {
   }
 }
 
-test('#5 六關打完兩位玩家各送一筆第 6 關成績，共用 pairId 且只送一次', async ({ page }) => {
+test('#5 六關打完兩位玩家各送一筆第 6 關成績，共用 submissionId 且只送一次', async ({ page }) => {
   const writes = await openDouble(page);
   const nativeDialogs = watchNativeDialogs(page);
   await playStages(page, 1, 6);
@@ -76,7 +76,7 @@ test('#5 六關打完兩位玩家各送一筆第 6 關成績，共用 pairId 且
   expect(sessions.map((request) => stat(request.body, 'EFT_stage'))).toEqual([6, 6]);
   expect(sessions.map((request) => request.body.data.caseId).sort()).toEqual(['S88', 'S99']);
   expect(sessions.map((request) => stat(request.body, 'EFT_questionCount'))).toEqual([30, 30]);
-  expect(sessions[0].body.data.pairId).toBe(sessions[1].body.data.pairId);
+  expect(sessions[0].body.data.submissionId).toBe(sessions[1].body.data.submissionId);
 
   // 打完後再按離開並確定，不可重送第 6 關。
   await leaveAndConfirm(page);
@@ -133,11 +133,10 @@ test('#6 連點兩下離開只開一個確認框，確定後每位玩家只送�
   expect(nativeDialogs).toEqual([]);
 });
 
-test('#6 再玩一次之後送的成績換新的 pairId', async ({ page }) => {
+test('#6 再玩一次之後送的成績換新的 submissionId', async ({ page }) => {
   const writes = await openDouble(page);
   await playStages(page, 1, 6);
   await expect.poll(() => sessionsOf(writes).length, { timeout: 5000 }).toBe(4);
-  const firstPairId = sessionsOf(writes)[0].body.data.pairId;
   const firstPlayId = sessionsOf(writes)[0].body.data.submissionId;
 
   // 任一人按「再玩一次」兩人一起開新局（與 tianjin 分支的規則一致）。
@@ -151,8 +150,7 @@ test('#6 再玩一次之後送的成績換新的 pairId', async ({ page }) => {
   expect(sessionsOf(writes)).toHaveLength(6);
   const second = sessionsOf(writes).slice(4);
   expect(second.map((request) => stat(request.body, 'EFT_stage'))).toEqual([3, 3]);
-  expect(second[0].body.data.pairId).toBe(second[1].body.data.pairId);
-  expect(second[0].body.data.pairId).not.toBe(firstPairId);
+  expect(second[0].body.data.submissionId).toBe(second[1].body.data.submissionId);
   // 新的一局換新的 submissionId，不會蓋掉上一局。
   expect(second[0].body.data.submissionId).not.toBe(firstPlayId);
 });
@@ -244,30 +242,16 @@ test('中場「返回遊戲大廳」不用確認，送出兩人第 3 關成績�
   expect(nativeDialogs).toEqual([]);
 });
 
-test('pairId 是 UUID', async ({ page }) => {
+test('兩位玩家共用一個 UUID v4 的 submissionId，不送 pairId（後端推導 pair_id，#196）', async ({ page }) => {
   const writes = await openDouble(page);
   await playStages(page, 1, 3);
   await leaveAndConfirm(page);
-  expect(sessionsOf(writes)).toHaveLength(2);
-  expect(sessionsOf(writes)[0].body.data.pairId)
+  const sessions = sessionsOf(writes);
+  expect(sessions).toHaveLength(2);
+  expect(sessions[0].body.data.submissionId)
     .toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-});
-
-test('R10 pairId 由共用的 WebGameApi.uuid() 產生', async ({ page }) => {
-  const FIXED = '12345678-1234-4123-8123-123456789abc';
-  // shared/api.js 設定 window.WebGameApi 時換掉 uuid，確認雙人頁沒有自己另做一套。
-  await page.addInitScript((fixed) => {
-    let api;
-    Object.defineProperty(window, 'WebGameApi', {
-      configurable: true,
-      get: () => api,
-      set: (value) => { api = value; if (api) api.uuid = () => fixed; },
-    });
-  }, FIXED);
-  const writes = await openDouble(page);
-  await playStages(page, 1, 3);
-  await leaveAndConfirm(page);
-  expect(sessionsOf(writes).map((request) => request.body.data.pairId)).toEqual([FIXED, FIXED]);
+  expect(sessions[1].body.data.submissionId).toBe(sessions[0].body.data.submissionId);
+  expect(sessions.every((request) => !('pairId' in request.body.data))).toBe(true);
 });
 
 // 被後端明確拒絕（400 等）的檢查點送幾次都會被拒：同一頁再存一次（例如中場繼續後再按離開）不再送，

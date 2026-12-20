@@ -139,13 +139,15 @@ export function createPlayer(element, bindings, answerCodes, answerLabel, player
     updateProgress(); renderPositions();
   }
 
-  // 這一局這位玩家的 submissionId：中場先送的第 3 關與打完的第 6 關共用，後端用較高關卡更新同一列。
-  // 開局時同時在背景只替這位玩家拿成績票（#147，見 shared/api.js）。
+  // 這一局的 submissionId（兩位玩家共用，見 startGame）：中場先送的第 3 關與打完的第 6 關共用，
+  // 後端用「學生身分 + submissionId」區分兩位，用較高關卡更新同一列。
   let playId = '';
 
   // startStage 為 4 時是後半那一局：統計從 0 開始，只算第 4～6 關。
   function startGame(startStage = 1) {
-    playId = window.WebGameApi.newSubmissionId(window.WebGameAuth.players()[playerIndex]);
+    // 這一局兩位玩家共用的 submissionId：double.js 開正式局時產生，並已替兩位各拿成績開局票。
+    // 後端用它和兩位學生推導 pair_id（#196）。
+    playId = getState().currentGameSubmissionId;
 
     isPractice = false;
     stageCount = TOTAL_STAGES;
@@ -579,7 +581,6 @@ export function createPlayer(element, bindings, answerCodes, answerLabel, player
         startTime: window.WebGameRuntime.toWallTime(startedAt),
         endTime: window.WebGameRuntime.toWallTime(stats.at),
         mode: 'double',
-        pairId: getState().currentGamePairId,
         submissionId: playId,
         stats: datStats(stage, stats, stats.at - startedAt),
         assets: assetsTracker.snapshot(),

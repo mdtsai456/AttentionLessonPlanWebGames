@@ -435,7 +435,9 @@ export function mountDCCS(options) {
   // 這一局的 submissionId：中場先送的第 3 關與打完的第 6 關共用，後端用較高關卡更新同一列。
   // 一次 mountDCCS 就是一局；開局就產生，同時用這位學生的登入在背景拿這一局的成績開局票
   // （#147，shared/api.js 的 newSubmissionId）。存檔時才拿，網路正不穩，拿不到就送不進去。
-  const playSubmissionId = window.WebGameApi.newSubmissionId(student);
+  // 雙人局由 double.js 替兩位一起產生一個、兩個實例共用（opts.submissionId），
+  // 後端用它和兩位學生推導 pair_id（#196）。
+  const playSubmissionId = opts.submissionId || window.WebGameApi.newSubmissionId(student);
 
   function buildResultPayload(
     summary,

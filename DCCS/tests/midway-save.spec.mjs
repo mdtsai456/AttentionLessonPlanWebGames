@@ -154,8 +154,9 @@ test.describe('雙人版 中場先送第 3 關', () => {
       expect(payload.data.mode).toBe('double');
       expect(payload.data.submissionId).toMatch(V4);
     }
-    expect(posts[0].data.pairId).toBe(posts[1].data.pairId);
-    expect(posts[0].data.submissionId).not.toBe(posts[1].data.submissionId);
+    // 兩位共用這一局的 submissionId，後端用它推導 pair_id；前端不送 pairId（#196）。
+    expect(posts[0].data.submissionId).toBe(posts[1].data.submissionId);
+    expect(posts[0].data.pairId).toBeUndefined();
     expect(pageErrors).toEqual([]);
   });
 
