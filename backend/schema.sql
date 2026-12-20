@@ -1,4 +1,6 @@
--- 測試資料庫的結構，取自正式庫 DDL。
+-- 資料庫結構的唯一定義：測試庫、CI、seed.py 照這份建表，正式庫要和這份一致。
+-- 正式庫不是照這份重建：改語句時要在 migrations/ 新增遷移（CI 會擋下沒附遷移的改動），
+-- 套用後用 schema_diff.py 確認一致。步驟見 docs/database-schema.md「改資料表結構」。
 -- 建表順序必須是父表在前，否則外鍵建立會失敗：
 --   school ← student ← assessment_result ← 五張 *_result
 --   school ← teacher

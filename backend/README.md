@@ -24,7 +24,7 @@ request／response 欄位見 [`docs/frontend-integration-guide.md`](docs/fronten
 - 新老師、新學生的登入帳號由資料庫編號產生（`T001`、`S001`……），不用填。密碼隨機產生，資料庫只存雜湊。
   寫入成功後，`account,password,…` 以 CSV 印到標準輸出，只印這一次；新增幾筆、略過幾筆等訊息印到標準錯誤。
   腳本不把密碼寫進任何檔案或日誌。
-- 用寫入帳號 `DB_WRITE_USER` 連線，只用到 `SELECT`、`INSERT`、`UPDATE`。預設寫 `TEST_DB_NAME`
+- 用寫入帳號 `DB_WRITE_USER` 連線，只用到 `SELECT`、`INSERT`、`UPDATE`，不建表：表要先照 [`schema.sql`](schema.sql) 建好。預設寫 `TEST_DB_NAME`
   （名稱須以 `_test` 結尾），加 `--prod` 才寫 `DB_NAME`。
 
 | 名錄 | 欄位（第一列是欄名，順序不拘） | 說明 |
@@ -83,7 +83,9 @@ CI 會重新匯出並比對，檔案和 `uv.lock` 不一致就失敗。相依寫
 ## 測試
 
 測試需要一個名稱以 `_test` 結尾的資料庫。`tests/conftest.py` 會拒絕在
-其他資料庫上執行，以免清空正式資料。
+其他資料庫上執行，以免清空正式資料。它照 [`schema.sql`](schema.sql) 建表（已存在的表不會改），
+再用 `schema_diff.py` 比對；測試庫是舊的就停下並列出差異，對它執行 `migrations/` 裡還沒跑過的 SQL，
+或刪掉重建。
 
 ```bash
 uv run pytest -q
@@ -260,24 +262,11 @@ python3 manage_passwords.py teacher KMU 林老師 --prod
 
 密碼只存 PBKDF2 雜湊，從資料庫或 Railway 後台都讀不回明碼，忘記只能重設。
 
-這個庫建表時間較早，`CREATE TABLE IF NOT EXISTS` 不會幫舊表補欄位。2026-12-16 已手動幫
-五張 `*_result` 補上 `level_accuracy` 等 5 欄（SQL 見
-[`docs/database-schema.md`](docs/database-schema.md)）。日後 `tests/schema.sql` 再加欄位時，
-這個庫要另外執行 `ALTER TABLE`，否則 `/report` 會回 500、選單頁顯示「進度讀取失敗」。
-
-2026-12-19 起 `dat_result`、`eft_result` 多一欄 `assets_used`（每局看到的素材圖，#154）。
-`/report` 不讀這一欄，但 `POST /api/sessions` 會寫：沒先加欄位就部署，動物追擊令和漂浮泡泡的成績
-都會寫入失敗（500，前端留著稍後重送）。所以要先手動備份、用 `root` 對 `AttentionLessonPlan` 與
-`AttentionLessonPlan_test` 加欄位，再合併（SQL 與步驟見
-[`docs/database-schema.md`](docs/database-schema.md)「2026-12-19：`assets_used`」）。
-
-同一天另外加了 `assessment_result` 的 `received_at`、`clock_correction_seconds`、`ticket_issued_at`
-（後端收件時記下的時間，#140）與新表 `rejected_score`（被退回成績的回報，#139）。`POST /api/sessions`
-每一筆都寫這三欄：沒先加就部署，**所有遊戲**的成績都會寫入失敗（500，前端留著稍後重送）。一樣先手動備份，
-再用 `root` 對兩個庫執行 [`migrations/20261219_received_at_rejected_score.sql`](migrations/20261219_received_at_rejected_score.sql)，
-確認後才合併（指令見 [`docs/database-schema.md`](docs/database-schema.md)「2026-12-19：收件時間與被退回成績」）。
-之後改正式庫的結構，都在 `migrations/` 放一個可重複執行的 SQL 檔，`tests/test_migrations.py` 會比對它和
-`tests/schema.sql`。
+這個庫建表時間較早，`CREATE TABLE IF NOT EXISTS` 不會幫舊表補欄位。改結構時要先手動備份、用 `root`
+對 `AttentionLessonPlan` 與 `AttentionLessonPlan_test` 執行 [`migrations/`](migrations/) 的新遷移，
+再用 [`schema_diff.py`](schema_diff.py) 確認兩個庫和 [`schema.sql`](schema.sql) 一致，最後才合併：
+後端一部署就會讀寫新欄位，少了欄位時 `/report` 回 500、成績寫入失敗（前端留著稍後重送）。
+步驟與指令見 [`docs/database-schema.md`](docs/database-schema.md)「改資料表結構」。
 
 ## 收案前：清掉 DEMO 資料、匯入真實名錄
 

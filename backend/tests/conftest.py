@@ -24,7 +24,7 @@ load_dotenv()
 # 成績開局票（#147）的測試用假金鑰；後端沒有它不會啟動。正式金鑰只設在部署平台。
 os.environ.setdefault("SCORE_TICKET_KEY", "test-only-score-ticket-key-0123456789abcdef")
 
-SCHEMA_PATH = pathlib.Path(__file__).parent / "schema.sql"
+SCHEMA_PATH = pathlib.Path(__file__).parent.parent / "schema.sql"
 # 測試結束灌回用的場域與老師名錄，也是 import_roster.py 的 CSV 範例。
 ROSTER_DIR = pathlib.Path(__file__).parent / "roster"
 
@@ -143,69 +143,27 @@ def db_available(point_app_at_test_db: Any) -> str:
     return point_app_at_test_db
 
 
-# schema.sql 的 CREATE TABLE IF NOT EXISTS 不會替既有資料表增加缺少的約束。
-# 在此以冪等操作補齊外鍵，更新既有的 _test 資料庫。
-_RETROFIT_CONSTRAINTS = (
-    (
-        "student",
-        "fk_student_school",
-        "ALTER TABLE student ADD CONSTRAINT fk_student_school "
-        "FOREIGN KEY (school) REFERENCES school (school) ON UPDATE CASCADE",
-    ),
-)
-
-# 同樣以冪等操作補齊欄位。帳號與密碼欄位是後續新增，
-# 既有 _test 資料庫的 teacher／student 表需另外加入 password_hash。
-_RETROFIT_COLUMNS = (
-    ("teacher", "password_hash", "ALTER TABLE teacher ADD COLUMN password_hash "
-     "varchar(255) NOT NULL DEFAULT ''"),
-    ("student", "password_hash", "ALTER TABLE student ADD COLUMN password_hash "
-     "varchar(255) NOT NULL DEFAULT ''"),
-    ("teacher", "account", "ALTER TABLE teacher ADD COLUMN account varchar(20) "
-     "DEFAULT NULL, ADD CONSTRAINT uq_teacher_account UNIQUE (account)"),
-    ("student", "student_id", "ALTER TABLE student ADD COLUMN student_id int "
-     "NOT NULL AUTO_INCREMENT, ADD CONSTRAINT uq_student_id UNIQUE (student_id)"),
-    ("student", "account", "ALTER TABLE student ADD COLUMN account varchar(20) "
-     "DEFAULT NULL, ADD CONSTRAINT uq_student_account UNIQUE (account)"),
-    # 每局看到的素材圖（#154）。
-    ("dat_result", "assets_used", "ALTER TABLE dat_result ADD COLUMN assets_used text DEFAULT NULL"),
-    ("eft_result", "assets_used", "ALTER TABLE eft_result ADD COLUMN assets_used text DEFAULT NULL"),
-    # 後端收件時填的時間（#140）。
-    ("assessment_result", "received_at",
-     "ALTER TABLE assessment_result ADD COLUMN received_at datetime DEFAULT NULL"),
-    ("assessment_result", "clock_correction_seconds",
-     "ALTER TABLE assessment_result ADD COLUMN clock_correction_seconds int DEFAULT NULL"),
-    ("assessment_result", "ticket_issued_at",
-     "ALTER TABLE assessment_result ADD COLUMN ticket_issued_at datetime DEFAULT NULL"),
-)
-
-
 @pytest.fixture(scope="session")
 def _schema(db_available: str) -> None:
+    """照 schema.sql 建表，再確認測試庫和 schema.sql 一致。
+
+    CREATE TABLE IF NOT EXISTS 不會改已存在的表。測試庫是舊的、少了欄位或約束時就停下並列出差異：
+    對它執行 migrations/ 裡還沒跑過的 SQL，或刪掉重建。
+    """
+    import schema_diff
     from db import get_connection
 
     with get_connection() as connection:
         with connection.cursor() as cursor:
             for statement in _schema_statements():
                 cursor.execute(statement)
-            for table, constraint, alter_sql in _RETROFIT_CONSTRAINTS:
-                cursor.execute(
-                    "SELECT COUNT(*) AS n FROM information_schema.TABLE_CONSTRAINTS "
-                    "WHERE CONSTRAINT_SCHEMA = %s AND TABLE_NAME = %s "
-                    "AND CONSTRAINT_NAME = %s",
-                    [os.environ["DB_NAME"], table, constraint],
-                )
-                if cursor.fetchone()["n"] == 0:
-                    cursor.execute(alter_sql)
-            for table, column, alter_sql in _RETROFIT_COLUMNS:
-                cursor.execute(
-                    "SELECT COUNT(*) AS n FROM information_schema.COLUMNS "
-                    "WHERE TABLE_SCHEMA = %s AND TABLE_NAME = %s AND COLUMN_NAME = %s",
-                    [os.environ["DB_NAME"], table, column],
-                )
-                if cursor.fetchone()["n"] == 0:
-                    cursor.execute(alter_sql)
+            problems = schema_diff.check(cursor, os.environ["DB_NAME"])
         connection.commit()
+    if problems:
+        pytest.fail(
+            "測試庫和 schema.sql 不一致，請先套用 migrations/ 或重建測試庫：\n" + "\n".join(problems),
+            pytrace=False,
+        )
 
 
 def _truncate_all() -> None:

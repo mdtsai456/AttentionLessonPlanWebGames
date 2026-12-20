@@ -29,7 +29,7 @@ load_dotenv()
 # 資料產生參數。修改常數可調整資料量與趨勢。
 
 SEED = 20261218
-SCHEMA_PATH = pathlib.Path(__file__).parent / "tests" / "schema.sql"
+SCHEMA_PATH = pathlib.Path(__file__).parent / "schema.sql"
 
 # 使用 tests/roster/schools.csv 的前三個場域代碼，支援老師、學生與報告的驗收流程。
 # 老師隸屬這些場域。場域字串變更時，兩邊要一起改。
