@@ -41,19 +41,11 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 | 方法 | 路徑 | 驗證 | 說明 |
 |---|---|---|---|
 | GET | `/health` | 公開 | 存活檢查，回 `{"status":"ok"}` |
-| GET | `/` | 公開 | 根路徑，回基本資訊 |
+| GET | `/` | 公開 | `307` 轉到登入頁 `/app/Home/index.html` |
 | GET | `/docs`、`/redoc`、`/openapi.json` | 預設關閉 | 互動式文件。環境變數 `API_DOCS=1` 才開，正式站不設 |
 | GET | `/app/<資料夾>/…` | 公開 | 網站頁面：首頁、選遊戲頁、老師平台、各款遊戲。只掛白名單裡的 14 個資料夾，見 §3.1 的 `main.py` |
-| GET | 舊網址（見下表） | 公開 | `307` 轉到現行頁，帶 `Cache-Control: no-store` |
 
-| 舊網址 | 轉到 |
-|---|---|
-| `/demo`、`/demo/`、`/demo/index.html`、`/app/dms.html` | `/app/Teacher_platform/index.html` |
-| `/app`、`/app/`、`/app/index.html` | `/app/Home/index.html` |
-| `/app/games.html`、`/app/bubblegame/`、`/app/bubblegame/index.html` | `/app/Select/index.html` |
-| `/app/dccs/`、`/app/dccs/index.html` | `/app/DCCS_single/index.html` |
-| `/app/dccs/double.html` | `/app/DCCS_double/index.html` |
-| `/app/DAT_single/DAT_tutorial.html` | `/app/Tutorial/DAT_tutorial.html` |
+頁面和 API 同源，後端不設 CORS。舊網址（`/demo`、`/app/`、`/app/dms.html`、`/app/dccs/` 等）在 #198 拿掉了，回 `404`。
 
 ### 1.2 帳密登入（`routers/auth.py`）
 
@@ -311,7 +303,7 @@ student ──┘
 
 | 檔案 | 職責 |
 |---|---|
-| `main.py` | 建立 app、掛載所有 router；CORS、安全標頭（含 HSTS）、採用 `X-Forwarded-Proto` 的協定；所有請求的本文最多 64 KiB，超過回 `413`（`RequestSizeLimitMiddleware`，見 §1.9）；啟動時檢查四個 DB 帳密變數與 `SCORE_TICKET_KEY`，缺了不啟動；`/`、`/health`、舊網址轉址。依白名單把專案根目錄的 14 個資料夾掛在 `/app/<資料夾>/`（本機沒有的資料夾略過），只送 `.html`、`.js`、`.css`、`.png`、`.csv`、`.woff2` 與 `manifest.json`，其餘回 `404`；`/app/*` 一律帶 `Cache-Control: no-cache`，瀏覽器每次帶 ETag 問伺服器，沒變回 `304`，前端改版不必再加 `?v=`（#174）。日誌格式只在這裡設定一次；任何 `pymysql.MySQLError` 都由這裡唯一的例外處理器記下完整錯誤、回不洩漏細節的 `500`（`資料庫查詢失敗`），router 不再各自包 `try/except` |
+| `main.py` | 建立 app、掛載所有 router；安全標頭（含 HSTS）、採用 `X-Forwarded-Proto` 的協定；所有請求的本文最多 64 KiB，超過回 `413`（`RequestSizeLimitMiddleware`，見 §1.9）；啟動時檢查四個 DB 帳密變數與 `SCORE_TICKET_KEY`，缺了不啟動；`/`（轉到登入頁）、`/health`。依白名單把專案根目錄的 14 個資料夾掛在 `/app/<資料夾>/`（本機沒有的資料夾略過），只送 `.html`、`.js`、`.css`、`.png`、`.csv`、`.woff2` 與 `manifest.json`，其餘回 `404`；`/app/*` 一律帶 `Cache-Control: no-cache`，瀏覽器每次帶 ETag 問伺服器，沒變回 `304`，前端改版不必再加 `?v=`（#174）。日誌格式只在這裡設定一次；任何 `pymysql.MySQLError` 都由這裡唯一的例外處理器記下完整錯誤、回不洩漏細節的 `500`（`資料庫查詢失敗`），router 不再各自包 `try/except` |
 | `db.py` | MariaDB 連線：`get_connection()` 用讀取帳號 `DB_USER`，`get_connection(write=True)` 用寫入帳號 `DB_WRITE_USER` |
 | `auth.py` | 密碼雜湊（`hash_password`/`verify_password`）、帳號格式（`S001`／`T001`）、隨機密碼與 token、token 的 SHA-256（`token_digest`），純函式 |
 | `login_throttle.py` | 登入失敗次數限制（同帳號 15 分鐘內錯 10 次暫停登入）與同時登入上限（處理中 16 個、算 PBKDF2 的 4 個），計數只在記憶體，見 §1.2 |

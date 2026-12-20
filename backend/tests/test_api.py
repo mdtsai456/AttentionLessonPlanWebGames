@@ -12,11 +12,11 @@ from __future__ import annotations
 from datetime import datetime
 
 
-def test_root_returns_ok(client):
-    response = client.get("/")
+def test_root_redirects_to_login_page(client):
+    response = client.get("/", follow_redirects=False)
 
-    assert response.status_code == 200
-    assert response.json()["status"] == "ok"
+    assert response.status_code == 307
+    assert response.headers["location"] == "/app/Home/index.html"
 
 
 def test_health_returns_ok(client):

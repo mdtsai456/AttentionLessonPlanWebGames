@@ -7,14 +7,10 @@
 
 端點清單見 docs/backend-reference.md 第 1 節「API 端點總覽」。
 
-前端位於專案根目錄，由本服務掛載在 /app 底下，和 /api/* 同一個網域。
+前端位於專案根目錄，由本服務掛載在 /app 底下，和 /api/* 同一個網域；網站只用這一種方式跑，
+不設 CORS（#198）。/ 轉到登入頁。
 資料夾裡只送遊戲用的檔案類型；README、規格、tests/ 與本機腳本回 404（見 is_site_file）。
 /app 只掛載本機存在的目錄。API 服務只有 backend/ 時，略過缺少的目錄，仍可啟動。
-不掛載已移除的 frontend/。
-
-前端位於其他網域時，須在 CORS_ALLOW_ORIGINS 允許其 origin。
-多個 origin 以逗號分隔。單一 * 允許全部來源。
-未設定時，允許 localhost 的 3000／5173／5500／8080 開發伺服器。
 """
 
 from __future__ import annotations
@@ -27,7 +23,6 @@ from pathlib import Path, PurePath
 import pymysql
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -56,28 +51,6 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# 未設定 CORS_ALLOW_ORIGINS 時，允許此清單中的本機前端開發伺服器。
-_DEFAULT_DEV_ORIGINS = [
-    f"http://{host}:{port}"
-    for host in ("localhost", "127.0.0.1")
-    for port in ("3000", "5173", "5500", "8080")
-]
-
-
-def _cors_origins() -> list[str]:
-    """解析 CORS_ALLOW_ORIGINS。
-
-    未設定或為空白時，使用預設的本機開發伺服器清單。
-    值為 * 時，允許所有 origin。正式環境須使用明確清單。
-    其他值以逗號分隔，並移除各項目前後的空白。
-    """
-    raw = (os.getenv("CORS_ALLOW_ORIGINS") or "").strip()
-    if not raw:
-        return list(_DEFAULT_DEV_ORIGINS)
-    if raw == "*":
-        return ["*"]
-    return [origin.strip() for origin in raw.split(",") if origin.strip()]
-
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
@@ -105,6 +78,7 @@ def _docs_urls() -> dict[str, str | None]:
 app = FastAPI(
     title="ADHD Game Data API", version="0.3.0", lifespan=lifespan, **_docs_urls()
 )
+
 
 @app.exception_handler(pymysql.MySQLError)
 async def database_error(_: Request, exc: pymysql.MySQLError) -> JSONResponse:
@@ -180,18 +154,8 @@ def _replay(messages: list, receive):
     return replayed
 
 
-# 最先加入的在最內層：413 也會帶 CORS 與安全標頭。
+# 最先加入的在最內層：413 也會帶安全標頭。
 app.add_middleware(RequestSizeLimitMiddleware, max_bytes=MAX_REQUEST_BODY_BYTES)
-
-# 使用 Bearer token，不使用 cookie，故 allow_credentials=False。
-# allow_origins 清單限制可存取的來源，不以 method／header 限制來源。
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=_cors_origins(),
-    allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
 
 # 所有回應都帶的安全標頭。不設完整 CSP：遊戲頁有行內 script，素材來自另一個網域，
 # 要逐頁盤點才能訂出不會擋掉遊戲的規則。這裡只擋最確定沒有副作用的幾項：
@@ -259,47 +223,15 @@ app.include_router(asset_service.router)
 app.include_router(rejected_scores.router)
 
 
-@app.get("/")
-def root() -> dict[str, str]:
-    return {
-        "status": "ok",
-        "message": "API is running",
-        "health": "/health",
-    }
+@app.get("/", include_in_schema=False)
+def root() -> RedirectResponse:
+    return RedirectResponse("/app/Home/index.html")
 
 
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
 
-
-# 舊前端入口一律轉至現行頁，HTTP 轉址優先於靜態掛載。
-_LEGACY_REDIRECTS = {
-    "/demo": "/app/Teacher_platform/index.html",
-    "/demo/": "/app/Teacher_platform/index.html",
-    "/demo/index.html": "/app/Teacher_platform/index.html",
-    "/app": "/app/Home/index.html",
-    "/app/": "/app/Home/index.html",
-    "/app/index.html": "/app/Home/index.html",
-    "/app/dms.html": "/app/Teacher_platform/index.html",
-    "/app/games.html": "/app/Select/index.html",
-    "/app/dccs/": "/app/DCCS_single/index.html",
-    "/app/dccs/index.html": "/app/DCCS_single/index.html",
-    "/app/dccs/double.html": "/app/DCCS_double/index.html",
-    "/app/DAT_single/DAT_tutorial.html": "/app/Tutorial/DAT_tutorial.html",
-    "/app/bubblegame/": "/app/Select/index.html",
-    "/app/bubblegame/index.html": "/app/Select/index.html",
-}
-
-
-def legacy_redirect(target: str):
-    def redirect() -> RedirectResponse:
-        return RedirectResponse(target, status_code=307, headers={"Cache-Control": "no-store"})
-    return redirect
-
-
-for source, target in _LEGACY_REDIRECTS.items():
-    app.add_api_route(source, legacy_redirect(target), include_in_schema=False)
 
 # 依白名單掛載目前的功能頁面。不提供專案根目錄、backend、.env 或已移除的 frontend/。
 _SITE_ROOT = Path(__file__).parent.parent
