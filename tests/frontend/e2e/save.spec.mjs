@@ -9,7 +9,7 @@ const RESULT = { score: 3, wrong: 1, accuracy: 75, duration: 1000, stage: 3, lev
 const GAMES = [
   { name: "DAT_single", page: "DAT_single/DAT_single.html", save: "window.saveGameDataToBackend", started: "typeof saver !== 'undefined' && !!saver" },
   { name: "EFT_single", page: "EFT/single.html", save: "window.EFTSingle?.saveGameDataToBackend" },
-  { name: "TGame_single", page: "TGame_single/index.html", save: "window.submitResult" },
+  { name: "TGame_single", page: "TGame/single.html", save: "window.submitResult" },
   { name: "IM_single", page: "IM/single.html", save: "window.submitResult" },
 ];
 

@@ -23,7 +23,7 @@ const games = [
   ['DCCS', '賽道攔截', 'DCCS/single.html', 'DCCS/double.html'],
   ['DAT', '動物追擊令', 'DAT_single/DAT_single.html', 'DAT_double/DAT_double.html'],
   ['EFT', '漂浮泡泡', 'EFT/single.html', 'EFT/double.html'],
-  ['TGame', '勇闖迷宮', 'TGame_single/index.html', 'TGame_double/index.html'],
+  ['TGame', '勇闖迷宮', 'TGame/single.html', 'TGame/double.html'],
   ['IM', '指令出擊', 'IM/single.html', null],
 ];
 async function ready(page) {
