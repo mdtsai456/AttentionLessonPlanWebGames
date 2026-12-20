@@ -6,8 +6,6 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import uuid4
 
-import pymysql
-
 from auth import token_digest
 from db import get_write_connection
 from queries import CORE_STAT_COLUMNS, GAME_RESULT_TABLES, RESULT_EXTRA_COLUMNS
@@ -361,15 +359,10 @@ def _take_over(
         placeholders = ", ".join(["%s"] * len(old_tokens))
         cursor.execute(f"DELETE FROM login_session WHERE token IN ({placeholders})", old_tokens)
     if subject_type == "student":
-        try:
-            cursor.execute(
-                "DELETE FROM game_lock WHERE grade = %s AND case_id = %s AND school = %s",
-                [grade, case_id, school],
-            )
-        except pymysql.err.ProgrammingError as exc:
-            # 1146：正式庫還沒建 game_lock（見 docs/database-schema.md）。沒有鎖可清，登入照常。
-            if exc.args[0] != 1146:
-                raise
+        cursor.execute(
+            "DELETE FROM game_lock WHERE grade = %s AND case_id = %s AND school = %s",
+            [grade, case_id, school],
+        )
     cursor.execute(
         "INSERT INTO login_session "
         "(token, subject_type, teacher_id, grade, case_id, school, "

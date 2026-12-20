@@ -2,7 +2,7 @@
 
 登入表單只包含帳號與密碼，不選擇場域，見 docs/adr/0004-teacher-student-password-login.md。
 teacher.name 僅在 school 內唯一，studentKey（grade_caseId）也可能在不同場域重複。
-teacher／student 表各有全域唯一的 account，登入使用此欄位查詢，見 tests/schema.sql。
+teacher／student 表各有全域唯一的 account，登入使用此欄位查詢，見 schema.sql。
 
 routers/identity.py 提供 Identity／get_current_identity 等依賴，驗證每次 API 請求的身分。
 """
