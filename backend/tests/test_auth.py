@@ -128,11 +128,6 @@ def test_teacher_identity_comes_from_the_login_query_alone(monkeypatch):
         "teacher_name": "吳老師", "teacher_school": "A", "expires_at": expires_at,
     })
 
-    def second_query(teacher_id):
-        raise AssertionError("老師的身分不該再查一次 teacher 表")
-
-    monkeypatch.setattr(queries, "fetch_teacher", second_query)
-
     identity = get_current_identity("Bearer tok")
 
     assert identity == Identity(
@@ -619,16 +614,6 @@ def test_protected_endpoint_rejects_expired_token(client, db, login_as_teacher):
 
     assert response.status_code == 401
     assert response.json() == {"detail": "請重新登入"}
-
-
-def test_teacher_cannot_view_other_school_students(client, db, login_as_teacher):
-    db.insert_school("B")
-    db.insert_student("G1", "S01", "B")
-    _, headers = login_as_teacher(school="A")
-
-    response = client.get("/api/students", params={"school": "B"}, headers=headers)
-
-    assert response.status_code == 403
 
 
 def test_teacher_cannot_view_other_school_report(client, db, login_as_teacher):

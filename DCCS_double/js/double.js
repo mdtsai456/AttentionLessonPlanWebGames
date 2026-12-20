@@ -1,6 +1,6 @@
 import { mountDCCS } from './dccs.js';
 import { AssetLoadError } from './core/assets.js';
-import { readLobbySession, resolveCurrentDay } from './lobby.js';
+import { readLobbySession } from './lobby.js';
 import { readSessionSecondsOverride, markDebugSession } from './debugParams.js';
 
 const form =
@@ -744,21 +744,10 @@ async function bootFromLobby() {
 
   const [lobby1, lobby2] = session.players;
 
-  let day1 = lobby1.currentDay;
-  let day2 = lobby2.currentDay;
-  if (!day1 || !day2) {
-    try {
-      const [resolved1, resolved2] = await Promise.all([
-        day1 ? Promise.resolve(day1) : resolveCurrentDay(lobby1),
-        day2 ? Promise.resolve(day2) : resolveCurrentDay(lobby2),
-      ]);
-      day1 = day1 || resolved1;
-      day2 = day2 || resolved2;
-    } catch (err) {
-      console.warn('無法自動判斷 currentDay，改由人工填寫：', err);
-      return false;
-    }
-  }
+  // 第幾天是登入時填的，Home 不讓沒填的人登入；缺了就回登入頁，不猜（#198）。
+  const day1 = lobby1.currentDay;
+  const day2 = lobby2.currentDay;
+  if (!day1 || !day2) return false;
 
   // 兩位學生這個課次都已完成前半才從第 4 關開始；不會 reject。
   // 先等這台電腦的待送成績補送完（最多 3 秒，和 mountDCCS 的補送是同一次），再查報表（最多 5 秒）。
