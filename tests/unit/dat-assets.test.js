@@ -127,7 +127,7 @@ test('setImage 的世代按元素獨立，圖片失敗只替換該元素', async
 function pageHarness() {
   return harness(undefined, {
     location: { origin: 'http://game.example' },
-    document: { baseURI: 'http://game.example/DAT_single/DAT_single.html' },
+    document: { baseURI: 'http://game.example/DAT/single.html' },
   });
 }
 

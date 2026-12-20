@@ -124,7 +124,7 @@ test('漂浮泡泡：存檔失敗後離開，成績留著；之後載入頁面�
 // TGame／IM 的 submissionId 是 app.js 頂層的 playId，開局才產生；沒等的話偶爾會在開局前就存，送出空的 submissionId。
 const PLAY_ID_SET = "typeof playId !== 'undefined' && playId !== ''";
 const GAMES = [
-  { name: 'DAT_single', page: 'DAT_single/DAT_single.html', save: 'window.saveGameDataToBackend', started: "typeof saver !== 'undefined' && !!saver", session: STUDENT, count: 1 },
+  { name: 'DAT_single', page: 'DAT/single.html', save: 'window.saveGameDataToBackend', started: "typeof saver !== 'undefined' && !!saver", session: STUDENT, count: 1 },
   { name: 'EFT_single', page: 'EFT/single.html', save: 'window.EFTSingle?.saveGameDataToBackend', started: "document.querySelectorAll('#bubble-field .bubble').length === 3", session: STUDENT, count: 1 },
   { name: 'TGame_single', page: 'TGame/single.html', save: 'window.submitResult', started: PLAY_ID_SET, session: STUDENT, count: 1 },
   { name: 'IM_single', page: 'IM/single.html', save: 'window.submitResult', started: PLAY_ID_SET, session: STUDENT, count: 1 },
@@ -177,12 +177,12 @@ for (const name of ['DAT', 'TGame']) {
     await page.route('**/api/sessions', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"detail":"測試失敗"}' }));
     await loginAs(page, DOUBLE);
     await page.evaluate(() => localStorage.clear());
-    await page.goto(name === 'DAT' ? 'DAT_double/DAT_double.html?mode=game' : 'TGame/double.html');
+    await page.goto(name === 'DAT' ? 'DAT/double.html?mode=game' : 'TGame/double.html');
     await expect.poll(() => page.evaluate(() => !!window.WebGameOutbox && !!window.WebGameRuntime)).toBe(true);
     if (name === 'DAT') {
       await page.waitForFunction(() => document.querySelectorAll('[data-ui="field"][data-mode="game"]').length === 2);
       await page.evaluate(async () => {
-        const { players } = await import(document.querySelector('script[type="module"][src*="js/main.js"]').src);
+        const { players } = await import(document.querySelector('script[type="module"][src="double.js"]').src);
         await Promise.all(players.map((player) => player.saveRun(3)));
       });
     } else {

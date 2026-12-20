@@ -1,6 +1,6 @@
 # 前端串接指南：API 欄位與狀態碼
 
-給這個 repo 裡寫前端的人：`Home/`、`Select/`、`Teacher_platform/`、各遊戲資料夾（`DAT_single/` 等）與 `shared/`。
+給這個 repo 裡寫前端的人：`Home/`、`Select/`、`Teacher_platform/`、各遊戲資料夾（`DAT/` 等）與 `shared/`。
 這份是每支 API 的**請求／回應欄位與狀態碼**，外加登入後的畫面流程。欄位以 `backend/routers/*.py`、
 `backend/models.py` 為準，程式改了要一起改這份。
 

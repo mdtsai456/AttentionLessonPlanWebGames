@@ -62,7 +62,7 @@ for (const pagePath of DOUBLE_PAGES) {
 for (const token of ['offline', 'slow']) {
   test(`${token} 驗證失敗顯示重試提示並保留登入`, async ({ page }) => {
     await loginAs(page, withLogin(STUDENT, 0, { token }));
-    await page.goto('DAT_single/DAT_single.html');
+    await page.goto('DAT/single.html');
     await expect(page).toHaveURL(HOME_URL, { timeout: 8000 });
     await expect(page.getByRole('alert').filter({ hasText: '重新嘗試登入' })).toBeVisible();
     expect((await storedTokens(page))[0]).toContain(token);
