@@ -237,7 +237,7 @@ def health() -> dict[str, str]:
 _SITE_ROOT = Path(__file__).parent.parent
 _SITE_DIRECTORIES = (
     "Home", "Select", "Teacher_platform", "shared", "Tutorial", "DCCS_single",
-    "DCCS_double", "DAT_single", "DAT_double", "EFT", "IM", "TGame",
+    "DCCS_double", "DAT", "EFT", "IM", "TGame",
 )
 
 

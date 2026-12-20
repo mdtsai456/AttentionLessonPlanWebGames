@@ -49,9 +49,9 @@
 
 | 檔案 | 用途 |
 | --- | --- |
-| `DAT_single.html` | 遊戲畫面 |
-| `DAT_single.js` | 移動、作答、彩蛋、讀素材、組成績 |
-| `DAT_single.css` | 版面 |
+| `single.html` | 遊戲畫面 |
+| `single.js` | 移動、作答、彩蛋、讀素材、組成績 |
+| `single.css` | 版面 |
 | `assets/animals/` | 預設動物圖與瞄準遮罩 |
 
-說明頁在 `Tutorial/DAT_tutorial.html`，不在這個資料夾。素材抓取的共用部分在 `shared/dat-assets.js`。素材平台的上傳圖以 CORS 載入，命中判定讀得到圖片透明度；伺服器不給 CORS 時仍照常顯示，命中只算中央圓。
+說明頁在 `DAT/tutorial.html`，不在這個資料夾。素材抓取的共用部分在 `shared/dat-assets.js`。素材平台的上傳圖以 CORS 載入，命中判定讀得到圖片透明度；伺服器不給 CORS 時仍照常顯示，命中只算中央圓。

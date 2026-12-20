@@ -28,8 +28,8 @@
 ├── shared/                    登入守門、API、計時與共用畫面
 ├── DCCS_single/               賽道攔截・單人（引擎、關卡、素材）
 ├── DCCS_double/               賽道攔截・雙人入口
-├── DAT_single/                動物追擊令・單人
-├── DAT_double/                動物追擊令・雙人
+├── DAT/                動物追擊令・單人
+├── DAT/                動物追擊令・雙人
 ├── EFT/                       漂浮泡泡（單人、雙人、說明頁）
 ├── TGame/                     勇闖迷宮（單人、雙人、說明頁）
 ├── IM/                        指令出擊（只有單人）
@@ -52,8 +52,8 @@
 | `shared/` | — | 各頁共用的登入檢查、後端位址、成績送出、離開確認、計時與過關畫面。說明見 `shared/README.md` |
 | `DCCS_single/` | 賽道攔截 | 單人。說明見 `DCCS_single/README.md`、`DCCS_single/SPEC.md`。 |
 | `DCCS_double/` | 賽道攔截・雙人 | 雙人。自己有一份引擎、關卡表與素材，擺法和單人相同。說明見 `DCCS_double/README.md` |
-| `DAT_single/` | 動物追擊令 | 單人。說明見 `DAT_single/README.md`。 |
-| `DAT_double/` | 動物追擊令・雙人 | 雙人。說明見 `DAT_double/README.md`。 |
+| `DAT/` | 動物追擊令 | 單人。說明見 `DAT/README.md`。 |
+| `DAT/` | 動物追擊令・雙人 | 雙人。說明見 `DAT/README.md`。 |
 | `EFT/` | 漂浮泡泡 | 單人 `single.html`、雙人 `double.html`、兩種模式共用的說明頁 `tutorial.html`。說明見 `EFT/README.md`。 |
 | `TGame/` | 勇闖迷宮 | 單人 `single.html`、雙人 `double.html`、兩種模式共用的說明頁 `tutorial.html`。說明見 `TGame/README.md`。 |
 | `IM/` | 指令出擊 | 只有單人版 `single.html` 與說明頁 `tutorial.html`。說明見 `IM/README.md` |
@@ -66,7 +66,7 @@
 | 選單代號 | 畫面名稱 | 資料夾 |
 | --- | --- | --- |
 | `DCCS` | 賽道攔截 | `DCCS_single/`、`DCCS_double/` |
-| `DAT` | 動物追擊令 | `DAT_single/`、`DAT_double/` |
+| `DAT` | 動物追擊令 | `DAT/`、`DAT/` |
 | `EFT` | 漂浮泡泡 | `EFT/` |
 | `TGame` | 勇闖迷宮 | `TGame/` |
 | `IM` | 指令出擊 | `IM/` |

@@ -1,6 +1,6 @@
 # 動物追擊令・雙人
 
-左右各一位玩家，規則與單人相同。選單、資料夾與成績代號都是 `DAT`。單人的題型、秒數與動物升級見 [`../DAT_single/README.md`](../DAT_single/README.md)。
+左右各一位玩家，規則與單人相同。選單、資料夾與成績代號都是 `DAT`。單人的題型、秒數與動物升級見 [`../DAT/README.md`](../DAT/README.md)。
 
 出題和單人用同一份 `shared/dat-questions.js`，顏色、色碼與算術範圍都一樣。2026-12-20（#188）以前，雙人另有一份題目：顏色以橘色取代黑色、色碼不同，算術是 2–9 加減 1–8；那之前的雙人紀錄都是測試資料。
 
@@ -33,9 +33,9 @@
 
 | 檔案 | 用途 |
 | --- | --- |
-| `DAT_double.html` | 雙人畫面 |
+| `double.html` | 雙人畫面 |
 | `js/main.js` | 兩位玩家的開局、等待、素材網址 |
 | `js/game.js` | 單一玩家的遊玩、彩蛋與成績 |
 | `assets/animals/` | 預設動物圖 |
 
-說明頁在 `Tutorial/DAT_double_tutorial.html`。
+說明頁在 `DAT/tutorial.html`。

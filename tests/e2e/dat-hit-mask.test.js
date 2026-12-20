@@ -1,7 +1,7 @@
 // 命中判定遮罩要符合目前顯示的動物圖，不可永遠用兔子形狀（#23）
 // 測試自行用 canvas 讀 bird.png 透明度，找出「兔子遮罩有、鳥是透明」與「鳥不透明、兔子遮罩沒有」的點，
 // 且兩點都在中央圓形判定區之外，只取決於遮罩。
-/* global aim, isOnAnimal -- DAT_single.js 的頂層變數與函式，在 page.evaluate 裡讀 */
+/* global aim, isOnAnimal -- single.js 的頂層變數與函式，在 page.evaluate 裡讀 */
 import { describe, test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -55,7 +55,7 @@ describe('命中遮罩跟著目前的動物圖', () => {
     server = await startStaticServer();
     noCorsServer = await startStaticServer();
     browser = await launchBrowser();
-    birdPng = await readFile(new URL('../../DAT_single/assets/animals/bird.png', import.meta.url));
+    birdPng = await readFile(new URL('../../DAT/assets/animals/bird.png', import.meta.url));
   });
   after(async () => { await browser?.close(); await server?.close(); await noCorsServer?.close(); });
 

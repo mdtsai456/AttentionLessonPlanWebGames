@@ -145,8 +145,8 @@ test('指令出擊：打完六關後關分頁不問', async ({ page }) => {
 // 登入逾時、別的分頁登出或換人時，sessionStorage 先清空才導回 Home；這時還攔的話，
 // 「確定離開嗎」會擋住導頁，下一位按「留下」就讓上一位的遊戲留在畫面上。
 const OWN_GUARD_GAMES = [
-  { name: '動物追擊令單人', session: STUDENT, url: 'DAT_single/DAT_single.html?mode=game' },
-  { name: '動物追擊令雙人', session: DOUBLE, url: 'DAT_double/DAT_double.html?mode=game' },
+  { name: '動物追擊令單人', session: STUDENT, url: 'DAT/single.html?mode=game' },
+  { name: '動物追擊令雙人', session: DOUBLE, url: 'DAT/double.html?mode=game' },
   { name: '賽道攔截單人', session: STUDENT, url: 'DCCS_single/index.html' },
   { name: '賽道攔截雙人', session: DOUBLE, url: 'DCCS_double/index.html' },
 ];

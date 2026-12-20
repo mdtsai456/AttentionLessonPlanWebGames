@@ -76,7 +76,7 @@ const testDirs = ['tests', 'DCCS_single/tests', 'tools/tgame-tests'];
 
 // 用 import/export 的瀏覽器檔案：頁面用 data-type="module" 載入的入口，與它們 import 的檔案。
 const browserModules = [
-  'DAT_double/js/**/*.js',
+  'DAT/js/**/*.js',
   'DCCS_single/js/**/*.js',
   'DCCS_double/js/**/*.js',
   'EFT/single.js',
