@@ -24,7 +24,6 @@ function fakeBackend() {
     route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
   async function install(context) {
-    await context.addInitScript(() => { window.API_BASE_URL = location.origin + "/api"; });
     await context.route("**/api/auth/student/login", (route) => {
       const { account, password } = route.request().postDataJSON();
       calls.push(["login", account]);

@@ -2,7 +2,7 @@
 // 內建靜態伺服器，不需要 Python。
 // Playwright 模擬時鐘加速遊戲時間，使每題 10 秒的流程在數百毫秒內完成。
 // 推進模擬時鐘前先用真實時間等頁面的請求回來（GameDriver.tick）：網路不佔遊戲時間，結果不看機器快慢。
-// 攔截所有外部請求。學生素材 API（後端 /api/assets/me）回傳指定清單，成績 API 僅記錄請求，報表 API 預設沒有紀錄，並阻止字型請求。
+// 攔截所有 /api 與外部請求。學生素材 API（後端 /api/assets/me）回傳指定清單，成績 API 僅記錄請求，報表 API 預設沒有紀錄，並阻止字型請求。
 // 在頁面注入觀測函式，記錄回饋文字、動物圖片、data-result 與準心的瞄準狀態。
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -286,7 +286,8 @@ export async function openGame(browser, origin, { game, mode = 'game', assetFile
         body: JSON.stringify({ DAT: { assets: { files: (files || []).map((file) => new URL(file, ASSET_HOST).href) } } }),
       });
     }
-    if (url.startsWith(origin)) return route.continue();
+    // 頁面檔案交給靜態伺服器；/api 和頁面同源（#198），上面沒處理的 /api 照樣攔下，不送到靜態伺服器。
+    if (url.startsWith(origin) && !pathname.startsWith('/api/')) return route.continue();
     if (url.startsWith(`${ASSET_HOST}/`)) {
       return route.fulfill({ status: 200, contentType: 'image/png', body: placeholderPng });
     }
