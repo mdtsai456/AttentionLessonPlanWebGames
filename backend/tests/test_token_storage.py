@@ -81,16 +81,6 @@ def test_token_digest_is_sha256_hex_that_fits_the_column():
     assert token_digest(token) == digest  # 同一個 token 每次算出一樣的值，才查得到
 
 
-def test_insert_stores_digest(cursor):
-    expires_at = datetime.now(timezone.utc) + timedelta(minutes=30)
-    writes.insert_login_session(TOKEN, "teacher", expires_at, teacher_id=1)
-
-    [(sql, params)] = token_calls(cursor)
-    assert sql.startswith("INSERT INTO login_session")
-    assert params[0] == DIGEST
-    assert_raw_token_never_sent(cursor)
-
-
 @pytest.mark.parametrize(
     "subject, identity",
     [

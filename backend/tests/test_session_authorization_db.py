@@ -15,7 +15,7 @@ def payload(grade='G1', case_id='S03', school='測試場域', mode='single'):
     ('missing',401), ('fake',401), ('expired',401), ('revoked',401),
     ('teacher',403), ('grade',403), ('caseId',403), ('school',403),
     ('partner_missing',401), ('partner_invalid',401), ('partner_expired',401),
-    ('partner_revoked',401), ('partner_teacher',403),
+    ('partner_revoked',401), ('partner_teacher',403), ('partner_self',400),
 ])
 def test_invalid_session_never_writes(client, db, login_as_student, login_as_teacher, reason, status):
     _, owner = login_as_student(grade='G1', case_id='S03', school='測試場域')
@@ -32,6 +32,7 @@ def test_invalid_session_never_writes(client, db, login_as_student, login_as_tea
     if reason == 'partner_missing': headers.pop('X-Partner-Authorization')
     if reason == 'partner_invalid': headers['X-Partner-Authorization'] = 'Bearer fake'
     if reason == 'partner_teacher': headers['X-Partner-Authorization'] = teacher['Authorization']
+    if reason == 'partner_self': headers['X-Partner-Authorization'] = owner['Authorization']
     target = partner if reason.startswith('partner_') else owner
     if reason.endswith('expired'):
         db.execute("UPDATE login_session SET expires_at = '2000-01-01' WHERE token = %s", [token_digest(target['Authorization'][7:])])

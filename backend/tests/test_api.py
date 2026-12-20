@@ -1,6 +1,6 @@
 """既有端點的行為測試。
 
-保留重構前的行為，包括 endTime 使用空字串，讓 Task 3–6 的重構變更行為時，測試失敗。
+鎖住既有行為，包括 endTime 使用空字串：重構改到行為時，這裡的測試會失敗。
 
 /api/students、/sessions、/report 需要 Authorization header。
 各請求使用 login_as_teacher fixture 登入「測試場域」的老師並取得 headers。

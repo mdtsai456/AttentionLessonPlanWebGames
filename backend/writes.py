@@ -88,19 +88,12 @@ def insert_session_with_stats(
         *[stats.get(column) for column in result_columns],
     ]
 
+    # 兩句在同一個交易：任一句失敗就不 commit，連線關閉時整筆撤銷，不會只留下 assessment_result。
     with get_connection(write=True) as connection:
-        try:
-            with connection.cursor() as cursor:
-                cursor.execute(assessment_sql, assessment_params)
-                cursor.execute(result_sql, result_params)
-            connection.commit()
-        except Exception:
-            try:
-                connection.rollback()
-            except Exception:
-                # 連線中斷時 rollback 也可能失敗；仍須保留原始寫入例外。
-                pass
-            raise
+        with connection.cursor() as cursor:
+            cursor.execute(assessment_sql, assessment_params)
+            cursor.execute(result_sql, result_params)
+        connection.commit()
 
     return session_id
 
@@ -164,51 +157,15 @@ def upgrade_session_stats(
     ]
 
     with get_connection(write=True) as connection:
-        try:
-            with connection.cursor() as cursor:
-                updated = cursor.execute(sql, params)
-            connection.commit()
-        except Exception:
-            try:
-                connection.rollback()
-            except Exception:
-                pass
-            raise
+        with connection.cursor() as cursor:
+            updated = cursor.execute(sql, params)
+        connection.commit()
 
     return bool(updated)
 
 
 # 帳號與密碼登入，見 docs/adr/0004-teacher-student-password-login.md。
-
-
-def insert_login_session(
-    token: str,
-    subject_type: str,
-    expires_at: datetime,
-    *,
-    teacher_id: int | None = None,
-    grade: str | None = None,
-    case_id: str | None = None,
-    school: str | None = None,
-) -> None:
-    """建立一筆登入憑證。老師只填 teacher_id；學生只填 grade/case_id/school。
-
-    created_at 跟 expires_at 一樣存 Python 算的 UTC 時間，不用 SQL 的 NOW()：
-    NOW() 依資料庫時區而定，extend_login_session 拿兩欄一起算 8 小時上限時才不會差好幾小時。
-    token 欄位存 token_digest(token)，不存原本的 token；這一節的函式都一樣。
-    """
-    created_at = datetime.now(timezone.utc)
-    with get_connection(write=True) as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "INSERT INTO login_session "
-                "(token, subject_type, teacher_id, grade, case_id, school, "
-                " created_at, expires_at) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
-                [token_digest(token), subject_type, teacher_id, grade, case_id, school,
-                 created_at, expires_at],
-            )
-        connection.commit()
+# token 欄位存 token_digest(token)，不存原本的 token；這一節的函式都一樣。
 
 
 def replace_login_session(
@@ -227,7 +184,9 @@ def replace_login_session(
     沒按登出就關掉分頁的學生，也不會被自己留下的舊登入擋在外面。
     學生另外清掉遊戲鎖（game_lock），新裝置不用等舊分頁的鎖逾時才能進同一款遊戲；
     舊分頁的 token 已刪除，下一次呼叫 API 會先拿到 401、回登入頁。
-    created_at 和 insert_login_session 一樣存 Python 算的 UTC 時間（8 小時上限要用）。
+
+    created_at 跟 expires_at 一樣存 Python 算的 UTC 時間，不用 SQL 的 NOW()：
+    NOW() 依資料庫時區而定，extend_login_session 拿兩欄一起算 8 小時上限時才不會差好幾小時。
     """
     created_at = datetime.now(timezone.utc)
     with get_connection(write=True) as connection:
