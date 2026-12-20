@@ -5,9 +5,12 @@
 檔案路徑是 /uploads/ 開頭的相對路徑。此後端代為呼叫，前端只存取此後端。
 
 - 位址只來自環境變數 ASSET_API_BASE，程式裡不寫預設位址。沒設定時不對外呼叫，回空清單。
+- 設了 ASSET_API_KEY 時，請求帶 X-API-Key 標頭，讓素材服務之後可以要求金鑰，不再把清單給任何人（#236）。
+  沒設時請求和以前一樣。這把金鑰和 ASSET_SERVICE_KEY 方向相反：那把是素材服務呼叫這裡用的。
 - 素材編號＝學生的登入帳號（S001、S002…）。帳號全系統唯一；場域內的個案編號
   （S01～S06）每個場域都有一組，拿它去查會讓不同場域的學生拿到同一份素材。
-- 相對路徑用素材服務的網址補成完整網址，完整的 http／https 網址照用，其他丟掉。
+- 相對路徑用素材服務的網址補成完整網址。完整網址只收 http／https、主機和 ASSET_API_BASE 一樣的（#236），
+  其他丟掉：清單被竄改時，不會讓學生的瀏覽器去別的網站載圖。
   圖片由瀏覽器直接向素材服務載入（素材服務有回 Access-Control-Allow-Origin: *）。
 - 回應沒有帳號欄位（素材服務回的 studentId 不轉給前端），log 也不記帳號（ADR-0004）。
   但網址路徑是素材服務給的：素材服務用學生帳號當資料夾名稱，所以路徑裡有學生自己的帳號
@@ -53,7 +56,13 @@ def _asset_request(account: str) -> urllib.request.Request:
     base = _asset_api_base()
     if not base:
         raise AssetServiceNotConfigured
-    return urllib.request.Request(f"{base}/api/students/{urllib.parse.quote(account, safe='')}/assets")
+    headers = {}
+    key = (os.getenv("ASSET_API_KEY") or "").strip()
+    if key:
+        headers["X-API-Key"] = key
+    return urllib.request.Request(
+        f"{base}/api/students/{urllib.parse.quote(account, safe='')}/assets", headers=headers
+    )
 
 
 def fetch_asset_list(account: str) -> dict:
@@ -65,11 +74,23 @@ def _full_url(file: object, base: str) -> str | None:
     if not isinstance(file, str) or not file.strip():
         return None
     file = file.strip()
-    # 有 scheme 的（https://、javascript: 等）本身要是完整網址，不和素材服務網址合併：
-    # urljoin 會把只有 "https://" 的字串補成素材服務首頁。
-    url = file if urllib.parse.urlsplit(file).scheme else urllib.parse.urljoin(f"{base}/", file)
-    parts = urllib.parse.urlsplit(url)
-    return url if parts.scheme in ("http", "https") and parts.netloc else None
+    try:
+        # 有 scheme 的（https://、javascript: 等）本身要是完整網址，不和素材服務網址合併：
+        # urljoin 會把只有 "https://" 的字串補成素材服務首頁。
+        url = file if urllib.parse.urlsplit(file).scheme else urllib.parse.urljoin(f"{base}/", file)
+        parts = urllib.parse.urlsplit(url)
+    except ValueError:  # 例如 "http://[::1"：括號沒關的 IPv6 位址
+        return None
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        return None
+    # 比整段 netloc 而不只比主機名稱：帳密（assets.test@別的主機）、別的 port 都算不同主機。
+    # 不比 http／https：素材服務自己的 ASSET_BASE_URL 寫 http 時，瀏覽器會自動升級成 https。
+    # "//別的主機/x.png" 補完也會在這裡被擋下。
+    if parts.netloc.lower() != urllib.parse.urlsplit(base).netloc.lower():
+        # 只記主機，不記路徑：路徑裡有學生帳號（ADR-0004）。
+        logger.warning("素材網址的主機 %s 不是 ASSET_API_BASE 的主機，丟掉這張圖", parts.netloc)
+        return None
+    return url
 
 
 def _game_files(body: object, game: str, base: str) -> list[str]:
@@ -107,6 +128,10 @@ def my_assets(identity: Identity = Depends(require_student)) -> StudentAssetsRes
         logger.warning("ASSET_API_BASE 未設定，學生素材一律回空清單")
         return _unavailable()
     except urllib.error.HTTPError as exc:
+        if exc.code in (401, 403):
+            # 和其他錯誤分開記：這是 ASSET_API_KEY 沒設或不對，要改的是環境變數。
+            logger.error("素材服務拒絕金鑰（HTTP %s），請檢查 ASSET_API_KEY，改用內建圖片", exc.code)
+            return _unavailable()
         # 400：素材服務不接受這個帳號的格式。WebGames 產生的帳號（S001、S1000…）它都收（#119）。
         logger.warning("素材服務回 HTTP %s，改用內建圖片", exc.code)
         return _unavailable()
