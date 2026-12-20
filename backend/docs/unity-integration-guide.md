@@ -352,7 +352,7 @@ Authorization: Bearer <這筆成績那位學生的 token>
 | **IM** | 照 §2 | 沒有雙人版；送 `mode:"double"` 回 `400` |
 
 DAT / DCCS / EFT 的單人版、雙人版各一位負責人，共六位。TGame、IM 不在這六位的分工裡；
-本專案的網頁版在 `TGame/`、`TGame/`、`IM/`。
+本專案的網頁版在 `TGame/`、`IM/`。
 
 **所有負責人都要確認**（見 §6）：你的 build 送的 `data.school` 字串，用 §6 表格裡的
 代碼（`KMU` / `NTHU-01` … `NTHU-07`），逐字對照。

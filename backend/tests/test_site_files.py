@@ -68,7 +68,6 @@ def test_missing_site_directories_still_start(tmp_path):
         "DCCS_double/manifest.json",
         "shared/fonts/MaokenAssortedSans-TC.woff2",
         "TGame/asset/主題資料.csv",
-        "TGame/asset/主題資料.csv",
     ],
 )
 def test_game_files_are_still_served(path):
