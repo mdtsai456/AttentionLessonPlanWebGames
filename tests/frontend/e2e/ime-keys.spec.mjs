@@ -12,7 +12,7 @@ const press = (page, key, code) => page.evaluate(([key, code]) => {
 test('勇闖迷宮單人：注音輸入法下按 A／D 也會選方向', async ({ page }) => {
   await recordWrites(page);
   await loginAs(page, STUDENT);
-  await page.goto('TGame_single/index.html');
+  await page.goto('TGame/single.html');
   await page.waitForFunction(() => typeof state !== 'undefined' && state.playing && !state.busy, null, { timeout: 30000 });
   await page.evaluate(() => {
     window.__choices = [];
@@ -26,7 +26,7 @@ test('勇闖迷宮單人：注音輸入法下按 A／D 也會選方向', async (
 test('勇闖迷宮雙人：注音輸入法下玩家 1 按 A／D 也會選方向', async ({ page }) => {
   await recordWrites(page);
   await loginAs(page, DOUBLE);
-  await page.goto('TGame_double/index.html');
+  await page.goto('TGame/double.html');
   await page.waitForFunction(() => typeof session !== 'undefined' && session.playing, null, { timeout: 30000 });
   await page.evaluate(() => {
     window.__choices = [];

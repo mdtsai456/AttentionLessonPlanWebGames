@@ -19,8 +19,8 @@ const MIDWAY_SOURCES = [
   'EFT/double.html',
   'IM/single.html',
   'IM/app.js',
-  'TGame_single/app.js',
-  'TGame_double/index.html',
+  'TGame/single.js',
+  'TGame/double.html',
 ];
 
 const read = (file) => fs.readFileSync(`${SITE_ROOT}/${file}`, 'utf8');
@@ -46,6 +46,6 @@ for (const file of MIDWAY_SOURCES.filter((f) => f !== 'IM/app.js')) {
 
 test('整場結束的結算標題仍是「挑戰完成！」', () => {
   assert.match(read('DCCS/js/ui/overlays.js'), /dccs-overlay-result',\s*'<div class="dccs-level-badge">挑戰完成！<\/div>'/);
-  assert.match(read('TGame_single/app.js'), /resultTitle\.textContent = "挑戰完成！"/);
+  assert.match(read('TGame/single.js'), /resultTitle\.textContent = "挑戰完成！"/);
   assert.match(read('IM/app.js'), /resultTitle\.textContent = "挑戰完成！"/);
 });

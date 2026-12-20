@@ -177,7 +177,7 @@ test('一個分頁登出，其他分頁回登入頁並清掉登入', () => {
   const b = browser();
   const a = b.open({ page: 'Home' });
   loginIn(a);
-  const other = b.open({ page: 'TGame_single' });
+  const other = b.open({ page: 'TGame/single.html' });
 
   a.login.forget();
   a.session.clear();
