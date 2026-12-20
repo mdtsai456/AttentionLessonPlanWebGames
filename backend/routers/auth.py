@@ -2,7 +2,7 @@
 
 登入表單只包含帳號與密碼，不選擇場域，見 docs/adr/0004-teacher-student-password-login.md。
 teacher.name 僅在 school 內唯一，studentKey（grade_caseId）也可能在不同場域重複。
-teacher／student 表各有全域唯一的 account，登入使用此欄位查詢，見 tests/schema.sql。
+teacher／student 表各有全域唯一的 account，登入使用此欄位查詢，見 schema.sql。
 
 routers/identity.py 提供 Identity／get_current_identity 等依賴，驗證每次 API 請求的身分。
 """
@@ -270,10 +270,11 @@ def logout(authorization: str | None = Header(default=None)) -> None:
 
 
 @router.get("/api/auth/me")
-def auth_me(response: Response, identity: Identity = Depends(get_current_identity)) -> dict:
-    """由有效登入紀錄取得身分，不接受前端宣告角色或學生欄位。"""
-    response.headers["Cache-Control"] = "no-store"
-    response.headers["Pragma"] = "no-cache"
+def auth_me(identity: Identity = Depends(get_current_identity)) -> dict:
+    """由有效登入紀錄取得身分，不接受前端宣告角色或學生欄位。
+
+    Cache-Control: no-store 由 main.py 的 add_response_headers 加，401 的回應也帶得到。
+    """
     # expiresIn：伺服器時鐘算出的剩餘秒數，前端以「收到回應的本機時間 + expiresIn」
     # 當到期時間，不受裝置時鐘快慢影響。
     remaining = (identity.expires_at - datetime.now(timezone.utc)).total_seconds()
@@ -297,23 +298,22 @@ def heartbeat(response: Response, authorization: str | None = Header(default=Non
     """使用者還在操作時由前端定期呼叫，延長登入；閒置 30 分鐘、或登入滿 8 小時就失效。
 
     get_current_identity 先擋掉無效、過期或帳號已刪除的 token；
-    UPDATE 本身也只更新未過期的 token，檢查到更新之間剛好過期也會回 401。
+    UPDATE 本身也只更新未過期的 token，檢查到更新之間剛好過期（或被登出）也會回 401。
+    延長時一併拿回新的到期時間，不再另外查一次登入（#192）。
     回傳格式同 /api/auth/me 的 expiresAt／expiresIn，前端用 expiresIn 重排自動登出。
     """
     response.headers["Cache-Control"] = "no-store"
     token = extract_bearer_token(authorization)
     now = datetime.now(timezone.utc)
     try:
-        extended = writes.extend_login_session(
+        expires_at = writes.extend_login_session(
             token, now, SESSION_IDLE_TIMEOUT, SESSION_MAX_LIFETIME
         )
-        row = queries.fetch_login_session(token) if extended else None
     except Exception as exc:
         raise db_error(exc) from exc
 
-    if row is None:
+    if expires_at is None:
         raise _session_expired()
-    expires_at = row["expires_at"]
     if expires_at.tzinfo is None:
         expires_at = expires_at.replace(tzinfo=timezone.utc)
     remaining = int((expires_at - now).total_seconds())

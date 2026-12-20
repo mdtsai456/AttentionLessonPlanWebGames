@@ -3,7 +3,7 @@
 -- 用 root 對 AttentionLessonPlan 與 AttentionLessonPlan_test 各執行一次，先建備份。
 -- 上線順序與退回方式見 backend/docs/database-schema.md「2026-12-19：收件時間與被退回成績」。
 -- 可以重複執行：欄位與表已經存在時不會再加。
--- 欄位與表的定義要和 backend/tests/schema.sql 相同（tests/test_migrations.py 會比對）。
+-- 欄位與表的定義要和 backend/schema.sql 相同（tests/test_migrations.py 會比對）。
 
 ALTER TABLE `assessment_result`
   ADD COLUMN IF NOT EXISTS `received_at` datetime DEFAULT NULL,
