@@ -91,7 +91,8 @@ for (const path of ['Select/index.html', DCCS_PAGE, 'DAT_double/DAT_double.html'
     const shows = await trackPageshow(page);
     await loginAs(page, path.startsWith('Teacher_platform/') ? TEACHER : path.includes('double') ? DOUBLE : STUDENT);
     await page.goto(path);
-    await expect.poll(() => page.evaluate(() => !!window.WebGameAuth?.active && !!window.WebGameRuntime)).toBe(true);
+    // 選遊戲頁、老師平台沒有 game-runtime.js（只載在遊戲頁），等功能腳本全部載完。
+    await waitForPageScripts(page);
     const token = await page.evaluate((double) => sessionStorage.getItem(double ? 'student2_token' : 'token'), path.includes('double'));
     await page.goto('Home/index.html');
     await request.get(`/__test/revoke?token=${encodeURIComponent(token)}`);
