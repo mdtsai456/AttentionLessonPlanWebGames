@@ -1,27 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { test, expect } from '@playwright/test';
-import { STUDENT, DOUBLE, TEACHER, HOME_URL, loginAs } from './helpers.mjs';
 import { SITE_ROOT } from '../site.mjs';
-// 舊網址轉址。repo 根目錄的 frontend/ 已在 PR #22（1e1162b）整個移除，
-// 靜態部署不再提供 frontend/*.html 轉址頁；舊的 /app/... 網址改由後端
-// main.py 的 _LEGACY_REDIRECTS 處理，見 backend/tests/test_legacy_redirects.py。
-// 這裡只剩仍以靜態轉址頁存在的 backend/demo/index.html。
-const redirects = {
-  'backend/demo/index.html': 'Teacher_platform/index.html',
-};
-for (const [old, current] of Object.entries(redirects)) {
-  test(`${old} 轉新版且未登入回 Home`, async ({ page }) => {
-    await page.goto(old);
-    await expect(page).toHaveURL(HOME_URL);
-  });
-  test(`${old} 合法登入轉至 ${current}`, async ({ page }) => {
-    const session = current.startsWith('Teacher_platform/') ? TEACHER : current.includes('double') ? DOUBLE : STUDENT;
-    await loginAs(page, session);
-    await page.goto(old);
-    await expect(page).toHaveURL((url) => url.pathname === '/' + current);
-  });
-}
+// 舊網址轉址。repo 根目錄的 frontend/ 已在 PR #22（1e1162b）整個移除；舊的 /app/...、/demo 網址
+// 由後端 main.py 的 _LEGACY_REDIRECTS 處理，見 backend/tests/test_legacy_redirects.py、test_demo.py。
+// 靜態轉址頁 backend/demo/index.html 已在 #180 刪除（只有靜態部署會用到，正式站在 Railway）。
 
 // 正式站對不存在的路徑回傳根目錄 index.html，網址仍停在原路徑。
 // 轉址必須從網站根目錄起算，不能在 /DCCS/ 後面一直接上 Home。
