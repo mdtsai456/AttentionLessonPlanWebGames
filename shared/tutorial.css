@@ -1,6 +1,6 @@
 @font-face {
   font-family: "MaokenAssortedSans";
-  src: url("../shared/fonts/MaokenAssortedSans-TC.woff2") format("woff2");
+  src: url("fonts/MaokenAssortedSans-TC.woff2") format("woff2");
   font-weight: 400 800;
   font-display: swap;
   size-adjust: 120%;
@@ -20,7 +20,7 @@ body {
     linear-gradient(rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0.38)),
     url("../Home/img/HomeBack.png") center / cover no-repeat,
     #8ecff0;
-  font-family: "Nunito", "MaokenAssortedSans", "Microsoft JhengHei", sans-serif;
+  font-family: "MaokenAssortedSans", "Microsoft JhengHei", sans-serif;
   color: #2f5d3a;
 }
 
@@ -175,6 +175,13 @@ body {
   transform: translateY(4px);
   background: linear-gradient(#4fbe3c, #3a9a2c);
   box-shadow: none;
+}
+
+/* 兩種模式共用的說明頁：require-student.js 驗證後在 <html> 設 data-game-mode，
+   data-only 標記的幾行只在那個模式顯示。驗證完成前整頁本來就隱藏，不會閃過另一種模式。 */
+html:not([data-game-mode="single"]) [data-only="single"],
+html:not([data-game-mode="double"]) [data-only="double"] {
+  display: none;
 }
 
 @media (max-width: 680px) {

@@ -22,9 +22,9 @@ const result = { flows: [], sessions: [] };
 const games = [
   ['DCCS', '賽道攔截', 'DCCS_single/index.html', 'DCCS_double/index.html'],
   ['DAT', '動物追擊令', 'DAT_single/DAT_single.html', 'DAT_double/DAT_double.html'],
-  ['EFT', '漂浮泡泡', 'EFT_single/EFT_single.html', 'EFT_double/EFT_double.html'],
+  ['EFT', '漂浮泡泡', 'EFT/single.html', 'EFT/double.html'],
   ['TGame', '勇闖迷宮', 'TGame_single/index.html', 'TGame_double/index.html'],
-  ['InstructionGame', '指令出擊', 'IM_single/index.html', null],
+  ['IM', '指令出擊', 'IM/single.html', null],
 ];
 async function ready(page) {
   await page.waitForFunction(() => window.WebGameAuth?.active && document.querySelectorAll('script[type="application/x-webgame-script"]').length === 0);
@@ -72,9 +72,10 @@ try {
           await page.click(`[data-enter="${slot}"]`);
         }
       }
-      await page.waitForURL('**/app/Tutorial/*');
+      await page.waitForURL(/\/app\/(?:Tutorial\/.*|\w+\/tutorial\.html)$/);
       await ready(page);
-      await page.click('a.btn-green');
+      // 兩種模式共用的說明頁有兩個開始鈕，只顯示這個模式的那個。
+      await page.click('a.btn-green:visible');
       const gamePath = mode === 'single' ? single : double;
       await page.waitForURL((url) => url.pathname === '/app/' + gamePath);
       await ready(page);
@@ -104,7 +105,7 @@ try {
         // 才不會另外載入一份從未開局的 players。
         await page.waitForFunction(() => [...document.querySelectorAll('[data-ui="bubble-field"]')].filter((field) => field.querySelector('.bubble')).length === 2);
         await page.evaluate(async () => {
-          const { players } = await import(document.querySelector('script[type="module"][src*="EFT_double.js"]').src);
+          const { players } = await import(document.querySelector('script[type="module"][src*="double.js"]').src);
           await Promise.all(players.map((player) => player.saveRun(3)));
         });
       } else {

@@ -5,10 +5,10 @@ import { DOUBLE, STUDENT, loginAs, waitForPageScripts } from "./helpers.mjs";
 
 const PAGES = [
   ["TGame_single/index.html", STUDENT],
-  ["EFT_single/EFT_single.html", STUDENT],
-  ["IM_single/index.html", STUDENT],
+  ["EFT/single.html", STUDENT],
+  ["IM/single.html", STUDENT],
   ["TGame_double/index.html", DOUBLE],
-  ["EFT_double/EFT_double.html", DOUBLE],
+  ["EFT/double.html", DOUBLE],
   ["DAT_single/DAT_single.html?mode=game", STUDENT],
   ["DAT_double/DAT_double.html?mode=game", DOUBLE],
   ["DCCS_single/index.html", STUDENT],
@@ -50,7 +50,7 @@ for (const [pagePath, session] of PAGES) {
 }
 
 test("確定離開後維持暫停，存檔期間遊戲不會打完下一關；原生計時器照常運作", async ({ page }) => {
-  await openGame(page, "EFT_single/EFT_single.html", STUDENT);
+  await openGame(page, "EFT/single.html", STUDENT);
   await page.evaluate(() => { window.__leaveAnswer = window.confirmLeave(); });
   await dialog(page).getByRole("button", { name: "離開" }).click();
   expect(await page.evaluate(() => window.__leaveAnswer)).toBe(true);
@@ -58,14 +58,14 @@ test("確定離開後維持暫停，存檔期間遊戲不會打完下一關；�
   expect(await page.evaluate(() => window.WebGameRuntime.paused)).toBe(true);
   // 存檔的逾時要用原生計時器，暫停時仍會觸發。
   const fired = await page.evaluate(() => new Promise((resolve) => {
-    window.WebGameRuntime.nativeSetTimeout(() => resolve(true), 50);
-    window.WebGameRuntime.nativeSetTimeout(() => resolve(false), 1000);
+    window.WebGameTimers.setTimeout(() => resolve(true), 50);
+    window.WebGameTimers.setTimeout(() => resolve(false), 1000);
   }));
   expect(fired).toBe(true);
 });
 
 test("確定離開後流程中途放棄（例如存檔失敗留在頁面），cancelLeave 讓遊戲繼續", async ({ page }) => {
-  await openGame(page, "EFT_single/EFT_single.html", STUDENT);
+  await openGame(page, "EFT/single.html", STUDENT);
   await page.evaluate(() => { window.__leaveAnswer = window.confirmLeave(); });
   await dialog(page).getByRole("button", { name: "離開" }).click();
   await page.evaluate(() => window.cancelLeave());
@@ -73,7 +73,7 @@ test("確定離開後流程中途放棄（例如存檔失敗留在頁面），ca
 });
 
 test("確定離開後按上一頁回來（bfcache），遊戲不會一直停住", async ({ page }) => {
-  await openGame(page, "EFT_single/EFT_single.html", STUDENT);
+  await openGame(page, "EFT/single.html", STUDENT);
   await page.evaluate(() => { window.__leaveAnswer = window.confirmLeave(); });
   await dialog(page).getByRole("button", { name: "離開" }).click();
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
@@ -82,7 +82,7 @@ test("確定離開後按上一頁回來（bfcache），遊戲不會一直停住"
 });
 
 test("確認框開著時按鍵不傳給遊戲；Esc 等於取消；Tab 只在兩個按鈕間循環", async ({ page }) => {
-  await openGame(page, "IM_single/index.html", STUDENT);
+  await openGame(page, "IM/single.html", STUDENT);
   await page.evaluate(() => {
     window.__gameKeys = [];
     document.addEventListener("keydown", (event) => window.__gameKeys.push(event.key));
@@ -114,7 +114,7 @@ test("遊戲原本就暫停（例如視窗太小）時，取消後維持暫停",
 });
 
 test("重複呼叫只開一個確認框，兩次都拿到同一個答案", async ({ page }) => {
-  await openGame(page, "EFT_single/EFT_single.html", STUDENT);
+  await openGame(page, "EFT/single.html", STUDENT);
   await page.evaluate(() => { window.__answers = Promise.all([window.confirmLeave(), window.confirmLeave()]); });
   await expect(dialog(page)).toHaveCount(1);
   await dialog(page).getByRole("button", { name: "繼續遊戲" }).click();
@@ -133,7 +133,7 @@ for (const [pagePath, session] of PAGES.filter(([path]) => NO_OWN_GUARD.has(path
 }
 
 test("取消後焦點不留在「離開」按鈕上，之後按 Enter／空白鍵不會又打開確認框", async ({ page }) => {
-  await openGame(page, "EFT_single/EFT_single.html", STUDENT);
+  await openGame(page, "EFT/single.html", STUDENT);
   // 用測試自己的按鈕，只驗證共用確認框，不受各遊戲離開流程影響。
   await page.evaluate(() => {
     window.__opened = 0;
@@ -155,7 +155,7 @@ test("取消後焦點不留在「離開」按鈕上，之後按 Enter／空白�
 });
 
 test("確認框開著時，別處（例如登入驗證完成）恢復時鐘也不會讓遊戲繼續跑", async ({ page }) => {
-  await openGame(page, "EFT_single/EFT_single.html", STUDENT);
+  await openGame(page, "EFT/single.html", STUDENT);
   await page.evaluate(() => { window.__leaveAnswer = window.confirmLeave(); });
   await expect(dialog(page)).toBeVisible();
   // require-student 在載入完成或從上一頁快取回來驗證完時會呼叫這一對。

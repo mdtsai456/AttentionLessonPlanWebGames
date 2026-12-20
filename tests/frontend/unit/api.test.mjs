@@ -11,7 +11,7 @@ function api({ active = true, status = 201, sameAccount = false } = {}) {
   let invalidated = false;
   const window = {
     location: { hostname: 'localhost', protocol: 'http:', pathname: '/app/Select/index.html', origin: 'http://localhost:5001' },
-    WebGameAuth: { active, session: { mode: 'double', bodies: [first, second], tokens: ['one', 'two'] }, invalidate() { invalidated = true; } },
+    WebGameAuth: { active, mode: 'double', players: () => [{ ...first, token: 'one' }, { ...second, token: 'two' }], invalidate() { invalidated = true; } },
   };
   vm.runInNewContext(API_BASE, { window });
   vm.runInNewContext(fs.readFileSync(`${SITE_ROOT}/shared/api.js`, 'utf8'), { window, fetch: async (url, opts) => { calls.push({ url, ...opts }); return { status }; } });
@@ -74,10 +74,10 @@ test('timeoutMs：後端沒回應時中斷請求並 reject，用的是不受遊�
   let cleared = 0;
   const window = {
     location: { hostname: 'localhost', protocol: 'http:', pathname: '/app/Select/index.html', origin: 'http://localhost:5001' },
-    WebGameAuth: { active: true, session: { mode: 'single', bodies: [first], tokens: ['one'] }, invalidate() {} },
-    WebGameRuntime: {
-      nativeSetTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
-      nativeClearTimeout: () => { cleared += 1; },
+    WebGameAuth: { active: true, mode: 'single', players: () => [{ ...first, token: 'one' }], invalidate() {} },
+    WebGameTimers: {
+      setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
+      clearTimeout: () => { cleared += 1; },
     },
   };
   vm.runInNewContext(API_BASE, { window });

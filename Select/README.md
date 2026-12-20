@@ -8,17 +8,17 @@
 
 雙人按確認後，該側蓋上等待遮罩，顯示「已選：遊戲名（點此取消）」，點一下取消。選不一樣會清掉兩邊的確認，並列出兩人各選了什麼。兩人選同一個時，遮罩改成「準備進入遊戲…」且不能取消，直到說明頁開啟；從說明頁按上一頁回來時遮罩收起，重新選。
 
-遊戲與下一個頁面：
+遊戲清單來自 `shared/games.js`（代號、名稱、有沒有雙人版）。選好後進該遊戲資料夾的說明頁 `<代號>/tutorial.html`，兩種模式共用。還沒搬進單一資料夾的遊戲先用 `Tutorial/` 的舊說明頁（`app.js` 的 `OLD_TUTORIALS`）：
 
 | 代號 | 畫面 | 單人說明頁 | 雙人說明頁 |
 | --- | --- | --- | --- |
 | `DCCS` | 賽道攔截 | `Tutorial/DCCS_tutorial.html` | `Tutorial/DCCS_double_tutorial.html` |
 | `DAT` | 動物追擊令 | `Tutorial/DAT_tutorial.html` | `Tutorial/DAT_double_tutorial.html` |
-| `EFT` | 漂浮泡泡 | `Tutorial/EFT_tutorial.html` | `Tutorial/EFT_double_tutorial.html` |
+| `EFT` | 漂浮泡泡 | `EFT/tutorial.html` | `EFT/tutorial.html` |
 | `TGame` | 勇闖迷宮 | `Tutorial/TGame_tutorial.html` | `Tutorial/TGame_double_tutorial.html` |
-| `InstructionGame` | 指令出擊 | `Tutorial/InstructionGame_tutorial.html` | 雙人沒有這個遊戲 |
+| `IM` | 指令出擊 | `IM/tutorial.html` | 雙人沒有這個遊戲 |
 
-模式看 `sessionStorage` 的 `game_mode`（`single` 或 `double`）。
+模式看 `WebGameAuth.mode`（`single` 或 `double`），只在 `app.js` 開頭讀一次。
 
 ## 當天進度
 
@@ -27,8 +27,6 @@
 進度來自 `shared/api.js` 的 `dayProgress`（與 `Teacher_platform/` 共用）：成績裡的關卡 `stage` 在 3 以內是 50%，超過是 100%。沒有 `stage` 的紀錄當成 100%。畫面只顯示 0、50、100 三格。查不到或連不上時，該生進度顯示 0，不阻擋選遊戲。
 
 50% 代表這個課次已完成前半；在同一個模式再進遊戲會從第 4 關開始（`shared/second-half.js`），打完第 6 關變 100%。這裡的進度不分單人、雙人，所以雙人玩過前半時，單人這頁也顯示 50%，但單人進遊戲仍從第 1 關開始。
-
-後端若把指令出擊記成 `IM`，`mapGameId` 會對回 `InstructionGame`。
 
 讀取失敗（連不上或後端回錯誤）時，該生那一側顯示「進度讀取失敗」，提醒畫面上的 0% 不一定正確。
 
