@@ -14,6 +14,7 @@ from converters import (
     normalize_game_type_from_db,
     normalize_mode_for_db,
     normalize_school,
+    split_student_key,
     to_float,
     to_int,
 )
@@ -47,14 +48,11 @@ router = APIRouter(tags=["students"])
 
 
 def parse_student_key(student_key: str) -> tuple[str, str]:
-    """G1_S03 → (G1, S03)"""
-    parts = student_key.strip().split("_", 1)
-    if len(parts) != 2 or not parts[0] or not parts[1]:
-        raise HTTPException(
-            status_code=400,
-            detail="studentKey 格式應為 G1_S03（grade_caseId）",
-        )
-    return parts[0], parts[1]
+    """G1_S03 → (G1, S03)；格式不對回 400。"""
+    try:
+        return split_student_key(student_key)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 def session_fields_from_row(row: dict[str, Any]) -> dict[str, Any]:

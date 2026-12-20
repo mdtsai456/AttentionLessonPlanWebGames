@@ -10,7 +10,7 @@ const statsOf = (post) => Object.fromEntries(post.data.stats.map(({ apiname, val
 async function waitPage(session, predicate, label, arg) {
   for (let i = 0; i < 300; i++) {
     if (await session.page.evaluate(predicate, arg)) return;
-    await session.page.clock.runFor(100);
+    await session.driver.tick(100);
   }
   throw new Error(`等待逾時：${label}`);
 }
