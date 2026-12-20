@@ -236,8 +236,8 @@ def health() -> dict[str, str]:
 # 依白名單掛載目前的功能頁面。不提供專案根目錄、backend、.env 或已移除的 frontend/。
 _SITE_ROOT = Path(__file__).parent.parent
 _SITE_DIRECTORIES = (
-    "Home", "Select", "Teacher_platform", "shared", "Tutorial", "DCCS_single",
-    "DCCS_double", "DAT", "EFT", "IM", "TGame",
+    "Home", "Select", "Teacher_platform", "shared", "Tutorial", "DCCS",
+    "DAT", "EFT", "IM", "TGame",
 )
 
 

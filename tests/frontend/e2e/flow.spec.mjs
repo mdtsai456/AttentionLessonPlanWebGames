@@ -4,8 +4,8 @@ import { STUDENT, loginAs } from "./helpers.mjs";
 
 // doubleTutorial、double：雙人的說明頁與遊戲頁（指令出擊沒有雙人版）。
 const GAMES = [
-  { label: "賽道攔截", tutorial: "/Tutorial/DCCS_tutorial.html", game: "/DCCS_single/index.html",
-    doubleTutorial: "/Tutorial/DCCS_double_tutorial.html", double: "/DCCS_double/index.html" },
+  { label: "賽道攔截", tutorial: "/Tutorial/DCCS_tutorial.html", game: "/DCCS/single.html",
+    doubleTutorial: "/Tutorial/DCCS_double_tutorial.html", double: "/DCCS/double.html" },
   { label: "動物追擊令", tutorial: "/DAT/tutorial.html", game: "/DAT/single.html",
     doubleTutorial: "/DAT/tutorial.html", double: "/DAT/double.html" },
   { label: "漂浮泡泡", tutorial: "/EFT/tutorial.html", game: "/EFT/single.html",

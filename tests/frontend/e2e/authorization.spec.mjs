@@ -75,7 +75,7 @@ for (const path of [...GUARDED_PAGES.filter((path) => !path.startsWith('Select/'
     const doublePage = DOUBLE_PAGES.includes(path);
     await loginAs(page, doublePage ? STUDENT : DOUBLE);
     await page.goto(path);
-    await expect(page).toHaveURL(path === 'DCCS_single/index.html' ? /DCCS_double\/index.html$/ : /Select\/index.html$/);
+    await expect(page).toHaveURL(path === 'DCCS/single.html' ? /DCCS\/double.html$/ : /Select\/index.html$/);
     expect((await storedIdentity(page)).role).toBe('student');
   });
 }

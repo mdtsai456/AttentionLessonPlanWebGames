@@ -60,7 +60,7 @@ jobs:
           - .
           - tests
           - tests/frontend
-          - DCCS_single/tests
+          - DCCS/tests
           - tools/tgame-tests
     defaults:
       run:

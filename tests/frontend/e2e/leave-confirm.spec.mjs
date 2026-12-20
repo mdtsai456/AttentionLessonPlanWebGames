@@ -11,8 +11,8 @@ const PAGES = [
   ["EFT/double.html", DOUBLE],
   ["DAT/single.html?mode=game", STUDENT],
   ["DAT/double.html?mode=game", DOUBLE],
-  ["DCCS_single/index.html", STUDENT],
-  ["DCCS_double/index.html", DOUBLE],
+  ["DCCS/single.html", STUDENT],
+  ["DCCS/double.html", DOUBLE],
 ];
 // DAT、DCCS 另有自己的 beforeunload（遊戲中關分頁會問），導頁測試只用沒有自己攔截的頁面。
 const NO_OWN_GUARD = new Set(PAGES.slice(0, 5).map(([path]) => path));

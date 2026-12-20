@@ -217,7 +217,7 @@ def play_levels(rng: random.Random, profile: dict, game: str, current_day: int,
             # 動物追擊令有沒瞄準到的題目：不算答對，也不算答錯。
             missed += sum(rng.random() < 0.25 for _ in range(questions - right))
         if game == "DCCS":
-            # 每題兩道閥：外框閥（frame）與物件閥（第 3、6 關看類別，其他關看型號，見 DCCS_single/levels.json）。
+            # 每題兩道閥：外框閥（frame）與物件閥（第 3、6 關看類別，其他關看型號，見 DCCS/levels.json）。
             # 答錯的題依序算成只錯外框、只錯物件、兩道都錯。不抽亂數，其他遊戲的成績才不會跟著變。
             object_rule = "category" if level in (2, 5) else "model"
             wrong_questions = range(questions - right)

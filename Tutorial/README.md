@@ -10,8 +10,8 @@
 
 | 檔案 | 遊戲 | 接著前往 |
 | --- | --- | --- |
-| `DCCS_tutorial.html` | 賽道攔截・單人 | `DCCS_single/index.html` |
-| `DCCS_double_tutorial.html` | 賽道攔截・雙人 | `DCCS_double/index.html` |
+| `DCCS_tutorial.html` | 賽道攔截・單人 | `DCCS/single.html` |
+| `DCCS_double_tutorial.html` | 賽道攔截・雙人 | `DCCS/double.html` |
 
 動物追擊令的說明頁（`DAT/tutorial.html`）可以選「進入練習模式」（`?mode=practice`）或「不練習，直接挑戰」（`?mode=game`）。其餘遊戲從說明頁直接開始。
 

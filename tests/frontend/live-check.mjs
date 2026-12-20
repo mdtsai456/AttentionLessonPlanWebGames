@@ -20,7 +20,7 @@ for (const account of [...accounts.students, accounts.teacher]) {
 const browser = await chromium.launch();
 const result = { flows: [], sessions: [] };
 const games = [
-  ['DCCS', '賽道攔截', 'DCCS_single/index.html', 'DCCS_double/index.html'],
+  ['DCCS', '賽道攔截', 'DCCS/single.html', 'DCCS/double.html'],
   ['DAT', '動物追擊令', 'DAT/single.html', 'DAT/double.html'],
   ['EFT', '漂浮泡泡', 'EFT/single.html', 'EFT/double.html'],
   ['TGame', '勇闖迷宮', 'TGame/single.html', 'TGame/double.html'],
