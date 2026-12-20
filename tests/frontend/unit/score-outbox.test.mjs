@@ -66,7 +66,7 @@ test('連不上後端：成績留在 localStorage，錯誤照樣丟給呼叫端�
   await assert.rejects(instance.submit(score(ME, 3), { timeoutMs: 10 }), /Failed to fetch/);
   assert.deepEqual(pending(), [score(ME, 3)]);
   assert.equal(JSON.stringify(storage.dump()).includes('token'), false);
-  assert.equal(instance.pendingCount(), 1);
+  assert.equal(instance.keptLocally(), true);
 });
 
 test('後端回 500：回應照樣交給呼叫端，成績留著；重送成功後刪掉', async () => {
@@ -80,7 +80,6 @@ test('後端回 500：回應照樣交給呼叫端，成績留著；重送成功�
   const saved = await instance.submit(score(ME, 3));
   assert.equal(saved.status, 201);
   assert.deepEqual(pending(), []);
-  assert.equal(instance.pendingCount(), 0);
 });
 
 test('同一局只留一筆：較高關卡取代較低的，較低的不會蓋掉較高的', async () => {
@@ -224,7 +223,24 @@ test('localStorage 不能用時，送成績的結果不受影響', async () => {
   storage.setItem = () => { throw new Error('QuotaExceededError'); };
   const res = await instance.submit(score(ME, 3));
   assert.equal(res.status, 500);
-  assert.equal(instance.pendingCount(), 0);
+  assert.equal(instance.keptLocally(), false);
+});
+
+// #187 錯誤 3：離開提示的「成績已經先留在這台電腦」看的是這一次沒存好的成績，不是這位學生的任何一筆待送。
+test('keptLocally：看這一次沒存好的成績有沒有留底，不看這位學生別的待送', async () => {
+  const older = score(ME, 6, { submissionId: 'older' });
+  const { instance, storage } = outbox({ stored: { webgame_pending_1: JSON.stringify(older) }, respond: () => 500 });
+  await instance.flush();
+  instance.resetFailures();
+  assert.equal(instance.keptLocally(), false, '沒有沒存好的成績');
+  const setItem = storage.setItem;
+  storage.setItem = () => { throw new Error('QuotaExceededError'); };
+  await instance.submit(score(ME, 3));
+  assert.equal(instance.keptLocally(), false, '這一次的沒能留底');
+  storage.setItem = setItem;
+  instance.resetFailures();
+  await instance.submit(score(ME, 3));
+  assert.equal(instance.keptLocally(), true);
 });
 
 // #125 第 1 項：畫面要分得出「後端明確拒絕」和「網路問題」。
@@ -516,7 +532,7 @@ test('拿不到票時不送（送了也只會被拒收）：留在這台電腦�
   await assert.rejects(instance.submit(score(ME, 3)), /成績票/);
   assert.equal(calls.length, 0);
   assert.equal(pending().length, 1);
-  assert.equal(instance.pendingCount(), 1);
+  assert.equal(instance.keptLocally(), true);
   assert.equal(instance.rejectedByServer(), false);
 });
 

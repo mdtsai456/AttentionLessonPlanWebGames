@@ -164,7 +164,8 @@
     // 每次嘗試後重新判斷：留底可能在重試時才成功，也可能一直不能用；失敗原因也可能不同。
     function showFailed() {
       const outbox = window.WebGameOutbox;
-      const queued = Boolean(outbox) && outbox.pendingCount() > 0;
+      // 這一次的成績有沒有留在這台電腦（不是這位學生有沒有任何待送，#187）。
+      const queued = Boolean(outbox) && Boolean(outbox.keptLocally?.());
       const rejected = Boolean(outbox) && Boolean(outbox.rejectedByServer?.());
       if (rejected) {
         text.textContent = queued ? REJECTED_QUEUED : REJECTED;

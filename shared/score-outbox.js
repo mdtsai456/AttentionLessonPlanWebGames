@@ -209,8 +209,8 @@
   // 留在這台電腦、畫面說網路不穩，「再試一次」會再拿一次票。補送不拿票，這筆沒補到票的話之後補送一定被退回，
   // 所以畫面不說會補送（missingTicket，#175）。背景繼續補拿票（見 waitForTicket）。
   function noTicket(payload) {
-    failures.push(NO_TICKET);
     const key = keep(payload);
+    recordFailure(NO_TICKET, payload, key);
     if (key) waitForTicket(key, payload);
     throw new Error('拿不到成績票，成績先留在這台電腦');
   }
@@ -258,20 +258,19 @@
     try {
       res = await global.WebGameApi.submitSession(payload, opts);
     } catch (error) {
-      failures.push(error && typeof error.status === 'number' ? error.status : null);
       // 已經先留底；送出途中被清掉（例如別處刪了）就再留一次，失敗的成績一定在這台電腦。
-      keep(payload);
+      recordFailure(error && typeof error.status === 'number' ? error.status : null, payload, keep(payload));
       throw error;
     }
     if (succeeded(res)) forget(payload);
     else {
       const status = res ? res.status : null;
-      failures.push(status);
       const permanent = isPermanentRejection(status);
       const reason = permanent ? await rejectionReason(res) : null;
       const key = keep(payload);
       // 被後端永久拒絕：當場移到被退回並回報（#187），不留在待送等下次補送再送一次。
       if (key && permanent && reject(storage(), key, payload, status, reason)) reportRejected().catch(() => {});
+      recordFailure(status, payload, key);
     }
     return res;
   }
@@ -296,22 +295,42 @@
     }
   }
 
-  // submit 失敗的原因（HTTP 狀態碼；連不上、逾時為 null）。畫面在每次存檔前 resetFailures()，
-  // 存完用 rejectedByServer() 決定要說「網路不穩」還是「系統沒有收下」。雙人一次送兩筆，所以是陣列。
+  // submit 沒存好的每一筆：status 是原因（HTTP 狀態碼；連不上、逾時為 null；沒拿到票是 NO_TICKET），
+  // kept 是這一筆成績有沒有留在這台電腦（待送或被退回）。畫面在每次存檔前 resetFailures()，存完用
+  // rejectedByServer()、missingTicket()、keptLocally() 決定怎麼說。雙人一次送兩筆，所以是陣列。
   let failures = [];
   function resetFailures() {
     failures = [];
   }
+
+  /** 記下一筆沒存好的成績。key 是留底的 key；沒拿到 key 時（同一局已有較高關卡的留底）看這台電腦還有沒有這一局。 */
+  function recordFailure(status, payload, key) {
+    failures.push({ status, kept: Boolean(key) || held(payload) });
+  }
+
+  /** 同一局、關卡不低於 payload 的成績還在這台電腦（待送或被退回）。 */
+  function held(payload) {
+    return collect(PENDING_PREFIX).concat(collect(REJECTED_PREFIX))
+      .some((entry) => samePlay(entry.payload, payload) && stageOf(entry.payload) >= stageOf(payload));
+  }
+
   /** 上次 resetFailures() 之後，有沒有成績被後端明確拒絕（重試也不會成功的 4xx）。 */
   function rejectedByServer() {
-    return failures.some(isPermanentRejection);
+    return failures.some((failure) => isPermanentRejection(failure.status));
   }
   /**
    * 上次 resetFailures() 之後，有沒有成績因為拿不到這一局的票而沒送（#175）。這種成績留在這台電腦，
    * 背景補拿到票之前離開，之後補送一定被退回：離開詢問不能說會補送。
    */
   function missingTicket() {
-    return failures.includes(NO_TICKET);
+    return failures.some((failure) => failure.status === NO_TICKET);
+  }
+  /**
+   * 上次 resetFailures() 之後沒存好的成績都留在這台電腦（待送或被退回）。看的是這幾筆成績本身，
+   * 不是這位學生有沒有任何待送（#187）：儲存空間滿了、別的一局還在待送時，這一次的沒有留底。
+   */
+  function keptLocally() {
+    return failures.length > 0 && failures.every((failure) => failure.kept);
   }
 
   /** 後端退回時給的原因：detail 字串，或 422 的欄位錯誤清單。讀不到回 null。 */
@@ -493,17 +512,9 @@
     return reporting;
   }
 
-  /** 這台裝置上，目前登入學生還沒送出去的成績筆數（離開提示用來決定文字）。 */
-  function pendingCount() {
-    const session = global.WebGameAuth && global.WebGameAuth.session;
-    const bodies = session && Array.isArray(session.bodies) ? session.bodies : [];
-    return collect(PENDING_PREFIX).filter(({ payload }) => bodies.some((body) => sameStudent(body, payload.data))).length;
-  }
-
   global.WebGameOutbox = {
     submit,
     flush,
-    pendingCount,
     listPending: () => collect(PENDING_PREFIX),
     listRejected: () => collect(REJECTED_PREFIX),
     /** 這台裝置上所有被後端拒絕、不會再送的成績（含賽道攔截的），不分學生。 */
@@ -525,6 +536,7 @@
     resetFailures,
     rejectedByServer,
     missingTicket,
+    keptLocally,
   };
 
   // 頁面關掉時請求會被中斷：拿掉這一頁的送出標記，下一頁載入時馬上補送，不用等標記過期。
