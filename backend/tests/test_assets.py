@@ -97,8 +97,8 @@ def test_returns_full_urls_on_the_asset_service(student_client, monkeypatch):
     }
 
 
-def test_response_never_contains_the_login_account(student_client, monkeypatch):
-    """ADR-0004：GET 回應不放登入帳號。素材服務回的 studentId 不轉給前端。"""
+def test_response_drops_the_student_id(student_client, monkeypatch):
+    """ADR-0004：素材服務回的 studentId 不轉給前端。圖片網址裡的帳號是素材服務的資料夾名稱，照原樣給。"""
     monkeypatch.setattr(assets, "fetch_asset_list", lambda account: service_body(dat=["/uploads/S001/DAT/a.png"]))
 
     body = student_client.get("/api/assets/me").json()
