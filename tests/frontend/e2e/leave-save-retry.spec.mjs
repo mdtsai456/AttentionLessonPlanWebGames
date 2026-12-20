@@ -47,7 +47,7 @@ async function openEft(page, mode) {
   const control = await controlSaves(page, mode);
   await loginAs(page, STUDENT);
   await page.clock.install();
-  await page.goto('EFT_single/EFT_single.html');
+  await page.goto('EFT/single.html');
   await expect(page.locator('#bubble-field .bubble')).toHaveCount(3);
   return { writes, control };
 }
@@ -69,7 +69,7 @@ test('EFT 單人：離開時存檔失敗會提示，再試一次成功才回選�
 
   await confirmLeave(page);
   await expect(failedDialog(page)).toBeVisible();
-  expect(page.url()).toContain('EFT_single');
+  expect(page.url()).toContain('EFT/single.html');
   expect(await page.evaluate(() => window.WebGameRuntime.paused)).toBe(true);
   expect(control.attempts).toHaveLength(2);
 
@@ -170,7 +170,7 @@ test('EFT 雙人：離開時兩人存檔失敗會提示，再試一次成功才�
   const control = await controlSaves(page, 'fail');
   await loginAs(page, DOUBLE);
   await page.clock.install();
-  await page.goto('EFT_double/EFT_double.html');
+  await page.goto('EFT/double.html');
   await expect(page.locator('.player-1 [data-ui="bubble-field"] .bubble')).toHaveCount(3);
   await expect(page.locator('.player-2 [data-ui="bubble-field"] .bubble')).toHaveCount(3);
   for (let stage = 1; stage <= 3; stage++) {
@@ -182,7 +182,7 @@ test('EFT 雙人：離開時兩人存檔失敗會提示，再試一次成功才�
 
   await page.click('#mid-lobby');
   await expect(failedDialog(page)).toBeVisible();
-  expect(page.url()).toContain('EFT_double');
+  expect(page.url()).toContain('EFT/double.html');
 
   control.mode = 'ok';
   await retryButton(page).click();

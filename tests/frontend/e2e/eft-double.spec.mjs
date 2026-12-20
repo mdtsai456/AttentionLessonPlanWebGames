@@ -30,7 +30,7 @@ async function openDouble(page, { clock = true } = {}) {
   // 素材 API 一律 404，改用內建箭頭，避免測試依賴外部網路。
   await loginAs(page, DOUBLE);
   if (clock) await page.clock.install();
-  await page.goto('EFT_double/EFT_double.html');
+  await page.goto('EFT/double.html');
   await expect(page.locator('.player-1 [data-ui="bubble-field"] .bubble')).toHaveCount(3);
   await expect(page.locator('.player-2 [data-ui="bubble-field"] .bubble')).toHaveCount(3);
   return writes;
@@ -102,7 +102,7 @@ test('#41 離開→繼續遊戲不多送、遊戲照常；再離開並確定也�
   await page.waitForTimeout(300);
   // 只有中場先送的兩人第 3 關，取消離開不會多送。
   expect(sessionsOf(writes).map((request) => stat(request.body, 'EFT_stage'))).toEqual([3, 3]);
-  expect(new URL(page.url()).pathname).toBe('/EFT_double/EFT_double.html');
+  expect(new URL(page.url()).pathname).toBe('/EFT/double.html');
   expect(await page.evaluate(() => window.WebGameRuntime.paused)).toBe(false);
   await expect(page.locator('#leave-btn')).toBeEnabled();
   // 取消後第 4 關照常進行。
@@ -222,7 +222,7 @@ test('#28 startTime 是牆上時間，不是暫停後的遊戲時鐘', async ({ 
   await page.waitForTimeout(1500);
   const wallStart = await page.evaluate(async () => {
     window.WebGameRuntime.resume();
-    const { players } = await import(document.querySelector('script[type="module"][src*="EFT_double.js"]').src);
+    const { players } = await import(document.querySelector('script[type="module"][src*="double.js"]').src);
     const startedAt = Date.now();
     players.forEach((player) => player.startGame());
     await players[0].saveRun(3);

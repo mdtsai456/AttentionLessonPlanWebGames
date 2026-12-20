@@ -1,14 +1,5 @@
 // Home / Select / Teacher_platform 共用的登入、查詢與遊戲進度。後端位址見 api-base.js。
 (function (global) {
-  /** 五款遊戲的固定清單。id 對應資料夾與後端欄位，name 用於畫面顯示。 */
-  const GAMES = [
-    { id: "DCCS", name: "賽道攔截" },
-    { id: "DAT", name: "動物追擊令" },
-    { id: "EFT", name: "漂浮泡泡" },
-    { id: "TGame", name: "勇闖迷宮" },
-    { id: "InstructionGame", name: "指令出擊" },
-  ];
-
   /** 進度只接受這三個值。 */
   const PROGRESS_STEPS = [0, 50, 100];
 
@@ -227,13 +218,6 @@
     }
   }
 
-  function mapGameId(gameType) {
-    if (gameType === "IM" || gameType === "InstructionGame") {
-      return "InstructionGame";
-    }
-    return gameType;
-  }
-
   /** 中場返回時，五款遊戲完成前 3 關的進度皆為 50%，完成 6 關為 100%。 */
   function progressFromRecord(gameId, record) {
     const stage = record && record.stats ? Number(record.stats.stage) : NaN;
@@ -242,17 +226,17 @@
     return 100;
   }
 
-  /** 各遊戲都是 0 的進度表。選遊戲頁在報表回來前先用它畫出骨架。 */
-  function emptyProgress(games = GAMES) {
+  /** 各遊戲都是 0 的進度表。選遊戲頁在報表回來前先用它畫出骨架。games 是 shared/games.js 的清單或其中幾款。 */
+  function emptyProgress(games) {
     return Object.fromEntries(games.map((game) => [game.id, 0]));
   }
 
   /** 某一天各遊戲的進度。沒玩過的遊戲為 0，同一款取最高的一筆。 */
-  function dayProgress(records, day, games = GAMES) {
+  function dayProgress(records, day, games) {
     const progress = emptyProgress(games);
     records.forEach((record) => {
       if (Number(record.currentDay) !== Number(day)) return;
-      const gameId = mapGameId(record.gameType);
+      const gameId = record.gameType;
       if (!(gameId in progress)) return;
       progress[gameId] = Math.max(progress[gameId], progressFromRecord(gameId, record));
     });
@@ -608,9 +592,7 @@
     logoutAll,
     fetchAttention,
     fetchAssets,
-    mapGameId,
     progressFromRecord,
-    GAMES,
     emptyProgress,
     dayProgress,
     normalizeProgress,

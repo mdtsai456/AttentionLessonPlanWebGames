@@ -43,13 +43,13 @@ const GAMES = [
   {
     name: '漂浮泡泡單人',
     session: STUDENT,
-    url: 'EFT_single/EFT_single.html',
+    url: 'EFT/single.html',
     ready: (page) => expect(page.locator('#bubble-field .bubble')).toHaveCount(3),
   },
   {
     name: '漂浮泡泡雙人',
     session: DOUBLE,
-    url: 'EFT_double/EFT_double.html',
+    url: 'EFT/double.html',
     ready: (page) => expect(page.locator('.player-2 [data-ui="bubble-field"] .bubble')).toHaveCount(3),
   },
   {
