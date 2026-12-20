@@ -892,7 +892,7 @@ const url = `${BASE}/api/schools/${encodeURIComponent(school)}/teachers`;
 選身分（Home/） → "student" | "teacher"
 老師：
   填帳號+密碼 → POST /api/auth/teacher/login {account, password}
-            → sessionStorage：token / teacher_id / teacher_name / teacher_school
+            → sessionStorage：登入身分（token）
   進 Teacher_platform/ → GET /api/auth/me（只收老師）
             → GET /api/me/students 與 GET /api/me/rejected-scores（各自讀，誰慢都不拖住誰）
             → 場域總覽：對名冊上每位學生各發一次 GET /report（同時最多 6 個）
@@ -900,18 +900,19 @@ const url = `${BASE}/api/schools/${encodeURIComponent(school)}/teachers`;
 學生（單人）：
   選模式=單人
   填帳號+密碼 → POST /api/auth/student/login {account, password}
-            → sessionStorage：token、student1_token / student1_key / student1_school …
+            → sessionStorage：登入身分（token、帳號、第幾天）
   進 Select/ → GET /api/auth/me → GET /report（各遊戲進度）、GET /api/attention/me
   選遊戲 → Tutorial/ 說明頁 → 遊戲頁：GET /api/auth/me → 取遊戲鎖（§2.10）
             → DAT／EFT 另查 GET /api/assets/me → 開局拿票、送成績（見 Unity 串接指南）
 學生（雙人）：
   選模式=雙人
   兩組帳號+密碼，一起 POST /api/auth/student/pair-login（兩位都通過才登入）
-            → student1_token / student2_token（各自的 token/身份）
+            → 登入身分裡兩位各自的 token、帳號、第幾天
   進 Select/ → 只顯示有雙人版的遊戲；上面每一步兩位各用自己的 token
 ```
 
-- `token` 是之後每支受保護 API 都要帶的東西，存在各分頁的 `sessionStorage`。另有一份副本在
+- `token` 是之後每支受保護 API 都要帶的東西，跟帳號、第幾天一起存成一筆登入身分，放在各分頁的 `sessionStorage`
+  （格式見 `Home/README.md`）。年級、學生代號、學校、老師名字不存，各頁用 `GET /api/auth/me` 拿。另有一份副本在
   `localStorage`（`webgame_login`，`shared/login-share.js`），讓同一個瀏覽器的新分頁沿用登入：
   最後一個分頁關掉 30 秒後不再沿用；超過 3 分鐘沒有分頁回報時，下次載入頁面會刪除副本並向後端登出。
 - 收到 `401` → 向後端登出這組登入（雙人兩個 token）、清掉 `sessionStorage` 裡的登入狀態、導回 `Home/?auth=expired`（token 過期了）。

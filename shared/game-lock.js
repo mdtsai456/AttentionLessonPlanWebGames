@@ -13,14 +13,10 @@
     return global.resolveApiBase();
   }
 
-  /** sessionStorage 中正在使用的 token。雙人模式兩位玩家的 token 各自取鎖。 */
+  /** 登入學生的 token。雙人模式兩位玩家的 token 各自取鎖。 */
   function tokensInUse() {
-    return [
-      sessionStorage.getItem("student1_token"),
-      sessionStorage.getItem("student2_token"),
-      sessionStorage.getItem("token"),
-    ].filter(function (value, index, list) {
-      return value && list.indexOf(value) === index;
+    return global.WebGameAuth.players().map(function (player) {
+      return player.token;
     });
   }
 

@@ -569,32 +569,16 @@ export function createPlayer(element, bindings, answerCodes, answerLabel, player
   }
 
   async function saveRun(stage) {
-    const isP1 = playerIndex === 0;
-    const studentKey = sessionStorage.getItem(isP1 ? 'student1_key' : 'student2_key') || '';
-    const schoolKey = sessionStorage.getItem(isP1 ? 'student1_school' : 'student2_school');
-    const gradeKey = sessionStorage.getItem(isP1 ? 'student1_grade' : 'student2_grade');
-    const caseId =
-      sessionStorage.getItem(isP1 ? 'student1_case' : 'student2_case') ||
-      (studentKey.includes('_') ? studentKey.slice(studentKey.indexOf('_') + 1) : studentKey);
-    if (!gradeKey || !caseId || !schoolKey) {
-      console.warn('找不到登入學生資料，成績不送出');
-      return;
-    }
-    const currentDay = parseInt(
-      sessionStorage.getItem(isP1 ? 'student1_day' : 'student2_day')
-        || (isP1 ? sessionStorage.getItem('current_day') : '')
-        || '1',
-      10
-    );
+    const { grade, caseId, school, currentDay } = window.WebGameAuth.players()[playerIndex];
     // 第 4–5 關離開時存的是第 3 關檢查點，統計停在第 3 關結束，不含之後的作答
     const stats = stage === 3 && midStageStats ? midStageStats : statsSnapshot();
     const startedAt = startTimeMs || stats.at;
     return saver.save(stage, {
       lessonId: '1140908_DAT',
       data: {
-        grade: gradeKey,
+        grade,
         caseId,
-        school: schoolKey,
+        school,
         currentDay,
         startTime: window.WebGameRuntime.toWallTime(startedAt),
         endTime: window.WebGameRuntime.toWallTime(stats.at),

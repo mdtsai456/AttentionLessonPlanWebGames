@@ -63,7 +63,7 @@ python tools/build_manifest.py
 
 ## 怎麼開始
 
-正常流程是登入後從 `Tutorial/DCCS_tutorial.html` 進來。學生資料來自 `sessionStorage`，不放在網址上。缺年級、個案、場域或第幾天會回登入頁。
+正常流程是登入後從 `Tutorial/DCCS_tutorial.html` 進來。學生資料來自登入驗證（`shared/require-student.js` 的 `WebGameAuth.players()`），不放在網址上。缺年級、個案、場域或第幾天會回登入頁。
 
 開發時可以加（只在本機開發時生效，也就是網址主機是 `localhost`、`127.0.0.1` 或 `[::1]`；正式站一律忽略，因為改了場次長度或題目順序成績照樣會送出）：
 

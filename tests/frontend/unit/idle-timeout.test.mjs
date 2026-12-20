@@ -9,12 +9,9 @@ const read = (file) => fs.readFileSync(`${SITE_ROOT}/${file}`, 'utf8');
 const API_BASE = read('shared/api-base.js');
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
-const SINGLE = { user_role: 'student', game_mode: 'single', token: 't1', grade: 'G1', caseId: 'S01', school: 'A' };
-const DOUBLE = {
-  user_role: 'student', game_mode: 'double', student1_token: 's1', student2_token: 's2',
-  student1_grade: 'G1', student1_case: 'S01', student1_school: 'A',
-  student2_grade: 'G1', student2_case: 'S02', student2_school: 'A',
-};
+// Home 登入時存的身分（shared/login-share.js 的 save）。
+const SINGLE = { webgame_identity: JSON.stringify({ role: 'student', mode: 'single', logins: [{ token: 't1', account: 'S0001', currentDay: 1 }] }) };
+const DOUBLE = { webgame_identity: JSON.stringify({ role: 'student', mode: 'double', logins: [{ token: 's1', account: 'S0001', currentDay: 1 }, { token: 's2', account: 'S0002', currentDay: 1 }] }) };
 const me = (expiresIn, caseId = 'S01') => ({ status: 200, body: { role: 'student', grade: 'G1', caseId, school: 'A', studentKey: `G1_${caseId}`, expiresIn } });
 const ok = (expiresIn) => ({ status: 200, body: { expiresIn } });
 
@@ -42,7 +39,11 @@ async function load({ storage = { ...SINGLE }, respond = () => null } = {}) {
     clearTimeout: (id) => { if (timers[id - 1]) timers[id - 1].cleared = true; },
     addEventListener: (name, fn, options) => listeners.push({ name, fn, options }),
     // 頁面上 login-share.js 比 require-student.js 早載入。
-    WebGameLogin: { forget() {}, revoke: (token) => revoked.push(token) },
+    WebGameLogin: {
+      forget() {},
+      revoke: (token) => revoked.push(token),
+      identity: () => JSON.parse(sessionStorage.getItem('webgame_identity')),
+    },
   };
   const fetch = async (url, options = {}) => {
     const path = new URL(url).pathname.replace(/^\/api/, '');
@@ -190,7 +191,7 @@ test('heartbeat 回 401（例如已達 8 小時上限）時登出並回 Home', a
   assert.equal(run.replaced.length, 1);
   assert.match(run.replaced[0], /Home\/index\.html\?auth=expired/);
   assert.deepEqual(run.revoked, ['t1']);
-  assert.equal(run.storage.token, undefined);
+  assert.deepEqual(run.storage, {});
 });
 
 test('heartbeat 連線失敗時不登出，也不改到期時間', async () => {
@@ -269,7 +270,7 @@ test('本機到期時連不上後端：不登出、不作廢 token，30 秒後�
 
   assert.deepEqual(run.replaced, []);
   assert.deepEqual(run.revoked, []);
-  assert.equal(run.storage.token, 't1');
+  assert.equal(run.storage.webgame_identity, SINGLE.webgame_identity);
   const retry = run.pending().at(-1);
   assert.equal(retry.ms, 30 * 1000);
 

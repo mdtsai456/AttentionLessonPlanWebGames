@@ -5,7 +5,7 @@ import { STUDENT, TEACHER, loginAs, waitForPageScripts } from './helpers.mjs';
 
 const SELECT_URL = /\/Select\/index\.html$/;
 
-const identity = (session) => (session.user_role === 'teacher'
+const identity = (session) => (session.role === 'teacher'
   ? { role: 'teacher', teacherId: 1, teacherName: '測試', school: 'TEST' }
   : { role: 'student', grade: 'G9', caseId: 'S99', school: 'TEST', studentKey: 'G9_S99' });
 
@@ -40,7 +40,7 @@ async function mockAuth(page, session, { me = [3600], heartbeat = 1800 } = {}) {
 // 驗證完成後操作才會送 heartbeat。等功能腳本都載完再操作，和學生實際操作時一樣。
 async function openSelect(page, session = STUDENT) {
   await loginAs(page, session);
-  await page.goto(session.user_role === 'teacher' ? 'Teacher_platform/index.html' : 'Select/index.html');
+  await page.goto(session.role === 'teacher' ? 'Teacher_platform/index.html' : 'Select/index.html');
   await waitForPageScripts(page);
 }
 
@@ -84,7 +84,7 @@ test('閒置到期：後端也說已失效，回登入頁並清除登入', async
   // 只由 require-student.js 導頁一次，帶 auth=expired，登入頁會顯示「登入已失效」。
   await page.waitForURL(/\/Home\/index\.html\?auth=expired$/, { timeout: 15_000 });
   await expect(page.getByText('登入已失效或身分不符，請重新登入。')).toBeVisible();
-  expect(await page.evaluate(() => sessionStorage.getItem('user_role'))).toBeNull();
+  expect(await page.evaluate(() => sessionStorage.getItem('webgame_identity'))).toBeNull();
 });
 
 test('本機到期但後端說還有效（例如別的分頁延長過），留在原頁面', async ({ page }) => {

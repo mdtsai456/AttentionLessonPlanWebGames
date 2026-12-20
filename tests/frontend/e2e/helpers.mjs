@@ -3,48 +3,52 @@ import { ticketMatches } from "../fake-ticket.mjs";
 
 export const HOME_URL = /\/Home\/index\.html(?:\?.*)?$/;
 
-// 欄位同 Home/app.js 的 storeStudentSession（單人登入）。
+// 登入身分同 Home/app.js 的 storeStudentSession（單人登入）：只有 token、帳號、第幾天。
+// 年級、個案編號、場域由 /auth/me 給（server.mjs 的 fixtures：student-token 是 G9_S99、student2-token 是 G8_S88）。
 export const STUDENT = {
-  user_role: "student",
-  login_role: "student",
-  game_mode: "single",
-  token: "student-token",
-  student1_token: "student-token",
-  student1_key: "G9_S99",
-  student1_case: "S99",
-  student1_grade: "G9",
-  student1_school: "TEST",
-  student1_day: "3",
-  grade: "G9",
-  caseId: "S99",
-  school: "TEST",
-  current_day: "3",
-  currentDay: "3",
+  role: "student",
+  mode: "single",
+  logins: [{ token: "student-token", account: "S0099", currentDay: 3 }],
 };
+export const STUDENT_KEY = "G9_S99";
 
-// 欄位同 Home/app.js 的 storeTeacherSession。
-export const TEACHER = {
-  user_role: "teacher",
-  login_role: "teacher",
-  token: "teacher-token",
-  teacher_id: "1",
-  teacher_name: "測試",
-  teacher_school: "TEST",
-};
+// 同 Home/app.js 的 storeTeacherSession。
+export const TEACHER = { role: "teacher", mode: "teacher", logins: [{ token: "teacher-token" }] };
 
-/** 先開啟 Home，再將登入資料寫入 sessionStorage，模擬從 Home 登入後的狀態。 */
-export async function loginAs(page, session) {
+/** 第 index 位（0 起算）的登入換掉 changes 裡的欄位，回傳新的身分物件。 */
+export function withLogin(identity, index, changes) {
+  return { ...identity, logins: identity.logins.map((login, at) => (at === index ? { ...login, ...changes } : login)) };
+}
+
+/**
+ * 先開啟 Home，再將登入身分寫入 sessionStorage，模擬從 Home 登入後的狀態。
+ * identity 是物件時，每個 token 加上這次的編號（後端撤銷 token 不會影響別的測試）；
+ * 是字串時原樣寫入（測試壞掉的資料），null 表示沒有登入。
+ */
+export async function loginAs(page, identity) {
   const unique = crypto.randomUUID();
-  session = { ...session };
-  for (const key of ['token', 'student1_token', 'student2_token']) {
-    if (session[key]) session[key] += '.' + unique;
+  if (identity && typeof identity === "object") {
+    identity = { ...identity, logins: (identity.logins || []).map((login) => (
+      login && login.token ? { ...login, token: `${login.token}.${unique}` } : login)) };
   }
+  const raw = identity == null || typeof identity === "string" ? identity : JSON.stringify(identity);
   await page.addInitScript(trackPageScripts);
   await page.goto("Home/index.html");
-  await page.evaluate((values) => {
+  await page.evaluate((value) => {
     sessionStorage.clear();
-    Object.entries(values).forEach(([key, value]) => sessionStorage.setItem(key, value));
-  }, session);
+    if (value !== null) sessionStorage.setItem("webgame_identity", value);
+  }, raw);
+}
+
+/** 這個分頁 sessionStorage 裡的登入身分（沒有時是 null）。 */
+export function storedIdentity(page) {
+  return page.evaluate(() => JSON.parse(sessionStorage.getItem("webgame_identity")));
+}
+
+/** 這個分頁登入的 token（第 1 位、第 2 位）；沒有登入時是空陣列。 */
+export async function storedTokens(page) {
+  const identity = await storedIdentity(page);
+  return identity ? identity.logins.map((login) => login.token) : [];
 }
 
 // 在頁面裡執行（init script）：記下載完的 <script>，給 waitForPageScripts 判斷。
@@ -108,10 +112,11 @@ export async function recordWrites(page) {
 }
 
 export const DOUBLE = {
-  ...STUDENT, game_mode: 'double',
-  student2_token: 'student2-token', student2_key: 'G8_S88',
-  student2_case: 'S88', student2_grade: 'G8', student2_school: 'TEST', student2_day: '1',
+  role: "student",
+  mode: "double",
+  logins: [...STUDENT.logins, { token: "student2-token", account: "S0088", currentDay: 1 }],
 };
+export const PARTNER_KEY = "G8_S88";
 
 /**
  * 模擬 GET /api/students/{key}/report：recordsByKey[studentKey] 是該生的 records，沒列到的學生回空陣列。

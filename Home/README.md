@@ -17,15 +17,14 @@
 
 ## 寫進 sessionStorage 的內容
 
-登入成功會先清掉舊的 session，再寫入：
+登入成功會先清掉舊的 session，再用 `shared/login-share.js` 的 `WebGameLogin.save()` 寫入一筆登入身分 `webgame_identity`（JSON）：
 
-| 誰 | 主要欄位 |
+| 誰 | 內容 |
 | --- | --- |
-| 老師 | `user_role=teacher`、`token`、`teacher_id`、`teacher_name`、`teacher_school` |
-| 學生 | `user_role=student`、`game_mode`（`single` 或 `double`）、`token` |
-| 每位學生 | `student1_*`、`student2_*`：token、account（登入帳號）、key（studentKey）、case、grade、school、day |
+| 老師 | `{ role: "teacher", mode: "teacher", logins: [{ token }] }` |
+| 學生 | `{ role: "student", mode: "single" 或 "double", logins: [...] }`：每位學生一筆 `{ token, account, currentDay }`，也就是 token、登入帳號、登入時填的第幾天。雙人依表單順序是第 1、2 位。 |
 
-學生 1 另外寫一份不帶編號的 `grade`、`caseId`、`school`、`current_day`、`currentDay`，給舊的讀法使用。登入到期時間不存進 sessionStorage：每個功能頁由 `shared/require-student.js` 依 `/auth/me` 的回應計算（見 [shared/README.md](../shared/README.md)）。
+年級、學生代號、學校、老師名字這些身分不存：每個功能頁由 `shared/require-student.js` 向 `/auth/me` 拿，頁面一律從 `WebGameAuth` 讀（見 [shared/README.md](../shared/README.md)）。登入到期時間也不存，由 `require-student.js` 依 `/auth/me` 的回應計算。
 
 ## 檔案
 

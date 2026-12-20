@@ -45,7 +45,8 @@ function api({
   let invalidated = false;
   const auth = {
     active,
-    session: { mode, bodies: bodies.map((body) => ({ role: 'student', ...body })), tokens: ['one', 'two'] },
+    mode,
+    players: () => bodies.map((body, index) => ({ ...body, token: ['one', 'two'][index] })),
     // 真的 invalidate 會清掉登入、導回登入頁：之後不再是驗證過的登入。
     invalidate() { invalidated = true; auth.active = false; },
   };

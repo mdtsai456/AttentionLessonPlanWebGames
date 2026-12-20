@@ -1,5 +1,6 @@
 // 所有功能頁共用登入驗證。在 head 同步執行，驗證成功後才依序載入功能腳本。
 // 登入的到期也只在這裡處理：到期時重新向後端驗證；有操作時送 heartbeat 延長登入。
+// 頁面要知道誰登入了，一律讀這裡的 WebGameAuth（players()、teacher()、mode），不直接讀 sessionStorage。
 (function (global) {
   const entry = document.currentScript;
   const root = new URL('../', entry.src);
@@ -125,18 +126,6 @@
     heartbeat(authenticated);
   }
 
-  function checkStudent(body, slot, mode) {
-    const fields = { grade: 'grade', caseId: 'case', school: 'school' };
-    for (const [field, suffix] of Object.entries(fields)) {
-      const slotValue = sessionStorage.getItem(`student${slot}_${suffix}`);
-      const alias = slot === 1 ? sessionStorage.getItem(field) : null;
-      const local = slotValue || (mode === 'single' ? alias : null);
-      if (!body[field] || local !== body[field] || (alias && alias !== body[field])) throw Object.assign(new Error('學生身分不符'), { invalid: true });
-    }
-    const key = sessionStorage.getItem(`student${slot}_key`);
-    if (key && key !== body.studentKey) throw Object.assign(new Error('學生編號不符'), { invalid: true });
-  }
-
   async function loadScripts() {
     for (const placeholder of document.querySelectorAll('script[type="application/x-webgame-script"]')) {
       const script = document.createElement('script');
@@ -180,17 +169,16 @@
     // Promise.race 涵蓋 body 的讀取。逾時後到達的回應不可恢復頁面。
     let timeout;
     try {
-      const role = sessionStorage.getItem('user_role');
-      const mode = expectedRole === 'teacher' ? 'teacher' : sessionStorage.getItem('game_mode');
-      // 學生只能是單人或雙人；teacher 模式只屬於老師頁。
-      if (role !== expectedRole || (expectedRole === 'student' && !['single', 'double'].includes(mode))) {
+      // Home 登入時存的身分（shared/login-share.js）。學生只能是單人（1 位）或雙人（2 位）；
+      // teacher 模式只屬於老師頁。
+      const login = global.WebGameLogin.identity();
+      const mode = login && login.mode;
+      const players = { single: 1, double: 2, teacher: 1 }[mode];
+      if (!login || login.role !== expectedRole || (mode === 'teacher') !== (expectedRole === 'teacher')
+        || login.logins.length !== players) {
         home(null, false); return;
       }
-      const tokens = expectedRole === 'teacher'
-        ? [sessionStorage.getItem('token')]
-        : mode === 'double'
-          ? [sessionStorage.getItem('student1_token'), sessionStorage.getItem('student2_token')]
-          : [sessionStorage.getItem('student1_token') || sessionStorage.getItem('token')];
+      const tokens = login.logins.map((item) => item && item.token);
       if (tokens.some((token) => !token)) { home(null, false); return; }
       loginTokens = tokens;
       const bodies = await Promise.race([
@@ -199,8 +187,7 @@
       ]);
       nativeClear(timeout);
       if (attempt !== generation) return;
-      if (expectedRole === 'student') bodies.forEach((body, index) => checkStudent(body, index + 1, mode));
-      const signature = JSON.stringify({ mode, tokens, bodies: bodies.map(({ expiresAt, expiresIn, ...body }) => body) });
+      const signature = JSON.stringify({ login, bodies: bodies.map(({ expiresAt, expiresIn, ...body }) => body) });
       if (authenticated && authenticated.signature !== signature) { home(null, false); return; }
       if (expectedRole === 'student' && pageMode !== 'select' && mode !== pageMode) {
         const target = entry.dataset.doubleRedirect && mode === 'double'
@@ -208,23 +195,9 @@
           : new URL('Select/index.html', root);
         global.location.replace(target.href); return;
       }
-      authenticated = { signature, mode, tokens, bodies };
-      global.WebGameAuth = {
-        get active() { return !checking && !!authenticated && document.documentElement.style.visibility !== 'hidden'; },
-        get session() { return authenticated; },
-        /** 後端回 401（登入已失效）時呼叫。每支 API 都走這裡（shared/api.js 的 checkLogin）。 */
-        invalidate() { authenticated = null; home('expired', true); },
-        revalidate: () => validate('expiry'),
-        /** 這組登入在本機時鐘的到期時間（毫秒）。heartbeat 會延長它。 */
-        get expiresAt() { return expiresAt; },
-      };
+      authenticated = { signature, mode, tokens, logins: login.logins, bodies };
       expiresAt = Math.min(...bodies.map((body) => localExpiry.get(body)));
       armExpiry();
-      if (expectedRole === 'teacher') {
-        sessionStorage.setItem('teacher_id', String(bodies[0].teacherId));
-        sessionStorage.setItem('teacher_name', bodies[0].teacherName);
-        sessionStorage.setItem('teacher_school', bodies[0].school);
-      }
       // 首次載入時，可使用已驗證的登入狀態。從 bfcache 返回時，須等待驗證完成。
       checking = false;
       document.documentElement.style.visibility = '';
@@ -253,6 +226,40 @@
       checking = false;
     }
   }
+
+  global.WebGameAuth = {
+    get active() { return !checking && !!authenticated && document.documentElement.style.visibility !== 'hidden'; },
+    /** 這個分頁還有沒有登入。登出、登入失效或被別的分頁登出時會先清空 sessionStorage，之後就是 false。 */
+    get signedIn() { return global.WebGameLogin.identity() !== null; },
+    /** 'single'、'double' 或 'teacher'；驗證完成前是 null。 */
+    get mode() { return authenticated ? authenticated.mode : null; },
+    /**
+     * 學生頁：每位玩家（單人 1 位、雙人 2 位）的登入與後端給的身分。
+     * token、account（登入帳號）、currentDay（登入時填的第幾天）是登入時存的；
+     * studentKey、grade、caseId、school 來自 /auth/me。驗證完成前、老師頁是空陣列。
+     */
+    players() {
+      if (!authenticated || expectedRole !== 'student') return [];
+      return authenticated.logins.map((login, index) => {
+        const body = authenticated.bodies[index];
+        return {
+          slot: index + 1, token: login.token, account: login.account, currentDay: login.currentDay,
+          studentKey: body.studentKey, grade: body.grade, caseId: body.caseId, school: body.school,
+        };
+      });
+    },
+    /** 老師頁：{ token, teacherId, teacherName, school }（後三個來自 /auth/me）。驗證完成前、學生頁是 null。 */
+    teacher() {
+      if (!authenticated || expectedRole !== 'teacher') return null;
+      const body = authenticated.bodies[0];
+      return { token: authenticated.tokens[0], teacherId: body.teacherId, teacherName: body.teacherName, school: body.school };
+    },
+    /** 後端回 401（登入已失效）時呼叫。每支 API 都走這裡（shared/api.js 的 checkLogin）。 */
+    invalidate() { authenticated = null; home('expired', true); },
+    revalidate: () => validate('expiry'),
+    /** 這組登入在本機時鐘的到期時間（毫秒）。heartbeat 會延長它。 */
+    get expiresAt() { return expiresAt; },
+  };
 
   hide();
   for (const name of ['keydown', 'keyup', 'click', 'pointerdown', 'pointerup', 'touchstart', 'submit']) {

@@ -151,22 +151,9 @@
     }
   }
 
-  /**
-   * 取得這個分頁 sessionStorage 中的登入 token，加上其他分頁共用的登入（login-share.js），
-   * 移除空值與重複值。登入新帳號前全部登出，一個瀏覽器只保留一組登入。
-   */
-  function storedTokens() {
-    const shared = global.WebGameLogin ? global.WebGameLogin.sharedTokens() : [];
-    return [
-      sessionStorage.getItem("student1_token"),
-      sessionStorage.getItem("student2_token"),
-      sessionStorage.getItem("token"),
-      ...shared,
-    ].filter((value, index, list) => value && list.indexOf(value) === index);
-  }
-
+  /** 登出這個分頁與其他分頁共用的登入（login-share.js 的 tokens()）。 */
   async function logoutAll() {
-    await Promise.all(storedTokens().map((token) => logout(token)));
+    await Promise.all(global.WebGameLogin.tokens().map((token) => logout(token)));
   }
 
   /** 手錶專心判定回傳 1 或 0。1 表示專心。失敗時回傳 0，不阻止畫面顯示。 */
@@ -208,8 +195,8 @@
    */
   async function fetchAssets(game, { player = 1, timeoutMs = ASSET_TIMEOUT_MS } = {}) {
     const unavailable = { files: [], fallback: "asset-unavailable" };
-    const auth = global.WebGameAuth;
-    const token = auth && auth.session && auth.session.tokens ? auth.session.tokens[player - 1] : "";
+    const login = global.WebGameAuth ? global.WebGameAuth.players()[player - 1] : null;
+    const token = login ? login.token : "";
     if (!token) return unavailable;
     const controller = new AbortController();
     let timer;
@@ -291,13 +278,14 @@
 
   function sessionPlayer(payload, player) {
     const auth = global.WebGameAuth;
-    const session = auth && auth.session;
     // 待送佇列裡可能有損壞的資料（沒有 data）；回 -1 讓呼叫端略過，不要整批重送中斷。
     const data = payload && payload.data;
-    if (!auth || !auth.active || !data || !session || session.bodies[0].role !== 'student') return -1;
-    if (data.mode === 'double' && session.mode !== 'double') return -1;
-    const index = player == null ? session.bodies.findIndex((body) => sameStudent(body, data)) : player - 1;
-    return sameStudent(session.bodies[index], data) ? index : -1;
+    if (!auth || !auth.active || !data) return -1;
+    if (data.mode === 'double' && auth.mode !== 'double') return -1;
+    // 老師頁 players() 是空陣列，一律 -1。
+    const players = auth.players();
+    const index = player == null ? players.findIndex((login) => sameStudent(login, data)) : player - 1;
+    return sameStudent(players[index], data) ? index : -1;
   }
 
   /** 雙人模式的每筆成績使用本人與搭檔的 token。payload 不包含 token。 */
@@ -308,9 +296,9 @@
   async function submitSession(payload, { player, url, signal, timeoutMs } = {}) {
     const index = sessionPlayer(payload, player);
     if (index < 0) throw Object.assign(new Error('登入未驗證或成績身分不符'), { status: 401 });
-    const session = global.WebGameAuth.session;
-    const headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.tokens[index] };
-    if (payload.data.mode === 'double') headers['X-Partner-Authorization'] = 'Bearer ' + session.tokens[1 - index];
+    const players = global.WebGameAuth.players();
+    const headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + players[index].token };
+    if (payload.data.mode === 'double') headers['X-Partner-Authorization'] = 'Bearer ' + players[1 - index].token;
     let cancelTimer = null;
     if (timeoutMs && !signal) {
       const timers = global.WebGameTimers;
@@ -382,9 +370,8 @@
    * 進行中的請求開始不到 maxAge 就等它；更久的（連線卡住）不再等，重拿一次，「再試一次」才拿得到票。
    */
   function requestTicket(index, gameId, submissionId, maxAge = Infinity) {
-    const auth = global.WebGameAuth;
-    const session = auth.session;
-    const key = ticketKey(submissionId, session.bodies[index]);
+    const login = global.WebGameAuth.players()[index];
+    const key = ticketKey(submissionId, login);
     const entry = tickets.get(key) || { ticket: null, pending: null, startedAt: 0 };
     tickets.set(key, entry);
     if (entry.ticket) return Promise.resolve(entry.ticket);
@@ -393,7 +380,7 @@
       try {
         const res = checkLogin(await fetch(`${global.resolveApiBase()}/sessions/ticket`, {
           method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.tokens[index] },
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + login.token },
           body: JSON.stringify({ gameId, submissionId }),
         }));
         if (!res.ok) return null;
@@ -414,15 +401,14 @@
     return pending;
   }
 
-  /** 要替他拿票的登入學生（session.bodies 的索引）。student 有給就只有那位。 */
-  function studentIndexes(session, student) {
-    return session.bodies.flatMap((body, index) =>
-      body.role === "student" && (!student || sameStudent(body, student)) ? [index] : []);
+  /** 要替他拿票的登入學生（WebGameAuth.players() 的索引）。student 有給就只有那位。 */
+  function studentIndexes(players, student) {
+    return players.flatMap((login, index) => (!student || sameStudent(login, student) ? [index] : []));
   }
 
   /** 這一局、這位學生的票：ready 拿到了、pending 還在拿、failed 沒拿到。 */
-  function ticketState(session, index, submissionId) {
-    const entry = tickets.get(ticketKey(submissionId, session.bodies[index]));
+  function ticketState(players, index, submissionId) {
+    const entry = tickets.get(ticketKey(submissionId, players[index]));
     if (entry && entry.ticket) return "ready";
     return entry && entry.pending ? "pending" : "failed";
   }
@@ -433,14 +419,14 @@
    */
   function fillPool() {
     const auth = global.WebGameAuth;
-    const session = auth && auth.session;
     const gameId = global.WEBGAME_GAME_ID;
-    if (!auth || !auth.active || !session || !gameId) return;
-    const indexes = studentIndexes(session);
+    if (!auth || !auth.active || !gameId) return;
+    const players = auth.players();
+    const indexes = studentIndexes(players);
     if (indexes.length === 0) return;
     for (let at = pool.length - 1; at >= 0; at -= 1) {
-      if (indexes.every((index) => ticketState(session, index, pool[at]) !== "failed")) continue;
-      indexes.forEach((index) => tickets.delete(ticketKey(pool[at], session.bodies[index])));
+      if (indexes.every((index) => ticketState(players, index, pool[at]) !== "failed")) continue;
+      indexes.forEach((index) => tickets.delete(ticketKey(pool[at], players[index])));
       pool.splice(at, 1);
     }
     while (pool.length < TICKET_POOL_SIZE) {
@@ -451,8 +437,8 @@
   }
 
   /** 從預拿的局取一局：這一局要的每位學生都拿到票的優先，其次是都還在拿的。沒有可用的回 null。 */
-  function takeFromPool(session, indexes) {
-    const states = (submissionId) => indexes.map((index) => ticketState(session, index, submissionId));
+  function takeFromPool(players, indexes) {
+    const states = (submissionId) => indexes.map((index) => ticketState(players, index, submissionId));
     let at = pool.findIndex((submissionId) => states(submissionId).every((state) => state === "ready"));
     if (at < 0) at = pool.findIndex((submissionId) => states(submissionId).every((state) => state !== "failed"));
     return at < 0 ? null : pool.splice(at, 1)[0];
@@ -471,12 +457,12 @@
    */
   function newSubmissionId(student) {
     const auth = global.WebGameAuth;
-    const session = auth && auth.session;
     const gameId = global.WEBGAME_GAME_ID;
-    if (!auth || !auth.active || !session || !gameId) return uuid();
-    const indexes = studentIndexes(session, student);
+    if (!auth || !auth.active || !gameId) return uuid();
+    const players = auth.players();
+    const indexes = studentIndexes(players, student);
     if (indexes.length === 0) return uuid();
-    let submissionId = deviceOffline() ? takeFromPool(session, indexes) : null;
+    let submissionId = deviceOffline() ? takeFromPool(players, indexes) : null;
     if (!submissionId) {
       submissionId = uuid();
       indexes.forEach((index) => requestTicket(index, gameId, submissionId));
@@ -611,7 +597,6 @@
     checkLogin,
     logout,
     logoutAll,
-    storedTokens,
     fetchAttention,
     fetchAssets,
     fetchAssetFiles,

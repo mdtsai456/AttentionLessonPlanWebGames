@@ -1361,22 +1361,7 @@ async function fetchQuestions() {
  * 中場 progress 為 50，全部完成時為 100。兩個階段各呼叫一次。
  */
 async function submitResult(data) {
-
-  const grade = sessionStorage.getItem("grade") || sessionStorage.getItem("student1_grade");
-  const caseId = sessionStorage.getItem("caseId") || sessionStorage.getItem("student1_case");
-  const school = sessionStorage.getItem("school") || sessionStorage.getItem("student1_school");
-  // 未取得登入學生資料時，不送出成績，避免將未登入的成績寫入正式資料庫。
-  if (!grade || !caseId || !school) {
-    console.warn("找不到登入學生資料，成績不送出");
-    return true;
-  }
-  const currentDay = parseInt(
-    sessionStorage.getItem("currentDay")
-      || sessionStorage.getItem("student1_day")
-      || sessionStorage.getItem("current_day")
-      || "1",
-    10
-  );
+  const { grade, caseId, school, currentDay } = window.WebGameAuth.players()[0];
 
   const payload = {
     lessonId: "1140908_IM",

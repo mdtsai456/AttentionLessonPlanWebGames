@@ -242,7 +242,7 @@
    */
   window.guardUnload = function (isPlaying) {
     window.addEventListener('beforeunload', (event) => {
-      if (leaving || !sessionStorage.getItem('user_role') || !isPlaying()) return;
+      if (leaving || !window.WebGameAuth.signedIn || !isPlaying()) return;
       event.preventDefault();
       // 舊版瀏覽器需要有值的 returnValue 才會顯示提示。
       event.returnValue = '';
@@ -267,7 +267,7 @@
   };
 
   window.addEventListener('beforeunload', (event) => {
-    if (leaving || savesInFlight === 0 || !sessionStorage.getItem('user_role')) return;
+    if (leaving || savesInFlight === 0 || !window.WebGameAuth.signedIn) return;
     event.preventDefault();
     event.returnValue = '';
   });

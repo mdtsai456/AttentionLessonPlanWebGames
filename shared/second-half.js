@@ -5,20 +5,6 @@
   // 先等載入時的補送，最多這麼久（同 Select/app.js 的 resentScores）。
   const FLUSH_WAIT_MS = 3000;
 
-  /** sessionStorage 的 key 與 fallback 同 Select/app.js 的 fetchStudentProgress。 */
-  function slotLogin(slot) {
-    return {
-      token: sessionStorage.getItem(`student${slot}_token`)
-        || (slot === 1 ? sessionStorage.getItem("token") : ""),
-      studentKey: sessionStorage.getItem(`student${slot}_key`),
-      school: sessionStorage.getItem(`student${slot}_school`)
-        || (slot === 1 ? sessionStorage.getItem("school") : ""),
-      day: sessionStorage.getItem(`student${slot}_day`)
-        || (slot === 1 ? sessionStorage.getItem("current_day") || sessionStorage.getItem("currentDay") : "")
-        || "1",
-    };
-  }
-
   /**
    * 同一個課次、同遊戲、同模式的紀錄裡有 stage 3，而且沒有 stage 4 以上。
    * 沒有 stage 的紀錄和選遊戲頁一樣當成已完成（progressFromRecord 算 100%）。
@@ -36,8 +22,9 @@
   }
 
   async function slotOnlyFirstHalf(slot, gameId, mode) {
-    const { token, studentKey, school, day } = slotLogin(slot);
-    if (!token || !studentKey || !school) return false;
+    const player = global.WebGameAuth.players()[slot - 1];
+    if (!player) return false;
+    const { token, studentKey, school, currentDay } = player;
     try {
       const res = await global.WebGameApi.authGet(
         `/students/${encodeURIComponent(studentKey)}/report?school=${encodeURIComponent(school)}`,
@@ -45,7 +32,7 @@
       );
       if (!res.ok) return false;
       const body = await res.json();
-      return Array.isArray(body && body.records) && onlyFirstHalf(body.records, gameId, day, mode);
+      return Array.isArray(body && body.records) && onlyFirstHalf(body.records, gameId, currentDay, mode);
     } catch (_err) {
       return false;
     }

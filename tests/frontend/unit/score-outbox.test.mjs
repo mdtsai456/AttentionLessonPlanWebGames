@@ -37,7 +37,7 @@ function outbox({ stored = {}, storage = fakeStorage(stored), bodies = [ME], mod
   const same = (a, b) => a.grade === b.grade && a.caseId === b.caseId && a.school === b.school;
   const window = {
     localStorage: storage,
-    WebGameAuth: { active: true, session: { mode, bodies: bodies.map((body) => ({ role: 'student', ...body })), tokens: bodies.map((_, i) => `token-${i}`) }, invalidate() {} },
+    WebGameAuth: { active: true, mode, players: () => bodies.map((body, i) => ({ ...body, token: `token-${i}` })), invalidate() {} },
     WebGameApi: {
       SAVE_TIMEOUT_MS: 10000,
       checkLogin(res) {
@@ -566,7 +566,7 @@ function withRealApi({ storage = fakeStorage(), network = { offline: false } } =
   const window = {
     location: { hostname: 'localhost', protocol: 'http:', pathname: '/app/EFT_single/EFT_single.html', origin: 'http://localhost:5001' },
     localStorage: storage,
-    WebGameAuth: { active: true, session: { mode: 'single', bodies: [{ role: 'student', ...ME }], tokens: ['token-0'] }, invalidate() {} },
+    WebGameAuth: { active: true, mode: 'single', players: () => [{ ...ME, token: 'token-0' }], invalidate() {} },
     WebGameTimers: { setTimeout, clearTimeout },
     setTimeout,
     clearTimeout,

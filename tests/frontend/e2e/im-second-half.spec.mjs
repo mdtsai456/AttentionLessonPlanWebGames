@@ -1,7 +1,7 @@
 // 指令出擊（IM）後半：這個課次只完成前 3 關時，下次進遊戲從第 4 關開始。
 // 看後端這個課次的成績（/report）決定；第 4、5 關離開什麼都不送，打完第 6 關只送一筆 stage 6。
 import { test, expect } from '@playwright/test';
-import { STUDENT, loginAs, recordWrites, mockReport, firstHalfRecord } from './helpers.mjs';
+import { STUDENT, STUDENT_KEY, loginAs, recordWrites, mockReport, firstHalfRecord } from './helpers.mjs';
 
 const V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -13,7 +13,7 @@ const stages = (writes) => sessionsOf(writes).map((request) => stat(request.body
 /** 開遊戲並等第一關題目卡出現；records 是 /report 回的紀錄（預設空）。 */
 async function openIm(page, records = []) {
   const writes = await recordWrites(page);
-  await mockReport(page, { [STUDENT.student1_key]: records });
+  await mockReport(page, { [STUDENT_KEY]: records });
   await loginAs(page, STUDENT);
   await page.goto('IM_single/index.html');
   await page.waitForFunction(() => typeof state !== 'undefined' && state.task && state.rooms.length);

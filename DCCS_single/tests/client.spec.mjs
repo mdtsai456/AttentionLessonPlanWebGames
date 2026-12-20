@@ -398,7 +398,8 @@ test('拿票立刻失敗、網路回來後：背景重拿到票補進暫存；�
     window.resolveApiBase = () => `${location.origin}/__test__/api`;
     window.WebGameAuth = {
       active: true,
-      session: { mode: 'single', bodies: [{ role: 'student', ...body }], tokens: ['token-1'] },
+      mode: 'single',
+      players: () => [{ slot: 1, ...body, token: 'token-1' }],
       invalidate() {},
     };
   }, student);

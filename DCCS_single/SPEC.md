@@ -870,25 +870,21 @@ export function resolveSubmitUrl() -> string
 ### 4.13c `js/lobby.js`
 
 ```js
-export function readLobbyPlayer(slot) -> object | null
 export function readLobbySession() -> { mode, players } | null
 export async function resolveCurrentDay(player) -> number
 export function returnToLobby() -> void
 ```
 
 與登入頁、選遊戲頁的銜接。登入頁（`/app/Home/index.html`）、選遊戲頁
-（`/app/Select/index.html`）與本遊戲都在 `/app/` 底下，**同源**；學生登入後由
-`Home/app.js` 寫進 `sessionStorage` 的資料這裡直接讀得到，因此不必透過 URL 或
+（`/app/Select/index.html`）與本遊戲都在 `/app/` 底下，**同源**；學生登入後的
+登入身分由 `shared/require-student.js` 驗證，這裡直接讀得到，因此不必透過 URL 或
 postMessage 傳遞受試者資料，只需把使用者導過來。`returnToLobby()` 回選遊戲頁。
 
-- 讀的鍵：`student{1,2}_grade`、`student{1,2}_case`、`student{1,2}_key`
-  （`G1_S03` 形式）、`student{1,2}_school`（第 1 位沒有時用 `school`）、
-  `student{1,2}_day`（沒有時用 `current_day`）、`student{1,2}_token`（第 1 位
-  沒有時用 `token`）、`game_mode`。
-  `grade`／`caseId` 先讀 `_grade`／`_case`，沒有才從 `_key` 切；
-  `studentKey` **只切第一個底線**，因為 caseId 本身可能含底線。
-- `game_mode` 為 `double` 且第二位玩家存在，才回 `mode: 'double'`；否則
-  一律 `'single'`。兩位玩家**可以屬於不同 school**（school 是學生身分的
+- `readLobbySession()` 回 `{ mode: WebGameAuth.mode, players: WebGameAuth.players() }`，
+  沒有學生登入時回 `null`。每位玩家是 `{ slot, token, account, currentDay,
+  studentKey, grade, caseId, school }`：`token`、`account`、`currentDay` 是登入時存的，
+  其餘來自 `/auth/me`。不直接讀 `sessionStorage`。
+- 兩位玩家**可以屬於不同 school**（school 是學生身分的
   一部分，見 `backend/CONTEXT.md`），故各自帶各自的。
 - `resolveCurrentDay` 打 `GET /api/students/{key}/sessions?school=...`
   推導施測日：今天已有場次→沿用其 `currentDay`（同一施測日的 5 款遊戲
@@ -898,18 +894,16 @@ postMessage 傳遞受試者資料，只需把使用者導過來。`returnToLobby
 - **推導失敗一律 `throw`，不得默默猜值**——`currentDay` 猜錯會污染研究
   資料，寧可退回讓現場人員手動填。雙人時兩位算出來不一致也視為失敗。
 
-`currentDay` 平常來自登入時填的「第幾天」（`student{1,2}_day`，沒有時用
-`current_day`），`resolveCurrentDay` 只是沒有這個值時的備案：目前只有雙人版
-（`DCCS_double/js/double.js`）會呼叫，單人版缺值就回登入頁。
+`currentDay` 來自登入時填的「第幾天」（登入頁一定會填），`resolveCurrentDay` 只是
+沒有這個值時的備案：目前只有雙人版（`DCCS_double/js/double.js`）會呼叫，單人版缺值就回登入頁。
 
 ### 4.14 `js/main.js`（**獨立執行用的殼**）
 
 **真正的進入點是 `js/dccs.js`（4.15）**；`main.js` 只是「不靠 main 專案也能
 自己跑一場」的殼，只負責蒐集受試者資料，遊戲本身一行都不做：
 
-1. 用 `lobby.js` 的 `readLobbySession()` 讀登入時寫進 `sessionStorage` 的受試者
-   資料（見 4.13c），不讀 URL、不顯示輸入表單。`game_mode` 是雙人且有第二位
-   就轉到 `DCCS_double/index.html`；沒有登入資料，或 `grade`、`caseId`、`school`、
+1. 用 `lobby.js` 的 `readLobbySession()` 讀登入的受試者資料（見 4.13c），
+   不讀 URL、不顯示輸入表單。模式是雙人就轉到 `DCCS_double/index.html`；沒有登入資料，或 `grade`、`caseId`、`school`、
    `currentDay` 缺任何一項，就回登入頁（`Home/index.html`）。
 2. 用 `shared/second-half.js` 的 `startStage` 決定起始關（同一個課次已完成前半就從
    第 4 關開始，見 README），查之前先等這台電腦的暫存補送完（`flushPendingResults`，最多 3 秒）。

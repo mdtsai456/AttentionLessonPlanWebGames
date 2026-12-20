@@ -4,12 +4,9 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { SITE_ROOT } from '../site.mjs';
 
-const SINGLE = {
-  student1_token: 'one', student1_key: 'G9_S99', student1_school: 'TEST', student1_day: '3',
-};
-const DOUBLE = {
-  ...SINGLE, student2_token: 'two', student2_key: 'G8_S88', student2_school: 'TEST', student2_day: '3',
-};
+// WebGameAuth.players()（require-student.js）裡 second-half.js 用到的欄位。
+const SINGLE = [{ slot: 1, token: 'one', studentKey: 'G9_S99', school: 'TEST', currentDay: 3 }];
+const DOUBLE = [...SINGLE, { slot: 2, token: 'two', studentKey: 'G8_S88', school: 'TEST', currentDay: 3 }];
 
 const firstHalf = (overrides = {}) => ({
   gameType: 'EFT', mode: 'single', currentDay: 3, stats: { stage: 3 }, ...overrides,
@@ -20,12 +17,12 @@ const firstHalf = (overrides = {}) => ({
  * 陣列當成 records；物件可指定 { status }、{ body }（原樣字串）或 { hang: true }（永遠不回）。
  * timers 收集注入的原生計時器（WebGameTimers.setTimeout），測試自己決定何時觸發逾時。
  */
-function load({ storage = SINGLE, reports = {}, outbox = null } = {}) {
+function load({ players = SINGLE, reports = {}, outbox = null } = {}) {
   const calls = [];
   const timers = [];
-  const store = new Map(Object.entries(storage));
   const window = {
     location: { hostname: 'localhost', protocol: 'http:', pathname: '/app/EFT_single/EFT_single.html', origin: 'http://localhost:5001' },
+    WebGameAuth: { players: () => players },
   };
   window.WebGameTimers = { setTimeout: (fn, delay) => { timers.push({ fn, delay }); return timers.length; } };
   if (outbox) window.WebGameOutbox = outbox;
@@ -39,8 +36,7 @@ function load({ storage = SINGLE, reports = {}, outbox = null } = {}) {
     const body = report.body ?? JSON.stringify(Array.isArray(report) ? { records: report } : {});
     return { status, ok: status >= 200 && status < 300, json: async () => JSON.parse(body) };
   };
-  const sessionStorage = { getItem: (key) => (store.has(key) ? store.get(key) : null) };
-  const context = vm.createContext({ window, fetch, sessionStorage });
+  const context = vm.createContext({ window, fetch });
   vm.runInContext(fs.readFileSync(`${SITE_ROOT}/shared/api-base.js`, 'utf8'), context);
   vm.runInContext(fs.readFileSync(`${SITE_ROOT}/shared/api.js`, 'utf8'), context);
   vm.runInContext(fs.readFileSync(`${SITE_ROOT}/shared/second-half.js`, 'utf8'), context);
@@ -94,7 +90,7 @@ test('IM 的 gameType 是 IM 時也算 InstructionGame', async () => {
 
 test('雙人兩位都只完成前半 → 從第 4 關開始，各用自己的 token', async () => {
   const mine = firstHalf({ mode: 'double' });
-  const { SecondHalf, calls } = load({ storage: DOUBLE, reports: { G9_S99: [mine], G8_S88: [mine] } });
+  const { SecondHalf, calls } = load({ players: DOUBLE, reports: { G9_S99: [mine], G8_S88: [mine] } });
   assert.equal(await SecondHalf.startStage('EFT', double), 4);
   const auth = Object.fromEntries(calls.map((call) => [new URL(call.url).pathname.split('/')[3], call.headers.Authorization]));
   assert.deepEqual(auth, { G9_S99: 'Bearer one', G8_S88: 'Bearer two' });
@@ -102,7 +98,7 @@ test('雙人兩位都只完成前半 → 從第 4 關開始，各用自己的 to
 
 test('雙人只有一位只完成前半 → 從第 1 關開始', async () => {
   const mine = firstHalf({ mode: 'double' });
-  const { SecondHalf } = load({ storage: DOUBLE, reports: { G9_S99: [mine], G8_S88: [] } });
+  const { SecondHalf } = load({ players: DOUBLE, reports: { G9_S99: [mine], G8_S88: [] } });
   assert.equal(await SecondHalf.startStage('EFT', double), 1);
 });
 
@@ -113,21 +109,10 @@ test('讀取失敗、HTTP 錯誤、JSON 損壞、沒有 records → 從第 1 關
   }
 });
 
-test('缺 token、學生代號或學校 → 不讀報表，從第 1 關開始', async () => {
-  for (const missing of ['student1_token', 'student1_key', 'student1_school']) {
-    const storage = { ...SINGLE };
-    delete storage[missing];
-    const { SecondHalf, calls } = load({ storage, reports: { G9_S99: [firstHalf()] } });
-    assert.equal(await SecondHalf.startStage('EFT', single), 1, missing);
-    assert.equal(calls.length, 0, missing);
-  }
-});
-
-test('單人沒有 student1_* 時改用舊欄位 token、school、current_day', async () => {
-  const storage = { token: 'legacy', student1_key: 'G9_S99', school: 'TEST', current_day: '3' };
-  const { SecondHalf, calls } = load({ storage, reports: { G9_S99: [firstHalf()] } });
-  assert.equal(await SecondHalf.startStage('EFT', single), 4);
-  assert.equal(calls[0].headers.Authorization, 'Bearer legacy');
+test('這個 slot 沒有登入的學生 → 不讀報表，從第 1 關開始', async () => {
+  const { SecondHalf, calls } = load({ players: [], reports: { G9_S99: [firstHalf()] } });
+  assert.equal(await SecondHalf.startStage('EFT', single), 1);
+  assert.equal(calls.length, 0);
 });
 
 test('超過 5 秒沒回應 → 從第 1 關開始，用不受暫停影響的計時器', async () => {

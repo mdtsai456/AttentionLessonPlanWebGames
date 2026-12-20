@@ -75,7 +75,7 @@
     const records = new Map();
     // 這一局的 submissionId，saver 每局重建一次；同時在背景拿這一局的成績票（#147，見 shared/api.js）。
     const api = window.WebGameApi;
-    const student = player ? window.WebGameAuth?.session?.bodies?.[player - 1] : undefined;
+    const student = player ? window.WebGameAuth?.players()[player - 1] : undefined;
     const playId = (api?.newSubmissionId ? api.newSubmissionId(student) : api?.uuid?.()) || null;
     let latestStage = 0;
     let savedStage = 0;
