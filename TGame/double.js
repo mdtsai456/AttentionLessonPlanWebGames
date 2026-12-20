@@ -460,7 +460,7 @@ function renderAllHud() {
   renderPlayerHud(players.p2);
 }
 
-// 與 DAT_double 相同：「第 N 題・剩餘 S 秒（第 X / 6 關）」與直立進度條
+// 與動物追擊令雙人相同：「第 N 題・剩餘 S 秒（第 X / 6 關）」與直立進度條
 function renderPlayerHud(player) {
   setText(player.scoreBox, `${player.score} 分`);
   const levelText = `（第 ${session.level} / ${STAGE_COUNT} 關）`;

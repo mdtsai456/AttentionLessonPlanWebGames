@@ -182,7 +182,7 @@ for (const name of ['DAT', 'TGame']) {
     if (name === 'DAT') {
       await page.waitForFunction(() => document.querySelectorAll('[data-ui="field"][data-mode="game"]').length === 2);
       await page.evaluate(async () => {
-        const { players } = await import(document.querySelector('script[type="module"][src*="js/main.js"]').src);
+        const { players } = await import(document.querySelector('script[type="module"][src*="DAT/double.js"]').src);
         await Promise.all(players.map((player) => player.saveRun(3)));
       });
     } else {

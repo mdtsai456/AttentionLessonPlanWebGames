@@ -99,7 +99,7 @@ try {
         // 存檔器在兩位玩家都進正式模式後才建立；用頁面實際載入的 main.js 網址，
         // 網址不同會另外載入一份從未開局的 players。
         await page.waitForFunction(() => document.querySelectorAll('[data-ui="field"][data-mode="game"]').length === 2);
-        await page.evaluate(async () => { const { players } = await import(document.querySelector('script[type="module"][src*="js/main.js"]').src); await Promise.all(players.map((player) => player.saveRun(3))); });
+        await page.evaluate(async () => { const { players } = await import(document.querySelector('script[type="module"][src*="DAT/double.js"]').src); await Promise.all(players.map((player) => player.saveRun(3))); });
       } else if (id === 'EFT') {
         // 泡泡出現代表 startSession() 已換好 pairId 並開局。用頁面實際載入的模組網址，
         // 才不會另外載入一份從未開局的 players。

@@ -1,5 +1,5 @@
 // 動物追擊令 單人版 E2E
-/* global consecutiveCorrect, currentAssetIndex, index, phase, score, timedOut -- single.js 的頂層變數，在 page.evaluate 裡讀 */
+/* global consecutiveCorrect, currentAssetIndex, index, phase, score, timedOut -- DAT/single.js 的頂層變數，在 page.evaluate 裡讀 */
 import { describe, test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startStaticServer, launchBrowser, openGame } from './helpers.js';

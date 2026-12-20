@@ -4,7 +4,7 @@
 // 推進模擬時鐘前先用真實時間等頁面的請求回來（GameDriver.tick）：網路不佔遊戲時間，結果不看機器快慢。
 // 攔截所有 /api 與外部請求。學生素材 API（後端 /api/assets/me）回傳指定清單，成績 API 僅記錄請求，報表 API 預設沒有紀錄，並阻止字型請求。
 // 在頁面注入觀測函式，記錄回饋文字、動物圖片、data-result 與準心的瞄準狀態。
-/* global questions, index -- single.js 的頂層變數，在 page.evaluate 裡讀 */
+/* global questions, index -- DAT/single.js 的頂層變數，在 page.evaluate 裡讀 */
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
