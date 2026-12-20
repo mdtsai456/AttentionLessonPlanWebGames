@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 import { TEACHER, loginAs, routeStudents, waitForPageScripts } from './helpers.mjs';
 
 const ITEM = {
-  id: 5, studentKey: 'G1_S001', account: 'S001', gameType: 'TGame', mode: 'double', currentDay: 3, stage: 3,
+  id: 5, studentKey: 'G1_S001', gameType: 'TGame', mode: 'double', currentDay: 3, stage: 3,
   playedAt: '2026-12-18 04:00:00', status: 400, reason: '缺少成績票', reportedAt: '2026-12-19 01:02:03',
 };
 
@@ -41,8 +41,8 @@ test('沒有被退回的成績時整塊不顯示', async ({ page }) => {
 
 test('列出被退回的成績：學生、遊戲、第幾天、原因、台灣時間；按「已處理」後重新讀取並拿掉', async ({ page }) => {
   const resolved = await routeRejected(page, [
-    { school: 'TEST', total: 2, rejected: [ITEM, { ...ITEM, id: 6, account: null, studentKey: 'G1_S002', gameType: 'EFT', mode: 'single', stage: null, currentDay: null, reason: null, status: 422 }] },
-    { school: 'TEST', total: 1, rejected: [{ ...ITEM, id: 6, account: null, studentKey: 'G1_S002', gameType: 'EFT', mode: 'single', stage: null, currentDay: null, reason: null, status: 422 }] },
+    { school: 'TEST', total: 2, rejected: [ITEM, { ...ITEM, id: 6, studentKey: 'G1_S002', gameType: 'EFT', mode: 'single', stage: null, currentDay: null, reason: null, status: 422 }] },
+    { school: 'TEST', total: 1, rejected: [{ ...ITEM, id: 6, studentKey: 'G1_S002', gameType: 'EFT', mode: 'single', stage: null, currentDay: null, reason: null, status: 422 }] },
   ]);
   await openTeacher(page);
 
@@ -50,7 +50,7 @@ test('列出被退回的成績：學生、遊戲、第幾天、原因、台灣�
   await expect(page.locator('#rejected-sub')).toHaveText('共 2 筆還沒處理。');
   const rows = page.locator('#rejected-tbody tr');
   await expect(rows).toHaveCount(2);
-  await expect(rows.nth(0)).toContainText('S001（G1_S001）');
+  await expect(rows.nth(0).locator('td').first()).toHaveText('G1_S001');
   await expect(rows.nth(0)).toContainText('勇闖迷宮（雙人，第 3 關）');
   await expect(rows.nth(0)).toContainText('第 3 天');
   await expect(rows.nth(0)).toContainText('缺少成績票');

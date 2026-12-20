@@ -58,7 +58,7 @@
     sub.textContent = `共 ${total} 筆還沒處理${more}。`;
     tbody.replaceChildren(...items.map((item) => {
       const row = document.createElement("tr");
-      const student = item.account ? `${item.account}（${item.studentKey}）` : item.studentKey;
+      const student = item.studentKey;
       const day = Number.isFinite(item.currentDay) ? `第 ${item.currentDay} 天` : "--";
       row.append(cell(student), cell(gameText(item)), cell(day), cell(reasonText(item)), cell(taipeiTime(item.reportedAt)));
       const action = document.createElement("td");
