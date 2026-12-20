@@ -265,10 +265,35 @@
     }
     if (succeeded(res)) forget(payload);
     else {
-      failures.push(res ? res.status : null);
-      keep(payload);
+      const status = res ? res.status : null;
+      failures.push(status);
+      const permanent = isPermanentRejection(status);
+      const reason = permanent ? await rejectionReason(res) : null;
+      const key = keep(payload);
+      // 被後端永久拒絕：當場移到被退回並回報（#187），不留在待送等下次補送再送一次。
+      if (key && permanent && reject(storage(), key, payload, status, reason)) reportRejected().catch(() => {});
     }
     return res;
+  }
+
+  /** 被後端永久拒絕的那筆暫存移到被退回（記下狀態碼與原因）：不再重送，資料留著供人工處理，也不擋住後面的成績。 */
+  function reject(store, key, payload, status, reason) {
+    console.error('成績被伺服器拒絕，已移出待送佇列（需要人工處理）：', status, payload);
+    const dccs = key.startsWith(DCCS_PENDING_PREFIX);
+    const prefix = dccs ? DCCS_REJECTED_PREFIX : REJECTED_PREFIX;
+    // 同一局只留一筆被退回的（同 keep）：再試一次又被拒不多一筆，較高關卡取代較低的。
+    const existing = collect(prefix, !dccs).find((entry) => samePlay(entry.payload, payload));
+    try {
+      if (!existing || stageOf(existing.payload) <= stageOf(payload)) {
+        const rejectedKey = existing ? existing.key : key.replace(dccs ? DCCS_PENDING_PREFIX : PENDING_PREFIX, prefix);
+        store.setItem(rejectedKey, JSON.stringify({ ...payload, rejection: { status, reason, at: Date.now() } }));
+      }
+      store.removeItem(key);
+      return true;
+    } catch (_err) {
+      // 移不過去就留在原處。
+      return false;
+    }
   }
 
   // submit 失敗的原因（HTTP 狀態碼；連不上、逾時為 null）。畫面在每次存檔前 resetFailures()，
@@ -345,16 +370,7 @@
       if (isPermanentRejection(status)) {
         // 送出途中同一局換成較高關卡：被拒的是舊的那筆，新的留著下次送。
         if (!unchanged(store, key, payload)) continue;
-        console.error('成績被伺服器拒絕，已移出待送佇列（需要人工處理）：', status, payload);
-        try {
-          const rejectedKey = key.startsWith(DCCS_PENDING_PREFIX)
-            ? key.replace(DCCS_PENDING_PREFIX, DCCS_REJECTED_PREFIX)
-            : key.replace(PENDING_PREFIX, REJECTED_PREFIX);
-          store.setItem(rejectedKey, JSON.stringify({ ...payload, rejection: { status, reason, at: Date.now() } }));
-          store.removeItem(key);
-        } catch (_err) {
-          // 移不過去就留在原處。
-        }
+        reject(store, key, payload, status, reason);
         result.rejected += 1;
         continue;
       }

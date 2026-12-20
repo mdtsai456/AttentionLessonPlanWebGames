@@ -158,6 +158,34 @@ test('補送：被後端永久拒絕的移到 rejected，不擋住後面的成�
   }
 });
 
+// #187 錯誤 2：存檔當場被後端永久拒絕的成績，要當場移到 rejected，不能留在待送等下次補送再送一次
+// （這段期間選遊戲頁還會把它列成待送）。
+test('submit：當場被後端永久拒絕就移到 rejected（記下原因），不留在待送', async () => {
+  for (const status of [400, 409, 422]) {
+    const { instance, pending, rejected } = outbox({
+      api: { submitSession: async () => response(status, { detail: '數值超出範圍' }) },
+    });
+    await instance.submit(score(ME, 3));
+    assert.deepEqual(pending(), [], `HTTP ${status}`);
+    assert.equal(instance.listAllPending().length, 0, `HTTP ${status}`);
+    assert.deepEqual(rejected().map(({ rejection, ...entry }) => entry), [score(ME, 3)], `HTTP ${status}`);
+    assert.equal(rejected()[0].rejection.status, status);
+    assert.equal(rejected()[0].rejection.reason, '數值超出範圍');
+    assert.equal(instance.rejectedByServer(), true);
+  }
+});
+
+test('被退回的也是同一局只留一筆：再試一次又被拒不多一筆，較高關卡取代較低的', async () => {
+  const { instance, rejected } = outbox({ respond: () => 422 });
+  await instance.submit(score(ME, 3));
+  await instance.submit(score(ME, 3));
+  assert.equal(rejected().length, 1);
+  await instance.submit(score(ME, 6));
+  assert.deepEqual(rejected().map(({ rejection, ...entry }) => entry), [score(ME, 6)]);
+  await instance.submit(score(ME, 3, { submissionId: 'play-2' }));
+  assert.equal(rejected().length, 2);
+});
+
 test('補送：暫時失敗（5xx、401、403、408、429、連不上）留在待送，這次不再往下送', async () => {
   const stored = {
     webgame_pending_1: JSON.stringify(score(ME, 3, { submissionId: 'a' })),

@@ -52,15 +52,16 @@ for (const game of GAMES) {
 
   test(`${game.name}：學生登入時照常送出，payload 是登入學生`, async ({ page }) => {
     const { writes } = await openGameAndSave(page, game, STUDENT);
-    expect(writes).toHaveLength(1);
-    expect(writes[0].method).toBe("POST");
-    expect(writes[0].headers.authorization).toMatch(/^Bearer student-token\./);
-    expect(writes[0].url).toMatch(/\/api\/sessions$/);
-    expect(writes[0].body.data).toMatchObject({ grade: "G9", caseId: "S99", school: "TEST", currentDay: 3, mode: "single" });
+    // 只看送出的成績：沒有這一局的成績票時後端退回，頁面接著回報被退回的成績（/api/sessions/rejections，#139）。
+    const sessions = writes.filter((write) => /\/api\/sessions$/.test(write.url));
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0].method).toBe("POST");
+    expect(sessions[0].headers.authorization).toMatch(/^Bearer student-token\./);
+    expect(sessions[0].body.data).toMatchObject({ grade: "G9", caseId: "S99", school: "TEST", currentDay: 3, mode: "single" });
     // 後端要求整數毫秒；null 或缺漏會回 422（測試的假伺服器一律回 201，這裡要自己檢查）。
-    expect(Number.isInteger(writes[0].body.data.startTime)).toBe(true);
-    expect(Number.isInteger(writes[0].body.data.endTime)).toBe(true);
-    expect(writes[0].body.data.endTime).toBeGreaterThanOrEqual(writes[0].body.data.startTime);
+    expect(Number.isInteger(sessions[0].body.data.startTime)).toBe(true);
+    expect(Number.isInteger(sessions[0].body.data.endTime)).toBe(true);
+    expect(sessions[0].body.data.endTime).toBeGreaterThanOrEqual(sessions[0].body.data.startTime);
   });
 
   test(`${game.name}：只有 student1_* 欄位時用 student1_* 的值`, async ({ page }) => {
@@ -73,7 +74,9 @@ for (const game of GAMES) {
       student1_school: "T2",
       student1_day: "2",
     });
-    expect(writes).toHaveLength(1);
-    expect(writes[0].body.data).toMatchObject({ grade: "G8", caseId: "S77", school: "T2", currentDay: 2 });
+    // 只看送出的成績：沒有這一局的成績票時後端退回，頁面接著回報被退回的成績（/api/sessions/rejections，#139）。
+    const sessions = writes.filter((write) => /\/api\/sessions$/.test(write.url));
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0].body.data).toMatchObject({ grade: "G8", caseId: "S77", school: "T2", currentDay: 2 });
   });
 }
