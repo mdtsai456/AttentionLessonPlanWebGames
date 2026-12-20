@@ -211,8 +211,10 @@ def upgrade_session_stats(
         with connection.cursor() as cursor:
             # 在 SQL 裡比：和場次上限的計數一樣照欄位的定序比，大小寫不同不算另一款。
             cursor.execute(
+                # FOR UPDATE：鎖定讀取不建立讀取快照。同一筆同時重送兩次時，後到的等先到的提交後
+                # 再讀，不會因 innodb_snapshot_isolation 在下面的 UPDATE 拿到 1020 而回 500。
                 "SELECT game_type = %s AS same_game FROM assessment_result "
-                "WHERE grade = %s AND case_id = %s AND school = %s AND uuid = %s",
+                "WHERE grade = %s AND case_id = %s AND school = %s AND uuid = %s FOR UPDATE",
                 [game_type, grade, case_id, school, session_id],
             )
             stored = cursor.fetchone()
@@ -224,7 +226,7 @@ def upgrade_session_stats(
     return bool(updated)
 
 
-# 帳號與密碼登入，見 docs/adr/0004-teacher-student-password-login.md。
+# 帳號與密碼登入，見 ../docs/adr/0004-teacher-student-password-login.md。
 # token 欄位存 token_digest(token)，不存原本的 token；這一節的函式都一樣。
 
 
@@ -240,7 +242,7 @@ def replace_login_session(
 ) -> None:
     """新登入接手：刪掉同一帳號原本的登入憑證，再建立這次的，在同一個交易內完成。
 
-    見 docs/adr/0005-block-duplicate-login.md。原本的分頁下次呼叫 API 會拿到 401、回登入頁；
+    見 ../docs/adr/0005-block-duplicate-login.md。原本的分頁下次呼叫 API 會拿到 401、回登入頁；
     沒按登出就關掉分頁的學生，也不會被自己留下的舊登入擋在外面。
     學生另外清掉遊戲鎖（game_lock），新裝置不用等舊分頁的鎖逾時才能進同一款遊戲；
     舊分頁的 token 已刪除，下一次呼叫 API 會先拿到 401、回登入頁。
@@ -376,7 +378,7 @@ def delete_login_session(token: str) -> None:
         connection.commit()
 
 
-# 同帳號雙分頁玩同一款遊戲的鎖定，見 docs/adr/0006-game-lock.md。
+# 同帳號雙分頁玩同一款遊戲的鎖定，見 ../docs/adr/0006-game-lock.md。
 
 
 def acquire_game_lock(

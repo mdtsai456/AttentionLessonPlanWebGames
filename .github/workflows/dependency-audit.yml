@@ -39,6 +39,9 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # 之後的步驟不用 git 推送；不把 GITHUB_TOKEN 留在 .git/config 給安裝腳本讀到。
+          persist-credentials: false
 
       - name: 安裝 uv 與 Python
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -56,6 +59,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # 之後的步驟不用 git 推送；不把 GITHUB_TOKEN 留在 .git/config 給安裝腳本讀到。
+          persist-credentials: false
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

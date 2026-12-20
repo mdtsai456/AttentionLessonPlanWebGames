@@ -167,17 +167,6 @@ if (enterFormalButton) {
   });
 }
 
-const btnCancelLeave = document.getElementById('btn-cancel-leave');
-if (btnCancelLeave) {
-  btnCancelLeave.addEventListener('click', () => {
-    const warningOverlay = document.getElementById('leave-warning-overlay');
-    if (warningOverlay) warningOverlay.hidden = true;
-    players.forEach(p => {
-      if (p.resumeGame) p.resumeGame();
-    });
-  });
-}
-
 // 登入逾時、別的分頁登出或換人時，sessionStorage 已先清空才導回 Home（shared/login-share.js、
 // require-student.js）。這時不問，免得「確定離開嗎」擋住登出、遊戲留在畫面上。
 function preventLeaveHandler(event) {
@@ -207,14 +196,6 @@ if (midLobby) {
   midLobby.addEventListener('click', () => { exitGame(false); });
 }
 
-const btnConfirmLeave = document.getElementById('btn-confirm-leave');
-if (btnConfirmLeave) {
-  btnConfirmLeave.addEventListener('click', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    safeNavigateTo('../Select/index.html');
-  });
-}
 
 
 // 雙人模式的動態素材與動物升級清單載入流程

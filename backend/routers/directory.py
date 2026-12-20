@@ -2,7 +2,7 @@
 
 兩支端點都需要老師的登入 token，場域只取自 token：GET /api/me/students 回傳場域的全部學生，
 POST /api/me/students/{studentKey}/unlock-login 讓老師解除自己場域學生的登入鎖定。
-見 docs/adr/0004-teacher-student-password-login.md。
+見 ../docs/adr/0004-teacher-student-password-login.md。
 """
 
 from __future__ import annotations

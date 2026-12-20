@@ -29,6 +29,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # 之後的步驟不用 git 推送；不把 GITHUB_TOKEN 留在 .git/config 給安裝腳本讀到。
+          persist-credentials: false
 
       - name: 安裝 uv 與 Python
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -80,6 +83,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # 之後的步驟不用 git 推送；不把 GITHUB_TOKEN 留在 .git/config 給安裝腳本讀到。
+          persist-credentials: false
           # 下一步要拿 PR 合併後的版本和目標分支比，需要合併提交的父提交。
           fetch-depth: 2
 

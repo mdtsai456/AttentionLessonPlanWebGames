@@ -1,4 +1,4 @@
-"""給素材平台核對老師帳號（issue #152，見 docs/adr/0007-asset-platform-teacher-login.md）。
+"""給素材平台核對老師帳號（issue #152，見 ../docs/adr/0007-asset-platform-teacher-login.md）。
 
 素材平台（mdtsai456/AttentionLessonPlan）自己有登入頁，老師輸入 WebGames 的帳號密碼後，
 由素材平台的伺服器呼叫這裡核對。只給帶金鑰的伺服器用，瀏覽器不會直接呼叫。

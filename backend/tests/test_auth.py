@@ -1,6 +1,6 @@
 """帳號與密碼登入端點，以及每次 API 請求身分驗證的測試。
 
-見 docs/adr/0004-teacher-student-password-login.md。
+見 ../docs/adr/0004-teacher-student-password-login.md。
 純函式測試驗證 hash_password／verify_password，不存取資料庫。
 資料庫測試驗證登入成功與失敗、401（缺少、無效或過期的 token）、403（跨場域或跨角色）。
 """
@@ -407,7 +407,7 @@ def test_teacher_and_student_login_expire_after_idle_timeout(client, db):
 
 
 def test_teacher_login_takes_over_previous_login(client, db):
-    """同帳號再登入一次：新登入成功，原本的 token 失效（見 docs/adr/0005-block-duplicate-login.md）。"""
+    """同帳號再登入一次：新登入成功，原本的 token 失效（見 ../docs/adr/0005-block-duplicate-login.md）。"""
     db.insert_school("A")
     db.insert_teacher("吳老師", "A", password="right-password", account="T001")
     first = client.post(

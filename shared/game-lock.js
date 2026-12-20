@@ -143,7 +143,7 @@
     }).catch(function () {});
   }
 
-  /** 離開或結算成功時呼叫；beforeunload/pagehide 時也會呼叫，用 keepalive 盡量送達。 */
+  /** leaveTo 離開時呼叫；pagehide 時也會呼叫，用 keepalive 盡量送達。 */
   function release() {
     releaseCount += 1;
     const releasing = holders.splice(0, holders.length);

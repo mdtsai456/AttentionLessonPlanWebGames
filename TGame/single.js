@@ -585,34 +585,6 @@ function hidePlayerPlaceholder() {
   playerPlaceholder.classList.add("is-hidden");
   playerImg.classList.remove("is-hidden");
 }
-// =============================================================================
-// CSV 匯入題目
-// 欄位：主題, 主題描述, 類型, 項目1 ~ 項目N（可再加一欄「年級」）
-// 「類型」填 正確 / 錯誤；同一個主題可以分成多列。
-// 項目名稱若有對應的 img/items/名稱.png 就顯示圖片，沒有就自動產生文字卡。
-// =============================================================================
-
-async function loadCsvFromUrl(url) {
-  try {
-    const res = await fetch(encodeURI(url), { cache: "no-store" });
-    if (!res.ok) return false;
-    const buffer = await res.arrayBuffer();
-    let text;
-    try {
-      text = new TextDecoder("utf-8", { fatal: true }).decode(buffer);
-    } catch {
-      text = new TextDecoder("big5").decode(buffer);
-    }
-    const { themes, warnings } = buildThemesFromRows(parseCSV(text));
-    if (warnings.length) console.warn("CSV 提醒：\n" + warnings.join("\n"));
-    customThemes = themes;
-    return true;
-  } catch (err) {
-    console.warn("讀取 CSV 失敗，改用預設或先前匯入的題目：", err);
-    return false;
-  }
-}
-
 async function submitResult(data) {
   const { grade, caseId, school, currentDay } = window.WebGameAuth.players()[0];
 

@@ -225,7 +225,7 @@ class SessionAcceptResponse(BaseModel):
     message: str = "已接收"
 
 
-# 同帳號雙分頁玩同一款遊戲的鎖定，見 docs/adr/0006-game-lock.md。
+# 同帳號雙分頁玩同一款遊戲的鎖定，見 ../docs/adr/0006-game-lock.md。
 
 
 class GameLockRequest(BaseModel):
@@ -240,7 +240,7 @@ class GameLockResponse(BaseModel):
     lockId: str
 
 
-# 帳號與密碼登入，見 docs/adr/0004-teacher-student-password-login.md。
+# 帳號與密碼登入，見 ../docs/adr/0004-teacher-student-password-login.md。
 
 
 # 長度上限：登入失敗會以帳號為鍵記在記憶體裡，也會對密碼跑一次 PBKDF2，

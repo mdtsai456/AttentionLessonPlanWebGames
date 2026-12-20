@@ -10,7 +10,6 @@ import pytest
 from converters import (
     format_datetime,
     normalize_mode_for_db,
-    normalize_school,
     to_float,
     to_int,
 )
@@ -105,20 +104,6 @@ def test_to_int_and_to_float_still_accept_db_numeric_types():
     assert to_float(Decimal("0.83")) == 0.83
     assert to_float(-1) == -1.0
     assert to_int(7.9) == 7
-
-
-@pytest.mark.parametrize(
-    ("given", "expected"),
-    [
-        ("測試場域", "測試場域"),
-        ("  測試場域  ", "測試場域"),
-        ("", None),
-        ("   ", None),
-        (None, None),
-    ],
-)
-def test_normalize_school(given, expected):
-    assert normalize_school(given) == expected
 
 
 @pytest.mark.parametrize(

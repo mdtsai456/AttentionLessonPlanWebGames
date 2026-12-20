@@ -427,10 +427,10 @@ def create_session(
         )
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except writes.DayLimitReached as exc:
-        # 用 409 而不是 429：DCCS 補送佇列把 429 當成暫時失敗，會一直重送並卡住後面的成績。
+        # 用 409 而不是 429：shared/score-outbox.js 把 429 當成暫時失敗，會一直重送。
         raise HTTPException(status_code=409, detail="這一天這款遊戲的場次已達上限") from exc
     except writes.SubmissionGameMismatch as exc:
-        # 409：前端（shared/score-outbox.js、DCCS 的 client.js）把它當成永久拒絕，移到被退回清單，不會重送。
+        # 409：前端（shared/score-outbox.js）把它當成永久拒絕，移到被退回清單，不會重送。
         logger.warning(
             "submissionId 已用在另一款遊戲，拒收：lessonId=%s school=%s grade=%s caseId=%s submissionId=%s",
             payload.lessonId, data.school, data.grade, data.caseId, data.submissionId,

@@ -1253,7 +1253,7 @@ function wait(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** 送出到第 data.stage 關為止的成績（經 WebGameOutbox，送失敗會留在這台電腦之後補送）。送成功或沒有登入學生（不送）時回傳 true。 */
+/** 送出到第 data.stage 關為止的成績（經 WebGameOutbox，送失敗會留在這台電腦之後補送）。後端收下時回傳 true，沒存好回傳 false。 */
 async function submitResult(data) {
   const { grade, caseId, school, currentDay } = window.WebGameAuth.players()[0];
 

@@ -47,7 +47,7 @@ uv run python import_roster.py teachers tests/roster/teachers.csv
 
 ## 開發
 
-**需要 Python 3.11 以上。** 測試用 `datetime.fromisoformat` 解析結尾是 `Z` 的時間，3.11 起才支援；Railway 正式環境目前是 3.13.5（2026-12-20 查），但沒有釘版本，見下面「CI」。
+**需要 Python 3.11 以上。** 測試用 `datetime.fromisoformat` 解析結尾是 `Z` 的時間，3.11 起才支援；正式站由根目錄 `Dockerfile` 的 `python:3.13-slim` 釘在 3.13，與 CI 相同。
 
 環境以 [`uv`](https://docs.astral.sh/uv/) 管理，版本鎖在 `uv.lock`（進版控，CI 與本機一致）。
 
@@ -116,11 +116,11 @@ docker run -d --name alp-test-db -p 3306:3306 \
 
 - CI 有資料庫，所以**只要有測試被跳過，這個 job 就會失敗**，並列出被跳過的測試與原因。
 - 通過、失敗、跳過的數量寫在該次執行的 Summary。
-- CI 用 3.13；專案下限是 3.11（`pyproject.toml` 的 `requires-python`）。Railway 正式環境的 Python 是建置時用 apt 裝的 `python3`，沒有釘版本。
+- CI 用 3.13；專案下限是 3.11（`pyproject.toml` 的 `requires-python`）。正式站的 Python 由根目錄 `Dockerfile`（`python:3.13-slim`）釘在 3.13。
 - 正式庫升版時，workflow 的映像版本與上面這一節要一起改。
 
 [`.github/workflows/dependency-audit.yml`](../.github/workflows/dependency-audit.yml) 每週一跑一次
-`uv audit`（查 `uv.lock`）和四個前端測試資料夾的 `npm audit`，改到相依套件的 PR 也會跑（#142）。
+`uv audit`（查 `uv.lock`）和根目錄 `package-lock.json` 的 `npm audit`，改到相依套件的 PR 也會跑（#142）。
 查到已知弱點就失敗。本機要查時在 `backend/` 執行 `uv audit --locked`。
 
 ## 假資料（seed）
