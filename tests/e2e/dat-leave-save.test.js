@@ -108,7 +108,7 @@ describe('確定離開後的存檔與暫停', () => {
         const dialog = failedDialog(session.page);
         await dialog.waitFor();
         assert.match(await dialog.textContent(), /可能是網路不穩/);
-        assert.ok(session.page.url().includes(`DAT_${game}.html`), '提示時留在遊戲頁');
+        assert.ok(session.page.url().includes(`DAT/${game}.html`), '提示時留在遊戲頁');
         assert.equal(await session.page.evaluate(() => window.WebGameRuntime.paused), true, '提示時遊戲維持暫停');
         assert.equal(session.sessionPosts.length, players * 2, '不自動重送檢查點');
 
@@ -172,7 +172,7 @@ describe('確定離開後的存檔與暫停', () => {
         await waitPosts(session, players * 3);
         await dialog.waitFor();
         assert.equal(session.sessionPosts.length, players * 3);
-        assert.ok(session.page.url().includes(`DAT_${game}.html`), '重送失敗留在遊戲頁');
+        assert.ok(session.page.url().includes(`DAT/${game}.html`), '重送失敗留在遊戲頁');
         assert.equal(await session.page.evaluate(() => window.WebGameRuntime.paused), true, '提示時遊戲維持暫停');
 
         // 第三次：再試一次，重送成功才回選遊戲頁
@@ -205,7 +205,7 @@ describe('確定離開後的存檔與暫停', () => {
         await confirmLeaveAtStage4(session, game);
         const dialog = failedDialog(session.page);
         await dialog.waitFor();
-        assert.ok(session.page.url().includes(`DAT_${game}.html`), '提示時留在遊戲頁');
+        assert.ok(session.page.url().includes(`DAT/${game}.html`), '提示時留在遊戲頁');
         assert.equal(await session.page.evaluate(() => window.WebGameRuntime.paused), true, '提示時遊戲維持暫停');
         assert.equal(session.sessionPosts.length, players * 2);
         await dialog.getByRole('button', { name: '先離開，之後補送', exact: true }).click();

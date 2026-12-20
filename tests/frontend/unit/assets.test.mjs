@@ -25,7 +25,7 @@ function harness(fetchImpl = async () => ok({}), { tokens = ['one', 'two'], auth
   let nextTimer = 0;
   let invalidated = false;
   const window = {
-    location: { hostname: 'example.test', protocol: 'https:', pathname: '/app/DAT_single/DAT_single.html', origin: 'https://example.test' },
+    location: { hostname: 'example.test', protocol: 'https:', pathname: '/app/DAT/single.html', origin: 'https://example.test' },
     setTimeout(fn) { const id = ++nextTimer; timers.set(id, fn); return id; },
     clearTimeout(id) { timers.delete(id); },
   };

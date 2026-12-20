@@ -51,7 +51,7 @@ const pageGlobals = {
   // shared/dat-assets.js、shared/dat-questions.js
   DatAssets: 'readonly',
   DatQuestions: 'readonly',
-  // DAT_*/assets/animals/rabbit-hit-mask.js（頂層 const，不在 window 上）
+  // DAT/assets/animals/rabbit-hit-mask.js（頂層 const，不在 window 上）
   RABBIT_HIT_MASK: 'readonly',
   // shared/tgame-support.js
   TGameSupport: 'readonly',
@@ -76,7 +76,8 @@ const testDirs = ['tests', 'DCCS/tests', 'tools/tgame-tests'];
 
 // 用 import/export 的瀏覽器檔案：頁面用 data-type="module" 載入的入口，與它們 import 的檔案。
 const browserModules = [
-  'DAT_double/js/**/*.js',
+  'DAT/double.js',
+  'DAT/double-player.js',
   'DCCS/js/**/*.js',
   'EFT/single.js',
   'EFT/double.js',

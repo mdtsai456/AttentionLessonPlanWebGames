@@ -5,7 +5,7 @@ for (const name of ['DAT', 'EFT', 'TGame', 'DCCS']) {
   test(`${name} 雙人各送正確學生及搭檔 token`, async ({ page }) => {
     const writes = await recordWrites(page);
     await loginAs(page, DOUBLE);
-    const path = name === 'DAT' ? 'DAT_double/DAT_double.html?mode=game' : name === 'EFT' ? 'EFT/double.html' : name === 'TGame' ? 'TGame/double.html' : 'DCCS/double.html?sessionSeconds=5';
+    const path = name === 'DAT' ? 'DAT/double.html?mode=game' : name === 'EFT' ? 'EFT/double.html' : name === 'TGame' ? 'TGame/double.html' : 'DCCS/double.html?sessionSeconds=5';
     await page.goto(path);
     await expect.poll(() => page.evaluate(() => !!window.WebGameApi && !!window.WebGameRuntime)).toBe(true);
     const tokens = await storedTokens(page);
@@ -13,9 +13,9 @@ for (const name of ['DAT', 'EFT', 'TGame', 'DCCS']) {
       // 兩位玩家的 submissionId 在 startGame() 才產生，要等素材預載完、兩邊都進正式模式。
       await page.waitForFunction(() => document.querySelectorAll('[data-ui="field"][data-mode="game"]').length === 2);
       await page.evaluate(async () => {
-        // 用頁面實際載入的 main.js 網址，才會拿到同一個模組實例；
+        // 用頁面實際載入的 double.js 網址，才會拿到同一個模組實例；
         // 網址不同會另外載入一份從未開局的 players。
-        const { players } = await import(document.querySelector('script[type="module"][src*="js/main.js"]').src);
+        const { players } = await import(document.querySelector('script[type="module"][src="double.js"]').src);
         await Promise.all(players.map((player) => player.saveRun(3)));
       });
     } else if (name === 'EFT') {

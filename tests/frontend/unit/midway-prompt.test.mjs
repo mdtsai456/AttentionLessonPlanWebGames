@@ -11,8 +11,8 @@ const MESSAGE = '已完成一半的遊玩進度';
 
 // 中場畫面寫在哪些檔案；有些遊戲同時寫在 HTML 和 JS 裡。
 const MIDWAY_SOURCES = [
-  'DAT_single/DAT_single.js',
-  'DAT_double/DAT_double.html',
+  'DAT/single.js',
+  'DAT/double.html',
   'DCCS/js/ui/overlays.js',
   'DCCS/double.html',
   'EFT/single.html',

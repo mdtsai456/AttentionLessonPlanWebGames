@@ -13,7 +13,6 @@ const GAMES = window.WebGameGames;
 // 還沒搬進 <代號>/ 的遊戲（#189 一款一款搬，搬完一款刪一行）。
 const OLD_TUTORIALS = {
   DCCS: 'Tutorial/DCCS_tutorial.html',
-  DAT: 'Tutorial/DAT_tutorial.html',
 };
 
 /** 讀出 HTML 的 <title>，去掉共同的前綴與「・遊戲說明」等後綴，只留遊戲名稱。 */
@@ -31,7 +30,7 @@ for (const game of GAMES) {
 
 test('動物追擊令單人與雙人遊戲畫面的標題和選單名稱一致', () => {
   const dat = GAMES.find((game) => game.id === 'DAT');
-  for (const path of ['DAT_single/DAT_single.html', 'DAT_double/DAT_double.html']) {
+  for (const path of ['DAT/single.html', 'DAT/double.html']) {
     const html = fs.readFileSync(`${SITE_ROOT}/${path}`, 'utf8');
     const labels = [...html.matchAll(/class="progress-label">(.*?)</g)].map((match) => match[1]);
     assert.ok(labels.length > 0, `${path} 找不到 progress-label`);

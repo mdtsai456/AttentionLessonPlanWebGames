@@ -38,7 +38,7 @@ for (const game of ['single', 'double']) {
       await waitNotice(session, () => Object.keys(localStorage).filter((key) => key.startsWith('webgame_pending_')).length === 1
         && !Object.keys(localStorage).some((key) => key.startsWith('webgame_sending_')));
       assert.equal((await pendingScores(session.page))[0].data.caseId, game === 'single' ? 'S03' : 'S01');
-      assert.ok(session.page.url().includes(`DAT_${game}.html`));
+      assert.ok(session.page.url().includes(`DAT/${game}.html`));
       assert.equal(session.sessionPosts.length, game === 'single' ? 1 : 2);
       const original = structuredClone(session.sessionPosts.find((post) => post.data.caseId === (game === 'single' ? 'S03' : 'S01')));
       for (const post of session.sessionPosts) {

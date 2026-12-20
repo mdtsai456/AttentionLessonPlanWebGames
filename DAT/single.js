@@ -469,7 +469,7 @@ function finishGame() {
     if ($startGameBtn) {$startGameBtn.hidden = false;
       $startGameBtn.textContent = '進入正式遊戲';
       $startGameBtn.onclick = () => {
-        window.location.href = 'DAT_single.html?mode=game';
+        window.location.href = 'single.html?mode=game';
       };
     }
   } else {
