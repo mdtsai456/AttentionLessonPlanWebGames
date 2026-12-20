@@ -1,0 +1,332 @@
+// 動物追擊令瀏覽器測試共用工具。靜態檔、登入、成績票與成績由假後端（tests/support/server.mjs）回應。
+// Playwright 模擬時鐘加速遊戲時間，使每題 10 秒的流程在數百毫秒內完成。
+// 攔截：學生素材（有給 assetFiles 時）回傳指定清單，素材服務的圖片回測試圖，其他外部請求（例如 Google Fonts）回空內容；
+// 成績請求都記下來（sessionPosts），測試可用 routeOverride 改回應，沒改的交給假後端驗票。
+// 在頁面注入觀測函式，記錄回饋文字、動物圖片、data-result 與準心的瞄準狀態。
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { test as base } from '@playwright/test';
+import { SITE_ROOT } from '../support/site.mjs';
+import { STUDENT, DOUBLE, storeSession, mockReport, checkTicket } from '../support/helpers.mjs';
+
+// 素材服務。後端 /api/assets/me 把素材服務回的相對路徑補成這個網址底下的完整網址。
+export const ASSET_HOST = 'https://assets.test';
+
+// recordResult 設定的單題判定訊息。
+export const RESULT_RE = /^(瞄準且答對|正確等待且保持瞄準|漏答|誤按|判斷正確，但準心未對到動物)/;
+
+/**
+ * test.extend：openGame(opts) 開一局遊戲（見下方 openGame）；測試結束時檢查每筆成績都帶本人這一局的票。
+ * origin 是假後端的網址。
+ */
+export const test = base.extend({
+  origin: async ({ baseURL }, use) => { await use(new URL(baseURL).origin); },
+  openGame: async ({ browser, origin }, use) => {
+    const sessions = [];
+    await use(async (opts) => {
+      const session = await openGame(browser, origin, opts);
+      sessions.push(session);
+      return session;
+    });
+    for (const session of sessions) assert.deepEqual(session.badTickets, [], '成績都要帶本人這一局的成績票');
+  },
+});
+
+// 測試用的每幀間隔。遊戲使用時間差 delta 計算，增加間隔可縮短測試時間。
+const FRAME_MS = Number(process.env.FRAME_MS || 100);
+
+// 在頁面腳本執行前，注入觀測函式。
+function installProbes({ frameMs, realAim, realClock, randomValue }) {
+  if (typeof randomValue === 'number') Math.random = () => randomValue;
+  // 使用模擬時鐘的 setTimeout 執行 requestAnimationFrame，降低每幀更新頻率。
+  if (!realClock) window.requestAnimationFrame = (cb) => setTimeout(() => cb(performance.now()), frameMs);
+  if (!realClock) window.cancelAnimationFrame = (id) => clearTimeout(id);
+
+  const qa = {
+    feedback: [[], []],      // 每位玩家的回饋文字設定記錄。
+    questions: [[], []],     // 每位玩家每次出題的題型
+    resultMarks: [[], []],   // 動物 data-result 每次設定的非空值：correct／wrong。
+    offTarget: [false, false],
+  };
+  window.__qa = qa;
+
+  const playerOf = (el) => (el.closest('.player-2') ? 1 : 0);
+  const is = (el, id) => el.matches?.(`[data-ui="${id}"], #${id}`);
+
+  const textDesc = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent');
+  Object.defineProperty(Node.prototype, 'textContent', {
+    configurable: true,
+    get() { return textDesc.get.call(this); },
+    set(value) {
+      if (this.nodeType === 1) {
+        if (is(this, 'feedback')) qa.feedback[playerOf(this)].push(String(value));
+        if (is(this, 'question-type') && /判斷/.test(value)) qa.questions[playerOf(this)].push(String(value));
+      }
+      textDesc.set.call(this, value);
+    },
+  });
+
+  // 準心固定瞄準動物。offTarget 為 true 時，固定未瞄準，使測試結果只取決於作答。
+  const rectOf = Element.prototype.getBoundingClientRect;
+  if (!realAim) Element.prototype.getBoundingClientRect = function () {
+    if (is(this, 'animal') || is(this, 'animal-image')) {
+      const p = playerOf(this);
+      const root = p === 1 ? document.querySelector('.player-2') : (document.querySelector('.player-1') || document);
+      const field = root.querySelector('[data-ui="field"], #field');
+      const cross = root.querySelector('[data-ui="crosshair"], #crosshair');
+      if (qa.offTarget[p]) return new DOMRect(-9999, -9999, 0, 0);
+      if (is(this, 'animal-image')) return rectOf.call(this);
+      const f = rectOf.call(field);
+      const cx = f.left + parseFloat(cross.style.left || '50') / 100 * f.width;
+      const cy = f.top + parseFloat(cross.style.top || '50') / 100 * f.height;
+      return new DOMRect(cx - 50, cy - 50, 100, 100);
+    }
+    return rectOf.call(this);
+  };
+
+  // 記錄 data-result 的紅光與綠光值，使用 oldValue 還原設定順序。
+  document.addEventListener('readystatechange', () => {
+    if (document.readyState !== 'interactive') return;
+    document.querySelectorAll('[data-ui="animal"], #animal').forEach((el) => {
+      const p = playerOf(el);
+      const history = [];
+      new MutationObserver((records) => {
+        for (const r of records) history.push(r.oldValue ?? '');
+        const values = [...history.slice(1), el.dataset.result ?? ''];
+        qa.resultMarks[p] = values.filter(Boolean);
+      }).observe(el, { attributes: true, attributeFilter: ['data-result'], attributeOldValue: true });
+    });
+  });
+}
+
+/**
+ * 開啟遊戲頁面。
+ * @param {object} opts
+ * @param {'double'|'single'} opts.game
+ * @param {'game'|'practice'} opts.mode
+ * @param {string[]|((token: string) => string[])|null} opts.assetFiles 學生素材 API 回傳的檔案清單；相對路徑補成 ASSET_HOST 底下的完整網址。
+ *   給函式時依登入 token（TOKEN 的值）回傳各玩家的清單。null 表示交給假後端（沒有素材，使用預設的兔、貓、狗與鳥圖片）。
+ * @param {{ records: object, onRequest?: Function }} [opts.report] 模擬報表（見 tests/support/helpers.mjs 的 mockReport）；不給就是假後端的「沒有紀錄」。
+ * @param {Function} [opts.routeOverride] 每個請求先問它；它處理了（回傳 true）就不再照預設處理。
+ */
+async function openGame(browser, origin, { game, mode = 'game', assetFiles = null, report, routeOverride, realAim = false, realClock = false, randomValue }) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  const errors = [];
+  const pageErrors = [];
+  const sessionPosts = [];
+  const badTickets = [];
+  const blocked = [];
+  const assetRequests = [];
+
+  // 瀏覽器原生對話框（例如 beforeunload「要離開網站嗎？」）一律記錄後取消；離開流程不應出現任何原生對話框
+  const dialogs = [];
+  page.on('dialog', (dialog) => { dialogs.push(dialog.type()); dialog.dismiss().catch(() => {}); });
+  page.on('pageerror', (err) => { pageErrors.push(err.message); errors.push(`pageerror: ${err.message}`); });
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
+  });
+
+  const placeholderPng = await readFile(path.join(SITE_ROOT, 'DAT_double/assets/animals/rabbit.png'));
+  // 假時鐘起點。登入到期時間以假後端回的 expiresIn（剩餘秒數）計算，不受這個日期影響。
+  const start = new Date('2026-10-04T09:00:00+08:00').getTime();
+  await context.route('**/*', async (route) => {
+    const req = route.request();
+    const url = req.url();
+    const pathname = new URL(url).pathname;
+    // sentAt 是每次送出當下的裝置時間（#124），重送時一定不同；這裡拿掉，測試才能比對「重送的是同一筆」。
+    if (pathname === '/api/sessions' && req.method() === 'POST') {
+      const { sentAt, ...body } = req.postDataJSON(); // eslint-disable-line no-unused-vars
+      checkTicket(body, badTickets);
+      sessionPosts.push(body);
+    }
+    if (routeOverride && await routeOverride({ route, request: req, url, origin, sessionPosts, placeholderPng })) return;
+    // 學生素材：後端用登入帳號向素材服務查，回傳完整網址。記下每次帶的 token，確認各玩家用自己的登入查。
+    if (pathname === '/api/assets/me') {
+      const token = (req.headers().authorization || '').replace(/^Bearer\s+/i, '');
+      assetRequests.push(token);
+      if (assetFiles === null) return route.continue();
+      const files = typeof assetFiles === 'function' ? assetFiles(token) : assetFiles;
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ DAT: { assets: { files: (files || []).map((file) => new URL(file, ASSET_HOST).href) } } }),
+      });
+    }
+    // 靜態檔、登入、成績票、成績、報表：假後端。
+    if (url.startsWith(`${origin}/`)) return route.continue();
+    if (url.startsWith(`${ASSET_HOST}/`)) {
+      return route.fulfill({ status: 200, contentType: 'image/png', body: placeholderPng });
+    }
+    // 其他外部資源，例如 Google Fonts，回傳空內容，不連線至外部服務。
+    blocked.push(url);
+    return route.fulfill({ status: 200, body: '' });
+  });
+  // 報表要在上面的攔截之後註冊才會先處理（route.continue() 不會再交給先註冊的 route）。
+  if (report) await mockReport(context, report.records, report.onRequest);
+
+  // 載入前暫停模擬時鐘，之後只使用 runFor 推進，使每次執行流程一致。
+  if (!realClock) {
+    await page.clock.install({ time: start });
+    await page.clock.pauseAt(start + 1000);
+  }
+  await page.addInitScript(installProbes, { frameMs: FRAME_MS, realAim, realClock, randomValue });
+  await storeSession(page, game === 'double' ? DOUBLE : STUDENT);
+  const file = game === 'double' ? 'DAT_double/DAT_double.html' : 'DAT_single/DAT_single.html';
+  await page.goto(`${origin}/${file}?mode=${mode}`, { waitUntil: 'domcontentloaded' });
+
+  const players = game === 'double' ? [0, 1] : [0];
+  const driver = new GameDriver(page, game, players);
+  if (realClock) await page.waitForFunction(() => window.__qa.feedback[0].some((t) => /動物身上/.test(t)));
+  else {
+    // 登入驗證（shared/require-student.js）的 5 秒逾時用頁面的計時器，也就是這裡的模擬時鐘。
+    // 先用真實時間等驗證通過，才開始推進模擬時鐘：waitFor 每步推 500 毫秒，CI 較慢、/auth/me 還沒回來時，
+    // 10 步就讓驗證逾時，頁面被導回登入頁，測試看到 Execution context was destroyed 或「等待逾時：遊戲載入完成」。
+    await page.waitForFunction(() => !!window.WebGameAuth);
+    await driver.waitFor(() => window.__qa.feedback[0].some((t) => /動物身上/.test(t)), '遊戲載入完成');
+  }
+  return { page, context, driver, errors, pageErrors, sessionPosts, badTickets, blocked, dialogs, assetRequests };
+}
+
+export class GameDriver {
+  constructor(page, game, players) {
+    this.page = page;
+    this.game = game;
+    this.players = players;
+    this.keys = game === 'double' ? ['Space', 'Enter'] : ['Space'];
+    this.seenQuestions = players.map(() => 0);
+    this.seenResults = players.map(() => 0);
+    this.seenMarks = players.map(() => 0);
+  }
+
+  // 推進時鐘並等待條件成立。出現過關畫面時，自動按繼續。
+  async waitFor(predicate, label, { stepMs = 500, maxMs = 120000, arg } = {}) {
+    for (let t = 0; t <= maxMs; t += stepMs) {
+      const done = await this.page.evaluate(({ src, arg }) => {
+        if (new Function(`return (${src})`)()(arg)) return true;
+        const visible = (el) => el && el.getClientRects().length && !el.disabled && !el.closest('[hidden]');
+        for (const sel of ['.shared-stage-clear-btn', '#btn-next-stage', '#mid-continue']) {
+          const btn = document.querySelector(sel);
+          if (visible(btn)) btn.click();
+        }
+        return false;
+      }, { src: predicate.toString(), arg });
+      if (done) return;
+      await this.page.clock.runFor(stepMs);
+    }
+    throw new Error(`等待逾時：${label}`);
+  }
+
+  async snapshot() {
+    return this.page.evaluate(() => {
+      const roots = document.querySelector('.player-1')
+        ? [document.querySelector('.player-1'), document.querySelector('.player-2')]
+        : [document];
+      return roots.map((root) => {
+        const q = (id) => root.querySelector(`[data-ui="${id}"], #${id}`);
+        return {
+          questionType: q('question-type').textContent,
+          questionText: q('question-text').textContent,
+          questionColor: q('question-text').style.color,
+          image: q('animal-image').getAttribute('src'),
+          feedback: q('feedback').textContent,
+        };
+      });
+    });
+  }
+
+  // 依 DOM 中的題目計算答案。雙人模式未對外提供題目資料。
+  async solve(p) {
+    if (this.game === 'single') {
+      // 單人版的題目是全域變數
+      return this.page.evaluate(() => questions[index].answer); // eslint-disable-line no-undef
+    }
+    const snap = (await this.snapshot())[p];
+    if (/顏色判斷/.test(snap.questionType)) {
+      return this.page.evaluate(async ({ text, color }) => {
+        const { COLOR_POOL } = await import('/DAT_double/js/questions.js');
+        const hex = COLOR_POOL.find((c) => c.name === text)?.hex;
+        if (!hex) throw new Error(`未知色名 ${text}`);
+        const el = document.createElement('span');
+        el.style.color = hex;
+        return el.style.color === color;
+      }, { text: snap.questionText, color: snap.questionColor });
+    }
+    const m = snap.questionText.match(/^(\d+) ([+−]) (\d+) = (\d+)$/);
+    if (!m) throw new Error(`無法解析題目：${snap.questionText}`);
+    const actual = m[2] === '+' ? Number(m[1]) + Number(m[3]) : Number(m[1]) - Number(m[3]);
+    return actual === Number(m[4]);
+  }
+
+  /**
+   * 執行一題。actions 依玩家順序指定。
+   * 'correct'：正確作答。正確題按鍵，不正確題不按鍵。
+   * 'miss'：錯誤作答。正確題漏答，不正確題誤按。
+   * 'offTarget'：正確作答，但準心未瞄準動物。
+   * 回傳各玩家的判定訊息、紅綠光、動物圖片與判定後的畫面回饋文字。
+   */
+  async playQuestion(...actions) {
+    const { players } = this;
+    await this.waitFor(
+      (seen) => seen.every((n, p) => window.__qa.questions[p].length > n),
+      '下一題出現',
+      { arg: this.seenQuestions },
+    );
+    const questionTypes = await this.page.evaluate(
+      (seen) => seen.map((n, p) => window.__qa.questions[p][n]),
+      this.seenQuestions,
+    );
+    this.seenQuestions = this.seenQuestions.map((n) => n + 1);
+
+    for (const p of players) {
+      const action = actions[p] ?? 'correct';
+      const answer = await this.solve(p);
+      if (action === 'offTarget') await this.page.evaluate((i) => { window.__qa.offTarget[i] = true; }, p);
+      const press = action === 'miss' ? !answer : answer;
+      if (press) await this.page.keyboard.press(this.keys[p]);
+    }
+
+    await this.waitFor(
+      ({ seen, re }) => seen.every((n, p) => window.__qa.feedback[p].filter((t) => new RegExp(re).test(t)).length > n),
+      '判定結果',
+      { arg: { seen: this.seenResults, re: RESULT_RE.source } },
+    );
+    await this.page.evaluate(() => { window.__qa.offTarget = [false, false]; });
+    // 換圖前，須等待非同步預載完成。推進 300 ms 不代表 HTTP 請求或圖片解碼已完成。
+    await this.page.clock.runFor(300);
+    await this.waitFor(() => [...document.querySelectorAll('#animal-image, [data-ui="animal-image"]')]
+      .every((img) => img.complete && img.naturalWidth > 0 && img.style.opacity !== '0.2'),
+    '動物圖片預載或回退完成', { stepMs: 100, maxMs: 6000 });
+
+    const state = await this.page.evaluate(
+      ({ seenResults, seenMarks, re }) => seenResults.map((n, p) => ({
+        message: window.__qa.feedback[p].filter((t) => new RegExp(re).test(t))[n],
+        mark: window.__qa.resultMarks[p][seenMarks[p]],
+        markCount: window.__qa.resultMarks[p].length,
+      })),
+      { seenResults: this.seenResults, seenMarks: this.seenMarks, re: RESULT_RE.source },
+    );
+    const snaps = await this.snapshot();
+    for (const p of players) {
+      const marks = state[p].markCount - this.seenMarks[p];
+      if (marks !== 1) throw new Error(`P${p + 1} 這一題的紅綠光應設定 1 次，實際 ${marks} 次`);
+    }
+    this.seenResults = this.seenResults.map((n) => n + 1);
+    this.seenMarks = state.map((s) => s.markCount);
+    return players.map((p) => ({
+      questionType: questionTypes[p],
+      message: state[p].message,
+      mark: state[p].mark,
+      image: path.basename(snaps[p].image),
+      visibleFeedback: snaps[p].feedback,
+    }));
+  }
+}
+
+export function hintFor(remaining) {
+  return `（再連續答對 ${remaining} 題變身）`;
+}
+
+// 登入的學生：單人與雙人第 1 位是 STUDENT（S99），雙人第 2 位是 DOUBLE 的 student2（S88）。
+export { STUDENT, DOUBLE, leaveDialog, firstHalfRecord } from '../support/helpers.mjs';
