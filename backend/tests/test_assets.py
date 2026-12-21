@@ -246,7 +246,7 @@ def test_request_goes_to_configured_base():
 
 
 def test_request_without_key_sends_no_key_header():
-    """沒設 ASSET_API_KEY 時請求和以前一樣，素材服務還沒檢查金鑰也照常運作。"""
+    """沒設 ASSET_API_KEY 時不帶金鑰標頭；素材服務會回 401，見 test_rejected_key_is_logged_as_a_key_problem。"""
     assert assets._asset_request("S001").header_items() == []
 
 
