@@ -47,7 +47,7 @@ Target = { frame: ShapeAsset | null , content: ImageAsset | null }
 - 每格的滑動動畫時間 = `ROT_SEC_PER_SLOT`（0.30 秒），
   動畫結束時 `theta` 必定落在整數格上。
 - **每道閥只能往一個固定方向轉**，轉過頭必須繞完一整圈才回得來
-  （這是刻意的認知負荷，也是 `slotsRotated` 想量到的東西）。
+  （這是刻意的認知負荷）。
 - 形狀閥：方向 `-1`（往左），單人鍵 `ArrowLeft` 或 `KeyA`
 - 物件閥：方向 `+1`（往右），單人鍵 `ArrowRight` 或 `KeyD`
 
