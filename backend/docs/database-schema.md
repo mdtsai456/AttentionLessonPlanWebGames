@@ -342,10 +342,10 @@ JSON 字串，例如 `{"shown":["貓-20261218.png","builtin:dog.png"],"fallback"
 ```bash
 # 正式庫 AttentionLessonPlan：webgames 服務的讀取帳號 app_ro
 railway ssh --project 4dd5ada5-d73e-4e52-ad1c-02b04945a52a --environment production --service webgames -- \
-  sh -c 'cd /app/backend && PYTHONPATH=/app/webdeps python3 schema_diff.py'
+  sh -c 'cd /app/backend && python3 schema_diff.py'
 # 測試庫 AttentionLessonPlan_test：webgames-test 服務的讀取帳號 wg_stage_reader
 railway ssh --project 4dd5ada5-d73e-4e52-ad1c-02b04945a52a --environment production --service webgames-test -- \
-  sh -c 'cd /app/backend && PYTHONPATH=/app/webdeps python3 schema_diff.py'
+  sh -c 'cd /app/backend && python3 schema_diff.py'
 ```
 
 `app_ro` 只能讀正式庫，所以測試庫要從 `webgames-test` 服務跑。一致時印「一致」，不一致時列出每一處並以
