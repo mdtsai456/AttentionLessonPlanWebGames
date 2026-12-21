@@ -122,7 +122,10 @@ def test_same_case_id_in_another_school_asks_for_its_own_assets(student_client, 
 
 
 def test_keeps_only_urls_on_the_asset_service_host(student_client, monkeypatch):
-    """完整網址只收素材服務自己的主機（#236）：清單被竄改時，不會把學生的瀏覽器導去別的網站載圖。"""
+    """完整網址只收素材服務自己的主機（#236）：清單被竄改時，不會把學生的瀏覽器導去別的網站載圖。
+
+    ASSET_API_BASE 是 https，所以 http 的網址換成 https：CSP 的 img-src 只放 https 的素材平台。
+    """
     files = [
         " /uploads/S001/DAT/a.png ",
         "https://assets.test/uploads/S001/DAT/b.png",
@@ -154,7 +157,22 @@ def test_keeps_only_urls_on_the_asset_service_host(student_client, monkeypatch):
         "https://assets.test/uploads/S001/DAT/a.png",
         "https://assets.test/uploads/S001/DAT/b.png",
         "HTTPS://ASSETS.TEST/uploads/S001/DAT/c.png",
-        "http://assets.test/uploads/S001/DAT/d.png",
+        "https://assets.test/uploads/S001/DAT/d.png",
+    ]
+
+
+def test_http_urls_stay_http_when_the_asset_base_is_http(student_client, monkeypatch):
+    """ASSET_API_BASE 是 http 時不改：CSP 的 http:// 來源同時涵蓋 http 與 https 的網址。"""
+    monkeypatch.setenv("ASSET_API_BASE", "http://assets.test")
+    files = ["/uploads/a.png", "http://assets.test/b.png", "https://assets.test/c.png"]
+    monkeypatch.setattr(assets, "fetch_asset_list", lambda account: service_body(dat=files))
+
+    response = student_client.get("/api/assets/me")
+
+    assert response.json()["DAT"]["assets"]["files"] == [
+        "http://assets.test/uploads/a.png",
+        "http://assets.test/b.png",
+        "https://assets.test/c.png",
     ]
 
 

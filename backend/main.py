@@ -26,6 +26,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
+import csp
 import score_ticket
 from db import validate_db_settings
 from routers import (
@@ -157,8 +158,8 @@ def _replay(messages: list, receive):
 # 最先加入的在最內層：413 也會帶安全標頭。
 app.add_middleware(RequestSizeLimitMiddleware, max_bytes=MAX_REQUEST_BODY_BYTES)
 
-# 所有回應都帶的安全標頭。不設完整 CSP：遊戲頁有行內 script，素材來自另一個網域，
-# 要逐頁盤點才能訂出不會擋掉遊戲的規則。這裡只擋最確定沒有副作用的幾項：
+# 所有回應都帶的安全標頭。
+# CSP 的規則與理由見 csp.py（規則本身在 csp.json）；素材平台的來源取自 ASSET_API_BASE，啟動時決定。
 # 不准別的網站用 iframe 嵌入（老師頁被嵌入可做點擊劫持；本站沒有任何頁面用 iframe）、
 # 不准瀏覽器猜檔案類型、跨站連結只送出網域不送完整網址。
 # HSTS：瀏覽器之後一年內都直接用 HTTPS 連這個網域，不先走一趟 HTTP（Railway 雖然會把 HTTP
@@ -167,10 +168,24 @@ app.add_middleware(RequestSizeLimitMiddleware, max_bytes=MAX_REQUEST_BODY_BYTES)
 _SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
-    "Content-Security-Policy": "frame-ancestors 'none'",
+    "Content-Security-Policy": csp.build(os.getenv("ASSET_API_BASE")),
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "Strict-Transport-Security": "max-age=31536000",
 }
+
+_DOCS_CSP = "frame-ancestors 'none'"
+
+
+def _docs_pages(application: FastAPI) -> frozenset[str]:
+    """API_DOCS=1 時的互動式文件頁。它們從 CDN 載入 Swagger UI、ReDoc，還有行內 script，本站的 CSP 會擋掉；
+    文件只在本機開發時打開（_docs_urls），這幾頁的 CSP 只有 frame-ancestors。文件關著時是空的。"""
+    oauth_redirect = application.docs_url and application.swagger_ui_oauth2_redirect_url
+    return frozenset(
+        path for path in (application.docs_url, application.redoc_url, oauth_redirect) if path
+    )
+
+
+_DOCS_PAGES = _docs_pages(app)
 
 
 class ForwardedProtoMiddleware:
@@ -203,6 +218,8 @@ app.add_middleware(ForwardedProtoMiddleware)
 @app.middleware("http")
 async def add_response_headers(request, call_next):
     response = await call_next(request)
+    if request.url.path in _DOCS_PAGES:
+        response.headers.setdefault("Content-Security-Policy", _DOCS_CSP)
     for name, value in _SECURITY_HEADERS.items():
         response.headers.setdefault(name, value)
     if request.url.path == "/api/auth/me":
