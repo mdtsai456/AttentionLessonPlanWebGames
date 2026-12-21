@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import uuid4
+
+import pymysql
 
 from auth import token_digest
 from db import get_connection
@@ -229,6 +232,9 @@ def upgrade_session_stats(
 # 帳號與密碼登入，見 ../docs/adr/0004-teacher-student-password-login.md。
 # token 欄位存 token_digest(token)，不存原本的 token；這一節的函式都一樣。
 
+# MariaDB 的 ER_CHECKREAD：交易建立讀取快照之後，要鎖的列被別的交易改過並 commit 了（innodb_snapshot_isolation）。
+_RECORD_CHANGED = 1020
+
 
 def replace_login_session(
     token: str,
@@ -251,17 +257,18 @@ def replace_login_session(
     NOW() 依資料庫時區而定，extend_login_session 拿兩欄一起算 8 小時上限時才不會差好幾小時。
     """
     created_at = datetime.now(timezone.utc)
-    with get_connection(write=True) as connection:
-        with connection.cursor() as cursor:
-            if subject_type == "teacher":
-                cursor.execute("SELECT 1 FROM teacher WHERE teacher_id = %s FOR UPDATE", [teacher_id])
-            else:
-                _lock_student(cursor, grade, case_id, school)
-            _take_over(
-                cursor, token, subject_type, created_at, expires_at,
-                teacher_id=teacher_id, grade=grade, case_id=case_id, school=school,
-            )
-        connection.commit()
+
+    def take_over(cursor) -> None:
+        if subject_type == "teacher":
+            cursor.execute("SELECT 1 FROM teacher WHERE teacher_id = %s FOR UPDATE", [teacher_id])
+        else:
+            _lock_student(cursor, grade, case_id, school)
+        _take_over(
+            cursor, token, subject_type, created_at, expires_at,
+            teacher_id=teacher_id, grade=grade, case_id=case_id, school=school,
+        )
+
+    _commit_takeover(take_over)
 
 
 def replace_student_login_sessions(
@@ -277,16 +284,39 @@ def replace_student_login_sessions(
     """
     created_at = datetime.now(timezone.utc)
     grants = sorted(grants, key=lambda grant: grant[1:])
-    with get_connection(write=True) as connection:
-        with connection.cursor() as cursor:
-            for _, grade, case_id, school in grants:
-                _lock_student(cursor, grade, case_id, school)
-            for token, grade, case_id, school in grants:
-                _take_over(
-                    cursor, token, "student", created_at, expires_at,
-                    grade=grade, case_id=case_id, school=school,
-                )
-        connection.commit()
+
+    def take_over(cursor) -> None:
+        for _, grade, case_id, school in grants:
+            _lock_student(cursor, grade, case_id, school)
+        for token, grade, case_id, school in grants:
+            _take_over(
+                cursor, token, "student", created_at, expires_at,
+                grade=grade, case_id=case_id, school=school,
+            )
+
+    _commit_takeover(take_over)
+
+
+def _commit_takeover(take_over: Callable[[Any], None]) -> None:
+    """開一條寫入連線跑 take_over(cursor) 再 commit；拿到 1020 就換一條連線從頭重跑一次（#239）。
+
+    _take_over 用一般 SELECT 查舊登入，這一句建立交易的讀取快照；之後才依主鍵刪舊登入、清遊戲鎖。
+    舊分頁的心跳（extend_login_session、heartbeat_game_lock）剛好在這之間 commit 的話，
+    innodb_snapshot_isolation 讓刪到那一列的 DELETE 拿到 1020。查舊登入不能改成 FOR UPDATE（見 _take_over）。
+    MariaDB 遇到 1020 會撤銷整個交易（和死鎖一樣），所以從鎖帳號列開始整筆重跑；重跑時快照建在心跳之後。
+    登入心跳最多一分鐘一次、遊戲鎖心跳每 10 秒一次（shared/require-student.js、shared/game-lock.js），
+    連兩次都剛好落在這幾毫秒裡的機會可以不管，第二次 1020 照樣往外丟。
+    """
+    for attempt in (1, 2):
+        try:
+            with get_connection(write=True) as connection:
+                with connection.cursor() as cursor:
+                    take_over(cursor)
+                connection.commit()
+            return
+        except pymysql.err.OperationalError as exc:
+            if exc.args[0] != _RECORD_CHANGED or attempt == 2:
+                raise
 
 
 def _take_over(
@@ -308,6 +338,7 @@ def _take_over(
       同一帳號的接手一次只做一個；後到的等前一個 commit 之後才查舊登入，會查到並刪掉前一個剛建的，最後只留一個。
     - 舊登入先查出 token、再依主鍵刪。用帳號條件直接刪會鎖住 login_session 索引上的間隙，
       別的帳號同時登入時新增被擋住，兩邊互等就死鎖；依主鍵刪只鎖那幾列。
+      查和刪之間舊分頁的心跳剛好寫入時，刪除會拿到 1020，由呼叫端的 _commit_takeover 整筆重跑（#239）。
     """
     if subject_type == "teacher":
         where, params = "subject_type = 'teacher' AND teacher_id = %s", [teacher_id]

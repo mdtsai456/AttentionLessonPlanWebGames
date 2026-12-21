@@ -1,4 +1,4 @@
-"""測試用：讓兩筆同時進行的請求在同一個 SQL 之前會合，穩定重現交錯寫入。"""
+"""測試用：讓兩筆同時進行的請求在同一個 SQL 之前會合，或把一筆寫入插在交易的兩句之間，穩定重現交錯寫入。"""
 
 from __future__ import annotations
 
@@ -35,6 +35,26 @@ def meet_before(matches: Callable[[str], bool]) -> Iterator[None]:
 
     with patch.object(pymysql.cursors.Cursor, "execute", execute):
         yield
+
+
+@contextmanager
+def interleave_after_first(matches: Callable[[str], bool], interleaved: Callable[[], Any]) -> Iterator[list[Any]]:
+    """第一次執行完 matches(sql) 為真的 SQL 之後，馬上跑 interleaved()，再讓原本的交易往下走。
+
+    interleaved 用自己的連線寫入並 commit，就是另一筆請求剛好插在原本交易的兩句之間。
+    yield 的 list 收集 interleaved 的回傳值，用來確認它真的跑了。只插一次：重試的那一輪照常執行。
+    """
+    results: list[Any] = []
+    original = pymysql.cursors.Cursor.execute
+
+    def execute(self: Any, query: str, args: Any = None) -> int:
+        outcome = original(self, query, args)
+        if not results and matches(query):
+            results.append(interleaved())
+        return outcome
+
+    with patch.object(pymysql.cursors.Cursor, "execute", execute):
+        yield results
 
 
 def run_together(*calls: Callable[[], Any]) -> list[Any]:
