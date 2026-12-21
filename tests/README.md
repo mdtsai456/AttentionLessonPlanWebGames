@@ -54,6 +54,7 @@ npx playwright test --project=tgame -g viewport   # 只跑名稱含 viewport 的
 - **動物追擊令的假時鐘不能推得比網路快**。頁面上等網路的逾時（素材清單、報表、圖片、成績）也走假時鐘。`GameDriver.tick` 推時鐘前先等頁面的請求回來：`routeOverride` 處理了卻沒回應的算故意懸置，換頁前的請求和超過 3 秒沒結果的也不等。自己寫等待迴圈用 `session.driver.tick(ms)`，只有刻意快轉一段遊戲時間才直接 `page.clock.runFor`。`dat/slow-network.spec.mjs` 讓每個請求晚 100 毫秒來驗證這件事。
 - **動物追擊令的完整流程用固定命中**（準心永遠對準，「沒瞄準」情境永遠沒對準），結果只取決於作答；`controls.spec.mjs` 的鍵鼠測試保留真實的命中幾何。瀏覽器原生的對話框都記在 `session.dialogs` 並取消，離開、回大廳的測試要求沒有任何原生的離開詢問。`hit-mask.spec.mjs` 測素材平台沒給 CORS 許可的圖時，回一個別的來源的 `access-control-allow-origin`：`route.fulfill` 遇到沒有這個標頭（名稱要小寫）的跨來源請求會自動補上許可。
 - **頁面只能載入 CSP 准的來源**：本站、`data:` 的圖、Google Fonts，以及素材平台 `ASSET_ORIGIN`（從 `support/csp.mjs` import，不要另寫網址）。測試要假造學生素材時放在 `ASSET_ORIGIN` 底下；換成其他來源（例如另開一個 `startFakeBackend()` 的連接埠）會被擋下，整輪失敗。用 `page.route` 自己 `fulfill` 的測試畫面（例如 `site/eft-harness.mjs`）沒有 CSP 標頭，不受這個限制。
+- **`page.waitForFunction` 要給函式，不要給字串**：字串在條件還不成立、要重試時每次都用 `eval` 執行，被 CSP 的 `script-src 'self'` 擋下（第一次檢查不受頁面 CSP 限制，所以條件一開始就成立時看不出來，機器慢時才失敗）。頁面自己的頂層變數用 `/* global */` 列出後直接在函式裡讀。`page.evaluate` 只執行一次，給字串沒關係。
 - **時好時壞的測試要查原因**，修測試或遊戲，不要加回重試（#141）。
 
 ## CI

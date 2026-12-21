@@ -1,4 +1,5 @@
 // 010：單人遊戲的成績 payload 是登入的學生：年級、個案編號、場域來自 /auth/me，第幾天是登入時填的。
+/* global playId -- DAT／TGame／IM 頁面的頂層變數，在 page.waitForFunction 裡讀 */
 import { test, expect } from "@playwright/test";
 import { STUDENT, loginAs, recordWrites } from "../support/helpers.mjs";
 
@@ -6,15 +7,16 @@ const RESULT = { score: 3, wrong: 1, accuracy: 75, duration: 1000, stage: 3, lev
 
 // 直接呼叫各遊戲的存檔函式。中場與全部完成時，皆使用此函式存檔。
 // DAT_single 的 submissionId 在 startGame() 才產生，且須等素材預載完成。測試也等到開局後再呼叫。
+// ready、started 要寫成函式：給 waitForFunction 字串時，每次重試都要 eval，頁面的 CSP 會擋下（tests/README.md）。
 const GAMES = [
-  { name: "DAT_single", page: "DAT/single.html", save: "window.saveGameDataToBackend", started: "typeof playId !== 'undefined' && playId !== ''" },
-  { name: "EFT_single", page: "EFT/single.html", save: "window.EFTSingle?.saveGameDataToBackend" },
-  { name: "TGame_single", page: "TGame/single.html", save: "window.submitResult" },
-  { name: "IM_single", page: "IM/single.html", save: "window.submitResult" },
+  { name: "DAT_single", page: "DAT/single.html", save: "window.saveGameDataToBackend", ready: () => typeof window.saveGameDataToBackend === "function", started: () => typeof playId !== "undefined" && playId !== "" },
+  { name: "EFT_single", page: "EFT/single.html", save: "window.EFTSingle?.saveGameDataToBackend", ready: () => typeof window.EFTSingle?.saveGameDataToBackend === "function" },
+  { name: "TGame_single", page: "TGame/single.html", save: "window.submitResult", ready: () => typeof window.submitResult === "function" },
+  { name: "IM_single", page: "IM/single.html", save: "window.submitResult", ready: () => typeof window.submitResult === "function" },
 ];
 
 async function waitForGame(page, game) {
-  await page.waitForFunction(`typeof ${game.save} === "function"`);
+  await page.waitForFunction(game.ready);
   if (game.started) await page.waitForFunction(game.started);
 }
 
