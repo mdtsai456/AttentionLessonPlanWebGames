@@ -9,6 +9,7 @@ import io
 import json
 import logging
 import urllib.error
+import urllib.request
 
 import pytest
 from fastapi.testclient import TestClient
@@ -245,6 +246,19 @@ def test_request_sends_the_trimmed_key(monkeypatch):
 
     assert request.full_url == "https://assets.test/api/students/S001/assets"
     assert request.get_header("X-api-key") == "secret-key"
+
+
+def test_key_does_not_follow_a_redirect(monkeypatch):
+    """素材服務回 30x 時，urllib 會把一般標頭照抄到新網址；金鑰不能跟著送到別的主機。"""
+    monkeypatch.setenv("ASSET_API_KEY", "secret-key")
+    request = assets._asset_request("S001")
+
+    redirected = urllib.request.HTTPRedirectHandler().redirect_request(
+        request, io.BytesIO(b""), 302, "Found", {}, "https://elsewhere.example/assets"
+    )
+
+    assert redirected.full_url == "https://elsewhere.example/assets"
+    assert redirected.get_header("X-api-key") is None
 
 
 def test_request_escapes_the_account():

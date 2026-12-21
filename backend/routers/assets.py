@@ -56,13 +56,12 @@ def _asset_request(account: str) -> urllib.request.Request:
     base = _asset_api_base()
     if not base:
         raise AssetServiceNotConfigured
-    headers = {}
+    request = urllib.request.Request(f"{base}/api/students/{urllib.parse.quote(account, safe='')}/assets")
     key = (os.getenv("ASSET_API_KEY") or "").strip()
     if key:
-        headers["X-API-Key"] = key
-    return urllib.request.Request(
-        f"{base}/api/students/{urllib.parse.quote(account, safe='')}/assets", headers=headers
-    )
+        # unredirected：素材服務回 30x 時，urllib 會把一般標頭照抄到新網址，金鑰不能跟著送到別的主機。
+        request.add_unredirected_header("X-API-Key", key)
+    return request
 
 
 def fetch_asset_list(account: str) -> dict:
