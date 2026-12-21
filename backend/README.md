@@ -440,40 +440,12 @@ roster_admin import_roster.py schools --dry-run < schools.csv
 - 測試庫（`webgames-test`）換成 `-s webgames-test`、`STAGE_ADMIN_PASSWORD`、`DB_ADMIN_USER=wg_stage_admin`。
   `--prod` 讀的是容器的 `DB_NAME`，在 `webgames-test` 就是 `AttentionLessonPlan_test`。
 
-### 第一次套用（#234）
+### 套用紀錄（#234）
 
-#234 之前寫入帳號有整庫的 `INSERT, UPDATE`，`import_roster.py`、`manage_passwords.py` 也用它。
-合併 #234 的 PR 之後，由維護者照順序做一次。指令都在自己電腦的 Git Bash、repo 根目錄執行：
-
-1. **手動備份。** 後台 `mariadb` → Backups 做一份，名稱例如 `before-234-column-grants-2026-12-21`。
-   一個磁碟區最多 10 份，已經滿了就先刪一份不再需要的**手動**備份（排程備份會自己過期，不要刪）。
-2. **正式庫：建 `roster_admin`，套用新權限。** `--admin` 會建帳號、把密碼寫進 `mariadb` 的
-   `ROSTER_ADMIN_PASSWORD`，再套用整份 `db_grants.sql`（`game_writer` 從這時起只能寫上面表裡的欄位）：
-
-   ```bash
-   bash backend/railway_db_accounts.sh --admin
-   ```
-
-   最後印出的權限表要看到：`game_writer` 資料庫層只有 `SELECT`；`assessment_result`、五張 `*_result`、
-   `login_session`、`game_lock`、`rejected_score` 有 `INSERT`，`UPDATE(…)` 的欄位和上面的表相同；
-   `roster_admin` 有 `school`、`teacher`、`student` 的 `INSERT`、兩個 `UPDATE(account,password_hash)`
-   與 `login_session` 的 `DELETE`。
-3. **確認網站與腳本。** 用一個 DEMO 學生帳號登入正式站玩完一款遊戲（成績寫入、遊戲鎖、heartbeat 都會走到），
-   `webgames` 的日誌沒有「資料庫查詢失敗」。再確認管理帳號連得上（試跑，不寫入）：
-
-   ```bash
-   roster_admin import_roster.py schools --dry-run < backend/tests/roster/schools.csv
-   ```
-
-4. **測試庫（`webgames-test`）。** 先確認它部署的程式包含 #157（2026-12-19）：2026-12-18 的
-   `codex/railway-assets-watch` 每次送成績都 `INSERT IGNORE INTO student`，新權限下會被拒絕（1142），
-   `webgames-test` 就存不了成績。它改部署 `main` 之後再執行：
-
-   ```bash
-   DATABASE=AttentionLessonPlan_test READ_USER=wg_stage_reader WRITE_USER=wg_stage_writer \
-     ADMIN_USER=wg_stage_admin ADMIN_VARIABLE=STAGE_ADMIN_PASSWORD \
-     bash backend/railway_db_accounts.sh --admin
-   ```
+欄位層級的權限與管理帳號已在 2026-12-21 套用到兩個庫：先做手動備份，再用 `railway_db_accounts.sh --admin`
+建好正式庫的 `roster_admin`、測試庫的 `wg_stage_admin`，`game_writer`、`wg_stage_writer` 資料庫層只剩 `SELECT`。
+之後用 DEMO 學生在正式站玩完一局，成績、遊戲鎖、heartbeat 都正常（#121）。
+之後改 `db_grants.sql` 時照上面「改權限時」用 `--grants-only` 重新套用，先備份。
 
 **退回**（新權限擋到網站的寫入時）：用 root 把 `game_writer` 改回 #234 之前的權限，網站馬上恢復；
 `roster_admin` 留著不影響。之後補上 `db_grants.sql` 漏掉的權限，再重新套用。

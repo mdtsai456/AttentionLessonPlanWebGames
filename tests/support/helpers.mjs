@@ -43,7 +43,7 @@ export async function loginAs(page, identity) {
       login && login.token ? { ...login, token: `${login.token}.${unique}` } : login)) };
   }
   const raw = identity == null || typeof identity === 'string' ? identity : JSON.stringify(identity);
-  await page.addInitScript(trackPageScripts);
+  await trackPageScripts(page);
   await page.goto('Home/index.html');
   await page.evaluate((value) => {
     sessionStorage.clear();
@@ -62,8 +62,16 @@ export async function storedTokens(page) {
   return identity ? identity.logins.map((login) => login.token) : [];
 }
 
+/**
+ * 之後這個分頁（傳 context 就是之後開的每個分頁）都記下載完的 <script>，waitForPageScripts 才能判斷。
+ * loginAs 已經掛好；走真的登入表單、不用 loginAs 的測試在開頁面前自己呼叫。
+ */
+export async function trackPageScripts(target) {
+  await target.addInitScript(recordLoadedScripts);
+}
+
 // 在頁面裡執行（init script）：記下載完的 <script>，給 waitForPageScripts 判斷。
-function trackPageScripts() {
+function recordLoadedScripts() {
   const loaded = new WeakSet();
   // load 不冒泡，要在 capture 階段才收得到。
   document.addEventListener('load', (event) => {
@@ -81,11 +89,11 @@ function trackPageScripts() {
  * 用預設原因的 WebGameRuntime.pause() 也會被那次 resume() 解除。
  * 本機 /auth/me 通常比 load 事件早回，腳本會延後 load，page.goto 返回時已經載完；
  * CI 忙的時候 /auth/me 可能比 load 晚，page.goto 就在腳本載完前返回。
- * 要先用 loginAs：記錄腳本載入的 init script 由它掛上。
+ * 要先用 loginAs 或 trackPageScripts：記錄腳本載入的 init script 由它們掛上。
  */
 export async function waitForPageScripts(page) {
   await page.waitForFunction(() => {
-    if (typeof window.__e2ePageScriptsLoaded !== 'function') throw new Error('要先用 loginAs 才能 waitForPageScripts');
+    if (typeof window.__e2ePageScriptsLoaded !== 'function') throw new Error('要先用 loginAs 或 trackPageScripts 才能 waitForPageScripts');
     return window.__e2ePageScriptsLoaded();
   });
 }
