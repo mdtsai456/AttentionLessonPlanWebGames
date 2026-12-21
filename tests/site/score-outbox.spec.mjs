@@ -1,6 +1,6 @@
 // #125 第 3 項：動物追擊令、漂浮泡泡、指令出擊、勇闖迷宮送不出去的成績留在 localStorage，
 // 下次載入頁面時替同一位登入學生補送（shared/score-outbox.js）。
-/* global saveBoth -- TGame/double.js 的頂層函式，在 page.evaluate 裡讀 */
+/* global saveBoth, session -- TGame/double.js 的頂層函式與變數，在 page.evaluate 裡讀 */
 /* global playId -- DAT／TGame／IM 頁面的頂層變數，在 page.waitForFunction 裡讀 */
 import { test, expect } from '@playwright/test';
 import { DOUBLE, STUDENT, loginAs, recordWrites, saveFailedDialog as failedDialog } from '../support/helpers.mjs';
@@ -187,7 +187,9 @@ for (const name of ['DAT', 'TGame']) {
         await Promise.all(players.map((player) => player.saveRun(3)));
       });
     } else {
-      await page.waitForFunction(() => typeof saveBoth === 'function');
+      // saveBoth 在 double.js 載入時就有，這一局的 submissionId（session.playId）要等 startGame() 開局才有。
+      // 開局前存的成績沒有 submissionId，score-outbox 補拿到票後會再留一份，每位玩家兩筆（#257）。
+      await page.waitForFunction(() => typeof session === 'object' && Boolean(session.playId));
       await page.evaluate(() => { saveBoth(3); });
     }
     await expect.poll(async () => (await pending(page)).length, { timeout: 12000 }).toBe(2);

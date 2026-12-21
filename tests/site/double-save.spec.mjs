@@ -1,4 +1,4 @@
-/* global saveBoth -- 雙人遊戲頁的頂層函式，在 page.evaluate 裡讀 */
+/* global saveBoth, session -- TGame/double.js 的頂層函式與變數，在 page.evaluate 裡讀 */
 import { test, expect } from '@playwright/test';
 import { DOUBLE, loginAs, recordWrites, storedTokens } from '../support/helpers.mjs';
 for (const name of ['DAT', 'EFT', 'TGame', 'DCCS']) {
@@ -19,12 +19,22 @@ for (const name of ['DAT', 'EFT', 'TGame', 'DCCS']) {
         await Promise.all(players.map((player) => player.saveRun(3)));
       });
     } else if (name === 'EFT') {
+      // double.js 是最後載入的 module，submissionId 在兩位玩家開局（startSession）時才產生。
+      // 沒等的話 double.js 的 <script> 可能還沒插進頁面（querySelector 拿到 null），或送出沒有 submissionId 的成績（#257）。
+      // 開局前要等圖片載完、查前半紀錄（最多 5 秒）。
+      await expect.poll(() => page.evaluate(async () => {
+        const script = document.querySelector('script[type="module"][src*="double.js"]');
+        if (!script) return false;
+        const { players } = await import(script.src);
+        return players.every((player) => player.isPlaying());
+      }), { timeout: 20_000 }).toBe(true);
       await page.evaluate(async () => {
         const { players } = await import(document.querySelector('script[type="module"][src*="double.js"]').src);
         await Promise.all(players.map((player) => player.saveRun(3)));
       });
     } else if (name === 'TGame') {
-      await page.waitForFunction(() => typeof saveBoth === 'function');
+      // 同 score-outbox.spec.mjs：等 startGame() 產生這一局的 submissionId 才存（#257）。
+      await page.waitForFunction(() => typeof session === 'object' && Boolean(session.playId));
       await page.evaluate(() => saveBoth(3));
     } else {
       await expect(page.locator('#player1-game canvas')).toBeVisible();
