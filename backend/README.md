@@ -350,12 +350,13 @@ roster_admin manage_passwords.py teacher KMU 林老師
   三個帳號都沒有 `CREATE`、`DROP`、`ALTER`：程式出錯時刪不掉表，也改不了表結構。
 - 寫入帳號改不了名錄：老師與學生的帳號、密碼都動不了，寫入帳號的密碼外洩時，也不能把哪位老師的密碼換成
   已知的再登入（#234）。成績表刪不了（#195），學生身分、場次的開始時間與遊戲也改不了。
-  擋不住的是第 6 關覆寫要改的成績欄位本身（覆寫的時限見 #235），被改壞只能靠備份救回。
+  擋不住的是第 6 關覆寫要改的成績欄位本身，被改壞只能靠備份救回。app 只在同一局的票送來較高關卡時覆寫（#235）；
+  認同一局靠的開局票時間 `ticket_issued_at`，寫入帳號改不了。
 - app 的寫入都在 `writes.py`，全部走寫入連線。寫入帳號在各表能做的事：
 
   | 表 | 寫入帳號 | 用在 |
   |---|---|---|
-  | `assessment_result` | `INSERT`；`UPDATE` 只有 `end_time`、`received_at`、`clock_correction_seconds`、`ticket_issued_at` | 送成績；第 6 關覆寫第 3 關的中途存檔時更新結束時間與收件欄位 |
+  | `assessment_result` | `INSERT`；`UPDATE` 只有 `end_time`、`received_at`、`clock_correction_seconds` | 送成績；第 6 關覆寫第 3 關的中途存檔時更新結束時間、收件時間與時鐘校正（`ticket_issued_at` 寫入後不改，#235） |
   | 五張 `*_result` | `INSERT`；`UPDATE` 只有成績欄位（`queries.py` 的 `CORE_STAT_COLUMNS`，加上該款的 `RESULT_EXTRA_COLUMNS`） | 送成績；第 6 關覆寫 |
   | `student`、`teacher` | 只能讀（`SELECT ... FOR UPDATE` 鎖住那一列，MariaDB 只要 `SELECT` 權限，`test_db_grants.py` 驗證過） | 送成績（`student`）與登入接手（兩張都會）先鎖住帳號那一列，同一個帳號的這些寫入一次只做一個（#192） |
   | `login_session` | `INSERT, DELETE`；`UPDATE` 只有 `expires_at` | 登入接手、heartbeat 延長、登出 |

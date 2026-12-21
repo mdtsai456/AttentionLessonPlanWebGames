@@ -18,6 +18,11 @@ from queries import CORE_STAT_COLUMNS, RESULT_EXTRA_COLUMNS
 # 沒給（或少了某個 key）就存 NULL。
 RECEIPT_COLUMNS = ("received_at", "clock_correction_seconds", "ticket_issued_at")
 
+# 第 6 關覆寫第 3 關時，新成績的票最多比已存那一列的票（ticket_issued_at）晚這麼久簽發（#235）。
+# 同一局的各關卡共用開局那張票（shared/api.js 只放記憶體，拿到就不再拿）；只有兩個拿票請求同時在路上時，
+# 同一局才會拿到兩張，簽發時間差幾秒到幾分鐘。之後才為同一個 submissionId 重新拿的票不能覆寫。
+UPGRADE_TICKET_GRACE = timedelta(hours=1)
+
 
 class DayLimitReached(Exception):
     """這位學生這一天這款遊戲的場次已達上限，這一場沒有寫入。"""
@@ -25,6 +30,10 @@ class DayLimitReached(Exception):
 
 class SubmissionGameMismatch(Exception):
     """同一個 submissionId 已經存成另一款遊戲的成績，這一筆沒有寫入。"""
+
+
+class UpgradeTicketMismatch(Exception):
+    """要覆寫已存的那一場，票卻不是那一局開局時的（#235），這一筆沒有寫入。"""
 
 
 def _lock_student(cursor, grade: str, case_id: str, school: str) -> None:
@@ -166,9 +175,14 @@ def upgrade_session_stats(
     （逾時重送同一筆、晚到的第 3 關），回傳是否有更新。
 
     有更新時，received_at 與 clock_correction_seconds 換成這一次的（和結束時間、成績一起，#140；
-    receipt 沒給就保留原值）；沒更新時保留第一次收到的。ticket_issued_at 同一局本來就相同，
-    只在原本是 NULL（這個欄位上線前寫入的第 3 關）時補上。
-    ticket_issued_at 是開局時的伺服器時間；裝置說斷線時開的局用頁面載入時預拿的票（#175），這個時間會早於真正開局，只能當下限。
+    receipt 沒給就保留原值）；沒更新時保留第一次收到的。ticket_issued_at 寫入後不改。
+
+    要覆寫（stage 比已存的高）時，這一次的票要是同一局的（#235）：receipt 的 ticket_issued_at（這一次的票的簽發時間）
+    不晚於已存那一列的 ticket_issued_at 加 UPGRADE_TICKET_GRACE，否則丟 UpgradeTicketMismatch、不動那一列。
+    留底的第 6 關幾週後才補送，帶的仍是開局那張票，照收；有人之後才為同一個 submissionId 重新拿票，
+    拿來蓋掉真實的半局，會被擋下。已存那一列的 ticket_issued_at 是 NULL（#140 之前寫入的）時認不出來，也不覆寫。
+    ticket_issued_at 是開局時的伺服器時間；裝置說斷線時開的局用頁面載入時預拿的票（#175），這個時間會早於真正開局，只能當下限，
+    但同一局的各關卡仍是同一張票。
 
     已存的那一場是另一款遊戲時丟 SubmissionGameMismatch、不動那一列（#192）：場次 UUID 不含遊戲，
     客戶端拿同一個 submissionId 送別款遊戲就會撞到它，以前這時更新 0 列，成績無聲遺失。
@@ -194,15 +208,15 @@ def upgrade_session_stats(
          AND a.school = r.school AND a.uuid = r.uuid
         SET {stat_assignments}, a.end_time = %s,
             a.received_at = COALESCE(%s, a.received_at),
-            a.clock_correction_seconds = COALESCE(%s, a.clock_correction_seconds),
-            a.ticket_issued_at = COALESCE(a.ticket_issued_at, %s)
+            a.clock_correction_seconds = COALESCE(%s, a.clock_correction_seconds)
         WHERE r.grade = %s AND r.case_id = %s AND r.school = %s AND r.uuid = %s
           AND (r.stage IS NULL OR r.stage < %s)
     """
     params = [
         *[stats.get(column) for column in CORE_STAT_COLUMNS + extra_columns],
         end_time,
-        *[receipt.get(column) for column in RECEIPT_COLUMNS],
+        receipt.get("received_at"),
+        receipt.get("clock_correction_seconds"),
         grade,
         case_id,
         school,
@@ -216,17 +230,32 @@ def upgrade_session_stats(
             cursor.execute(
                 # FOR UPDATE：鎖定讀取不建立讀取快照。同一筆同時重送兩次時，後到的等先到的提交後
                 # 再讀，不會因 innodb_snapshot_isolation 在下面的 UPDATE 拿到 1020 而回 500。
-                "SELECT game_type = %s AS same_game FROM assessment_result "
-                "WHERE grade = %s AND case_id = %s AND school = %s AND uuid = %s FOR UPDATE",
+                # 讀到的關卡與開局票時間就是 UPDATE 時的值：兩列都鎖到交易結束。
+                "SELECT a.game_type = %s AS same_game, a.ticket_issued_at, r.stage "
+                f"FROM assessment_result AS a LEFT JOIN {table_name} AS r "
+                "  ON r.grade = a.grade AND r.case_id = a.case_id AND r.school = a.school AND r.uuid = a.uuid "
+                "WHERE a.grade = %s AND a.case_id = %s AND a.school = %s AND a.uuid = %s FOR UPDATE",
                 [game_type, grade, case_id, school, session_id],
             )
             stored = cursor.fetchone()
-            if stored is not None and not stored["same_game"]:
-                raise SubmissionGameMismatch
+            if stored is not None:
+                if not stored["same_game"]:
+                    raise SubmissionGameMismatch
+                upgrading = stored["stage"] is None or stored["stage"] < new_stage
+                if upgrading and not _same_play_ticket(stored["ticket_issued_at"], receipt.get("ticket_issued_at")):
+                    raise UpgradeTicketMismatch
+            # 關卡沒有比較高時，UPDATE 的條件讓它不動任何一列。
             updated = cursor.execute(sql, params)
         connection.commit()
 
     return bool(updated)
+
+
+def _same_play_ticket(stored_issued_at: datetime | None, new_issued_at: datetime | None) -> bool:
+    """新成績的票是不是已存那一局的（見 UPGRADE_TICKET_GRACE）。任一邊沒有簽發時間就認不出來，當成不是。"""
+    if stored_issued_at is None or new_issued_at is None:
+        return False
+    return new_issued_at <= stored_issued_at + UPGRADE_TICKET_GRACE
 
 
 # 帳號與密碼登入，見 ../docs/adr/0004-teacher-student-password-login.md。

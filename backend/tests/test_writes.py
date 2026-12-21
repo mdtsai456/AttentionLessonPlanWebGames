@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 import pymysql
@@ -304,8 +304,9 @@ def test_insert_session_with_stats_leaves_no_partial_rows_after_result_failure(d
 
 # 素材紀錄（#154）：只有 dat_result／eft_result 有 assets_used。以記錄 SQL 的假連線檢查，不需要資料庫。
 class RecordingConnection:
-    def __init__(self) -> None:
+    def __init__(self, stored: dict[str, Any] | None = None) -> None:
         self.statements: list[tuple[str, list[Any]]] = []
+        self.stored = stored
 
     @contextmanager
     def cursor(self):
@@ -315,9 +316,9 @@ class RecordingConnection:
         self.statements.append((" ".join(sql.split()), list(params)))
         return 1
 
-    def fetchone(self) -> None:
-        # upgrade_session_stats 先查已存那一場的遊戲；查無資料就照常更新。
-        return None
+    def fetchone(self) -> dict[str, Any] | None:
+        # upgrade_session_stats 先查已存的那一場（遊戲、關卡、開局票時間）；查無資料（None）就照常更新。
+        return self.stored
 
     def commit(self) -> None:
         pass
@@ -414,18 +415,84 @@ def test_insert_without_receipt_stores_null(recording_connection):
     assert params[-3:] == [None, None, None]
 
 
-def test_upgrade_updates_receipt_and_fills_missing_ticket_time(recording_connection):
+def test_upgrade_updates_receipt_but_not_ticket_time(recording_connection):
+    """開局票時間寫入後不改（#235）：它是判斷「同一局的票」的依據。"""
     writes.upgrade_session_stats(
         "11111111-1111-4111-8111-111111111111", "G1", "S03", SCHOOL, "DCCS", END,
         {**STATS, "stage": 6}, receipt=RECEIPT,
     )
 
     sql, params = recording_connection.statements[1]
+    assert sql.startswith("UPDATE dccs_result ")
     assert "a.received_at = COALESCE(%s, a.received_at)" in sql
     assert "a.clock_correction_seconds = COALESCE(%s, a.clock_correction_seconds)" in sql
-    assert "a.ticket_issued_at = COALESCE(a.ticket_issued_at, %s)" in sql
+    assert "ticket_issued_at" not in sql
     assert sql.count("%s") == len(params)
-    assert params[-8:-5] == [RECEIPT["received_at"], -1800, RECEIPT["ticket_issued_at"]]
+    assert params[-7:-5] == [RECEIPT["received_at"], -1800]
+
+
+# 覆寫要用同一局的票（#235）：新成績的票最多比已存那一列的 ticket_issued_at 晚一小時簽發。
+# 真的資料庫與 API 見 test_session_checkpoint_upgrade.py。
+STORED_TICKET_TIME = datetime(2026, 12, 1, 8, 0, 0)
+
+
+def stored_play(stage: int | None = 3, ticket_issued_at: datetime | None = STORED_TICKET_TIME) -> dict[str, Any]:
+    return {"same_game": 1, "stage": stage, "ticket_issued_at": ticket_issued_at}
+
+
+@pytest.fixture
+def stored_connection(monkeypatch):
+    connection = RecordingConnection()
+
+    @contextmanager
+    def connect(**_):
+        yield connection
+
+    monkeypatch.setattr(writes, "get_connection", connect)
+    return connection
+
+
+def upgrade_to_stage_six(ticket_issued_at: datetime | None) -> bool:
+    return writes.upgrade_session_stats(
+        "11111111-1111-4111-8111-111111111111", "G1", "S03", SCHOOL, "DCCS", END,
+        {**STATS, "stage": 6}, receipt={**RECEIPT, "ticket_issued_at": ticket_issued_at},
+    )
+
+
+@pytest.mark.parametrize("issued_after", [timedelta(0), timedelta(minutes=-5), writes.UPGRADE_TICKET_GRACE])
+def test_upgrade_accepts_a_ticket_issued_within_the_grace(stored_connection, issued_after):
+    stored_connection.stored = stored_play()
+
+    assert upgrade_to_stage_six(STORED_TICKET_TIME + issued_after) is True
+    assert stored_connection.statements[-1][0].startswith("UPDATE dccs_result ")
+
+
+@pytest.mark.parametrize(
+    ("stored", "ticket_issued_at"),
+    [
+        (stored_play(), STORED_TICKET_TIME + writes.UPGRADE_TICKET_GRACE + timedelta(seconds=1)),
+        (stored_play(), STORED_TICKET_TIME + timedelta(days=20)),
+        (stored_play(stage=None), STORED_TICKET_TIME + timedelta(days=20)),
+        (stored_play(ticket_issued_at=None), STORED_TICKET_TIME),
+        (stored_play(), None),
+    ],
+    ids=["just-past-grace", "weeks-later", "stored-stage-null", "stored-ticket-time-null", "no-ticket-time"],
+)
+def test_upgrade_with_a_ticket_not_from_this_play_is_refused(stored_connection, stored, ticket_issued_at):
+    stored_connection.stored = stored
+
+    with pytest.raises(writes.UpgradeTicketMismatch):
+        upgrade_to_stage_six(ticket_issued_at)
+    assert not any(sql.startswith("UPDATE") for sql, _ in stored_connection.statements)
+
+
+def test_upgrade_does_not_check_the_ticket_when_the_stage_is_not_higher(stored_connection):
+    """沒有比已存的高就不是覆寫：重送、晚到的第 3 關不看票，照舊不動（UPDATE 的條件擋下）。"""
+    stored_connection.stored = stored_play(stage=6)
+
+    upgrade_to_stage_six(STORED_TICKET_TIME + timedelta(days=20))
+
+    assert stored_connection.statements[-1][0].startswith("UPDATE dccs_result ")
 
 
 # 登入接手遇到 1020 整筆重跑一次（#239）。真的資料庫重現見 test_concurrent_writes_db.py。
