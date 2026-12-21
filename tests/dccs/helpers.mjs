@@ -131,7 +131,6 @@ export async function drive(page, mode, stopWhen, timeoutMs) {
 
         if (mode === 'double') {
           if (visible(document.getElementById('shared-break'))) return 'break';
-          if (visible(document.getElementById('shared-title'))) return 'title';
           if (visible(document.getElementById('shared-level'))) {
             document.getElementById('shared-continue').click();
             return 'level-prompt';
@@ -156,7 +155,6 @@ export async function drive(page, mode, stopWhen, timeoutMs) {
       // 導頁途中 evaluate 可能失敗，下一輪再看。
       .catch(() => 'navigating');
 
-    if (step === 'title') await page.keyboard.press('Space');
     if (step === stopWhen) return step;
     if (stopWhen === 'session-end' && step === 'break') {
       throw new Error('session-end 不應再遇到中場休息畫面');
