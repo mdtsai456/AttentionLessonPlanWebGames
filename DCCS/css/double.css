@@ -58,77 +58,6 @@ select {
   justify-content: center;
 }
 
-/* 遊戲資料填寫表單 */
-
-#setup-form {
-  width: min(720px, 92%);
-  margin: 30px auto;
-  padding: 24px;
-
-  background: #20252d;
-  border: 1px solid #394353;
-  border-radius: 16px;
-}
-
-#setup-form[hidden] {
-  display: none;
-}
-
-#setup-form h1 {
-  margin-top: 0;
-  text-align: center;
-}
-
-.student-fields {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 24px;
-}
-
-#setup-form label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-
-  margin-bottom: 14px;
-}
-
-#setup-form input,
-#setup-form select {
-  width: 100%;
-  padding: 10px;
-
-  color: white;
-  background: #11151b;
-
-  border: 1px solid #4b5668;
-  border-radius: 7px;
-
-  font-size: 16px;
-}
-
-.control-hint {
-  text-align: center;
-}
-
-#setup-form button {
-  width: 100%;
-  padding: 12px;
-
-  color: white;
-  background: #4f7cff;
-
-  border: 0;
-  border-radius: 8px;
-
-  font-size: 18px;
-  cursor: pointer;
-}
-
-#setup-form button:hover {
-  background: #6890ff;
-}
-
 /* 雙人遊戲主畫面 */
 
 #double-game {
@@ -281,31 +210,6 @@ select {
   line-height: 1.5;
 }
 
-.shared-hint {
-  color: #dce8ff;
-}
-
-.shared-key {
-  display: inline-block;
-
-  margin: 0 3px;
-  padding: 0.1em 0.5em;
-
-  color: white;
-  background: #283445;
-
-  border: 1px solid #63738a;
-  border-radius: 4px;
-}
-
-#shared-player-info {
-  margin-top: 0.75rem;
-
-  color: #91a4c2;
-
-  font-size: 0.8rem;
-}
-
 /* 共用關卡提示畫面 */
 .shared-overlay.level-mode {
   position: fixed;
@@ -444,12 +348,6 @@ select {
 
 /* 小螢幕調整 */
 
-@media (max-width: 900px) {
-  .student-fields {
-    grid-template-columns: 1fr;
-  }
-}
-
 @media (max-width: 560px) {
   #final-result {
     width: 96vw;
@@ -478,33 +376,4 @@ select {
   .result-actions {
     flex-wrap: wrap;
   }
-}
-
-#setup-shell.is-hidden {
-  display: none;
-}
-
-#setup-shell #setup-form {
-  width: auto;
-  margin: 0;
-  padding: 0;
-  background: transparent;
-  border: none;
-}
-
-#setup-shell #setup-form input {
-  color: var(--text);
-  background: #fff;
-  border: 2px solid #b7e3c0;
-}
-
-#setup-shell #setup-form button.btn {
-  width: 100%;
-  margin-top: 0.35rem;
-}
-
-#setup-shell #setup-form button.btn-enter {
-  background: linear-gradient(var(--btn-gold-top), var(--btn-gold-bottom));
-  color: var(--btn-gold-text);
-  box-shadow: 0 6px 0 var(--btn-gold-edge), 0 10px 14px var(--btn-gold-shadow);
 }
