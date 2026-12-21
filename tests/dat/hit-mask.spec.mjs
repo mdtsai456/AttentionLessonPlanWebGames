@@ -5,7 +5,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test, ASSET_HOST } from './helpers.mjs';
-import { startFakeBackend } from '../support/server.mjs';
 
 // 在頁面中：換上指定圖片並等待解碼完成
 async function showImage(page, selector, src) {
@@ -47,20 +46,19 @@ async function findPoints(page, birdPath) {
 }
 
 test.describe('命中遮罩跟著目前的動物圖', () => {
-  let noCorsServer;
   let birdPng;
-  // 另一個連接埠的假後端：和遊戲頁不同來源。
   test.beforeAll(async () => {
-    noCorsServer = await startFakeBackend();
     birdPng = await readFile(new URL('../../DAT/assets/animals/bird.png', import.meta.url));
   });
-  test.afterAll(async () => { await noCorsServer?.close(); });
 
   const routeOverride = async ({ route, url }) => {
-    if (url.startsWith(`${noCorsServer.origin}/`)) {
-      // 跨來源且沒有 CORS 標頭：圖片可顯示，但 canvas 讀不到透明度。
-      // route.fulfill 會自動補 CORS 標頭，所以改由另一個埠號的本機伺服器實際回應。
-      await route.continue();
+    if (url === `${ASSET_HOST}/uploads/bird-no-cors.png`) {
+      // 素材平台沒給這個頁面 CORS 許可：圖片可顯示，但 canvas 讀不到透明度。
+      // route.fulfill 遇到沒有 access-control-allow-origin（要小寫）的跨來源請求會自動補上許可，
+      // 所以回一個別的來源，CORS 檢查一樣不過。圖片要在素材平台底下：CSP 的 img-src 不准其他來源。
+      await route.fulfill({
+        status: 200, contentType: 'image/png', headers: { 'access-control-allow-origin': 'https://elsewhere.test' }, body: birdPng,
+      });
       return true;
     }
     if (url === `${ASSET_HOST}/uploads/bird-cors.png`) {
@@ -124,8 +122,8 @@ test.describe('命中遮罩跟著目前的動物圖', () => {
         assert.equal(await hitAt(points.birdOnly), true, '跨來源鳥圖：中央圓外的不透明處要算命中');
         assert.equal(await hitAt(center), true);
 
-        // 沒有 CORS 標頭的跨來源圖：仍要顯示（不可退回備援圖），命中只用中央圓
-        const noCorsBird = `${noCorsServer.origin}/DAT/assets/animals/bird.png`;
+        // 沒有 CORS 許可的跨來源圖：仍要顯示（不可退回備援圖），命中只用中央圓
+        const noCorsBird = `${ASSET_HOST}/uploads/bird-no-cors.png`;
         assert.equal(await setImage(session.page, imageSelector, noCorsBird), noCorsBird, '沒有 CORS 的圖片仍顯示原圖');
         assert.equal(await hitAt(points.rabbitOnly), false, '讀不到透明度的上傳圖不可退回兔子遮罩');
         assert.equal(await hitAt(points.birdOnly), false, '讀不到透明度時只用中央圓');

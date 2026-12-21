@@ -6,6 +6,9 @@
   const root = new URL('../', entry.src);
   const expectedRole = entry.dataset.role || 'student';
   const pageMode = entry.dataset.mode || 'select';
+  // 遊戲頁的代號（DAT、DCCS…），api.js 拿成績票、game-lock.js 取遊戲鎖時讀。
+  // 寫在這支的 data-game，不用行內 <script>：CSP 只准執行本站的 .js 檔（backend/csp.py）。
+  if (entry.dataset.game) global.WEBGAME_GAME_ID = entry.dataset.game;
   const nativeTimeout = global.setTimeout.bind(global);
   const nativeClear = global.clearTimeout.bind(global);
   // 原生計時器。這支在 <head> 同步執行，比 game-runtime.js 換掉 setTimeout 早：
@@ -124,17 +127,13 @@
     for (const placeholder of document.querySelectorAll('script[type="application/x-webgame-script"]')) {
       const script = document.createElement('script');
       if (placeholder.dataset.type) script.type = placeholder.dataset.type;
-      if (placeholder.dataset.src) {
-        await new Promise((resolve, reject) => {
-          script.onload = resolve;
-          script.onerror = reject;
-          script.src = placeholder.dataset.src;
-          placeholder.replaceWith(script);
-        });
-      } else {
-        script.textContent = placeholder.textContent;
+      // 一定是 data-src 的檔案：CSP 不執行行內 script（backend/csp.py）。
+      await new Promise((resolve, reject) => {
+        script.onload = resolve;
+        script.onerror = reject;
+        script.src = placeholder.dataset.src;
         placeholder.replaceWith(script);
-      }
+      });
       // 腳本載入中又重新驗證（例如登入剛好到期）或離開頁面時，hide() 當下可能還沒有
       // game-runtime.js 可以暫停；它這時才載完就補上暫停，不然驗證還沒完成遊戲就開局在跑。
       // 恢復照舊交給那次驗證完成時的 resume()（#55）。

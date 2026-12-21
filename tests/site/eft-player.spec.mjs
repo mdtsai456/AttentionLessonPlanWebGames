@@ -2,6 +2,7 @@
 // 測試畫面見 eft-harness.mjs。
 import { test, expect } from '@playwright/test';
 import { openHarness } from './eft-harness.mjs';
+import { ASSET_ORIGIN } from '../support/csp.mjs';
 
 // 時間軸（毫秒，從開始算）：每題記憶 1000、作答上限 10000、回饋 1100。
 // 不作答時第 1～4 題在 0、12100、24200、36300 出題並逾時算錯；第 5 題 48400 出題、49400 進入作答。
@@ -89,9 +90,9 @@ async function answerCorrectly(page) {
 }
 
 test('#154 答對 5 題換上傳的箭頭後，紀錄依序是內建箭頭與上傳的箭頭', async ({ page }) => {
-  await page.route('https://assets.test/**', (route) => route.fulfill({ status: 404, body: '' }));
+  await page.route(`${ASSET_ORIGIN}/**`, (route) => route.fulfill({ status: 404, body: '' }));
   await openHarness(page);
-  await page.evaluate(() => window.player.setArrowAssets(['assets/arrow/箭頭00.png', 'https://assets.test/uploads/A.png']));
+  await page.evaluate((origin) => window.player.setArrowAssets(['assets/arrow/箭頭00.png', `${origin}/uploads/A.png`]), ASSET_ORIGIN);
 
   for (let i = 0; i < 5; i++) await answerCorrectly(page);
   await page.clock.runFor(1_100);

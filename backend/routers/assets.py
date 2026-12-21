@@ -10,7 +10,8 @@
 - 素材編號＝學生的登入帳號（S001、S002…）。帳號全系統唯一；場域內的個案編號
   （S01～S06）每個場域都有一組，拿它去查會讓不同場域的學生拿到同一份素材。
 - 相對路徑用素材服務的網址補成完整網址。完整網址只收 http／https、主機和 ASSET_API_BASE 一樣的（#236），
-  其他丟掉：清單被竄改時，不會讓學生的瀏覽器去別的網站載圖。
+  其他丟掉：清單被竄改時，不會讓學生的瀏覽器去別的網站載圖。ASSET_API_BASE 是 https 時，http 的網址換成 https，
+  才符合 CSP 的 img-src（csp.py）。
   圖片由瀏覽器直接向素材服務載入（素材服務有回 Access-Control-Allow-Origin: *）。
 - 回應沒有帳號欄位（素材服務回的 studentId 不轉給前端），log 也不記帳號（ADR-0004）。
   但網址路徑是素材服務給的：素材服務用學生帳號當資料夾名稱，所以路徑裡有學生自己的帳號
@@ -83,12 +84,16 @@ def _full_url(file: object, base: str) -> str | None:
     if parts.scheme not in ("http", "https") or not parts.netloc:
         return None
     # 比整段 netloc 而不只比主機名稱：帳密（assets.test@別的主機）、別的 port 都算不同主機。
-    # 不比 http／https：素材服務自己的 ASSET_BASE_URL 寫 http 時，瀏覽器會自動升級成 https。
     # "//別的主機/x.png" 補完也會在這裡被擋下。
-    if parts.netloc.lower() != urllib.parse.urlsplit(base).netloc.lower():
+    base_parts = urllib.parse.urlsplit(base)
+    if parts.netloc.lower() != base_parts.netloc.lower():
         # 只記主機，不記路徑：路徑裡有學生帳號（ADR-0004）。
         logger.warning("素材網址的主機 %s 不是 ASSET_API_BASE 的主機，丟掉這張圖", parts.netloc)
         return None
+    # 不比 http／https，但 ASSET_API_BASE 是 https 時把 http 換成 https：素材服務自己的 ASSET_BASE_URL
+    # 可能寫 http。CSP 的 img-src 只放 ASSET_API_BASE 的來源（csp.py），https 的來源不涵蓋 http 網址。
+    if parts.scheme == "http" and base_parts.scheme.lower() == "https":
+        url = "https" + url[len("http"):]
     return url
 
 

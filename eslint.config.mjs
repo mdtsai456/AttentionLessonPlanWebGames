@@ -17,8 +17,9 @@ const pageGlobals = {
   resolveApiBase: 'readonly',
   // shared/login-share.js
   WebGameLogin: 'readonly',
-  // shared/require-student.js
+  // shared/require-student.js（WEBGAME_GAME_ID 是遊戲頁在它的 data-game 寫的代號）
   WebGameAuth: 'readonly',
+  WEBGAME_GAME_ID: 'readonly',
   // shared/game-runtime.js
   WebGameRuntime: 'readonly',
   // shared/games.js
@@ -60,8 +61,6 @@ const pageGlobals = {
   WebGameOverviewStats: 'readonly',
   WebGameOverview: 'readonly',
   WebGameRejected: 'readonly',
-  // 各遊戲頁 HTML 裡的 <script>window.WEBGAME_GAME_ID = "…"</script>
-  WEBGAME_GAME_ID: 'readonly',
 };
 
 // TGame/common.js 的頂層名稱：勇闖迷宮的兩個頁面（single.js、double.js）直接用（#189）。

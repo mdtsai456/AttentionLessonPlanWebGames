@@ -20,6 +20,8 @@ export default defineConfig({
   retries: 0,
   forbidOnly: Boolean(process.env.CI),
   reporter: 'list',
+  // 假後端在每個回應帶正式站的 CSP（backend/csp.json）；整輪結束時收到任何違規回報就失敗（#236）。
+  globalTeardown: './tests/support/csp-teardown.mjs',
   use: {
     baseURL: `http://127.0.0.1:${PORT}/`,
     viewport: { width: 1280, height: 800 },

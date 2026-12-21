@@ -1,6 +1,7 @@
 // #125 第 3 項：動物追擊令、漂浮泡泡、指令出擊、勇闖迷宮送不出去的成績留在 localStorage，
 // 下次載入頁面時替同一位登入學生補送（shared/score-outbox.js）。
 /* global saveBoth -- TGame/double.js 的頂層函式，在 page.evaluate 裡讀 */
+/* global playId -- DAT／TGame／IM 頁面的頂層變數，在 page.waitForFunction 裡讀 */
 import { test, expect } from '@playwright/test';
 import { DOUBLE, STUDENT, loginAs, recordWrites, saveFailedDialog as failedDialog } from '../support/helpers.mjs';
 import { fakeTicket } from '../support/ticket.mjs';
@@ -119,14 +120,15 @@ test('漂浮泡泡：存檔失敗後離開，成績留著；之後載入頁面�
 });
 
 // 各遊戲的存檔函式都要經過 WebGameOutbox：直接呼叫存檔函式，後端回 500 就要留底。
-// started：這一局開始後才有 submissionId，等開局再存。
+// ready：存檔函式已經掛上；started：這一局開始後才有 submissionId，等開局再存。
 // DAT／TGame／IM 的 submissionId 是頂層的 playId，開局才產生；沒等的話偶爾會在開局前就存，送出空的 submissionId。
-const PLAY_ID_SET = "typeof playId !== 'undefined' && playId !== ''";
+// 兩者都寫成函式：給 waitForFunction 字串時，每次重試都要 eval，頁面的 CSP 會擋下（tests/README.md）。
+const PLAY_ID_SET = () => typeof playId !== 'undefined' && playId !== '';
 const GAMES = [
-  { name: 'DAT_single', page: 'DAT/single.html', save: 'window.saveGameDataToBackend', started: PLAY_ID_SET, session: STUDENT, count: 1 },
-  { name: 'EFT_single', page: 'EFT/single.html', save: 'window.EFTSingle?.saveGameDataToBackend', started: "document.querySelectorAll('#bubble-field .bubble').length === 3", session: STUDENT, count: 1 },
-  { name: 'TGame_single', page: 'TGame/single.html', save: 'window.submitResult', started: PLAY_ID_SET, session: STUDENT, count: 1 },
-  { name: 'IM_single', page: 'IM/single.html', save: 'window.submitResult', started: PLAY_ID_SET, session: STUDENT, count: 1 },
+  { name: 'DAT_single', page: 'DAT/single.html', save: 'window.saveGameDataToBackend', ready: () => typeof window.saveGameDataToBackend === 'function', started: PLAY_ID_SET, session: STUDENT, count: 1 },
+  { name: 'EFT_single', page: 'EFT/single.html', save: 'window.EFTSingle?.saveGameDataToBackend', ready: () => typeof window.EFTSingle?.saveGameDataToBackend === 'function', started: () => document.querySelectorAll('#bubble-field .bubble').length === 3, session: STUDENT, count: 1 },
+  { name: 'TGame_single', page: 'TGame/single.html', save: 'window.submitResult', ready: () => typeof window.submitResult === 'function', started: PLAY_ID_SET, session: STUDENT, count: 1 },
+  { name: 'IM_single', page: 'IM/single.html', save: 'window.submitResult', ready: () => typeof window.submitResult === 'function', started: PLAY_ID_SET, session: STUDENT, count: 1 },
 ];
 const RESULT = { score: 3, wrong: 1, accuracy: 75, duration: 1000, stage: 3, levelAccuracy: '', avgReactionMs: 500, questionCount: 4, aimRatio: 0.5, focusMs: 500 };
 
@@ -137,7 +139,7 @@ for (const game of GAMES) {
     await loginAs(page, game.session);
     await page.evaluate(() => localStorage.clear());
     await page.goto(game.page);
-    await page.waitForFunction(`typeof ${game.save} === "function"`);
+    await page.waitForFunction(game.ready);
     if (game.started) await page.waitForFunction(game.started);
     await page.evaluate(`${game.save}(${JSON.stringify(RESULT)})`);
     await expect.poll(async () => (await pending(page)).length).toBe(game.count);

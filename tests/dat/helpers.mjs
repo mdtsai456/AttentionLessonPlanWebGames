@@ -11,9 +11,11 @@ import path from 'node:path';
 import { test as base } from '@playwright/test';
 import { SITE_ROOT } from '../support/site.mjs';
 import { STUDENT, DOUBLE, storeSession, mockReport, checkTicket } from '../support/helpers.mjs';
+import { ASSET_ORIGIN } from '../support/csp.mjs';
 
 // 素材服務。後端 /api/assets/me 把素材服務回的相對路徑補成這個網址底下的完整網址。
-export const ASSET_HOST = 'https://assets.test';
+// 和假後端 CSP 的 img-src 是同一個來源：其他來源的圖會被擋下、讓整輪測試失敗。
+export const ASSET_HOST = ASSET_ORIGIN;
 
 // recordResult 設定的單題判定訊息。
 export const RESULT_RE = /^(瞄準且答對|正確等待且保持瞄準|漏答|誤按|判斷正確，但準心未對到動物)/;

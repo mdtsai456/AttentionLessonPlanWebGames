@@ -1,14 +1,16 @@
 // 所有瀏覽器測試共用的假後端：提供專案根目錄的靜態檔，以及登入、成績票、成績、素材、報表等假的 /api。
 // playwright.config.mjs 用 `node tests/support/server.mjs` 啟動一份（連接埠 E2E_PORT）；
-// 要第二個來源（例如沒有 CORS 標頭的跨來源圖片）的測試用 startFakeBackend() 另開一份。
+// 要第二份假後端的測試（例如故意製造 CSP 違規、不能算進整輪檢查的 site/csp.spec.mjs）用 startFakeBackend() 另開一份。
 // 測試要改某個請求的回應（失敗、卡住、特定報表）時用 page.route 蓋過，其餘照這裡回應。
 // 不攔截請求：bfcache 的測試需要真的 HTTP 回應（攔截請求會讓 Chrome 停用 bfcache）。
+// 每個回應都帶正式站的 Content-Security-Policy（csp.mjs），違規回報收在這裡，見 csp-teardown.mjs。
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { SITE_ROOT } from './site.mjs';
 import { fakeTicket, ticketMatches } from './ticket.mjs';
+import { contentSecurityPolicy, describeViolation, CSP_REPORT_PATH } from './csp.mjs';
 
 // token 的第一段（`.` 之前）決定是哪個身分；測試在後面接上亂數，同一個身分的不同登入才分得開（登出只撤銷那一個）。
 export const FIXTURES = {
@@ -45,9 +47,14 @@ function expiry(seconds = SESSION_SECONDS) {
 
 /**
  * 開一份假後端。port 0 表示隨機連接埠。
- * @returns {Promise<{ origin: string, close: () => Promise<void> }>}
+ * cspReports() 是到目前為止收到的 CSP 違規回報（瀏覽器送的 csp-report 內容）；logCsp 為 false 時收到不印出來
+ * （故意製造違規的測試用）。
+ * @returns {Promise<{ origin: string, close: () => Promise<void>, cspReports: () => object[] }>}
  */
-export async function startFakeBackend({ port = 0, root = SITE_ROOT } = {}) {
+export async function startFakeBackend({ port = 0, root = SITE_ROOT, logCsp = true } = {}) {
+  // 正式站的規則，加上把違規回報送回這裡的 report-uri（只有測試加）。
+  const policy = `${contentSecurityPolicy()}; report-uri ${CSP_REPORT_PATH}`;
+  const cspReports = [];
   const revoked = new Set();
   // 測試用 /__test/hold 擋住的 token → 等 /__test/release 才回應的 /api/auth/me。
   const held = new Map();
@@ -108,6 +115,16 @@ export async function startFakeBackend({ port = 0, root = SITE_ROOT } = {}) {
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
     const token = (req.headers.authorization || '').replace(/^Bearer /, '');
+    res.setHeader('Content-Security-Policy', policy);
+    // 瀏覽器的 CSP 違規回報：記下來，當場印到 stderr（Playwright 的輸出看得到）。
+    if (url.pathname === CSP_REPORT_PATH && req.method === 'POST') {
+      const report = (await readJson(req))?.['csp-report'] || {};
+      cspReports.push(report);
+      if (logCsp) console.error(`CSP 違規：${describeViolation(report)}`);
+      res.writeHead(204);
+      return res.end();
+    }
+    if (url.pathname === '/__test/csp-reports') return json(res, 200, cspReports);
     if (url.pathname === '/__test/revoke') {
       revoked.add(url.searchParams.get('token'));
       return json(res, 200, {});
@@ -152,6 +169,7 @@ export async function startFakeBackend({ port = 0, root = SITE_ROOT } = {}) {
   });
   return {
     origin: `http://127.0.0.1:${server.address().port}`,
+    cspReports: () => [...cspReports],
     close: () => new Promise((resolve) => {
       server.closeAllConnections();
       server.close(() => resolve());

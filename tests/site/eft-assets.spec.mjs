@@ -4,9 +4,9 @@ import fs from 'node:fs';
 import { test, expect } from '@playwright/test';
 import { DOUBLE, STUDENT, loginAs, recordWrites } from '../support/helpers.mjs';
 import { SITE_ROOT } from '../support/site.mjs';
+import { ASSET_ORIGIN as ASSET_HOST } from '../support/csp.mjs';
 
-// 素材服務。後端回的是這個網址底下的完整網址，圖片由瀏覽器直接載入。
-const ASSET_HOST = 'https://assets.test';
+// ASSET_HOST 是素材服務：後端回的是這個網址底下的完整網址，圖片由瀏覽器直接載入（CSP 的 img-src 准這個來源）。
 const ARROW_PNG = fs.readFileSync(`${SITE_ROOT}/EFT/assets/arrow/箭頭01.png`);
 
 // 不呼叫 fulfill / continue，請求就一直懸著。

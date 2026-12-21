@@ -620,7 +620,9 @@ gpg -d AttentionLessonPlan-YYYYMMDD-HHMM.sql.gz.gpg | gunzip \
 - 清單裡的完整網址只收 `ASSET_API_BASE` 的主機（主機和 port 都要一樣，不管 `http`／`https`），
   其他主機的丟掉，日誌記一行「素材網址的主機 … 不是 ASSET_API_BASE 的主機」。所以素材平台的 `ASSET_BASE_URL`
   要留空（回相對路徑）或和 `ASSET_API_BASE` 同一個主機。素材平台把上傳當時的完整網址存在 `game.json`，
-  換網域時舊圖的網址不會跟著變，要一起換。
+  換網域時舊圖的網址不會跟著變，要一起換。`ASSET_API_BASE` 是 `https` 時，`http` 的網址換成 `https` 再給瀏覽器。
+- 圖片由學生的瀏覽器直接向素材平台載入。頁面的 Content-Security-Policy 只准 `ASSET_API_BASE` 這個來源的圖
+  （`csp.py`），後端啟動時讀一次：改了 `ASSET_API_BASE` 要重新部署，不然新主機的圖會被瀏覽器擋下、改用內建圖片。
 
 ## 模組
 
