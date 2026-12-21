@@ -51,11 +51,3 @@ html, body {
   background: linear-gradient(var(--btn-sky-pressed-top), var(--btn-sky-pressed-bottom));
   box-shadow: none;
 }
-
-#setup-shell {
-  z-index: 20;
-}
-
-#setup-shell.is-hidden {
-  display: none;
-}
