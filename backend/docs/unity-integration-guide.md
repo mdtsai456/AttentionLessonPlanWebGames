@@ -1,7 +1,9 @@
-# Unity 串接指南：把遊戲結果送到中介平台（含雙人版）
+# Unity 串接指南：把遊戲結果送到中介平台
 
-給負責 **DAT / DCCS / EFT** 遊戲的六位開發者。單人版與雙人版的成績都是透過同一支
-API（`POST /api/sessions`）送回中介平台。
+給 Unity 遊戲的開發者。**Unity 只有單人版，沒有雙人版。** 成績透過 `POST /api/sessions` 送回中介平台。
+
+雙人版（`mode: "double"`、`X-Partner-Authorization`、兩位共用 `submissionId`、同場域規則、`pair-login`）
+只有本專案的網頁版在用。這些規則仍寫在這份（見 §3），因為這份是寫入契約的依據；Unity 不用實作。
 
 - 這份是**成績寫入契約的依據**：開局拿票（`POST /api/sessions/ticket`）、送成績（`POST /api/sessions`）、
   回報被退回的成績（`POST /api/sessions/rejections`）的欄位、狀態碼與規則以這份為準，本專案的網頁版遊戲也照這份送。
@@ -17,16 +19,16 @@ API（`POST /api/sessions`）送回中介平台。
 
 | 你負責的 | 要不要改 Unity 送資料的程式？ |
 |---|---|
-| **單人版**（DAT / DCCS / EFT 任一款） | **要改**：headers 帶本人學生 token；`data` 加 `submissionId`（§3.5）；最外層加成績開局票 `ticket`（§3.6） |
-| **雙人版**（DAT / DCCS / EFT 任一款） | **要改**：同單人版，headers 另帶搭檔學生 token；`data` 帶 `mode: "double"`，兩位共用同一個 `submissionId`，**不再送 `pairId`**（見 §3） |
+| **單人版**（Unity 只有這個） | **要改**：headers 帶本人學生 token；`data` 加 `submissionId`（§3.5）；最外層加成績開局票 `ticket`（§3.6） |
+| 素材清單 | **要改**：改向 WebGames 拿（§0.2），不要直接叫素材平台 |
 
-IM 僅有單人版；TGame 有雙人版（見 §5）。所有遊戲寫入均適用此授權契約。
+雙人版只有網頁版（見 §3、§5），Unity 不用做。所有遊戲寫入均適用此授權契約。
 
 ### 0.1 學生 token 從哪裡來
 
 - 單人：`POST /api/auth/student/login`，本文 `{"account": "S001", "password": "..."}`，
   成功回 `{token, studentKey, grade, caseId, school, expiresAt, expiresIn}`。
-- 雙人：`POST /api/auth/student/pair-login`，本文 `{"students": [{account, password}, {account, password}]}`，
+- 雙人（只有網頁版用，Unity 不用）：`POST /api/auth/student/pair-login`，本文 `{"students": [{account, password}, {account, password}]}`，
   兩位都通過才登入，成功回 `{"students": [兩份同上的回應]}`。不要呼叫單人登入兩次。
   兩位要是同一個場域的學生，否則回 `400` `{"detail":"兩位學生要是同一個場域"}`。
 - 帳號（`S001` 這種）是後端指派的登入帳號，不是 `grade_caseId`。成績 `data` 裡的 `grade`／`caseId`／`school`
@@ -36,6 +38,18 @@ IM 僅有單人版；TGame 有雙人版（見 §5）。所有遊戲寫入均適�
 - `GET /api/auth/me` 查 token 的身分、`expiresAt` 與剩餘秒數 `expiresIn`（回應 `Cache-Control: no-store`）。
 - 登入失效時還沒送出的成績留著，重新登入**同一位學生**後用新 token 送。票綁學生，不綁 token，照樣能用。
 - 欄位與錯誤碼（`401`／`429`／`503`）詳見 `frontend-integration-guide.md` §2.0。
+
+### 0.2 素材清單：改向 WebGames 拿
+
+老師上傳的素材圖清單，Unity 要改叫 WebGames 的 `GET /api/assets/me`（帶學生 token），不要再直接叫素材平台的 `GET /api/students/{帳號}/assets`：那支不用登入、可列舉別人的帳號，素材平台之後會要求金鑰而不再讓 Unity 叫（[#248](https://github.com/mdtsai456/AttentionLessonPlanWebGames/issues/248)）。
+
+回應格式與欄位以 [`frontend-integration-guide.md`](frontend-integration-guide.md) §2.12 為準。Unity 要注意：
+
+- 網址不帶帳號，身分只看 `Authorization`。
+- `files` 裡是完整網址，不用自己接主機。
+- 清單是空的，或 `available: false`，就用內建圖片。
+- 圖片本身（`/uploads/...`）照舊直接向素材平台下載。
+- 測試站沒設素材服務，那裡永遠回空清單；素材只能在正式站測。
 
 ---
 
@@ -47,9 +61,9 @@ Content-Type: application/json
 ```
 
 - 成功回 `201`，body：`{ "sessionId": "<uuid>", "message": "已接收" }`
-- 一位學生玩完一場 → 送一個 POST。**雙人版是兩位學生 → 兩個各自獨立的 POST**（見 §3）。
+- 一位學生玩完一場 → 送一個 POST。（網頁版的雙人版是兩位學生 → 兩個各自獨立的 POST，見 §3。）
 - 單人必須帶 `Authorization: Bearer <本人學生 token>`。
-- 雙人每筆另帶 `X-Partner-Authorization: Bearer <搭檔學生 token>`。兩個 token 都必須有效、未過期、未撤銷，且皆屬於學生。
+- 雙人（網頁版）每筆另帶 `X-Partner-Authorization: Bearer <搭檔學生 token>`。兩個 token 都必須有效、未過期、未撤銷，且皆屬於學生。
   單人模式不看這個標頭。
 - `data.grade`／`caseId`／`school` 必須與 **Authorization 本人**完全一致。不得使用預設學生身分。
 - 缺 token、假 token、過期或已撤銷回 `401`；老師 token 或成績身分不符回 `403`，均不寫入。
@@ -125,7 +139,9 @@ Content-Type: application/json
 
 ---
 
-## 3. 雙人版要多做的事
+## 3. 雙人版要多做的事（只有網頁版，Unity 不用）
+
+Unity 沒有雙人版，可以跳過 §3.1～§3.4；§3.5 起單人也要看。這裡的規則是網頁版雙人模式照著送的契約。
 
 廠商定調：**雙人版 = 一台裝置、兩個小孩一起玩**。每位學生各記一筆自己的成績、
 各送一個 POST。兩筆帶同一個 `submissionId`，後端據此把兩筆配成同一局（`pair_id`，#196）。
@@ -357,7 +373,7 @@ Authorization: Bearer <這筆成績那位學生的 token>
 
 ## 5. 各遊戲的模式與分工
 
-| 遊戲 | 單人版 | 雙人版 |
+| 遊戲 | 單人版 | 雙人版（只有網頁版） |
 |---|---|---|
 | **DAT** | 照 §2 | 照 §2，`data` 另加 `mode:"double"`，兩位共用 `submissionId`（§3） |
 | **DCCS** | 照 §2 | 照 §2，`data` 另加 `mode:"double"`，兩位共用 `submissionId`（§3） |
@@ -365,8 +381,7 @@ Authorization: Bearer <這筆成績那位學生的 token>
 | **TGame** | 照 §2 | 照 §2，`data` 另加 `mode:"double"`，兩位共用 `submissionId`（§3） |
 | **IM** | 照 §2 | 沒有雙人版；送 `mode:"double"` 回 `400` |
 
-DAT / DCCS / EFT 的單人版、雙人版各一位負責人，共六位。TGame、IM 不在這六位的分工裡；
-本專案的網頁版在 `TGame/`、`IM/`。
+雙人版欄只有本專案的網頁版在用；Unity 只送單人版。
 
 **所有負責人都要確認**（見 §6）：你的 build 送的 `data.school` 字串，用 §6 表格裡的
 代碼（`KMU` / `NTHU-01` … `NTHU-07`），逐字對照。
@@ -401,28 +416,13 @@ DAT / DCCS / EFT 的單人版、雙人版各一位負責人，共六位。TGame�
 
 ## 7. 交接 checklist
 
-給雙人版負責人：
-
-- [ ] 用 `POST /api/auth/student/pair-login` 讓兩位一起登入（§0.1）；開始遊戲前驗證兩人的 `GET /api/auth/me`
-- [ ] 每筆 headers 帶本人 Authorization 與搭檔 X-Partner-Authorization
-- [ ] 任一學生登入失效時停止輸入、計時與送出，重新登入後才可重試
-
-- [ ] 開局時 `Guid.NewGuid()` 產一個 `submissionId`（§3.2、§3.5），這局兩位學生共用，重送沿用
-- [ ] 開局時兩位各用自己的 token 拿這個 `submissionId` 的成績開局票（§3.6），各放進自己那筆成績的 `ticket`
-- [ ] 每位學生結束時各送一個 `POST /api/sessions`，`data` 裡帶：
-  - [ ] `mode: "double"`
-  - [ ] `submissionId`: 這局兩位共用的那個 UUID
-  - [ ] 不帶 `pairId`（後端推導）
-- [ ] 5 個核心 stat 的 `apiname` 前綴 = lessonId 的遊戲代號（`DAT_correct` 等）
-- [ ] `data.school` 用 §6 表格的代碼（`KMU` / `NTHU-01`…），逐字對照連字號
-- [ ] 先送一筆 `201` 測通
-
-給單人版負責人：
+給 Unity 負責人（只有單人版）：
 
 - [ ] 用 `POST /api/auth/student/login` 登入（§0.1），headers 帶 `Authorization: Bearer <本人學生 token>`
 - [ ] 開局時產 `submissionId`（§3.5），放進 `data.submissionId`，重送沿用
 - [ ] 開局時拿成績開局票（§3.6），放進 payload 最外層的 `ticket`
 - [ ] `data.school` 用 §6 表格的代碼
+- [ ] 素材清單改叫 `GET /api/assets/me`（§0.2）
 - [ ] （選）回報被退回的成績（§3.7）
 - [ ] （選）如果研究需要保留遊戲專屬細項欄位，跟後端負責人提出
 
@@ -439,7 +439,7 @@ curl -X POST "$BASE/api/sessions/ticket" -H "Content-Type: application/json" \
   -d '{"gameId": "DAT", "submissionId": "0b9a4c1e-5d2f-4a63-8e17-3c6f9d2a7b10"}'
 # → {"ticket":"v1...."}
 
-# 雙人版 DAT
+# 雙人版 DAT（網頁版才有；Unity 只送單人版）
 curl -X POST "$BASE/api/sessions" -H "Content-Type: application/json" \
   -H "Authorization: Bearer $STUDENT_TOKEN" \
   -H "X-Partner-Authorization: Bearer $PARTNER_TOKEN" -d '{
@@ -467,4 +467,4 @@ curl -X POST "$BASE/api/sessions" -H "Content-Type: application/json" \
 Unity 原始碼不在本專案，由 Unity 維護者完成 headers、登入驗證、失效處理與待送資料保留。
 後端與網頁版已上線：Railway 的 `webgames` 服務在 `main` 合併後自動部署，這份寫的規則合併後就在正式站生效。
 還沒升級的 Unity build（沒帶學生 token、`submissionId` 或成績開局票）送來的成績會被拒（`401`／`422`／`400`），不寫入。
-Unity 升級後、對正式站送成績前，要驗收：正常單人、雙人兩筆各自身分、搭檔撤銷、401／403 不寫入、沒帶票回 400。
+Unity 升級後、對正式站送成績前，要驗收：正常單人、401／403 不寫入、沒帶票回 400。
