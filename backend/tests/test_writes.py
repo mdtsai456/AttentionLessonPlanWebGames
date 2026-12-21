@@ -426,3 +426,71 @@ def test_upgrade_updates_receipt_and_fills_missing_ticket_time(recording_connect
     assert "a.ticket_issued_at = COALESCE(a.ticket_issued_at, %s)" in sql
     assert sql.count("%s") == len(params)
     assert params[-8:-5] == [RECEIPT["received_at"], -1800, RECEIPT["ticket_issued_at"]]
+
+
+# 登入接手遇到 1020 整筆重跑一次（#239）。真的資料庫重現見 test_concurrent_writes_db.py。
+
+
+class TakeoverConnection:
+    """每開一條連線記一次；errors 裡還有的就在接手時丟出，模擬那一輪拿到的錯誤。"""
+
+    def __init__(self, errors: list[Exception]) -> None:
+        self.errors = errors
+        self.opened = 0
+        self.commits = 0
+
+    @contextmanager
+    def connect(self, **_):
+        self.opened += 1
+        yield self
+
+    @contextmanager
+    def cursor(self):
+        yield self
+
+    def execute(self, sql: str, params: list[Any]) -> None:
+        if sql.startswith("DELETE FROM login_session") and self.errors:
+            raise self.errors.pop(0)
+
+    def fetchall(self) -> list[dict]:
+        return [{"token": "old-digest"}]
+
+    def commit(self) -> None:
+        self.commits += 1
+
+
+def take_over_with(monkeypatch, errors: list[Exception]) -> TakeoverConnection:
+    connection = TakeoverConnection(errors)
+    monkeypatch.setattr(writes, "get_connection", connection.connect)
+    return connection
+
+
+def log_in_as_student() -> None:
+    writes.replace_login_session("new-token", "student", END, grade="G1", case_id="S03", school=SCHOOL)
+
+
+def test_takeover_reruns_once_on_record_changed(monkeypatch):
+    connection = take_over_with(monkeypatch, [pymysql.err.OperationalError(1020, "Record has changed")])
+
+    log_in_as_student()
+
+    assert (connection.opened, connection.commits) == (2, 1)
+
+
+def test_takeover_gives_up_after_a_second_record_changed(monkeypatch):
+    connection = take_over_with(monkeypatch, [pymysql.err.OperationalError(1020, "Record has changed")] * 2)
+
+    with pytest.raises(pymysql.err.OperationalError) as raised:
+        log_in_as_student()
+
+    assert raised.value.args[0] == 1020
+    assert (connection.opened, connection.commits) == (2, 0)
+
+
+def test_takeover_does_not_rerun_other_errors(monkeypatch):
+    connection = take_over_with(monkeypatch, [pymysql.err.OperationalError(1213, "Deadlock found")])
+
+    with pytest.raises(pymysql.err.OperationalError):
+        log_in_as_student()
+
+    assert (connection.opened, connection.commits) == (1, 0)

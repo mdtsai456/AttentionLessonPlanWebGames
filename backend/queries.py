@@ -298,16 +298,23 @@ def fetch_login_session(token: str) -> dict[str, Any] | None:
 # 被退回的成績（#139，routers/rejected_scores.py）。
 
 
-def count_open_rejected_scores(grade: str, case_id: str, school: str) -> int:
-    """這位學生還沒處理的被退回回報筆數。"""
+def fetch_rejection_report_state(
+    grade: str, case_id: str, school: str, game_type: str, submission_id: str | None
+) -> tuple[int, bool]:
+    """這位學生還沒處理的被退回回報筆數，以及這次的回報是不是已有的那一列（同一款遊戲、同一個 submissionId）。
+
+    已有的那一列再回報只是更新，不會多一列（uq_rejected_play）。沒有 submissionId 的回報每次都是新的一列。
+    """
     with get_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
-                "SELECT COUNT(*) AS n FROM rejected_score "
-                "WHERE grade = %s AND case_id = %s AND school = %s AND resolved_at IS NULL",
-                [grade, case_id, school],
+                "SELECT COALESCE(SUM(resolved_at IS NULL), 0) AS open_count, "
+                "       COALESCE(SUM(game_type = %s AND submission_id = %s), 0) AS same_play "
+                "FROM rejected_score WHERE grade = %s AND case_id = %s AND school = %s",
+                [game_type, submission_id, grade, case_id, school],
             )
-            return int(cursor.fetchone()["n"])
+            row = cursor.fetchone()
+    return int(row["open_count"]), bool(row["same_play"])
 
 
 def fetch_open_rejected_scores(school: str, limit: int) -> tuple[list[dict[str, Any]], int]:

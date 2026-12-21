@@ -46,8 +46,9 @@ from deps import Identity, require_student, require_teacher
 
 router = APIRouter(tags=["rejected-scores"])
 
-# 一位學生最多留這麼多筆沒處理的回報，超過的不存（回 recorded=false）。正常一位學生只會有幾筆；
-# 這個上限擋的是用自己的 token 換 submissionId 灌資料。
+# 一位學生最多留這麼多筆沒處理的回報，超過的新回報不存（回 recorded=false）。正常一位學生只會有幾筆；
+# 這個上限擋的是用自己的 token 換 submissionId 灌資料，所以只擋新的一列：已有的那一局再回報只是更新，
+# 照常寫入（例如處理過的第 3 關，第 6 關又被退回要重新列出，#239）。
 MAX_OPEN_PER_STUDENT = 50
 # 老師平台一次列出的上限，總數另外回。
 MAX_LISTED = 200
@@ -121,8 +122,12 @@ def report_rejected_score(
     """學生那台電腦回報一筆被後端退回的成績。只記這位登入學生自己的。"""
     grade, case_id, school = identity.grade, identity.case_id, identity.school
     submission_id = _submission_id(payload.submissionId)
+    game_type = _game_type(payload.lessonId)
     try:
-        if queries.count_open_rejected_scores(grade, case_id, school) >= MAX_OPEN_PER_STUDENT:
+        open_count, same_play = queries.fetch_rejection_report_state(
+            grade, case_id, school, game_type, submission_id
+        )
+        if open_count >= MAX_OPEN_PER_STUDENT and not same_play:
             rejection_log.warning(
                 "被退回的成績回報已達上限，這筆不存：school=%s grade=%s caseId=%s", school, grade, case_id
             )
@@ -131,7 +136,7 @@ def report_rejected_score(
             grade=grade,
             case_id=case_id,
             school=school,
-            game_type=_game_type(payload.lessonId),
+            game_type=game_type,
             mode="double" if payload.mode == "double" else "single",
             submission_id=submission_id,
             current_day=_int_in(payload.currentDay, INT_MIN, INT_MAX),

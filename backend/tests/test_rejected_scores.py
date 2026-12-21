@@ -49,7 +49,7 @@ def api(monkeypatch):
         return {**row, "expires_at": datetime.now(timezone.utc) + timedelta(hours=1)} if row else None
 
     monkeypatch.setattr(queries, "fetch_login_session", fetch_login_session)
-    monkeypatch.setattr(queries, "count_open_rejected_scores", lambda *args: 0)
+    monkeypatch.setattr(queries, "fetch_rejection_report_state", lambda *args: (0, False))
     with TestClient(main.app) as client:
         yield client
 
@@ -158,13 +158,32 @@ def test_numeric_strings_are_accepted(api, recorded):
 
 
 def test_report_over_the_open_limit_is_not_stored(api, recorded, monkeypatch):
-    monkeypatch.setattr(queries, "count_open_rejected_scores", lambda *args: rejected_scores.MAX_OPEN_PER_STUDENT)
+    seen = []
+
+    def state(*args):
+        seen.append(args)
+        return rejected_scores.MAX_OPEN_PER_STUDENT, False
+
+    monkeypatch.setattr(queries, "fetch_rejection_report_state", state)
 
     response = api.post("/api/sessions/rejections", json=report_body(), headers=auth("student"))
 
     assert response.status_code == 201
     assert response.json() == {"recorded": False}
     assert recorded == []
+    assert seen == [("G1", "S03", "測試場域", "EFT", SUBMISSION_ID.lower())]
+
+
+def test_report_over_the_open_limit_still_updates_its_existing_row(api, recorded, monkeypatch):
+    """上限只擋新的一列：已有的那一局再回報（例如處理過的第 3 關，第 6 關又被退回）照常更新。"""
+    monkeypatch.setattr(
+        queries, "fetch_rejection_report_state", lambda *args: (rejected_scores.MAX_OPEN_PER_STUDENT, True),
+    )
+
+    response = api.post("/api/sessions/rejections", json=report_body(), headers=auth("student"))
+
+    assert response.json() == {"recorded": True}
+    assert len(recorded) == 1
 
 
 def test_only_students_can_report(api, recorded):
@@ -306,6 +325,50 @@ def test_resolved_report_reopens_when_a_later_stage_is_rejected(client, db, logi
     assert row == {"resolved_at": None, "resolved_by": None}
 
 
+def test_reopened_report_moves_to_the_top_of_the_list(client, db, login_as_student, login_as_teacher, monkeypatch):
+    """重新列出時回報時間換成這一次的：清單依回報時間新到舊、只列前 MAX_LISTED 筆，留著舊時間可能排不進去。"""
+    monkeypatch.setattr(rejected_scores, "MAX_LISTED", 1)
+    _, student = login_as_student(school="A")
+    _, teacher = login_as_teacher(school="A")
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+
+    client.post("/api/sessions/rejections", json=report_body(stage=3), headers=student)
+    reopened_id = client.get("/api/me/rejected-scores", headers=teacher).json()["rejected"][0]["id"]
+    client.post(f"/api/me/rejected-scores/{reopened_id}/resolve", headers=teacher)
+    other = report_body(submissionId="7a6b5c4d-3e2f-4a1b-9c8d-7e6f5a4b3c2d")
+    client.post("/api/sessions/rejections", json=other, headers=student)
+    # 第 3 關兩小時前回報，另一局一小時前。
+    db.execute("UPDATE rejected_score SET reported_at = %s WHERE id = %s", [now - timedelta(hours=2), reopened_id])
+    db.execute("UPDATE rejected_score SET reported_at = %s WHERE id <> %s", [now - timedelta(hours=1), reopened_id])
+
+    client.post("/api/sessions/rejections", json=report_body(stage=6), headers=student)
+
+    listed = client.get("/api/me/rejected-scores", headers=teacher).json()
+    assert listed["total"] == 2
+    assert [item["id"] for item in listed["rejected"]] == [reopened_id]
+    reported_at = db.query("SELECT reported_at FROM rejected_score WHERE id = %s", [reopened_id])[0]["reported_at"]
+    assert reported_at >= now.replace(microsecond=0)
+
+
+def test_reported_at_changes_only_when_the_report_reopens(client, db, login_as_student, login_as_teacher):
+    """還沒處理的那一列收到較高的關卡、處理過的那一列又收到同一關：都不是重新列出，不動回報時間。"""
+    _, student = login_as_student(school="A")
+    _, teacher = login_as_teacher(school="A")
+    first_reported = datetime(2026, 12, 1, 8, 0, 0)
+
+    client.post("/api/sessions/rejections", json=report_body(stage=3), headers=student)
+    db.execute("UPDATE rejected_score SET reported_at = %s", [first_reported])
+    client.post("/api/sessions/rejections", json=report_body(stage=6), headers=student)
+    assert db.query("SELECT stage, reported_at FROM rejected_score") == [
+        {"stage": 6, "reported_at": first_reported}
+    ]
+
+    rejection_id = client.get("/api/me/rejected-scores", headers=teacher).json()["rejected"][0]["id"]
+    client.post(f"/api/me/rejected-scores/{rejection_id}/resolve", headers=teacher)
+    client.post("/api/sessions/rejections", json=report_body(stage=6), headers=student)
+    assert db.query("SELECT reported_at FROM rejected_score") == [{"reported_at": first_reported}]
+
+
 def test_resolved_report_without_a_stage_reopens_when_a_stage_is_rejected(client, db, login_as_student, login_as_teacher):
     _, student = login_as_student(school="A")
     _, teacher = login_as_teacher(school="A")
@@ -345,6 +408,34 @@ def test_open_limit_counts_only_unresolved_rows(client, db, login_as_student, mo
 
     db.execute("UPDATE rejected_score SET resolved_at = %s", [datetime(2026, 12, 19)])
     assert client.post("/api/sessions/rejections", json=second, headers=student).json() == {"recorded": True}
+
+
+def test_open_limit_blocks_only_new_rows(client, db, login_as_student, login_as_teacher, monkeypatch):
+    """已達上限時，已有的那一局再回報照常更新，處理過的也照常重新列出；只有新的一局不存。"""
+    monkeypatch.setattr(rejected_scores, "MAX_OPEN_PER_STUDENT", 1)
+    _, student = login_as_student(school="A")
+    _, teacher = login_as_teacher(school="A")
+    second = report_body(submissionId="7a6b5c4d-3e2f-4a1b-9c8d-7e6f5a4b3c2d")
+    third = report_body(submissionId="0f1e2d3c-4b5a-4968-8776-a5b4c3d2e1f0")
+
+    assert client.post("/api/sessions/rejections", json=report_body(stage=3), headers=student).json() == {"recorded": True}
+    first_id = client.get("/api/me/rejected-scores", headers=teacher).json()["rejected"][0]["id"]
+    client.post(f"/api/me/rejected-scores/{first_id}/resolve", headers=teacher)
+    assert client.post("/api/sessions/rejections", json=second, headers=student).json() == {"recorded": True}
+
+    # 已達上限（還沒處理的 1 筆）：同一局再回報、處理過的第 3 關第 6 關又被退回，都照常更新。
+    again = {**second, "status": 409, "reason": "場次已達上限"}
+    assert client.post("/api/sessions/rejections", json=again, headers=student).json() == {"recorded": True}
+    assert client.post("/api/sessions/rejections", json=report_body(stage=6), headers=student).json() == {"recorded": True}
+    listed = client.get("/api/me/rejected-scores", headers=teacher).json()
+    assert listed["total"] == 2
+    by_id = {item["id"]: item for item in listed["rejected"]}
+    assert by_id[first_id]["stage"] == 6
+    assert {item["reason"] for item in listed["rejected"]} == {"場次已達上限", "缺少成績票"}
+
+    # 新的一局還是不存。
+    assert client.post("/api/sessions/rejections", json=third, headers=student).json() == {"recorded": False}
+    assert db.query("SELECT COUNT(*) AS n FROM rejected_score") == [{"n": 2}]
 
 
 def test_deleting_a_student_removes_their_reports(client, db, login_as_student):

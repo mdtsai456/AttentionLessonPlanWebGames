@@ -128,7 +128,7 @@ class RejectedScoreItem(BaseModel):
     playedAt: str | None = None  # 成績上寫的結束時間（裝置時鐘，未校正，只供參考）
     status: int | None = None  # 後端退回時的 HTTP 狀態碼
     reason: str | None = None  # 後端退回時的原因（錯誤訊息）
-    reportedAt: str  # 伺服器第一次收到回報的時間（UTC）
+    reportedAt: str  # 伺服器收到回報的時間（UTC）；處理過的又重新列出時換成那一次的
 
 
 class RejectedScoreListResponse(BaseModel):
