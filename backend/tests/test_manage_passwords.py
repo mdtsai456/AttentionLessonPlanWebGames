@@ -71,19 +71,22 @@ def test_unknown_account_changes_nothing():
 
 
 def install_cli(monkeypatch, *args, row=None):
-    """假的寫入連線＋指令參數。回傳連線；連線被打開過才會有 opened = True。"""
+    """假的管理帳號連線＋指令參數。回傳連線；連線被打開過才會有 opened = True。"""
     import db
 
     connection = _Connection(row or {"teacher_id": 7, "account": "T007"})
     connection.opened = False
 
     @contextmanager
-    def write_connection(*, write=False):
-        assert write, "重設密碼不可使用 DB_USER 的連線"
+    def admin_connection():
         connection.opened = True
         yield connection
 
-    monkeypatch.setattr(db, "get_connection", write_connection)
+    def other_connection(**_):
+        raise AssertionError("重設密碼只能用管理帳號：讀取帳號只能讀，寫入帳號改不了密碼（#234）")
+
+    monkeypatch.setattr(db, "get_admin_connection", admin_connection)
+    monkeypatch.setattr(db, "get_connection", other_connection)
     monkeypatch.setenv("TEST_DB_NAME", "AttentionLessonPlan_test")
     monkeypatch.setattr(manage_passwords.sys, "argv", ["manage_passwords.py", *args])
     return connection
@@ -99,8 +102,8 @@ def fake_getpass(monkeypatch, *answers):
     monkeypatch.setattr(manage_passwords.getpass, "getpass", lambda prompt="": next(replies))
 
 
-def test_main_uses_write_connection(monkeypatch):
-    # 正式站的 DB_USER 只能讀（ADR 0001），重設密碼要走 DB_WRITE_USER。
+def test_main_uses_admin_connection(monkeypatch):
+    # 正式站的 DB_USER 只能讀（ADR 0001），寫入帳號改不了密碼（#234），重設密碼要走 DB_ADMIN_USER。
     connection = install_cli(monkeypatch, "teacher", "A", "王老師")
 
     manage_passwords.main()

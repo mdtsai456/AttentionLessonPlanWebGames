@@ -40,4 +40,5 @@
 - **`app_ro`** — 只 `SELECT`,綁正式庫。部署的 GET API 用它,也用它查 `login_session` 驗證 token。
 - **`seeder`** — `SELECT/INSERT/UPDATE/DELETE/CREATE/ALTER`,**只**綁測試庫 `_test`。`seed.py`(預設)與測試套件用它。刻意不給正式庫,擋掉「測試帳號毀掉真資料」。
 - **`root`** — 全權,只留人工維運:改表結構、建帳號。
-- **`game_writer`** — 後端所有寫入用的帳號,正式庫整庫 `SELECT/INSERT/UPDATE`,`DELETE` 只有 `login_session` 與 `game_lock`(成績刪不了,#195),不能改表結構:成績(第 6 關會覆寫第 3 關的中途存檔)、登入與 heartbeat(`login_session`)、遊戲鎖(`game_lock`)、被退回成績的回報(`rejected_score`)。`manage_passwords.py`、`import_roster.py` 也用它。完整權限表見 `README.md`「資料庫帳號與權限」。DB 帳密只放伺服器端,不上受試者機器。
+- **`game_writer`** — 網站所有寫入用的帳號,正式庫整庫 `SELECT`,`INSERT`、`UPDATE` 只給 app 會寫的表與欄位,`DELETE` 只有 `login_session` 與 `game_lock`(成績刪不了,#195),不能改表結構:成績(第 6 關會覆寫第 3 關的中途存檔)、登入與 heartbeat(`login_session`)、遊戲鎖(`game_lock`)、被退回成績的回報(`rejected_score`)。名錄(`school`、`teacher`、`student`)只能讀,帳號與密碼改不了(#234)。完整權限表見 `README.md`「資料庫帳號與權限」。DB 帳密只放伺服器端,不上受試者機器。
+- **`roster_admin`** — `import_roster.py`、`manage_passwords.py` 用的管理帳號(`DB_ADMIN_USER`,#234):新增名錄、改老師與學生的 `account`、`password_hash`,重設密碼時刪該帳號的 `login_session`。網站不用它,`webgames` 的變數不放它的帳密。

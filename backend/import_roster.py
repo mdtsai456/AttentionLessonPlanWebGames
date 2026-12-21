@@ -24,7 +24,8 @@ CSV 的第一列是欄名，順序不拘，不能多也不能少：
 這個腳本不把密碼寫進任何檔案或日誌，要存檔由執行的人把標準輸出導到自己電腦上的檔案。
 既有帳號要重設密碼，用 manage_passwords.py。
 
-連線用寫入帳號 DB_WRITE_USER（正式站是 game_writer），只用到 SELECT、INSERT、UPDATE。
+連線用管理帳號 DB_ADMIN_USER／DB_ADMIN_PASSWORD（#234，正式站是 roster_admin）：網站的寫入帳號
+新增不了名錄、改不了帳號與密碼。在正式站怎麼帶進這組帳密，見 README「資料庫帳號與權限」。
 預設寫入 TEST_DB_NAME（名稱須以 _test 結尾）；加 --prod 才寫入 DB_NAME。
 """
 
@@ -341,9 +342,9 @@ def main(argv: list[str] | None = None) -> None:
     target_db = select_database(args, allow_prod=True)
     rows = _read_input(kind, positional[1] if len(positional) == 2 else "-")
 
-    from db import get_connection
+    from db import get_admin_connection
 
-    with get_connection(write=True) as connection:
+    with get_admin_connection() as connection:
         try:
             plan, credentials = import_rows(connection, kind, rows, dry_run=dry_run)
         except RosterError as exc:
