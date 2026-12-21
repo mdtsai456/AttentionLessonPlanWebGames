@@ -16,7 +16,6 @@ import pytest
 
 from games import GAME_RESULT_TABLES
 from queries import CORE_STAT_COLUMNS, RESULT_EXTRA_COLUMNS
-from writes import RECEIPT_COLUMNS
 
 SCORE_TABLES = ("assessment_result", *GAME_RESULT_TABLES.values(), "rejected_score")
 TABLE_ACCESS_DENIED = 1142  # ER_TABLEACCESS_DENIED_ERROR
@@ -33,8 +32,9 @@ REJECTED_SCORE_COLUMNS = {
     "played_at", "status", "reason", "reported_at", "resolved_at", "resolved_by",
 }
 WRITER_UPDATES = {
-    # upgrade_session_stats：第 6 關覆寫第 3 關的中途存檔，連帶更新結束時間與收件欄位。
-    "assessment_result": {"end_time", *RECEIPT_COLUMNS},
+    # upgrade_session_stats：第 6 關覆寫第 3 關的中途存檔，連帶更新結束時間與收件時間、時鐘校正。
+    # ticket_issued_at 寫入後不改（#235）。
+    "assessment_result": {"end_time", "received_at", "clock_correction_seconds"},
     **{
         table: {*CORE_STAT_COLUMNS, *RESULT_EXTRA_COLUMNS.get(table, ())}
         for table in GAME_RESULT_TABLES.values()

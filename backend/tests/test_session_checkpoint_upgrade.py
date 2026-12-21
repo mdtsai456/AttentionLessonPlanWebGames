@@ -3,6 +3,7 @@
 遊戲到第 3 關中場就先送一次成績（stage 3），打完六關再用同一個 submissionId
 送第 6 關。後端撞到同一個場次 UUID 時，用關卡較高的成績更新那一列；
 關卡沒有比較高（逾時重送同一筆、晚到的第 3 關）就不動。
+更新要用同一局的票：之後才為同一個 submissionId 重新拿的票不能覆寫（#235）。
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ SUBMISSION_ID = "5d0c1e9a-3b7f-4c2d-8e6a-9f1b2c3d4e5f"
 START_MS = 1782877200000
 MIDWAY_END_MS = START_MS + 180_000
 FINAL_END_MS = START_MS + 420_000
+UPGRADE_REFUSED = "這一局已經存過，只能用開局時的同一張成績票更新"
 
 
 def payload(
@@ -111,6 +113,27 @@ def test_other_integrity_errors_with_submission_id_are_not_upgrades(api, monkeyp
 
     assert response.status_code == 400
     assert response.json() == {"detail": "找不到這位學生，成績沒有存進系統"}
+
+
+def test_upgrade_with_a_later_ticket_is_rejected_as_conflict(api, monkeypatch, caplog):
+    """覆寫用的票不是同一局開局那張（#235）：409，前端當成永久拒絕、移到被退回清單；記一筆警告。"""
+    def duplicate_insert(**kwargs):
+        raise pymysql.IntegrityError(1062, "duplicate")
+
+    def refuse(**kwargs):
+        raise sessions.writes.UpgradeTicketMismatch
+
+    monkeypatch.setattr(sessions.writes, "insert_session_with_stats", duplicate_insert)
+    monkeypatch.setattr(sessions.writes, "upgrade_session_stats", refuse)
+
+    with caplog.at_level("WARNING", logger=sessions.logger.name):
+        response = api.post("/api/sessions", json=with_ticket(payload(6, FINAL_END_MS, correct=30)))
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": UPGRADE_REFUSED}
+    warnings = [record.getMessage() for record in caplog.records if record.levelname == "WARNING"]
+    assert len(warnings) == 1
+    assert SUBMISSION_ID in warnings[0]
 
 
 def test_upgrade_failure_is_reported_as_write_error(api, monkeypatch):
@@ -295,25 +318,117 @@ def test_receipt_is_stored_on_insert(owner_client, db):
 
 
 def test_receipt_is_updated_with_final_and_kept_on_resend(owner_client, db):
-    midway = owner_client.post("/api/sessions", json=with_ticket(payload(3, MIDWAY_END_MS, correct=12)))
+    opened = datetime.now(timezone.utc) - timedelta(days=1)
+    midway = owner_client.post(
+        "/api/sessions", json=with_ticket(payload(3, MIDWAY_END_MS, correct=12), issued_at=opened)
+    )
     session_id = midway.json()["sessionId"]
-    # 假裝第 3 關是一天前收到的、那時還沒有開局票欄位。
+    ticket_time = receipt(db, session_id)["ticket_issued_at"]
+    # 假裝第 3 關是一天前收到的。
     old = datetime(2026, 12, 18, 1, 2, 3)
     db.execute(
-        "UPDATE assessment_result SET received_at = %s, clock_correction_seconds = 77, ticket_issued_at = NULL "
-        "WHERE uuid = %s",
+        "UPDATE assessment_result SET received_at = %s, clock_correction_seconds = 77 WHERE uuid = %s",
         [old, session_id],
     )
 
-    resent = owner_client.post("/api/sessions", json=with_ticket(payload(3, MIDWAY_END_MS, correct=12)))
+    resent = owner_client.post(
+        "/api/sessions", json=with_ticket(payload(3, MIDWAY_END_MS, correct=12), issued_at=opened)
+    )
     assert resent.status_code == 201
     assert receipt(db, session_id) == {
-        "received_at": old, "clock_correction_seconds": 77, "ticket_issued_at": None,
+        "received_at": old, "clock_correction_seconds": 77, "ticket_issued_at": ticket_time,
     }
 
-    final = owner_client.post("/api/sessions", json=with_ticket(payload(6, FINAL_END_MS, correct=30)))
+    final = owner_client.post(
+        "/api/sessions", json=with_ticket(payload(6, FINAL_END_MS, correct=30), issued_at=opened)
+    )
     assert final.status_code == 201
     row = receipt(db, session_id)
     assert _recent(row["received_at"])
     assert row["clock_correction_seconds"] == 0
-    assert _recent(row["ticket_issued_at"])  # 原本是 NULL 才補上
+    assert row["ticket_issued_at"] == ticket_time  # 開局票時間寫入後不改（#235）
+
+
+# 覆寫要用同一局的票（#235）。同一局的各關卡共用開局那張票：留底的第 6 關可能等學生下次在同一台電腦登入
+# （幾天、幾週後）才補送，照收。之後才為同一個 submissionId 重新拿的票，簽發比已存那一列的晚一小時以上，
+# 不能覆寫：回 409，那一列不動。
+
+
+def test_final_resent_weeks_later_with_the_same_ticket_is_accepted(owner_client, db):
+    opened = datetime.now(timezone.utc) - timedelta(days=20)
+    midway = owner_client.post(
+        "/api/sessions", json=with_ticket(payload(3, MIDWAY_END_MS, correct=12), issued_at=opened)
+    )
+    final = owner_client.post(
+        "/api/sessions", json=with_ticket(payload(6, FINAL_END_MS, correct=30), issued_at=opened)
+    )
+
+    assert midway.status_code == final.status_code == 201
+    row = stored(db, midway.json()["sessionId"])
+    assert row["stage"] == 6
+    assert row["correct_count"] == 30
+
+
+def test_final_with_a_ticket_issued_within_the_hour_is_accepted(owner_client, db):
+    """同一局拿到兩張票（兩個拿票請求同時在路上），簽發時間差幾分鐘：照收。"""
+    opened = datetime.now(timezone.utc) - timedelta(hours=2)
+    midway = owner_client.post(
+        "/api/sessions", json=with_ticket(payload(3, MIDWAY_END_MS, correct=12), issued_at=opened)
+    )
+    final = owner_client.post(
+        "/api/sessions",
+        json=with_ticket(payload(6, FINAL_END_MS, correct=30), issued_at=opened + timedelta(minutes=59)),
+    )
+
+    assert midway.status_code == final.status_code == 201
+    assert stored(db, midway.json()["sessionId"])["stage"] == 6
+
+
+def test_final_with_a_ticket_fetched_later_is_refused(owner_client, db):
+    opened = datetime.now(timezone.utc) - timedelta(days=20)
+    midway = owner_client.post(
+        "/api/sessions", json=with_ticket(payload(3, MIDWAY_END_MS, correct=12), issued_at=opened)
+    )
+    session_id = midway.json()["sessionId"]
+    before = receipt(db, session_id)
+
+    forged = owner_client.post("/api/sessions", json=with_ticket(payload(6, FINAL_END_MS, correct=30)))
+
+    assert forged.status_code == 409
+    assert forged.json() == {"detail": UPGRADE_REFUSED}
+    row = stored(db, session_id)
+    assert row["stage"] == 3
+    assert row["correct_count"] == 12
+    assert row["end_time"] == sessions.ms_to_datetime(MIDWAY_END_MS)
+    assert receipt(db, session_id) == before
+
+
+def test_final_is_refused_when_the_stored_row_has_no_ticket_time(owner_client, db):
+    """#140 之前寫入的列沒有開局票時間，認不出是不是同一局：不覆寫。"""
+    midway = owner_client.post("/api/sessions", json=with_ticket(payload(3, MIDWAY_END_MS, correct=12)))
+    session_id = midway.json()["sessionId"]
+    db.execute("UPDATE assessment_result SET ticket_issued_at = NULL WHERE uuid = %s", [session_id])
+
+    final = owner_client.post("/api/sessions", json=with_ticket(payload(6, FINAL_END_MS, correct=30)))
+
+    assert final.status_code == 409
+    assert final.json() == {"detail": UPGRADE_REFUSED}
+    row = stored(db, session_id)
+    assert row["stage"] == 3
+    assert row["correct_count"] == 12
+    assert receipt(db, session_id)["ticket_issued_at"] is None
+
+
+def test_resending_a_saved_stage_with_a_later_ticket_changes_nothing(owner_client, db):
+    """沒有比已存的高就不是覆寫，不看票：照舊回 201、不動那一列。"""
+    opened = datetime.now(timezone.utc) - timedelta(days=20)
+    final = owner_client.post(
+        "/api/sessions", json=with_ticket(payload(6, FINAL_END_MS, correct=30), issued_at=opened)
+    )
+    resent = owner_client.post("/api/sessions", json=with_ticket(payload(6, FINAL_END_MS, correct=1)))
+    late_midway = owner_client.post("/api/sessions", json=with_ticket(payload(3, MIDWAY_END_MS, correct=12)))
+
+    assert final.status_code == resent.status_code == late_midway.status_code == 201
+    row = stored(db, final.json()["sessionId"])
+    assert row["stage"] == 6
+    assert row["correct_count"] == 30

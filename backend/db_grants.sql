@@ -26,8 +26,9 @@ GRANT SELECT ON `@DATABASE@`.* TO '@READ_USER@'@'%';
 -- （MariaDB 的規則，沒有撞到既有的列也一樣），所以 game_lock、rejected_score 幾乎每一欄都要給。
 GRANT SELECT ON `@DATABASE@`.* TO '@WRITE_USER@'@'%';
 
--- 送成績；第 6 關覆寫第 3 關的中途存檔（upgrade_session_stats）時更新結束時間與收件欄位（RECEIPT_COLUMNS）。
-GRANT INSERT, UPDATE (`end_time`, `received_at`, `clock_correction_seconds`, `ticket_issued_at`)
+-- 送成績；第 6 關覆寫第 3 關的中途存檔（upgrade_session_stats）時更新結束時間與收件時間、時鐘校正。
+-- 開局票時間（ticket_issued_at）寫入後不改：覆寫靠它認出是不是同一局的票（#235）。
+GRANT INSERT, UPDATE (`end_time`, `received_at`, `clock_correction_seconds`)
   ON `@DATABASE@`.`assessment_result` TO '@WRITE_USER@'@'%';
 
 -- 五張 *_result：第 6 關覆寫的是 queries.py 的 CORE_STAT_COLUMNS，加上該款的 RESULT_EXTRA_COLUMNS。

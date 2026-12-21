@@ -371,6 +371,7 @@ def persist_unity_session(
         # 場次 UUID 由學生身分 + submissionId 推導，撞到的是這位學生同一個 submissionId 已寫入的列：
         # 中場先送的第 3 關（現在送來第 6 關就更新），或回應逾時後重送的同一筆（不動）。
         # UUID 不含遊戲：那一列是另一款遊戲時，upgrade_session_stats 丟 SubmissionGameMismatch（#192）。
+        # 要更新時票不是那一局開局時的，丟 UpgradeTicketMismatch（#235）。
         upgraded = writes.upgrade_session_stats(
             session_id=derived_session_id,
             grade=data.grade,
@@ -437,6 +438,16 @@ def create_session(
         )
         raise HTTPException(
             status_code=409, detail="這個 submissionId 已經用在另一款遊戲的成績"
+        ) from exc
+    except writes.UpgradeTicketMismatch as exc:
+        # 409：前端當成永久拒絕，移到被退回清單並回報老師平台，原本那一場不動（#235）。
+        # 同一局留底補送的第 6 關帶的是開局那張票，不會走到這裡；走到這裡的是之後才重新拿票的那一筆。
+        logger.warning(
+            "覆寫已存的那一場，票不是那一局開局時的，拒收：lessonId=%s school=%s grade=%s caseId=%s submissionId=%s",
+            payload.lessonId, data.school, data.grade, data.caseId, data.submissionId,
+        )
+        raise HTTPException(
+            status_code=409, detail="這一局已經存過，只能用開局時的同一張成績票更新"
         ) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
