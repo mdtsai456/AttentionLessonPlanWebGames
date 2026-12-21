@@ -522,7 +522,7 @@ fetch(url, { headers: { Authorization: `Bearer ${token}` } })
 | `rejected[].playedAt` | string \| null | 成績上寫的結束時間（UTC，但用的是裝置時鐘、沒有校正，只供參考） |
 | `rejected[].status` | int \| null | 後端退回時的 HTTP 狀態碼（只留 400–499） |
 | `rejected[].reason` | string \| null | 後端退回時的原因（最多 255 字） |
-| `rejected[].reportedAt` | string | 伺服器第一次收到回報的時間（UTC） |
+| `rejected[].reportedAt` | string | 伺服器收到回報的時間（UTC）。處理過的那一筆又被較高的關卡退回、重新列出時，是重新列出那一次的時間（#239） |
 
 - 沒有回報時 `rejected: []`、`total: 0`（仍是 200）。
 - `401`：沒帶 token／token 無效。`403`：學生 token。

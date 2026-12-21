@@ -115,7 +115,7 @@ erDiagram
         datetime played_at "結束時間 裝置時鐘"
         int status "退回的 HTTP 狀態碼"
         varchar reason "退回原因"
-        datetime reported_at "第一次回報"
+        datetime reported_at "回報時間 重新列出時更新"
         datetime resolved_at "老師標記已處理"
         int resolved_by "處理的 teacher_id"
     }
@@ -270,7 +270,7 @@ JSON 字串，例如 `{"shown":["貓-20261218.png","builtin:dog.png"],"fallback"
 | `submission_id` | varchar(36) NULL | 和前三欄、`game_type` 一起 `UNIQUE`：同一局只留一列 |
 | `current_day`／`stage`／`played_at` | int／int／datetime NULL | 被退回那筆的施測日、關卡、結束時間（`played_at` 是裝置時鐘，沒校正） |
 | `status`／`reason` | int／varchar(255) NULL | 退回的 HTTP 狀態碼與原因（後端回的 `detail`） |
-| `reported_at` | datetime | 第一次回報的伺服器時間；再回報不動 |
+| `reported_at` | datetime | 伺服器收到回報的時間；再回報不動，只有處理過的那一列因較高的關卡重新列出時換成那一次的（#239） |
 | `resolved_at`／`resolved_by` | datetime／int NULL | 老師標記已處理的時間與 `teacher_id` |
 
 ---

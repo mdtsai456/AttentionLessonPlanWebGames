@@ -238,7 +238,7 @@ CREATE TABLE IF NOT EXISTS `rejected_score` (
   `played_at` datetime DEFAULT NULL,      -- 成績上的結束時間（裝置時鐘，未校正）
   `status` int DEFAULT NULL,              -- 後端退回時的 HTTP 狀態碼
   `reason` varchar(255) DEFAULT NULL,     -- 後端退回時的原因
-  `reported_at` datetime NOT NULL,        -- 伺服器第一次收到回報的時間，UTC
+  `reported_at` datetime NOT NULL,        -- 伺服器收到回報的時間，UTC；處理過的重新列出時換成那一次的
   `resolved_at` datetime DEFAULT NULL,
   `resolved_by` int DEFAULT NULL,
   PRIMARY KEY (`id`),

@@ -513,8 +513,10 @@ def record_rejected_score(
     """記下一筆被退回的成績。
 
     同一位學生、同一款遊戲、同一個 submissionId 只留一列（uq_rejected_play）：再回報時更新狀態碼、
-    原因與較高的關卡，不動第一次回報的時間。已處理的那一列只有在回報的關卡比原本高時（例如第 3 關
+    原因與較高的關卡，不動回報時間。已處理的那一列只有在回報的關卡比原本高時（例如第 3 關
     處理完，第 6 關又被退回）才重新列出，這是老師還沒看過的成績；同一關重複回報不改「已處理」。
+    重新列出時回報時間換成這一次的（#239）：老師的清單依回報時間新到舊、只列前 200 筆，
+    留著第一次的時間可能排不進去。
     沒有 submissionId 的各算一列。
     學生不在 student 表時由外鍵擋下（errno 1452）。
     """
@@ -526,7 +528,10 @@ def record_rejected_score(
                 " played_at, status, reason, reported_at) "
                 "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
                 "ON DUPLICATE KEY UPDATE "
-                # 先算已處理與否：MariaDB 依序套用，stage 要等這兩欄比完才更新。
+                # MariaDB 依序套用，後面的式子看到的是前面改過的值：reported_at 要在 resolved_at 清掉之前比，
+                # resolved_at／resolved_by 要在 stage 更新之前比。
+                "  reported_at = IF(resolved_at IS NOT NULL AND VALUES(stage) > COALESCE(stage, 0), "
+                "                   VALUES(reported_at), reported_at), "
                 "  resolved_at = IF(VALUES(stage) > COALESCE(stage, 0), NULL, resolved_at), "
                 "  resolved_by = IF(VALUES(stage) > COALESCE(stage, 0), NULL, resolved_by), "
                 "  status = VALUES(status), reason = VALUES(reason), "
