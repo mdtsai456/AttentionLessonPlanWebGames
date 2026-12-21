@@ -631,7 +631,7 @@ fetch(url, { headers: { Authorization: `Bearer ${token}` } })
 | 欄位 | 型別 | 說明 |
 |---|---|---|
 | `available` | bool | 這次有沒有向素材服務查成功。`false`：後端沒設定素材服務、連不上、素材服務回錯誤或格式不對，或學生沒有登入帳號 |
-| `DAT.assets.files` / `EFT.assets.files` | string[] | 完整的 `http`／`https` 網址；其他格式的路徑會被丟掉 |
+| `DAT.assets.files` / `EFT.assets.files` | string[] | 完整的 `http`／`https` 網址，主機一定是素材服務的（後端的 `ASSET_API_BASE`）；其他主機或格式的網址會被丟掉 |
 
 - 任何失敗都回 `200`、空清單和 `available: false`，遊戲改用內建圖片。`available: true` 但清單是空的，表示老師沒上傳。
   前端把這個差別記進成績的素材紀錄（#154）。

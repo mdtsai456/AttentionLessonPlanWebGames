@@ -9,6 +9,7 @@ import io
 import json
 import logging
 import urllib.error
+import urllib.request
 
 import pytest
 from fastapi.testclient import TestClient
@@ -67,6 +68,7 @@ def student_client(login, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def asset_env(monkeypatch):
+    monkeypatch.delenv("ASSET_API_KEY", raising=False)
     monkeypatch.setenv("ASSET_API_BASE", "https://assets.test/")
 
 
@@ -119,11 +121,20 @@ def test_same_case_id_in_another_school_asks_for_its_own_assets(student_client, 
     assert calls == ["S001", "S007"]
 
 
-def test_keeps_full_http_urls_and_drops_everything_else(student_client, monkeypatch):
+def test_keeps_only_urls_on_the_asset_service_host(student_client, monkeypatch):
+    """完整網址只收素材服務自己的主機（#236）：清單被竄改時，不會把學生的瀏覽器導去別的網站載圖。"""
     files = [
         " /uploads/S001/DAT/a.png ",
-        "https://cdn.example/b.png",
-        "http://cdn.example/c.png",
+        "https://assets.test/uploads/S001/DAT/b.png",
+        "HTTPS://ASSETS.TEST/uploads/S001/DAT/c.png",
+        "http://assets.test/uploads/S001/DAT/d.png",
+        "https://cdn.example/e.png",
+        "//cdn.example/f.png",
+        "https://assets.test@cdn.example/g.png",
+        "https://cdn.example\\@assets.test/h.png",
+        "https://assets.test.cdn.example/i.png",
+        "https://assets.test:8443/j.png",
+        "http://[::1",
         None,
         {},
         42,
@@ -131,18 +142,34 @@ def test_keeps_full_http_urls_and_drops_everything_else(student_client, monkeypa
         "   ",
         "javascript:alert(1)",
         "data:image/png;base64,abc",
-        "ftp://example/image.png",
+        "ftp://assets.test/image.png",
         "https://",
     ]
     monkeypatch.setattr(assets, "fetch_asset_list", lambda account: service_body(dat=files))
 
-    body = student_client.get("/api/assets/me").json()
+    response = student_client.get("/api/assets/me")
 
-    assert body["DAT"]["assets"]["files"] == [
+    assert response.status_code == 200
+    assert response.json()["DAT"]["assets"]["files"] == [
         "https://assets.test/uploads/S001/DAT/a.png",
-        "https://cdn.example/b.png",
-        "http://cdn.example/c.png",
+        "https://assets.test/uploads/S001/DAT/b.png",
+        "HTTPS://ASSETS.TEST/uploads/S001/DAT/c.png",
+        "http://assets.test/uploads/S001/DAT/d.png",
     ]
+
+
+def test_dropped_foreign_host_is_logged_without_the_path(student_client, monkeypatch, caplog):
+    """素材平台的 ASSET_BASE_URL 和這裡的 ASSET_API_BASE 主機不同時，圖會全被丟掉：log 要看得出原因。"""
+    monkeypatch.setattr(
+        assets, "fetch_asset_list", lambda account: service_body(dat=["https://old-assets.example/uploads/S001/DAT/a.png"])
+    )
+
+    with caplog.at_level(logging.WARNING, logger=assets.logger.name):
+        body = student_client.get("/api/assets/me").json()
+
+    assert body == ANSWERED_EMPTY
+    assert "old-assets.example" in caplog.text
+    assert "S001" not in caplog.text
 
 
 def test_service_answering_with_no_files_is_available(student_client, monkeypatch):
@@ -200,6 +227,40 @@ def test_request_goes_to_configured_base():
     assert request.full_url == "https://assets.test/api/students/S001/assets"
 
 
+def test_request_without_key_sends_no_key_header():
+    """沒設 ASSET_API_KEY 時請求和以前一樣，素材服務還沒檢查金鑰也照常運作。"""
+    assert assets._asset_request("S001").header_items() == []
+
+
+@pytest.mark.parametrize("key", ["", "   "])
+def test_blank_key_sends_no_key_header(monkeypatch, key):
+    monkeypatch.setenv("ASSET_API_KEY", key)
+
+    assert assets._asset_request("S001").get_header("X-api-key") is None
+
+
+def test_request_sends_the_trimmed_key(monkeypatch):
+    monkeypatch.setenv("ASSET_API_KEY", " secret-key ")
+
+    request = assets._asset_request("S001")
+
+    assert request.full_url == "https://assets.test/api/students/S001/assets"
+    assert request.get_header("X-api-key") == "secret-key"
+
+
+def test_key_does_not_follow_a_redirect(monkeypatch):
+    """素材服務回 30x 時，urllib 會把一般標頭照抄到新網址；金鑰不能跟著送到別的主機。"""
+    monkeypatch.setenv("ASSET_API_KEY", "secret-key")
+    request = assets._asset_request("S001")
+
+    redirected = urllib.request.HTTPRedirectHandler().redirect_request(
+        request, io.BytesIO(b""), 302, "Found", {}, "https://elsewhere.example/assets"
+    )
+
+    assert redirected.full_url == "https://elsewhere.example/assets"
+    assert redirected.get_header("X-api-key") is None
+
+
 def test_request_escapes_the_account():
     assert assets._asset_request("S0/../x").full_url == "https://assets.test/api/students/S0%2F..%2Fx/assets"
 
@@ -251,6 +312,27 @@ def test_account_rejected_by_service_gives_empty_lists_and_logs_no_account(stude
     assert response.status_code == 200
     assert response.json() == UNAVAILABLE
     assert "HTTP 400" in caplog.text
+    assert "S001" not in caplog.text
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_rejected_key_is_logged_as_a_key_problem(student_client, monkeypatch, caplog, status):
+    """素材服務開始檢查金鑰後，沒設或設錯 ASSET_API_KEY 會被拒絕：log 直接指出要改哪個環境變數。"""
+
+    def rejected(request, timeout):
+        raise urllib.error.HTTPError(request.full_url, status, "Unauthorized", {}, io.BytesIO(b""))
+
+    monkeypatch.setattr(assets.urllib.request, "urlopen", rejected)
+    monkeypatch.setenv("ASSET_API_KEY", "wrong-key")
+
+    with caplog.at_level(logging.WARNING, logger=assets.logger.name):
+        response = student_client.get("/api/assets/me")
+
+    assert response.status_code == 200
+    assert response.json() == UNAVAILABLE
+    assert [record.levelno for record in caplog.records] == [logging.ERROR]
+    assert f"HTTP {status}" in caplog.text and "ASSET_API_KEY" in caplog.text
+    assert "wrong-key" not in caplog.text
     assert "S001" not in caplog.text
 
 

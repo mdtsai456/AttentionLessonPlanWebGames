@@ -138,7 +138,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 | POST | `/api/game-lock/heartbeat` | 學生 | 遊玩中定期延長鎖，成功回 `204` |
 | POST | `/api/game-lock/release` | 學生 | 離開遊戲時釋放鎖，回 `204` |
 | GET | `/api/attention/me` | 學生 | 轉發手錶服務的專心判定（`routers/attention.py`）。手錶受試者代號是學生的登入帳號（`S001`…），位址與金鑰來自 `WATCH_API_BASE`、`WATCH_API_KEY`。手錶服務連不上、拒絕金鑰或沒設定時仍回 `200`、`result` 0，並在伺服器日誌記一行 |
-| GET | `/api/assets/me` | 學生 | 轉發素材服務的學生素材清單（`routers/assets.py`），動物追擊令與漂浮泡泡用。素材編號是學生的登入帳號，素材服務回的 `studentId` 不轉給前端；位址來自 `ASSET_API_BASE`。素材服務出錯或沒設定時仍回 `200` 和空清單，`available` 是 `false` |
+| GET | `/api/assets/me` | 學生 | 轉發素材服務的學生素材清單（`routers/assets.py`），動物追擊令與漂浮泡泡用。素材編號是學生的登入帳號，素材服務回的 `studentId` 不轉給前端；位址與金鑰來自 `ASSET_API_BASE`、`ASSET_API_KEY`，完整網址只收 `ASSET_API_BASE` 的主機（[`../README.md`](../README.md)「素材平台的連線」）。素材服務出錯、拒絕金鑰或沒設定時仍回 `200` 和空清單，`available` 是 `false` |
 
 ### 1.8 伺服器對伺服器
 
