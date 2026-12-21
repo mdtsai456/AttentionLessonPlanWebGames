@@ -204,7 +204,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 
 ### 3.2 五個 `game_type` 對應表
 
-| Unity 送的 / API 回的 | DB 存的 | 細部表 | 有雙人版？ |
+| 送成績的 / API 回的 | DB 存的 | 細部表 | 有雙人版？（只有網頁版；Unity 沒有雙人版） |
 |---|---|---|---|
 | `DAT` | `DAT` | `dat_result` | 有 |
 | `DCCS` | `DCCS` | `dccs_result` | 有 |
