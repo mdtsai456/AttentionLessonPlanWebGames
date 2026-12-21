@@ -53,7 +53,7 @@ Content-Type: application/json
   單人模式不看這個標頭。
 - `data.grade`／`caseId`／`school` 必須與 **Authorization 本人**完全一致。不得使用預設學生身分。
 - 缺 token、假 token、過期或已撤銷回 `401`；老師 token 或成績身分不符回 `403`，均不寫入。
-- 可跨場域；搭檔不可與本人是同一位學生（`400`）。同一位學生、同一個 `currentDay`、同一款遊戲最多 20 場（`409`）。
+- 搭檔不可與本人是同一位學生，也要和本人是同一個場域的學生，否則回 `400`（#196）。同一位學生、同一個 `currentDay`、同一款遊戲最多 20 場（`409`）。
   Token 只放 headers，不寫入成績 payload 或待送佇列。
 - 請求本文上限 64 KiB，超過回 `413`。一筆成績約 1 KB。
 
