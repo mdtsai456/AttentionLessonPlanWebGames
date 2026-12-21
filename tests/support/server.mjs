@@ -117,10 +117,12 @@ export async function startFakeBackend({ port = 0, root = SITE_ROOT, logCsp = tr
     const token = (req.headers.authorization || '').replace(/^Bearer /, '');
     res.setHeader('Content-Security-Policy', policy);
     // 瀏覽器的 CSP 違規回報：記下來，當場印到 stderr（Playwright 的輸出看得到）。
+    // 摘要之後再印整份回報（violated-directive、disposition、script-sample、source-file、status-code 等）：
+    // 沒有 source-file 的違規（例如 #252）只看摘要查不出來源。
     if (url.pathname === CSP_REPORT_PATH && req.method === 'POST') {
       const report = (await readJson(req))?.['csp-report'] || {};
       cspReports.push(report);
-      if (logCsp) console.error(`CSP 違規：${describeViolation(report)}`);
+      if (logCsp) console.error(`CSP 違規：${describeViolation(report)}\n  完整回報：${JSON.stringify(report)}`);
       res.writeHead(204);
       return res.end();
     }
