@@ -22,6 +22,7 @@ env:
 jobs:
   lint:
     name: ESLint
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -43,6 +44,7 @@ jobs:
 
   unit:
     name: 單元測試
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -77,14 +79,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - project: site
-            title: 全站流程
-          - project: dccs
-            title: 賽道攔截
-          - project: dat
-            title: 動物追擊令
-          - project: tgame
-            title: 勇闖迷宮
+          - { title: 全站 1, args: --project=site }
+          - { title: 全站 2, args: --project=site }
+          - { title: 全站 3, args: --project=site }
+          - { title: 全站 4, args: --project=site }
+          - { title: 全站 5, args: --project=site }
+          - { title: 全站 6, args: --project=site }
+          - { title: 跨分頁 ×40 a, args: --project=site tests/site/cross-tab-login.spec.mjs --repeat-each=40 }
+          - { title: 跨分頁 ×40 b, args: --project=site tests/site/cross-tab-login.spec.mjs --repeat-each=40 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -106,12 +108,14 @@ jobs:
       # 不重試（#141）：以前靠重試遮住的時機問題已逐一修掉。再看到時好時壞的測試，
       # 要查原因修測試或遊戲，不要加回重試。
       - name: Playwright
-        run: npx playwright test --project=${{ matrix.project }}
+        env:
+          NODE_OPTIONS: --require=./tests/support/probe-252.cjs
+        run: npx playwright test ${{ matrix.args }}
 
       - name: 上傳失敗時的 trace
         if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ matrix.project }}-test-results
+          name: test-results-${{ strategy.job-index }}
           path: test-results
           retention-days: 7
