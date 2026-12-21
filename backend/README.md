@@ -605,18 +605,14 @@ gpg -d AttentionLessonPlan-YYYYMMDD-HHMM.sql.gz.gpg | gunzip \
 
 | 方向 | 端點 | 金鑰標頭 | WebGames 的環境變數 | 素材平台的環境變數 |
 |---|---|---|---|---|
-| WebGames → 素材平台 | `GET {ASSET_API_BASE}/api/students/{學生帳號}/assets`（`routers/assets.py`） | `X-API-Key` | `ASSET_API_BASE`、`ASSET_API_KEY` | 還沒檢查金鑰（見下面） |
+| WebGames → 素材平台 | `GET {ASSET_API_BASE}/api/students/{學生帳號}/assets`（`routers/assets.py`） | `X-API-Key` | `ASSET_API_BASE`、`ASSET_API_KEY` | `ASSET_API_KEY`（同一個值） |
 | 素材平台 → WebGames | `POST /api/service/asset-login`（`routers/asset_service.py`） | `X-Asset-Service-Key` | `ASSET_SERVICE_KEY` | `WEBGAMES_API_BASE`、`ASSET_SERVICE_KEY`（同一個值） |
 
-- `ASSET_API_KEY` 留空時不帶標頭，和以前一樣。兩把金鑰用不同的值，可以分開換。
-- 素材平台的清單端點目前不檢查金鑰，學生帳號又是連號的（`S001`……），任何人都列得出每位學生的素材清單（#236）。
-  要讓它開始檢查，照這個順序：
-  1. 產生一把金鑰（`python -c "import secrets; print(secrets.token_urlsafe(48))"`），設在 `webgames` 服務的
-     `ASSET_API_KEY`，重新部署。素材平台還不看這個標頭，照常回清單。
-  2. 素材平台加上檢查、設同一個值，再部署。
-
-  順序反過來，中間這段時間素材平台會拒絕 WebGames：遊戲改用內建圖片（`available` 是 `false`），
-  日誌記「素材服務拒絕金鑰」。
+- 兩把金鑰用不同的值，可以分開換。
+- 素材平台的清單端點要金鑰（#236、#248，素材平台 PR mdtsai456/AttentionLessonPlan#10）：沒帶或值不對回 `401`，
+  素材平台自己沒設 `ASSET_API_KEY` 回 `503`。這裡的 `ASSET_API_KEY` 留空時不帶標頭，也會拿到 `401`。
+  被拒絕時遊戲改用內建圖片（`available` 是 `false`）；`401` 時日誌記「素材服務拒絕金鑰」。
+  換金鑰時兩邊都要改、各自重新部署，兩邊的值不一樣的那段時間遊戲都用內建圖片。
 - 清單裡的完整網址只收 `ASSET_API_BASE` 的主機（主機和 port 都要一樣，不管 `http`／`https`），
   其他主機的丟掉，日誌記一行「素材網址的主機 … 不是 ASSET_API_BASE 的主機」。所以素材平台的 `ASSET_BASE_URL`
   要留空（回相對路徑）或和 `ASSET_API_BASE` 同一個主機。素材平台把上傳當時的完整網址存在 `game.json`，

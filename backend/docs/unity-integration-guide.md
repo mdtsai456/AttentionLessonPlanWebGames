@@ -41,7 +41,7 @@
 
 ### 0.2 素材清單：改向 WebGames 拿
 
-老師上傳的素材圖清單，Unity 要改叫 WebGames 的 `GET /api/assets/me`（帶學生 token），不要再直接叫素材平台的 `GET /api/students/{帳號}/assets`：那支不用登入、可列舉別人的帳號，素材平台之後會要求金鑰而不再讓 Unity 叫（[#248](https://github.com/mdtsai456/AttentionLessonPlanWebGames/issues/248)）。
+老師上傳的素材圖清單，Unity 要改叫 WebGames 的 `GET /api/assets/me`（帶學生 token），不要再直接叫素材平台的 `GET /api/students/{帳號}/assets`：那支現在要金鑰，只給 WebGames 後端叫，Unity 叫會拿到 `401`（[#248](https://github.com/mdtsai456/AttentionLessonPlanWebGames/issues/248)）。
 
 回應格式與欄位以 [`frontend-integration-guide.md`](frontend-integration-guide.md) §2.12 為準。Unity 要注意：
 
