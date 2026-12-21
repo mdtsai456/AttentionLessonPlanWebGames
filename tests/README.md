@@ -47,7 +47,7 @@ npx playwright test --project=tgame -g viewport   # 只跑名稱含 viewport 的
 
 ## 寫測試時會踩到的事
 
-- **開守門頁之後先 `waitForPageScripts`**（#167）。`require-student.js` 驗證通過就先顯示頁面，之後才依序載入功能腳本。CI 上 `/auth/me` 比 `load` 事件晚回時，`page.goto` 返回時腳本還沒載完：按鍵沒人接，用預設原因的 `pause()` 也會被開局的 `resume()` 解除。不要只等頁面可見、某支腳本的函式出現或固定秒數。
+- **開守門頁之後先 `waitForPageScripts`**（#167）。`require-student.js` 驗證通過就先顯示頁面，之後才依序載入功能腳本。CI 上 `/auth/me` 比 `load` 事件晚回時，`page.goto` 返回時腳本還沒載完：按鍵沒人接，用預設原因的 `pause()` 也會被開局的 `resume()` 解除。不要只等頁面可見、某支腳本的函式出現或固定秒數。它靠 `loginAs` 掛上的 init script 判斷；走真的登入表單、不用 `loginAs` 的測試，開頁面前先對 context 呼叫 `trackPageScripts`（例如 `site/cross-tab-login.spec.mjs`）。
 - **Playwright 後註冊的 route 先處理**。`route.continue()` 直接送到網路（假後端），不會再交給先註冊的 route；要交給先註冊的用 `route.fallback()`。所以 `mockReport` 要在用 `continue()` 的攔截（例如 `recordWrites`）之後呼叫。
 - **攔截請求會讓 Chrome 停用 bfcache**，bfcache 的測試不能用 `recordWrites` 這類攔截所有請求的 helper。
 - **score-outbox 把 4xx 當成永久退回**（401、403、408、429 除外）。要模擬「後端暫時不通」用 `route.abort()` 或 5xx，不要回 4xx。

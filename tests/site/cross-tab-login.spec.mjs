@@ -2,7 +2,7 @@
 // 同一個 Playwright context 的多個 page 就像同一個瀏覽器的多個分頁：
 // 共用 localStorage、各自有 sessionStorage，storage 事件也會在分頁之間傳遞。
 import { test, expect } from '@playwright/test';
-import { HOME_URL } from '../support/helpers.mjs';
+import { HOME_URL, trackPageScripts, waitForPageScripts } from '../support/helpers.mjs';
 
 const SELECT_URL = /\/Select\/index\.html$/;
 const TEACHER_URL = /\/Teacher_platform\/index\.html$/;
@@ -12,6 +12,7 @@ const TEACHER_URL = /\/Teacher_platform\/index\.html$/;
  * caseId 可指定，用來模擬換帳號（S99 對應 student-token、S77 對應 alternate-token）。
  */
 async function setup(context) {
+  await trackPageScripts(context);
   await context.route('**/api/auth/student/login', async (route) => {
     const { account } = route.request().postDataJSON();
     const other = account === 'S077';
@@ -57,9 +58,13 @@ async function loginTeacher(page) {
   await page.waitForURL(TEACHER_URL);
 }
 
-/** require-student.js 驗證通過後才會顯示頁面。 */
+/**
+ * require-student.js 驗證通過後才會顯示頁面，再載入頁面的腳本。也等腳本載完：
+ * 看得到就按「登出」的話，Select/app.js 可能還沒接上按鈕，按了沒反應、等不到確認框。
+ */
 async function expectVisible(page) {
   await expect(page.locator('html')).not.toHaveAttribute('style', /visibility: hidden/);
+  await waitForPageScripts(page);
 }
 
 /** 這個分頁登入的第 1 位（{ token, account, currentDay }）；沒有登入時是 null。 */
