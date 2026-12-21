@@ -9,7 +9,7 @@
 | `dccs/` | 賽道攔截單人與雙人，另有引擎單元測試（`*.test.mjs`，`npm run test:unit` 一起跑）。說明見 [`dccs/README.md`](dccs/README.md) | `npx playwright test --project=dccs` |
 | `dat/` | 動物追擊令 | `npx playwright test --project=dat` |
 | `tgame/` | 勇闖迷宮 | `npx playwright test --project=tgame` |
-| `support/` | 共用的假後端、成績票、登入資料與 helpers、網站根目錄與頁面清單 | — |
+| `support/` | 共用的假後端、成績票、登入資料與 helpers、網站根目錄與頁面清單、CSP | — |
 
 ## 執行
 
@@ -38,6 +38,7 @@ npx playwright test --project=tgame -g viewport   # 只跑名稱含 viewport 的
 ## 假後端與共用 helpers
 
 - [`support/server.mjs`](support/server.mjs) 是唯一的假後端，Playwright 開跑時自動啟動。它提供整個 repo 的靜態頁，回應登入驗證、照 ADR 0008 發成績票並驗票，其他 `/api` 回最少的內容。`/api/auth/me` 依 token 的第一段（`.` 之前）回身分：`student-token` 是 G9_S99、`student2-token` 是 G8_S88、`alternate-token` 是另一個場域的 G8_S77、`teacher-token` 是老師。測試用的 `/__test/revoke?token=…` 撤銷一個 token；`/__test/hold?token=…` 讓這個 token 的 `/api/auth/me` 先不回，等 `/__test/release?token=…` 才回（bfcache 的測試不能攔截請求，用它決定登入驗證何時完成）。
+- **每個回應都帶正式站的 Content-Security-Policy**（#236）。[`support/csp.mjs`](support/csp.mjs) 讀後端的 [`../backend/csp.json`](../backend/csp.json)，和 `backend/csp.py` 用同樣的方式組成標頭，只有素材平台換成 `ASSET_ORIGIN`（`https://assets.test`），另加 `report-uri`：瀏覽器把每一筆違規回報送回假後端，假後端當場印出 `CSP 違規：…`。整輪測試結束時 [`support/csp-teardown.mjs`](support/csp-teardown.mjs)（`globalTeardown`）只要收到一筆就讓這輪失敗，列出哪一頁、哪一條、擋了什麼，即使每個測試本身都通過。不論測試怎麼開頁面（自己的 browser context、bfcache 用的另一個瀏覽器）都算進去，不必在測試裡掛監聽。[`site/csp.spec.mjs`](site/csp.spec.mjs) 另外逐頁檢查 17 個頁面，並確認規則真的擋得下行內 script、別的網站的圖與 fetch。
 - [`support/helpers.mjs`](support/helpers.mjs) 是所有範圍共用的 helpers：
   - 登入資料 `STUDENT`、`DOUBLE`、`TEACHER`（`sessionStorage` 的 `webgame_identity`），兩位學生的編號與課次在 `PLAYER1`、`PLAYER2`。
   - `loginAs` 先開 Home 再寫入登入身分，每個 token 加上這次的亂數，登出只撤銷這一個；`storeSession` 在頁面腳本執行前寫入，要先裝假時鐘或一載入就要控制頁面時用它。
@@ -51,7 +52,8 @@ npx playwright test --project=tgame -g viewport   # 只跑名稱含 viewport 的
 - **攔截請求會讓 Chrome 停用 bfcache**，bfcache 的測試不能用 `recordWrites` 這類攔截所有請求的 helper。
 - **score-outbox 把 4xx 當成永久退回**（401、403、408、429 除外）。要模擬「後端暫時不通」用 `route.abort()` 或 5xx，不要回 4xx。
 - **動物追擊令的假時鐘不能推得比網路快**。頁面上等網路的逾時（素材清單、報表、圖片、成績）也走假時鐘。`GameDriver.tick` 推時鐘前先等頁面的請求回來：`routeOverride` 處理了卻沒回應的算故意懸置，換頁前的請求和超過 3 秒沒結果的也不等。自己寫等待迴圈用 `session.driver.tick(ms)`，只有刻意快轉一段遊戲時間才直接 `page.clock.runFor`。`dat/slow-network.spec.mjs` 讓每個請求晚 100 毫秒來驗證這件事。
-- **動物追擊令的完整流程用固定命中**（準心永遠對準，「沒瞄準」情境永遠沒對準），結果只取決於作答；`controls.spec.mjs` 的鍵鼠測試保留真實的命中幾何。瀏覽器原生的對話框都記在 `session.dialogs` 並取消，離開、回大廳的測試要求沒有任何原生的離開詢問。`hit-mask.spec.mjs` 測沒有 CORS 標頭的跨來源圖時另開一個假後端，因為 `route.fulfill` 會自動補上 CORS 標頭。
+- **動物追擊令的完整流程用固定命中**（準心永遠對準，「沒瞄準」情境永遠沒對準），結果只取決於作答；`controls.spec.mjs` 的鍵鼠測試保留真實的命中幾何。瀏覽器原生的對話框都記在 `session.dialogs` 並取消，離開、回大廳的測試要求沒有任何原生的離開詢問。`hit-mask.spec.mjs` 測素材平台沒給 CORS 許可的圖時，回一個別的來源的 `access-control-allow-origin`：`route.fulfill` 遇到沒有這個標頭（名稱要小寫）的跨來源請求會自動補上許可。
+- **頁面只能載入 CSP 准的來源**：本站、`data:` 的圖、Google Fonts，以及素材平台 `ASSET_ORIGIN`（從 `support/csp.mjs` import，不要另寫網址）。測試要假造學生素材時放在 `ASSET_ORIGIN` 底下；換成其他來源（例如另開一個 `startFakeBackend()` 的連接埠）會被擋下，整輪失敗。用 `page.route` 自己 `fulfill` 的測試畫面（例如 `site/eft-harness.mjs`）沒有 CSP 標頭，不受這個限制。
 - **時好時壞的測試要查原因**，修測試或遊戲，不要加回重試（#141）。
 
 ## CI

@@ -1,6 +1,6 @@
 // 所有瀏覽器測試共用的假後端：提供專案根目錄的靜態檔，以及登入、成績票、成績、素材、報表等假的 /api。
 // playwright.config.mjs 用 `node tests/support/server.mjs` 啟動一份（連接埠 E2E_PORT）；
-// 要第二個來源（例如沒有 CORS 標頭的跨來源圖片）的測試用 startFakeBackend() 另開一份。
+// 要第二份假後端的測試（例如故意製造 CSP 違規、不能算進整輪檢查的 site/csp.spec.mjs）用 startFakeBackend() 另開一份。
 // 測試要改某個請求的回應（失敗、卡住、特定報表）時用 page.route 蓋過，其餘照這裡回應。
 // 不攔截請求：bfcache 的測試需要真的 HTTP 回應（攔截請求會讓 Chrome 停用 bfcache）。
 // 每個回應都帶正式站的 Content-Security-Policy（csp.mjs），違規回報收在這裡，見 csp-teardown.mjs。

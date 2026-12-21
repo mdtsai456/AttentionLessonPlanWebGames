@@ -138,7 +138,7 @@ python tools/build_manifest.py
 - `main` 一有新 commit 就部署，不等 CI。新版有問題時，在 Railway 的 `webgames` 服務 → Deployments，對上一個成功的部署按 **Rollback**。
 - 登入頁：<https://webgames-production-a67122fc.up.railway.app/app/Home/index.html>
 - 頁面在 `/app/` 底下，API 走同一個網域的 `/api`。後端不設 CORS，沒有把前端放在別的網域的部署方式（#198）。
-- 後端只提供白名單內的前端目錄（見 `backend/main.py`），不會提供 `backend/`、`tests/`、`tools/`；每個回應都帶安全標頭（含 HSTS，瀏覽器之後一年內直接走 HTTPS）。Railway 用 HTTPS 收件、HTTP 轉進來，後端照 `X-Forwarded-Proto` 認定原本是 HTTPS，補斜線的轉址不會轉到 `http://`。
+- 後端只提供白名單內的前端目錄（見 `backend/main.py`），不會提供 `backend/`、`tests/`、`tools/`；每個回應都帶安全標頭（含 HSTS，瀏覽器之後一年內直接走 HTTPS）。Content-Security-Policy 只准執行本站的 `.js` 檔，圖片只准本站、`data:` 與 `ASSET_API_BASE` 的素材平台，規則在 [`backend/csp.json`](backend/csp.json)、理由寫在 [`backend/csp.py`](backend/csp.py)（#236）；瀏覽器測試跑在同一份規則下，有任何違規就失敗。換素材平台的網址後要重新部署，CSP 才會換成新的主機。Railway 用 HTTPS 收件、HTTP 轉進來，後端照 `X-Forwarded-Proto` 認定原本是 HTTPS，補斜線的轉址不會轉到 `http://`。
 - 登入帳號與維運方式見 [`backend/README.md`](backend/README.md) 的「Railway 站登入帳號」。
 - 動物追擊令、漂浮泡泡的學生素材放在另一個服務：[素材平台](https://attentionlessonplan-production.up.railway.app/)（Railway 專案 `AttentionLessonPlan`，原始碼 `mdtsai456/AttentionLessonPlan`）。後端 `/api/assets/me` 用學生的登入帳號向它查，位址設在 `webgames` 服務的環境變數 `ASSET_API_BASE`，沒設就一律用內建圖片。金鑰 `ASSET_API_KEY` 和網址的規則見 [`backend/README.md`](backend/README.md) 的「素材平台的連線」。
 - 上傳素材：老師打開素材平台，用老師平台的帳號密碼登入，從下拉選單選自己學校的學生。選單寫成「S017（G1_S01）」：前面是學生的**登入帳號**，括號裡是年級和個案編號，素材存在登入帳號底下。老師只看得到、只能上傳和刪除自己學校的學生；剛新增的學生要重新登入素材平台才會出現。維護者用素材平台自己的 `admin` 帳號，可以動所有學生。
