@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import os
 import pathlib
+import re
 import secrets
 import sys
 from datetime import datetime
@@ -26,6 +27,9 @@ load_dotenv()
 os.environ.setdefault("SCORE_TICKET_KEY", "test-only-score-ticket-key-0123456789abcdef")
 
 SCHEMA_PATH = pathlib.Path(__file__).parent.parent / "schema.sql"
+# 讀取、寫入、管理三個帳號的權限（#234），grants_accounts 照它建帳號。
+GRANTS_PATH = pathlib.Path(__file__).parent.parent / "db_grants.sql"
+NO_CREATE_USER_PRIVILEGE = 1227  # ER_SPECIFIC_ACCESS_DENIED_ERROR
 # 測試結束灌回用的場域與老師名錄，也是 import_roster.py 的 CSV 範例。
 ROSTER_DIR = pathlib.Path(__file__).parent / "roster"
 
@@ -83,7 +87,8 @@ def point_app_at_test_db() -> Any:
     未設定 TEST_DB_NAME 時，回傳 None，讓不存取資料庫的測試照常執行。
     """
     # 應用程式啟動時需要讀取與寫入憑證。未設定測試資料庫時，使用不會建立連線的測試值。
-    # 已設定測試資料庫時，寫入操作沿用測試帳號。
+    # 已設定測試資料庫時，寫入與管理帳號（名錄、密碼腳本）先沿用測試帳號；
+    # 測試帳號能建帳號時，grants_accounts 再換成照 db_grants.sql 授權的帳號。
     name = os.getenv("TEST_DB_NAME")
     test_user = (os.getenv("DB_USER") or "").strip() or "test_reader"
     configured_password = os.getenv("DB_PASSWORD") or ""
@@ -97,12 +102,14 @@ def point_app_at_test_db() -> Any:
         "DB_PASSWORD": test_password,
         "DB_WRITE_USER": test_user,
         "DB_WRITE_PASSWORD": test_password,
+        "DB_ADMIN_USER": test_user,
+        "DB_ADMIN_PASSWORD": test_password,
     }
     previous_credentials = {
         variable: os.environ.get(variable) for variable in credential_defaults
     }
     for variable, default in credential_defaults.items():
-        if name and variable.startswith("DB_WRITE_"):
+        if name and variable.startswith(("DB_WRITE_", "DB_ADMIN_")):
             os.environ[variable] = default
         elif not (os.getenv(variable) or "").strip():
             os.environ[variable] = default
@@ -155,6 +162,69 @@ def _schema(db_available: str) -> None:
             "測試庫和 schema.sql 不一致，請先套用 migrations/ 或重建測試庫：\n" + "\n".join(problems),
             pytrace=False,
         )
+
+
+def _grant_statements(database: str, users: dict[str, str]) -> list[str]:
+    """db_grants.sql 換上庫名與帳號（users 的 key 是 read、write、admin），拆成一句一句。"""
+    text = GRANTS_PATH.read_text(encoding="utf-8").replace("@DATABASE@", database)
+    for role, user in users.items():
+        text = text.replace(f"@{role.upper()}_USER@", user)
+    lines = [re.sub(r"--.*$", "", line) for line in text.splitlines()]
+    return [statement.strip() for statement in " ".join(lines).split(";") if statement.strip()]
+
+
+def _run_as_test_admin(*statements: str) -> None:
+    """用測試設定的帳號（DB_USER）執行，不帶參數：帳號的 host '%' 不能被當成格式字元。"""
+    from db import get_connection
+
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+            for statement in statements:
+                cursor.execute(statement)
+
+
+@pytest.fixture(scope="session")
+def grants_accounts(_schema: None) -> Any:
+    """照 db_grants.sql 建讀取、寫入、管理三個帳號，整套測試的寫入與名錄、密碼腳本改用後兩個（#234）。
+
+    app 的寫入（get_connection(write=True)）與 import_roster.py、manage_passwords.py 的連線都換成這兩個帳號，
+    權限少了哪一個，用到的測試就失敗，不必等部署到正式庫才發現。DbHelper 與清空、灌回仍用 DB_USER。
+    回傳 {角色: (帳號, 密碼)}。測試帳號不能建帳號時（本機的 seeder）回傳 None，寫入沿用測試帳號；
+    CI 用 root，一定會建。
+    """
+    users = {role: f"pytest_grants_{role}" for role in ("read", "write", "admin")}
+    password = secrets.token_hex(16)
+    try:
+        _run_as_test_admin(*(
+            statement
+            for user in users.values()
+            for statement in (
+                f"DROP USER IF EXISTS '{user}'@'%'",
+                f"CREATE USER '{user}'@'%' IDENTIFIED BY '{password}'",
+            )
+        ))
+    except pymysql.err.MySQLError as exc:
+        if exc.args[0] != NO_CREATE_USER_PRIVILEGE:
+            raise
+        yield None
+        return
+
+    switched = {
+        "DB_WRITE_USER": users["write"], "DB_WRITE_PASSWORD": password,
+        "DB_ADMIN_USER": users["admin"], "DB_ADMIN_PASSWORD": password,
+    }
+    previous = {variable: os.environ.get(variable) for variable in switched}
+    try:
+        _run_as_test_admin(*_grant_statements(os.environ["DB_NAME"], users))
+        os.environ.update(switched)
+        yield {role: (user, password) for role, user in users.items()}
+    finally:
+        for variable, value in previous.items():
+            if value is None:
+                os.environ.pop(variable, None)
+            else:
+                os.environ[variable] = value
+        _run_as_test_admin(*(f"DROP USER IF EXISTS '{user}'@'%'" for user in users.values()))
 
 
 def _truncate_all() -> None:
@@ -384,7 +454,7 @@ class DbHelper:
 
 
 @pytest.fixture
-def db(_schema: None) -> Any:
+def db(_schema: None, grants_accounts: Any) -> Any:
     _truncate_all()
     yield DbHelper()
     _truncate_all()

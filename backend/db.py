@@ -38,9 +38,20 @@ def validate_db_settings() -> None:
 
 def get_db_config(*, write: bool = False) -> dict:
     """連線設定。write=True 用寫入帳號 DB_WRITE_USER，否則用讀取帳號 DB_USER（ADR 0001）。"""
-    user_variable, password_variable = (
-        ("DB_WRITE_USER", "DB_WRITE_PASSWORD") if write else ("DB_USER", "DB_PASSWORD")
-    )
+    if write:
+        return _config("DB_WRITE_USER", "DB_WRITE_PASSWORD")
+    return _config("DB_USER", "DB_PASSWORD")
+
+
+def get_admin_db_config() -> dict:
+    """管理帳號 DB_ADMIN_USER 的連線設定，只給 import_roster.py、manage_passwords.py（#234）。
+
+    網站不用它，也不檢查這兩個變數：部署的 webgames 服務不設，寫入帳號外洩時改不了帳號與密碼。
+    """
+    return _config("DB_ADMIN_USER", "DB_ADMIN_PASSWORD")
+
+
+def _config(user_variable: str, password_variable: str) -> dict:
     _raise_for_missing_variables(_missing_variables((user_variable, password_variable)))
     return {
         "host": os.getenv("DB_HOST", "127.0.0.1"),
@@ -60,7 +71,20 @@ def get_db_config(*, write: bool = False) -> dict:
 @contextmanager
 def get_connection(*, write: bool = False):
     """開一條連線，離開時關閉；沒有 commit 的交易在關閉時由資料庫撤銷。帳號同 get_db_config。"""
-    connection = pymysql.connect(**get_db_config(write=write))
+    with _connect(get_db_config(write=write)) as connection:
+        yield connection
+
+
+@contextmanager
+def get_admin_connection():
+    """同 get_connection，用管理帳號（get_admin_db_config）。"""
+    with _connect(get_admin_db_config()) as connection:
+        yield connection
+
+
+@contextmanager
+def _connect(config: dict):
+    connection = pymysql.connect(**config)
     try:
         yield connection
     finally:

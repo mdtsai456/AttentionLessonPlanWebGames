@@ -166,7 +166,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 | 檔案 | 職責 |
 |---|---|
 | `main.py` | 建立 app、掛載所有 router；安全標頭（含 HSTS）、採用 `X-Forwarded-Proto` 的協定；所有請求的本文最多 64 KiB，超過回 `413`（`RequestSizeLimitMiddleware`，見 §1.9）；啟動時檢查四個 DB 帳密變數與 `SCORE_TICKET_KEY`，缺了不啟動；`/`（轉到登入頁）、`/health`。依白名單把專案根目錄的 9 個資料夾掛在 `/app/<資料夾>/`（本機沒有的資料夾略過），只送 `.html`、`.js`、`.css`、`.png`、`.csv`、`.woff2` 與 `manifest.json`，其餘回 `404`；`/app/*` 一律帶 `Cache-Control: no-cache`，瀏覽器每次帶 ETag 問伺服器，沒變回 `304`，前端改版不必再加 `?v=`（#174）。日誌格式只在這裡設定一次；任何 `pymysql.MySQLError` 都由這裡唯一的例外處理器記下完整錯誤、回不洩漏細節的 `500`（`資料庫查詢失敗`），router 不再各自包 `try/except` |
-| `db.py` | MariaDB 連線：`get_connection()` 用讀取帳號 `DB_USER`，`get_connection(write=True)` 用寫入帳號 `DB_WRITE_USER` |
+| `db.py` | MariaDB 連線：`get_connection()` 用讀取帳號 `DB_USER`，`get_connection(write=True)` 用寫入帳號 `DB_WRITE_USER`，`get_admin_connection()` 用管理帳號 `DB_ADMIN_USER`（只給名錄與密碼腳本） |
 | `auth.py` | 密碼雜湊（`hash_password`/`verify_password`）、帳號格式（`S001`／`T001`）、隨機密碼與 token、token 的 SHA-256（`token_digest`），純函式 |
 | `login_throttle.py` | 登入失敗次數限制（同帳號 15 分鐘內錯 10 次暫停登入）與同時登入上限（處理中 16 個、算 PBKDF2 的 4 個），計數只在記憶體，見 §1.2 |
 | `score_ticket.py` | 成績票的簽發與驗證（HMAC-SHA256，金鑰 `SCORE_TICKET_KEY`，30 天有效）；金鑰沒設或少於 32 個字元時丟例外，後端不啟動 |
@@ -190,11 +190,11 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 | `routers/analysis.py` | `/api/analysis/{老師帳號}+統編/records`（外部分析平台整批匯出；通關碼驗證、存取紀錄） |
 | `routers/asset_service.py` | `/api/service/asset-login`（素材平台的伺服器核對老師帳號密碼；金鑰驗證、存取紀錄） |
 | `seed.py` | 灌假成績到測試庫，資料庫名稱不以 `_test` 結尾就拒絕執行；假學生密碼固定 `test1234` |
-| `import_roster.py` | 從 CSV 匯入場域、老師、學生，只新增；新帳號的密碼隨機產生，只印到標準輸出一次（見 README「名錄匯入」） |
-| `manage_passwords.py` | CLI，手動重設單一老師/學生的密碼（帳號缺的話順便補一個），並登出該帳號現有的所有登入 |
+| `import_roster.py` | 從 CSV 匯入場域、老師、學生，只新增；新帳號的密碼隨機產生，只印到標準輸出一次（見 README「名錄匯入」）。用管理帳號 |
+| `manage_passwords.py` | CLI，手動重設單一老師/學生的密碼（帳號缺的話順便補一個），並登出該帳號現有的所有登入。用管理帳號 |
 | `cli_db.py` | 命令列腳本共用：預設連 `TEST_DB_NAME`（須以 `_test` 結尾），允許 `--prod` 的腳本才連 `DB_NAME` |
-| `railway_db_accounts.sh` | 在 Railway 建立或輪換 `app_ro`、`game_writer`，寫進 `webgames` 的四個 `DB_*` 變數；`--grants-only` 只套用權限（見 README） |
-| `db_grants.sql` | 讀取與寫入帳號的權限，`railway_db_accounts.sh` 與 `tests/test_db_grants.py` 共用 |
+| `railway_db_accounts.sh` | 在 Railway 建立或輪換 `app_ro`、`game_writer`（寫進 `webgames` 的四個 `DB_*` 變數）與 `roster_admin`（密碼寫進 `mariadb` 的變數）；`--admin` 只處理 `roster_admin`，`--grants-only` 只套用權限（見 README） |
+| `db_grants.sql` | 讀取、寫入、管理三個帳號的權限（寫入帳號的 `UPDATE` 到欄位），`railway_db_accounts.sh` 與 `tests/conftest.py` 共用 |
 | `schema.sql` | 資料庫結構的唯一定義（測試庫、CI、`seed.py` 照它建表） |
 | `migrations/*.sql` | 正式庫的結構變更，可重複執行；`tests/test_migrations.py` 比對它和 `schema.sql`，改了 `schema.sql` 沒附遷移時 CI 失敗 |
 | `schema_diff.py` | 唯讀：比對資料庫的 `information_schema` 和 `schema.sql`，印出差異 |
@@ -230,7 +230,8 @@ uv run python manage_passwords.py teacher <school> <老師姓名>
 uv run python manage_passwords.py student <school> <studentKey> --ask
 ```
 
-`manage_passwords.py` 換密碼時，會一併登出該帳號所有現有的登入。
+`manage_passwords.py` 換密碼時，會一併登出該帳號所有現有的登入。兩支腳本都用管理帳號 `DB_ADMIN_USER` 連線；
+在 Railway 上怎麼執行見 [`README.md`「在 Railway 執行名錄與密碼腳本」](../README.md#在-railway-執行名錄與密碼腳本)。
 
 帳號不出現在 API 回應裡（避免順手洩漏登入憑證的一半），要查只能看 DB 的
 `teacher.account` / `student.account` 欄位，或上面兩支腳本的輸出。例外只有兩個：

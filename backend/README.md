@@ -24,7 +24,7 @@ request／response 欄位見 [`docs/frontend-integration-guide.md`](docs/fronten
 - 新老師、新學生的登入帳號由資料庫編號產生（`T001`、`S001`……），不用填。密碼隨機產生，資料庫只存雜湊。
   寫入成功後，`account,password,…` 以 CSV 印到標準輸出，只印這一次；新增幾筆、略過幾筆等訊息印到標準錯誤。
   腳本不把密碼寫進任何檔案或日誌。
-- 用寫入帳號 `DB_WRITE_USER` 連線，只用到 `SELECT`、`INSERT`、`UPDATE`，不建表：表要先照 [`schema.sql`](schema.sql) 建好。預設寫 `TEST_DB_NAME`
+- 用管理帳號 `DB_ADMIN_USER` 連線（#234，見「資料庫帳號與權限」），只用到 `SELECT`、`INSERT` 和帳號欄的 `UPDATE`，不建表：表要先照 [`schema.sql`](schema.sql) 建好。預設寫 `TEST_DB_NAME`
   （名稱須以 `_test` 結尾），加 `--prod` 才寫 `DB_NAME`。
 
 | 名錄 | 欄位（第一列是欄名，順序不拘） | 說明 |
@@ -53,7 +53,7 @@ uv run python import_roster.py teachers tests/roster/teachers.csv
 
 ```bash
 # 安裝 uv（見官方文件；或 pipx install uv）
-cp .env.example .env        # 填入 DB_PASSWORD / DB_WRITE_PASSWORD / TEST_DB_NAME / SCORE_TICKET_KEY
+cp .env.example .env        # 填入 DB_PASSWORD / DB_WRITE_PASSWORD / DB_ADMIN_PASSWORD / TEST_DB_NAME / SCORE_TICKET_KEY
 uv sync --group dev         # 依 uv.lock 建 .venv 並裝好相依套件
 uv run uvicorn main:app --reload --host 127.0.0.1 --port 5001
 ```
@@ -61,6 +61,7 @@ uv run uvicorn main:app --reload --host 127.0.0.1 --port 5001
 `DB_USER`、`DB_PASSWORD`、`DB_WRITE_USER`、`DB_WRITE_PASSWORD` 與 `SCORE_TICKET_KEY` 都是必填：
 `main.py` 啟動時會檢查，缺任何一個（`SCORE_TICKET_KEY` 少於 32 個字元也算）後端就不啟動。
 `SCORE_TICKET_KEY` 是成績票的簽章金鑰，本機自己產生一把即可，產生方式寫在 `.env.example`；
+`DB_ADMIN_USER`、`DB_ADMIN_PASSWORD` 只有 `import_roster.py`、`manage_passwords.py` 用，網站不檢查。
 部署時的規則見下面「資料庫帳號與權限」。
 
 Windows PowerShell 相同，指令逐字照打即可。互動式文件（`/docs`）預設關閉，
@@ -242,18 +243,16 @@ Railway 專案 `WebGames` 的 `webgames` 服務同時提供前端與 API：
 假成績是以前用 `seed.py --prod --scores-only` 產生的，規則見上方「假資料（seed）」。
 `seed.py` 已經拿掉 `--prod`（#197），不能再對這個庫灌假資料；收案前照下一節清掉 DEMO 資料。
 
-要在這個庫執行腳本，用 Railway CLI 連進服務。容器裡的指令是 `python3`，程式在 `/app/backend`。
-`railway ssh` 的 `--project` 只接受專案 ID，不接受名稱 `WebGames`：
+要在這個庫重設密碼，用下面「在 Railway 執行名錄與密碼腳本」的 `roster_admin` 函式：
 
 ```bash
-railway ssh --project 4dd5ada5-d73e-4e52-ad1c-02b04945a52a --environment production --service webgames
-cd /app/backend
-python3 manage_passwords.py teacher KMU 林老師 --prod
+roster_admin manage_passwords.py teacher KMU 林老師
 ```
 
-這樣會產生一組隨機密碼並印出一次，抄下來交給本人。要自己指定密碼時加 `--ask`。
+這樣會產生一組隨機密碼並印出一次，抄下來交給本人。
 
-`manage_passwords.py` 與 `import_roster.py` 用寫入帳號（`DB_WRITE_USER`）連線，不用另外設定。
+`manage_passwords.py` 與 `import_roster.py` 用管理帳號 `roster_admin` 連線（#234）。`webgames` 的變數裡沒有它，
+直接 `railway ssh` 進容器執行會缺 `DB_ADMIN_USER`／`DB_ADMIN_PASSWORD`。
 
 密碼只存 PBKDF2 雜湊，從資料庫或 Railway 後台都讀不回明碼，忘記只能重設。
 
@@ -304,21 +303,19 @@ python3 manage_passwords.py teacher KMU 林老師 --prod
    `AttentionLessonPlan_test` 不變。
 4. **清掉素材平台上 DEMO 學生的素材。** 素材平台用學生帳號（`S001`……）查素材。編號歸零後，新的 `S001`
    會拿到 DEMO 那位 `S001` 的素材，所以匯入學生之前，先在素材平台（mdtsai456/AttentionLessonPlan）刪掉。
-5. **匯入名錄（`webgames` 服務，`game_writer`）。** 每個檔案先 `--dry-run` 看會新增什麼，再正式匯入。
+5. **匯入名錄（`webgames` 服務，`roster_admin`）。** 每個檔案先 `--dry-run` 看會新增什麼，再正式匯入。
    每次執行各自是一個交易：老師名錄有衝突時，已經匯入的場域會留著，改好老師名錄再跑即可，場域會被略過。
+
+   先定義「在 Railway 執行名錄與密碼腳本」的 `roster_admin` 函式：
 
    ```bash
    cd ~/roster   # 放名錄的資料夾，不要在 repo 裡
-   import_roster() {
-     railway ssh --project 4dd5ada5-d73e-4e52-ad1c-02b04945a52a --environment production --service webgames -- \
-       sh -c "cd /app/backend && python3 import_roster.py $* --prod"
-   }
-   import_roster schools --dry-run < schools.csv
-   import_roster schools < schools.csv
-   import_roster teachers --dry-run < teachers.csv
-   import_roster teachers < teachers.csv > "teachers-passwords-$(date +%Y%m%d-%H%M%S).csv"
-   import_roster students --dry-run < students.csv
-   import_roster students < students.csv > "students-passwords-$(date +%Y%m%d-%H%M%S).csv"
+   roster_admin import_roster.py schools --dry-run < schools.csv
+   roster_admin import_roster.py schools < schools.csv
+   roster_admin import_roster.py teachers --dry-run < teachers.csv
+   roster_admin import_roster.py teachers < teachers.csv > "teachers-passwords-$(date +%Y%m%d-%H%M%S).csv"
+   roster_admin import_roster.py students --dry-run < students.csv
+   roster_admin import_roster.py students < students.csv > "students-passwords-$(date +%Y%m%d-%H%M%S).csv"
    ```
 
    - 新增幾筆、略過幾筆和衝突印在畫面上；帳密只進密碼檔。`railway ssh` 接著標準輸入時用 `ssh -T`，
@@ -338,65 +335,75 @@ python3 manage_passwords.py teacher KMU 林老師 --prod
 
 | 帳號 | 權限 | 綁定庫 | 用途 |
 |---|---|---|---|
-| `app_ro` | `SELECT`（含 `login_session`：每次驗證 token 都要查） | 正式庫 | 部署的讀取 API。`.env`／部署平台的環境變數設它 |
-| `game_writer` | `SELECT, INSERT, UPDATE`（整庫）；`DELETE` 只有 `login_session`、`game_lock` | 正式庫 | 部署的寫入：成績、登入、心跳、遊戲鎖、被退回成績的回報。`manage_passwords.py`、`import_roster.py` 也用它 |
+| `app_ro` | 整庫 `SELECT`（含 `login_session`：每次驗證 token 都要查） | 正式庫 | 網站的查詢。`webgames` 的 `DB_USER` |
+| `game_writer` | 整庫 `SELECT`；`INSERT`、`UPDATE`、`DELETE` 只給 app 會寫的表與欄位（下表） | 正式庫 | 網站的寫入：成績、登入、心跳、遊戲鎖、被退回成績的回報。`webgames` 的 `DB_WRITE_USER` |
+| `roster_admin` | 整庫 `SELECT`；`INSERT` 只有 `school`、`teacher`、`student`；`UPDATE` 只有 `teacher`、`student` 的 `account`、`password_hash`；`DELETE` 只有 `login_session` | 正式庫 | `import_roster.py`、`manage_passwords.py`（`DB_ADMIN_USER`，#234）。網站不用，`webgames` 的變數不放它 |
 | `seeder` | `SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER` | **只** `_test` | 本機 `seed.py` 與測試套件 |
 | `root` | 全權 | 全域 | 只人工維運：改表結構、建帳號 |
 
-- 權限寫在 [`db_grants.sql`](db_grants.sql)，`railway_db_accounts.sh` 照它授權，
-  [`tests/test_db_grants.py`](tests/test_db_grants.py) 在 CI 照它建帳號，確認寫入帳號只能從
-  `login_session`、`game_lock` 刪資料，其他表都會被拒絕（`1142`）。
-- `game_writer` 的 `SELECT, INSERT, UPDATE` 是整庫授權（`ON AttentionLessonPlan.*`），新增資料表不必補授權。
-  `DELETE` 只在表層給 app 會刪的兩張表（#195）：MariaDB 的權限是資料庫層加表層，資料庫層給了 `DELETE`
-  就收不回來，所以資料庫層不給。成績表（`assessment_result`、五張 `*_result`、`rejected_score`）刪不了，
-  之後新增的表也刪不了，要刪才在 `db_grants.sql` 加一行。它也沒有 `CREATE`、`DROP`、`ALTER`：
-  app 出錯時刪不掉表，也改不了表結構。成績被 `UPDATE` 改壞仍然擋不住，只能靠備份救回。
-- app 的寫入都在 `writes.py`，全部走寫入連線。用到的表：
+- 權限只寫在 [`db_grants.sql`](db_grants.sql)。`railway_db_accounts.sh` 照它授權；`tests/conftest.py` 在 CI
+  照它建讀取、寫入、管理三個帳號，整套測試的 app 寫入與名錄、密碼腳本都用後兩個連線，少了哪個權限，
+  用到的測試就失敗；[`tests/test_db_grants.py`](tests/test_db_grants.py) 再逐表、逐欄確認每個帳號能做的事
+  剛好是用到的（多一欄、少一欄都會失敗）。
+- MariaDB 的權限是全域、資料庫、資料表、欄位四層加起來的，上層給了下層收不回來。所以資料庫層只給 `SELECT`，
+  `INSERT`、`UPDATE`、`DELETE` 都在表層或欄位層給（#195、#234）。之後新增的表或欄位三個帳號都只能讀。
+  三個帳號都沒有 `CREATE`、`DROP`、`ALTER`：程式出錯時刪不掉表，也改不了表結構。
+- 寫入帳號改不了名錄：老師與學生的帳號、密碼都動不了，寫入帳號的密碼外洩時，也不能把哪位老師的密碼換成
+  已知的再登入（#234）。成績表刪不了（#195），學生身分、場次的開始時間與遊戲也改不了。
+  擋不住的是第 6 關覆寫要改的成績欄位本身（覆寫的時限見 #235），被改壞只能靠備份救回。
+- app 的寫入都在 `writes.py`，全部走寫入連線。寫入帳號在各表能做的事：
 
-  | 表 | 用到 | 用在 |
+  | 表 | 寫入帳號 | 用在 |
   |---|---|---|
-  | `assessment_result`、五張 `*_result` | `SELECT, INSERT, UPDATE` | 送成績；第 6 關覆寫第 3 關的中途存檔 |
-  | `student`、`teacher` | `SELECT`（`SELECT ... FOR UPDATE` 鎖住那一列；MariaDB 只要 `SELECT` 權限） | 送成績（`student`）與登入接手（兩張都會）先鎖住帳號那一列，同一個帳號的這些寫入一次只做一個（#192）。改授權時不能拿掉 |
-  | `login_session` | `SELECT, INSERT, UPDATE, DELETE` | 登入接手、heartbeat 延長、登出 |
-  | `game_lock` | `SELECT, INSERT, UPDATE, DELETE` | 遊戲鎖取得、心跳、釋放；登入時清掉舊鎖 |
-  | `rejected_score` | `SELECT, INSERT, UPDATE` | 學生電腦回報被退回的成績；老師標記已處理 |
+  | `assessment_result` | `INSERT`；`UPDATE` 只有 `end_time`、`received_at`、`clock_correction_seconds`、`ticket_issued_at` | 送成績；第 6 關覆寫第 3 關的中途存檔時更新結束時間與收件欄位 |
+  | 五張 `*_result` | `INSERT`；`UPDATE` 只有成績欄位（`queries.py` 的 `CORE_STAT_COLUMNS`，加上該款的 `RESULT_EXTRA_COLUMNS`） | 送成績；第 6 關覆寫 |
+  | `student`、`teacher` | 只能讀（`SELECT ... FOR UPDATE` 鎖住那一列，MariaDB 只要 `SELECT` 權限，`test_db_grants.py` 驗證過） | 送成績（`student`）與登入接手（兩張都會）先鎖住帳號那一列，同一個帳號的這些寫入一次只做一個（#192） |
+  | `login_session` | `INSERT, DELETE`；`UPDATE` 只有 `expires_at` | 登入接手、heartbeat 延長、登出 |
+  | `game_lock` | `INSERT, DELETE`；`UPDATE` 每一欄 | 遊戲鎖取得、心跳、釋放；登入時清掉舊鎖 |
+  | `rejected_score` | `INSERT`；`UPDATE` 除了 `id` 每一欄 | 學生電腦回報被退回的成績；老師標記已處理 |
+  | `school` | 只能讀 | |
 
-  要讓 app 從新的表刪資料時，`db_grants.sql` 要一起改，並用 `--grants-only` 套用到兩個庫（見下面）。
+  `game_lock`、`rejected_score` 用 `INSERT ... ON DUPLICATE KEY UPDATE`。MariaDB 要求 `INSERT` 列出的每一欄
+  都有 `UPDATE` 權限，不只 `SET` 的那幾欄，所以這兩張表給的比真正會改的多（這兩張表沒有成績）。
 
-  命令列工具也用寫入帳號：`import_roster.py` 新增 `school`、`teacher`、`student`（`SELECT, INSERT, UPDATE`）；
-  `manage_passwords.py` 改 `teacher`／`student` 的密碼與帳號，並刪掉該帳號的 `login_session`。
-
-- 線上 GET 使用 `DB_USER=app_ro`；寫入使用
-  `DB_WRITE_USER=game_writer`。兩組密碼分開設定。
-- 本機與測試庫可將 read/write credentials 都指向 `seeder`；正式庫不可使用
-  `seeder`。
-- App 啟動時會檢查 `DB_USER`、`DB_PASSWORD`、`DB_WRITE_USER`、
-  `DB_WRITE_PASSWORD`，缺少或空白就拒絕啟動。
+- 改 `writes.py` 的寫入（新的 `UPDATE` 欄位、新的表、要刪資料的表），或改表結構加了 app 要寫的欄位時：
+  `db_grants.sql` 與 `tests/test_db_grants.py` 的清單一起改，用 `--grants-only` 套用到兩個庫（見下面）。
+  多給的權限要在合併**之前**套用：Railway 一更新 `main` 就部署，新程式寫到沒有權限的欄位會失敗（1142／1143）。
+  收回的權限在新程式部署之後才套用。
+- 網站用 `DB_USER=app_ro`（查詢）與 `DB_WRITE_USER=game_writer`（寫入），兩組密碼分開設定。
+  App 啟動時檢查 `DB_USER`、`DB_PASSWORD`、`DB_WRITE_USER`、`DB_WRITE_PASSWORD`，缺少或空白就拒絕啟動；
+  不需要也不讀 `DB_ADMIN_USER`、`DB_ADMIN_PASSWORD`。
+- `import_roster.py`、`manage_passwords.py` 用 `DB_ADMIN_USER`／`DB_ADMIN_PASSWORD`。本機與測試庫的
+  `.env` 可以把三組帳密都指向 `seeder`；正式庫不可使用 `seeder`。
 - 成績開局票的簽章金鑰 `SCORE_TICKET_KEY` 也是必填：沒設或少於 32 個字元就拒絕啟動
   （[ADR-0008](../docs/adr/0008-score-ticket.md)）。每個部署各自產生一把，設在部署平台的環境變數，不要提交；
   換金鑰會讓還沒送出的成績被退回。每個部署都要設，含 Railway 的 `webgames` 與 `webgames-test`；
   新開的部署沒設就起不來。pytest 用 `tests/conftest.py` 的假金鑰，本機跑測試與 CI 不用另外設。
 - Railway：`webgames` 服務用 `app_ro`／`game_writer` 連 `AttentionLessonPlan`；
   `webgames-test` 服務用 `wg_stage_reader`／`wg_stage_writer` 連 `AttentionLessonPlan_test`，
-  權限和正式庫的一樣（同一份 `db_grants.sql`）。
-- `app_ro`、`game_writer` 由 [`railway_db_accounts.sh`](railway_db_accounts.sh) 建立：在本機產生密碼，
-  建帳號、授權，再寫進 `webgames` 的四個 `DB_*` 變數，密碼不會出現在畫面上。輪換密碼也是重跑它，
-  跑完要馬上重新部署 `webgames`（腳本最後會印出指令）。Windows 用 Git Bash 執行：
+  權限和正式庫的一樣（同一份 `db_grants.sql`）。管理帳號是 `roster_admin`（正式庫）與 `wg_stage_admin`
+  （測試庫），密碼放在 `mariadb` 服務的變數 `ROSTER_ADMIN_PASSWORD`、`STAGE_ADMIN_PASSWORD`：
+  會讀這兩個變數的人本來就拿得到同一個服務的 root 密碼，網站的容器則拿不到。
+- 帳號由 [`railway_db_accounts.sh`](railway_db_accounts.sh) 建立：在本機產生密碼，建帳號、授權，再寫進
+  Railway 的變數，密碼不會出現在畫面上。Windows 用 Git Bash 執行：
 
   ```bash
-  bash backend/railway_db_accounts.sh
+  bash backend/railway_db_accounts.sh                 # 三個帳號都建立或輪換，跑完要重新部署 webgames
+  bash backend/railway_db_accounts.sh --admin         # 只建立或輪換 roster_admin，不用部署
+  bash backend/railway_db_accounts.sh --grants-only   # 只重新套用 db_grants.sql，不動密碼與變數
   ```
 
-  只改權限、不動密碼時加 `--grants-only`。`webgames-test` 的帳號用環境變數換掉預設值：
+  `webgames-test` 的帳號用環境變數換掉預設值（不加參數時再加 `APP_SERVICE=webgames-test`）：
 
   ```bash
-  bash backend/railway_db_accounts.sh --grants-only
   DATABASE=AttentionLessonPlan_test READ_USER=wg_stage_reader WRITE_USER=wg_stage_writer \
+    ADMIN_USER=wg_stage_admin ADMIN_VARIABLE=STAGE_ADMIN_PASSWORD \
     bash backend/railway_db_accounts.sh --grants-only
   ```
 
-  `db_grants.sql` 先收回全部權限再授權，同一個連線裡接著執行，中間不到一秒；這一瞬間進來的請求會失敗，
-  前端會重送。
+  `db_grants.sql` 先收回權限再授權，同一個連線裡接著執行，中間不到一秒；這一瞬間進來的請求會失敗，
+  前端會重送。它一個帳號收回一次、管理帳號最先：管理帳號還沒建時第一句就失敗，什麼都不改。
+  一句 `REVOKE` 同時列幾個帳號、其中一個不存在時，MariaDB 會回錯誤，卻照樣收回其他帳號的權限。
 
 - 改表結構時，`railway ssh` 進 `mariadb` 容器用 root 執行：
 
@@ -406,6 +413,79 @@ python3 manage_passwords.py teacher KMU 林老師 --prod
   ```
 
 - host 皆 `'%'`。Railway 的 `mariadb` 只開內網，沒有對外的連線方式。
+
+### 在 Railway 執行名錄與密碼腳本
+
+`import_roster.py`、`manage_passwords.py` 要在 `webgames` 的容器裡跑（那裡有程式、連得到內網的 `mariadb`），
+但 `webgames` 的變數沒有管理帳號。下面的函式在自己電腦的 Git Bash 執行：從 `mariadb` 服務的變數讀出管理帳號的
+密碼，當標準輸入的第一行送進容器，只給這一次的 `python3`。密碼不會出現在畫面、指令參數或 `webgames` 的變數裡。
+啟用 conda 時先 `unset SSL_CERT_FILE SSL_CERT_DIR`（理由見「備份與還原」）。
+
+```bash
+roster_admin() {
+  local project=4dd5ada5-d73e-4e52-ad1c-02b04945a52a password
+  password=$(railway variable list -p "$project" -e production -s mariadb --kv | sed -n 's/^ROSTER_ADMIN_PASSWORD=//p')
+  [ -n "$password" ] || { echo "讀不到 mariadb 的 ROSTER_ADMIN_PASSWORD（roster_admin 建了嗎？）" >&2; return 1; }
+  # printf 是 bash 內建，密碼不會出現在程序清單。有導入檔案（名錄 CSV）時接在密碼後面。
+  { printf '%s\n' "$password"; [ -t 0 ] || cat; } |
+    railway ssh -p "$project" -e production -s webgames -- \
+      sh -c "cd /app/backend && IFS= read -r DB_ADMIN_PASSWORD && export DB_ADMIN_USER=roster_admin DB_ADMIN_PASSWORD && exec python3 $* --prod"
+}
+roster_admin manage_passwords.py teacher KMU 林老師
+roster_admin import_roster.py schools --dry-run < schools.csv
+```
+
+- 標準輸入接著密碼與名錄，`manage_passwords.py` 的 `--ask`（自己打密碼）在這裡不能用，用它產生的隨機密碼。
+- 測試庫（`webgames-test`）換成 `-s webgames-test`、`STAGE_ADMIN_PASSWORD`、`DB_ADMIN_USER=wg_stage_admin`。
+  `--prod` 讀的是容器的 `DB_NAME`，在 `webgames-test` 就是 `AttentionLessonPlan_test`。
+
+### 第一次套用（#234）
+
+#234 之前寫入帳號有整庫的 `INSERT, UPDATE`，`import_roster.py`、`manage_passwords.py` 也用它。
+合併 #234 的 PR 之後，由維護者照順序做一次。指令都在自己電腦的 Git Bash、repo 根目錄執行：
+
+1. **手動備份。** 後台 `mariadb` → Backups 做一份，名稱例如 `before-234-column-grants-2026-12-21`。
+   一個磁碟區最多 10 份，已經滿了就先刪一份不再需要的**手動**備份（排程備份會自己過期，不要刪）。
+2. **正式庫：建 `roster_admin`，套用新權限。** `--admin` 會建帳號、把密碼寫進 `mariadb` 的
+   `ROSTER_ADMIN_PASSWORD`，再套用整份 `db_grants.sql`（`game_writer` 從這時起只能寫上面表裡的欄位）：
+
+   ```bash
+   bash backend/railway_db_accounts.sh --admin
+   ```
+
+   最後印出的權限表要看到：`game_writer` 資料庫層只有 `SELECT`；`assessment_result`、五張 `*_result`、
+   `login_session`、`game_lock`、`rejected_score` 有 `INSERT`，`UPDATE(…)` 的欄位和上面的表相同；
+   `roster_admin` 有 `school`、`teacher`、`student` 的 `INSERT`、兩個 `UPDATE(account,password_hash)`
+   與 `login_session` 的 `DELETE`。
+3. **確認網站與腳本。** 用一個 DEMO 學生帳號登入正式站玩完一款遊戲（成績寫入、遊戲鎖、heartbeat 都會走到），
+   `webgames` 的日誌沒有「資料庫查詢失敗」。再確認管理帳號連得上（試跑，不寫入）：
+
+   ```bash
+   roster_admin import_roster.py schools --dry-run < backend/tests/roster/schools.csv
+   ```
+
+4. **測試庫（`webgames-test`）。** 先確認它部署的程式包含 #157（2026-12-19）：2026-12-18 的
+   `codex/railway-assets-watch` 每次送成績都 `INSERT IGNORE INTO student`，新權限下會被拒絕（1142），
+   `webgames-test` 就存不了成績。它改部署 `main` 之後再執行：
+
+   ```bash
+   DATABASE=AttentionLessonPlan_test READ_USER=wg_stage_reader WRITE_USER=wg_stage_writer \
+     ADMIN_USER=wg_stage_admin ADMIN_VARIABLE=STAGE_ADMIN_PASSWORD \
+     bash backend/railway_db_accounts.sh --admin
+   ```
+
+**退回**（新權限擋到網站的寫入時）：用 root 把 `game_writer` 改回 #234 之前的權限，網站馬上恢復；
+`roster_admin` 留著不影響。之後補上 `db_grants.sql` 漏掉的權限，再重新套用。
+
+```bash
+railway ssh --project 4dd5ada5-d73e-4e52-ad1c-02b04945a52a --environment production --service mariadb -- \
+  sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" --batch' <<'SQL'
+REVOKE ALL PRIVILEGES, GRANT OPTION FROM 'game_writer'@'%';
+GRANT SELECT, INSERT, UPDATE ON `AttentionLessonPlan`.* TO 'game_writer'@'%';
+GRANT DELETE ON `AttentionLessonPlan`.`login_session` TO 'game_writer'@'%';
+GRANT DELETE ON `AttentionLessonPlan`.`game_lock` TO 'game_writer'@'%';
+SQL
+```
 
 ## 備份與還原（Railway 正式庫）
 
@@ -488,7 +568,7 @@ railway ssh --project 4dd5ada5-d73e-4e52-ad1c-02b04945a52a --environment product
 
 - `gpg` 會問兩次密語。密語不要和檔案放在一起，也不要寫進 repo 或 issue。
 - `--single-transaction` 在一致的快照上匯出，不鎖表，網站不必停。
-- 只匯出 `AttentionLessonPlan`。資料庫帳號（`app_ro`、`game_writer`）不在檔案裡，要重建時跑
+- 只匯出 `AttentionLessonPlan`。資料庫帳號（`app_ro`、`game_writer`、`roster_admin`）不在檔案裡，要重建時跑
   [`railway_db_accounts.sh`](railway_db_accounts.sh)。
 - 確認檔案打得開、內容完整，最後一行應該是 `-- Dump completed on …`：
 

@@ -32,6 +32,9 @@ async function observeTracks(page, mode) {
       window.testTracks.add(this);
       return render.apply(this, args);
     };
+    // 這題兩道閥各轉了幾格：轉完的加上還在排的。換題時輪盤重建、從 0 算起。
+    window.valveTurns = (t) => [t._valveShape, t._valveObject]
+      .map((valve) => (valve ? valve._settledSteps + valve.pendingSteps : 0));
   }, TRACK_MODULE_URL);
   await expect.poll(() => page.evaluate(() => window.testTracks.size))
     .toBe(mode === 'double' ? 2 : 1);
@@ -43,35 +46,30 @@ async function observeTracks(page, mode) {
 
 async function assertPlayable(page, mode) {
   const before = await page.evaluate(() => window.getTestTracks().map((t) => ({
-    shape: t._shapePressCount, object: t._objectPressCount, trial: t._currentTrialIndex,
+    turns: window.valveTurns(t), trial: t._currentTrialIndex,
   })));
 
   await page.keyboard.press('KeyA');
   await page.keyboard.press('KeyD');
-  await expect.poll(() => page.evaluate(() => {
-    const t = window.getTestTracks()[0];
-    return [t._shapePressCount, t._objectPressCount];
-  })).toEqual([before[0].shape + 1, before[0].object + 1]);
+  await expect.poll(() => page.evaluate(() => window.valveTurns(window.getTestTracks()[0])))
+    .toEqual(before[0].turns.map((n) => n + 1));
 
   if (mode === 'double') {
     // 玩家 1 的 A/D 不應控制到玩家 2。
-    expect(await page.evaluate(() => {
-      const t = window.getTestTracks()[1];
-      return [t._shapePressCount, t._objectPressCount];
-    })).toEqual([before[1].shape, before[1].object]);
+    expect(await page.evaluate(() => window.valveTurns(window.getTestTracks()[1])))
+      .toEqual(before[1].turns);
   }
 
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('ArrowRight');
   const count = mode === 'double' ? 1 : 2;
-  await expect.poll(() => page.evaluate(() => window.getTestTracks().map((t) =>
-    [t._shapePressCount, t._objectPressCount]
-  ))).toEqual(before.map((t) => [t.shape + count, t.object + count]));
+  await expect.poll(() => page.evaluate(() => window.getTestTracks().map((t) => window.valveTurns(t))))
+    .toEqual(before.map((t) => t.turns.map((n) => n + count)));
 
-  // 輪盤完成轉動後，本題的鍵盤操作會記錄於第 4 關成績。
+  // 目標通過閥門後，這題兩道閥的反應時間會記錄於第 4 關成績。
   await expect.poll(() => page.evaluate((trials) => window.getTestTracks().every((t, i) =>
     t.stats.rows().filter((row) => row.level === 4 && row.trialIndex === trials[i]
-      && row.slotsRotated > 0 && Number.isFinite(row.firstInputMs)).length === 2
+      && Number.isFinite(row.firstInputMs)).length === 2
   ), before.map((t) => t.trial)), { timeout: 10_000 }).toBe(true);
   await page.screenshot({ path: screenshotPath(`dccs-${mode}-verified-play`) });
 }

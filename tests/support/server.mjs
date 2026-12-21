@@ -49,27 +49,26 @@ function expiry(seconds = SESSION_SECONDS) {
  */
 export async function startFakeBackend({ port = 0, root = SITE_ROOT } = {}) {
   const revoked = new Set();
+  // 測試用 /__test/hold 擋住的 token → 等 /__test/release 才回應的 /api/auth/me。
+  const held = new Map();
 
-  /** 這個 token 是哪位學生（拿成績票、回報被退回的成績時用）。slow、delayed 也是 student-token。 */
+  /** 這個 token 是哪位學生（拿成績票、回報被退回的成績時用）。slow 也是 student-token。 */
   function studentOf(token) {
     if (revoked.has(token)) return null;
-    if (token.startsWith('slow') || token.startsWith('delayed')) return FIXTURES['student-token'];
+    if (token.startsWith('slow')) return FIXTURES['student-token'];
     const body = FIXTURES[token.split('.')[0]];
     return body && body.role === 'student' ? body : null;
   }
 
   async function handleApi(req, res, url, token) {
     if (url.pathname === '/api/auth/me') {
+      if (held.has(token)) await new Promise((release) => held.get(token).push(release));
       if (token.startsWith('expired')) return json(res, 200, { ...FIXTURES['student-token'], ...expiry(0) });
       if (token.startsWith('offline')) return json(res, 503, {});
       if (token.startsWith('slow')) {
         const timer = setTimeout(() => json(res, 200, { ...FIXTURES['student-token'], ...expiry() }), 6500);
         res.on('close', () => clearTimeout(timer));
         return;
-      }
-      if (token.startsWith('delayed')) {
-        await new Promise((resolve) => setTimeout(resolve, 1200));
-        return json(res, 200, { ...FIXTURES['student-token'], ...expiry() });
       }
       const body = FIXTURES[token.split('.')[0]];
       if (!body || revoked.has(token)) return json(res, 401, { detail: '請重新登入' });
@@ -111,6 +110,19 @@ export async function startFakeBackend({ port = 0, root = SITE_ROOT } = {}) {
     const token = (req.headers.authorization || '').replace(/^Bearer /, '');
     if (url.pathname === '/__test/revoke') {
       revoked.add(url.searchParams.get('token'));
+      return json(res, 200, {});
+    }
+    // 之後這個 token 的 /api/auth/me 先不回，等 /__test/release 才照常回應：登入驗證何時完成由測試決定。
+    // bfcache 的測試不能用 page.route 擋（攔截請求會讓 Chrome 停用 bfcache），用這兩個。
+    if (url.pathname === '/__test/hold') {
+      held.set(url.searchParams.get('token'), []);
+      return json(res, 200, {});
+    }
+    if (url.pathname === '/__test/release') {
+      const target = url.searchParams.get('token');
+      const waiting = held.get(target) || [];
+      held.delete(target);
+      waiting.forEach((release) => release());
       return json(res, 200, {});
     }
     if (url.pathname.startsWith('/api/')) return handleApi(req, res, url, token);

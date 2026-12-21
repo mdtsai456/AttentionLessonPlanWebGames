@@ -131,7 +131,6 @@ export async function drive(page, mode, stopWhen, timeoutMs) {
 
         if (mode === 'double') {
           if (visible(document.getElementById('shared-break'))) return 'break';
-          if (visible(document.getElementById('shared-title'))) return 'title';
           if (visible(document.getElementById('shared-level'))) {
             document.getElementById('shared-continue').click();
             return 'level-prompt';
@@ -156,7 +155,6 @@ export async function drive(page, mode, stopWhen, timeoutMs) {
       // 導頁途中 evaluate 可能失敗，下一輪再看。
       .catch(() => 'navigating');
 
-    if (step === 'title') await page.keyboard.press('Space');
     if (step === stopWhen) return step;
     if (stopWhen === 'session-end' && step === 'break') {
       throw new Error('session-end 不應再遇到中場休息畫面');
@@ -242,15 +240,19 @@ export async function watchTracks(page, mode) {
     .toBe(mode === 'double' ? 2 : 1);
 }
 
-/** 每個 Track 目前的遊戲時間、關卡、這題轉了幾格與已記錄的題數。 */
+/** 每個 Track 目前的遊戲時間、關卡、這題兩道閥轉了幾格與已記錄的判定數。 */
 export function trackStates(page) {
-  return page.evaluate(() => [...window.watchedTracks].map((track) => ({
-    elapsed: track.elapsed,
-    level: track.currentLevelNo,
-    shapePresses: track._shapePressCount,
-    objectPresses: track._objectPressCount,
-    rows: track.stats.rows().length,
-  })));
+  return page.evaluate(() => {
+    // 轉完的格數加上還在排的格數。換題時輪盤重建、從 0 算起。
+    const turns = (valve) => (valve ? valve._settledSteps + valve.pendingSteps : 0);
+    return [...window.watchedTracks].map((track) => ({
+      elapsed: track.elapsed,
+      level: track.currentLevelNo,
+      shapeTurns: turns(track._valveShape),
+      objectTurns: turns(track._valveObject),
+      rows: track.stats.rows().length,
+    }));
+  });
 }
 
 /**

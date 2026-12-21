@@ -5,7 +5,8 @@
 
 預設使用 TEST_DB_NAME 指定的資料庫，名稱須以 _test 結尾。
 操作正式資料庫時，須加入 --prod，改讀 DB_NAME。
-連線用寫入帳號 DB_WRITE_USER／DB_WRITE_PASSWORD：依 ADR-0001，正式站的 DB_USER 只能讀。
+連線用管理帳號 DB_ADMIN_USER／DB_ADMIN_PASSWORD（#234，正式站是 roster_admin）：網站的讀取帳號只能讀，
+寫入帳號改不了密碼。在正式站怎麼帶進這組帳密，見 README「資料庫帳號與權限」。
 
 預設產生一組隨機密碼並印出一次。要自己指定密碼時加 --ask，程式會用不顯示的輸入
 問兩次，至少 8 個字。密碼不接受放在指令參數裡：會留在 shell 歷史和程序清單（#149）。
@@ -128,9 +129,9 @@ def main() -> None:
     new_password = _ask_password() if asked else generate_password()
 
     target_db = select_database(sys.argv[1:], allow_prod=True)
-    from db import get_connection
+    from db import get_admin_connection
 
-    with get_connection(write=True) as connection:
+    with get_admin_connection() as connection:
         if role == "teacher":
             account = set_teacher_password(connection, school, identifier, new_password)
         else:

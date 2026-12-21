@@ -51,11 +51,52 @@ def test_validate_db_settings_lists_all_missing_credentials_without_values(monke
     assert "game_writer" not in message
 
 
+def test_admin_config_uses_its_own_credentials(monkeypatch):
+    # 名錄與密碼腳本用管理帳號（#234），和網站的讀取、寫入帳號分開。
+    monkeypatch.setenv("DB_USER", "app_ro")
+    monkeypatch.setenv("DB_PASSWORD", "read-secret")
+    monkeypatch.setenv("DB_ADMIN_USER", "roster_admin")
+    monkeypatch.setenv("DB_ADMIN_PASSWORD", "admin-secret")
+
+    admin_config = db.get_admin_db_config()
+
+    assert admin_config["user"] == "roster_admin"
+    assert admin_config["password"] == "admin-secret"
+    assert {key: value for key, value in admin_config.items() if key not in ("user", "password")} == {
+        key: value for key, value in db.get_db_config().items() if key not in ("user", "password")
+    }
+
+
+def test_admin_config_requires_its_credentials(monkeypatch):
+    monkeypatch.delenv("DB_ADMIN_USER", raising=False)
+    monkeypatch.setenv("DB_ADMIN_PASSWORD", " ")
+
+    with pytest.raises(db.DatabaseConfigurationError) as error:
+        db.get_admin_db_config()
+
+    assert str(error.value) == (
+        "Missing database environment variables: DB_ADMIN_USER, DB_ADMIN_PASSWORD"
+    )
+
+
+def test_website_does_not_need_admin_credentials(monkeypatch):
+    # webgames 服務的變數不放管理帳號（#234），網站沒有它也要能啟動。
+    for name, value in (("DB_USER", "app_ro"), ("DB_PASSWORD", "read-secret"),
+                        ("DB_WRITE_USER", "game_writer"), ("DB_WRITE_PASSWORD", "write-secret")):
+        monkeypatch.setenv(name, value)
+    monkeypatch.delenv("DB_ADMIN_USER", raising=False)
+    monkeypatch.delenv("DB_ADMIN_PASSWORD", raising=False)
+
+    db.validate_db_settings()
+
+
 def test_connection_contexts_route_and_close_each_account(monkeypatch):
     monkeypatch.setenv("DB_USER", "app_ro")
     monkeypatch.setenv("DB_PASSWORD", "read-secret")
     monkeypatch.setenv("DB_WRITE_USER", "game_writer")
     monkeypatch.setenv("DB_WRITE_PASSWORD", "write-secret")
+    monkeypatch.setenv("DB_ADMIN_USER", "roster_admin")
+    monkeypatch.setenv("DB_ADMIN_PASSWORD", "admin-secret")
     connections = []
     configs = []
 
@@ -78,8 +119,10 @@ def test_connection_contexts_route_and_close_each_account(monkeypatch):
         pass
     with db.get_connection(write=True):
         pass
+    with db.get_admin_connection():
+        pass
 
-    assert [config["user"] for config in configs] == ["app_ro", "game_writer"]
+    assert [config["user"] for config in configs] == ["app_ro", "game_writer", "roster_admin"]
     assert all(connection.closed for connection in connections)
 
 

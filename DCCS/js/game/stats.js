@@ -18,9 +18,7 @@ export function createStats() {
     targetId,
     answerId,
     correct,
-    settleMs,
     firstInputMs,
-    slotsRotated,
   }) {
     rows.push({
       trialIndex,
@@ -31,9 +29,7 @@ export function createStats() {
       targetId,
       answerId,
       correct: !!correct,
-      settleMs,
       firstInputMs,
-      slotsRotated,
     });
   }
 
