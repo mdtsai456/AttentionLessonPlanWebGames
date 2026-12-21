@@ -322,6 +322,9 @@ JSON 字串，例如 `{"shown":["貓-20261218.png","builtin:dog.png"],"fallback"
    ```
 
 4. 用 `schema_diff.py` 確認兩個庫都和新的 `schema.sql` 一致（見下一段），再合併。
+5. 新的表或欄位要讓 app 寫入時，寫入帳號的權限也要加：資料庫層只給 `SELECT`，新表、新欄位預設只能讀（#234）。
+   改 `db_grants.sql` 與 `tests/test_db_grants.py`，合併前用 `railway_db_accounts.sh --grants-only` 套用到兩個庫，
+   見 `README.md`「資料庫帳號與權限」。
 
 本機的測試庫也是舊的表不會自己更新：`pytest` 建完表會先用 `schema_diff.py` 比對，不一致就停下並列出差異。
 對它執行還沒跑過的遷移，或刪掉重建。

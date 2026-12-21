@@ -85,3 +85,19 @@ root 手動執行。理由:`seeder` 是每天跑測試、且會被編進測試�
 那一項到此完成。`seed_directory.py` 換成只新增的 `import_roster.py`：用寫入帳號，只用到
 `SELECT, INSERT, UPDATE`，所以上面 #195 收回的 `DELETE` 不影響它。清掉正式庫 DEMO 資料是一次性的
 root SQL，步驟寫在 `backend/README.md`「收案前」。
+
+## 補記（2026-12-21，#234）
+
+上面 #195 補記說「擋不住的是 `UPDATE` 改壞成績」，#197 補記說 `import_roster.py` 用寫入帳號。兩者都改了：
+
+- 寫入帳號的 `UPDATE`、`INSERT` 不再是整庫授權。資料庫層只給 `SELECT`，`INSERT` 只給 app 會新增的表，
+  `UPDATE` 只給 app 會改的欄位（欄位層級授權），名錄（`school`、`teacher`、`student`）只能讀。
+  寫入帳號的密碼外洩時，改不了老師、學生的密碼與帳號，也改不了成績表的學生身分、場次的開始時間與遊戲。
+  第 6 關覆寫要改的成績欄位仍然擋不住（覆寫的時限另見 #235）。新增的表與欄位因此要補授權，不再自動能寫。
+- `import_roster.py`、`manage_passwords.py` 改用另一個管理帳號 `roster_admin`（`DB_ADMIN_USER`），
+  只能新增名錄、改 `account` 與 `password_hash`、刪 `login_session`。網站的環境變數不放它的帳密，
+  密碼放在 `mariadb` 服務的變數，執行腳本時才送進 `webgames` 的容器。
+- `seed.py` 不變：仍用 `DB_USER` 連測試庫（本機與 CI 是 `seeder`／root），它要建表、刪資料，
+  寫入帳號與管理帳號都沒有這些權限。
+
+細節與第一次套用的步驟見 `backend/README.md`「資料庫帳號與權限」。
