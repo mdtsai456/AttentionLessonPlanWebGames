@@ -15,3 +15,14 @@ python tools/build_manifest.py
 ```
 
 設定錯誤會直接停止。素材不夠的關卡會標成不可玩，並出現在 manifest 的 `warnings`。
+
+## build_fonts.py
+
+把 `tools/fonts/` 的完整字型切成 `shared/fonts/` 的小檔，並改寫 `shared/theme.css` 的 `@font-face`。頁面或題庫加了新字後重跑，並把切片與 `theme.css` 一起 commit；切法與檢查見 [`shared/README.md`](../shared/README.md) 的 `fonts/`。
+
+在專案根目錄執行（`fonttools` 與 `brotli` 只有重產字型時才要裝）：
+
+```bash
+pip install fonttools==4.69.1 brotli
+python tools/build_fonts.py
+```

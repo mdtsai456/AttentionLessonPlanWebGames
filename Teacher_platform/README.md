@@ -81,6 +81,5 @@
 | `overview.js` | 場域總覽的讀取與畫面，圖表用 SVG 手繪 |
 | `rejected.js` | 「被退回的成績」的讀取、畫面與「已處理」 |
 | `style.css` | 版面 |
-| `img/` | 圖 |
 
 頁首的登入守門是 `shared/require-student.js`，這頁要求 `data-role="teacher"`。登出會清掉 session 並回到 `Home/`。

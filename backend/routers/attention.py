@@ -66,13 +66,12 @@ def _watch_request(subject: str) -> urllib.request.Request:
     base = _watch_api_base()
     if not base:
         raise WatchPlatformNotConfigured
-    headers = {}
+    request = urllib.request.Request(f"{base}/remote/predict/{urllib.parse.quote(subject, safe='')}")
     key = (os.getenv("WATCH_API_KEY") or "").strip()
     if key:
-        headers["X-API-Key"] = key
-    return urllib.request.Request(
-        f"{base}/remote/predict/{urllib.parse.quote(subject, safe='')}", headers=headers
-    )
+        # unredirected：和 assets.py 一樣，手錶平台回 30x 時金鑰不跟著送到別的主機。
+        request.add_unredirected_header("X-API-Key", key)
+    return request
 
 
 def fetch_watch_prediction(subject: str) -> dict:
