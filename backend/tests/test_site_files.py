@@ -66,7 +66,7 @@ def test_missing_site_directories_still_start(tmp_path):
         "IM/tutorial.html",
         "shared/require-student.js",
         "DCCS/manifest.json",
-        "shared/fonts/MaokenAssortedSans-TC.woff2",
+        "shared/fonts/MaokenAssortedSans-TC.core.woff2",
         "TGame/asset/主題資料.csv",
     ],
 )
