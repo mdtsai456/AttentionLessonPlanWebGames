@@ -78,6 +78,44 @@ test('drawHud 依 progressSide 把標題畫在對應側', async () => {
   assert.ok(titleXs(rightCtx).every((x) => x > center));
 });
 
+// 每個字當成一個字級寬（比實際字型寬），記下每段字的左右緣。
+function measuringCtx() {
+  const boxes = [];
+  const size = (ctx) => Number(/([\d.]+)px/.exec(ctx.font)[1]);
+  const ctx = {
+    boxes,
+    measureText: (text) => ({ width: [...text].reduce((sum, ch) => sum + (/[ -~]/.test(ch) ? 0.6 : 1), 0) * size(ctx) }),
+    fillText(text, x) {
+      const { width } = ctx.measureText(text);
+      const left = x - { left: 0, center: 0.5, right: 1 }[ctx.textAlign] * width;
+      boxes.push({ text, left, right: left + width });
+    },
+  };
+  for (const name of ['save', 'restore', 'fill', 'beginPath', 'moveTo', 'arcTo', 'closePath']) ctx[name] = () => {};
+  return ctx;
+}
+
+// leave：右上角「離開」的左緣到畫面右緣的距離（DCCS/css 的 .btn-leave）。
+for (const [label, w, h, leave] of [['平板橫放', 512, 768, 136], ['平板直放', 384, 1024, 96], ['電腦', 640, 800, 141]]) {
+  test(`雙人半邊（${label}）：分數、關卡、剩餘時間不重疊，直排標題不超出畫面、不壓到進度條`, async () => {
+    const { drawHud, progressBarLayout } = await loadHud();
+    for (const side of ['left', 'right']) {
+      const ctx = measuringCtx();
+      const viewport = { x: 0, y: 0, w, h };
+      drawHud(ctx, viewport, { score: 120, elapsed: 30, total: 360, level: 6, remaining: 60, progressSide: side });
+      const find = (start) => ctx.boxes.find(({ text }) => text.startsWith(start));
+      assert.ok(find('得分').right < find('第').left, '分數與關卡');
+      assert.ok(find('第').right < find('剩餘').left, '關卡與剩餘時間');
+      assert.ok(find('剩餘').right < w - leave, '剩餘時間要避開右上角的「離開」');
+      const { barX, barW } = progressBarLayout(viewport, side);
+      for (const { left, right } of ctx.boxes.filter(({ text }) => '賽道攔截'.includes(text))) {
+        assert.ok(left >= 0 && right <= w, '標題在畫面內');
+        assert.ok(right <= barX + 0.5 || left >= barX + barW - 0.5, '標題不壓到進度條');
+      }
+    }
+  });
+}
+
 test('Track 把 progressSide 交給 HUD，預設為左側', async () => {
   const Track = await loadTrack();
   const common = {

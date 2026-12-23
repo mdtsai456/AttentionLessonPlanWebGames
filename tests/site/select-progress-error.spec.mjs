@@ -1,6 +1,6 @@
-// Select 進度讀取失敗時要說明，不能默默顯示 0%；仍可選遊戲。
+// Select 的進度：讀取失敗時要說明，不能默默顯示 0%，仍可選遊戲；到了那一格才打勾。
 import { test, expect } from '@playwright/test';
-import { STUDENT, DOUBLE, loginAs } from '../support/helpers.mjs';
+import { STUDENT, DOUBLE, PLAYER1, firstHalfRecord, loginAs, mockReport } from '../support/helpers.mjs';
 
 const MESSAGE = '進度讀取失敗，請檢查網路後重新整理頁面。';
 
@@ -28,6 +28,18 @@ test('雙人只有玩家二讀取失敗：只有玩家二那側顯示錯誤', as
   await page.goto('Select/index.html');
   await expect(page.locator('#dual-stage [data-progress-error="2"]')).toHaveText(MESSAGE);
   await expect(page.locator('#dual-stage [data-progress-error="1"]')).toHaveText('');
+});
+
+test('進度到了那一格才打勾：0% 沒有勾、50% 勾一半、100% 勾結尾', async ({ page }) => {
+  await loginAs(page, STUDENT);
+  await mockReport(page, { [PLAYER1.key]: [firstHalfRecord('DAT'), firstHalfRecord('EFT', { stats: { stage: 6 } })] });
+  await page.goto('Select/index.html');
+  const marks = (game, position) => page.locator(`#game-list [data-game-id="${game}"] .mark-${position}`);
+  await expect(marks('DAT', 'mid')).toHaveText('✓');
+  await expect(marks('DAT', 'end')).toHaveText('');
+  await expect(marks('EFT', 'end')).toHaveText('✓');
+  await expect(marks('DCCS', 'mid')).toHaveText('');
+  await expect(marks('DCCS', 'end')).toHaveText('');
 });
 
 test('讀取成功時不顯示錯誤', async ({ page }) => {

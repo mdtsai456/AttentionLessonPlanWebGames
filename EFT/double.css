@@ -141,61 +141,52 @@ body {
 }
 
 .result-card {
-  position: relative;
-  width: 91%;
-  height: 86%;
-  padding: 7% 7% 2%;
-  border-radius: 12% / 18%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .75rem;
+  width: 84%;
+  padding: 2rem 1rem;
+  border-radius: 2rem;
   background: #fffefd;
   text-align: center;
 }
 
 .result-card h2 {
-  position: absolute;
-  top: -3%;
-  left: 28%;
-  width: 44%;
   margin: 0;
-  padding: .25em;
-  border-radius: 2cqw;
+  padding: .3em 1.2em;
+  border-radius: 999px;
   background: #24afe0;
   color: white;
-  font-size: 2.4cqw;
-  box-shadow: .2cqw .25cqw #168eb7;
+  font-size: max(3.4cqw, 22px);
+  box-shadow: 0 .25cqw #168eb7;
+}
+
+.result-card p {
+  margin: 0;
+  font-size: max(2.4cqw, 15px);
+}
+
+[data-ui="final-score"] {
+  color: #139bc1;
+  font-size: max(5cqw, 28px);
 }
 
 /* 再玩一次按鈕 */
 .primary {
+  min-height: var(--tap);
+  padding: .35em 2em;
   border: 0;
-  padding: .35em 2.5em;
   border-radius: 3em;
   background: #2ec75b;
   color: white;
-  font-size: 1.7cqw;
+  font-size: max(2.4cqw, 18px);
   font-weight: bold;
   box-shadow: 0 .25cqw #1ba548;
 }
 
 .primary:hover {
   background: #24b950;
-}
-
-.result-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1cqw;
-  font-size: 1.8cqw;
-}
-
-.result-card p {
-  margin: .4em;
-}
-
-[data-ui="final-score"] {
-  color: #139bc1;
-  font-size: 3.2cqw;
 }
 
 /* 音效鈕放在「離開」左邊，不蓋住玩家二的向右鍵與進度條。 */

@@ -194,8 +194,8 @@ body {
   font-size: 0.72rem;
   font-weight: 800;
   color: #fff;
-  background: #8a6848;
-  box-shadow: 0 1px 0 #6a4c32;
+  border: 2px solid #8a6848;
+  background: #fff8ec;
   pointer-events: none;
 }
 
@@ -216,6 +216,7 @@ body {
 .progress-mark.is-reached {
   width: 20px;
   height: 20px;
+  border: 0;
   border-radius: 7px;
   background: linear-gradient(#b39bff, #7b5ce8);
   box-shadow: 0 1px 0 #5a3cc4;
