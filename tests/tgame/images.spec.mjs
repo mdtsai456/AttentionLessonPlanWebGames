@@ -31,7 +31,7 @@ for(const game of ['single','double']){
   });
   test(`images ${game} 換題逾時不能顯示空白或接受準備中的按鍵`, async ({ gamePage }) => {
     const t=await gamePage(game);const held=[];try{
-      await t.ready();await t.context.route('**/img/items/late_*.png',async route=>{await new Promise(r=>held.push(r));await route.abort().catch(()=>{});});
+      await t.ready();await t.context.route('**/img/items/late_*.webp',async route=>{await new Promise(r=>held.push(r));await route.abort().catch(()=>{});});
       await t.page.evaluate(()=>{stageRules[0]={prompt:'測試題目',correct:['late_correct'],wrong:['late_wrong']};});
       await t.answer();await t.advance(1800);await t.answer();assert.ok((await t.snapshot()).players.every(p=>p.answers.length===1));await t.advance(650);
       assert.ok(await t.page.evaluate(()=>[...document.querySelectorAll('.item')].every(i=>i.getAttribute('src').startsWith('data:image/svg+xml')&&i.complete&&i.naturalWidth>0)));

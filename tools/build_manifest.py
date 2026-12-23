@@ -316,10 +316,10 @@ def build_game(game_dir: Path) -> int:
     categories = build_categories(category_dirs)
     levels, warnings, table_rows = compute_feasibility(levels_config, categories, len(shapes))
 
-    # 雙人頁的背景是 css/double.css 的 Single.png，不從這裡讀。
+    # 雙人頁的背景是 css/double.css 的 Single.webp，不從這裡讀。
     manifest = {
         "backgrounds": {
-            "single": url_quote_path([ASSET_DIR_NAME, "Single.png"]),
+            "single": url_quote_path([ASSET_DIR_NAME, "Single.webp"]),
         },
         "shapes": shapes,
         "categories": categories,

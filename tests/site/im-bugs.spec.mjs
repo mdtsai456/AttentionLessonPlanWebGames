@@ -126,7 +126,7 @@ test("走向門再走開：門只在靠近時開、離開時關，中間不重�
   await page.keyboard.up("ArrowLeft");
   await expect(door).not.toHaveClass(/is-near/);
 
-  expect(await page.evaluate(() => window.doorSrcChanges)).toEqual(["img/item/opendoor.png", "img/item/closedoor.png"]);
+  expect(await page.evaluate(() => window.doorSrcChanges)).toEqual(["img/item/opendoor.webp", "img/item/closedoor.webp"]);
 });
 
 test("#27 按住空白鍵（自動重複）不會反覆撿起又放回", async ({ page }) => {

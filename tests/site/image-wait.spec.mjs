@@ -26,7 +26,7 @@ for (const game of [
   { name: 'EFT_double', session: DOUBLE, path: 'EFT/double.html', field: '.player-1 [data-ui="bubble-field"] .bubble', round: '.player-1 [data-ui="round"]' },
 ]) {
   test(`${game.name}：泡泡圖還沒載完不開局，載完才出第一題`, async ({ page }) => {
-    const bubble = await holdRequests(page, '**/assets/arrow/%E7%A9%BA%E6%B3%A1%E6%B3%A1.png*');
+    const bubble = await holdRequests(page, '**/assets/arrow/%E7%A9%BA%E6%B3%A1%E6%B3%A1.webp*');
     // 學生素材清單由測試伺服器的 /api/assets/me 立刻回空清單（server.mjs），不必等逾時。
     await loginAs(page, game.session);
     await page.goto(game.path, { waitUntil: 'domcontentloaded' });
@@ -48,7 +48,7 @@ for (const game of [
 }
 
 test('EFT_single：圖片載入失敗，重試後顯示錯誤與「重新載入」，不開局', async ({ page }) => {
-  await page.route('**/assets/arrow/%E7%A9%BA%E6%B3%A1%E6%B3%A1.png*', (route) => route.fulfill({ status: 404, body: '' }));
+  await page.route('**/assets/arrow/%E7%A9%BA%E6%B3%A1%E6%B3%A1.webp*', (route) => route.fulfill({ status: 404, body: '' }));
   await loginAs(page, STUDENT);
   await page.goto('EFT/single.html', { waitUntil: 'domcontentloaded' });
 
@@ -59,7 +59,7 @@ test('EFT_single：圖片載入失敗，重試後顯示錯誤與「重新載入�
 });
 
 test('IM_single：房間圖還沒載完不開局，載完才出題目卡', async ({ page }) => {
-  const scene = await holdRequests(page, '**/IM/img/scene/kitchen.png*');
+  const scene = await holdRequests(page, '**/IM/img/scene/kitchen.webp*');
   await loginAs(page, STUDENT);
   await page.goto('IM/single.html', { waitUntil: 'domcontentloaded' });
 

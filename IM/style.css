@@ -202,11 +202,11 @@ body {
 
 .hud-chip-gold {
   background: linear-gradient(#ffd56a, #f0b430);
-  text-shadow: 0 1px 0 rgba(160, 90, 0, 0.25);
+  color: var(--on-gold);
 }
 
 .hud-chip-sky {
-  background: linear-gradient(#7ed4f6, #4aaedc);
+  background: linear-gradient(var(--btn-sky-top), var(--btn-sky-bottom));
 }
 
 .hud-box {
@@ -524,7 +524,7 @@ body {
   padding: clamp(10px, 2.2vw, 30px);
   background:
     linear-gradient(rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0.38)),
-    url("../Home/img/HomeBack.png") center / cover no-repeat;
+    url("../Home/img/HomeBack.webp") center / cover no-repeat;
 }
 
 .stage-clear-card {

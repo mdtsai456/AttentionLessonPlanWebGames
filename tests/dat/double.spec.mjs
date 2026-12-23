@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from './helpers.mjs';
 import { AnimalModel, expectNoErrors, expectVisibleFeedback } from './animal-model.mjs';
 
-const DEFAULT_POOL = ['rabbit.png', 'cat.png', 'dog.png', 'bird.png'];
+const DEFAULT_POOL = ['rabbit.webp', 'cat.webp', 'dog.webp', 'bird.webp'];
 
 test.describe('DAT_double 雙人版', () => {
   test('正式模式：連續 5 題升級，失敗只歸零連擊不降級，回饋提示規則，兩位玩家互不影響', async ({ openGame }) => {
@@ -39,8 +39,8 @@ test.describe('DAT_double 雙人版', () => {
         expectVisibleFeedback(r2, `P2 第 ${i + 1} 題`);
       }
 
-      assert.equal(p1.image, 'dog.png', 'P1 最後應升到第 3 級（狗）');
-      assert.equal(p2.image, 'dog.png', 'P2 最後應升到第 3 級（狗）');
+      assert.equal(p1.image, 'dog.webp', 'P1 最後應升到第 3 級（狗）');
+      assert.equal(p2.image, 'dog.webp', 'P2 最後應升到第 3 級（狗）');
       // 14 題會跨越第 1、2 關，以驗證換關後保留動物等級。
       const feedback = await session.page.evaluate(() => window.__qa.feedback);
       for (const list of feedback) {

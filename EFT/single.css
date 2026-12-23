@@ -39,7 +39,7 @@ button:focus-visible {
   height: 100%;
   overflow: hidden;
   container-type: inline-size;
-  background: #2cbfd3 url("assets/background.png") center / cover no-repeat;
+  background: #2cbfd3 url("assets/background.webp") center / cover no-repeat;
 }
 
 /* 左側進度條 */
@@ -95,7 +95,7 @@ button:focus-visible {
   border-radius: .8cqw;
   background: #f4fffd;
   box-shadow: 0 .2cqw .4cqw #16647333;
-  font-size: 2.2cqw;
+  font-size: max(2.2cqw, 16px);
 }
 
 .score span {
@@ -105,9 +105,8 @@ button:focus-visible {
   width: 35%;
   background: linear-gradient(#ffce44,#e9a719);
   border-radius: .8cqw;
-  color: white;
+  color: var(--on-gold);
   font-weight: 900;
-  text-shadow: 0 .15cqw #996723;
 }
 
 .score strong {
@@ -142,9 +141,9 @@ button:focus-visible {
 
 .round {
   position: absolute;
-  right: 18%;
+  right: max(18%, calc(2% + 8.2rem));
   top: 5%;
-  font-size: 1.5cqw;
+  font-size: max(1.5cqw, 14px);
   font-weight: bold;
   background: #ffffffd9;
   padding: .5em 1em;
@@ -206,13 +205,13 @@ button:focus-visible {
 }
 
 #feedback {
-  font-size: 2cqw;
+  font-size: max(2cqw, 15px);
   font-weight: bold;
   margin: .5em 0;
 }
 
 .keyboard-hint {
-  font-size: 1.15cqw;
+  font-size: max(1.15cqw, 13px);
   margin: .5em 0;
 }
 
@@ -228,7 +227,7 @@ button:focus-visible {
   box-shadow: 0 .3cqw .25cqw #24788c33;
   display: grid;
   place-items: center;
-  color: #933acf;
+  color: #4a1277;
 }
 
 .direction span {
@@ -287,7 +286,7 @@ button:focus-visible {
   color: var(--text);
   background:
     linear-gradient(rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0.38)),
-    url("../Home/img/HomeBack.png") center / cover no-repeat;
+    url("../Home/img/HomeBack.webp") center / cover no-repeat;
 }
 
 .stage-clear-card {
@@ -374,7 +373,6 @@ button:focus-visible {
 .btn-lobby:hover,
 .btn-lobby:focus-visible {
   filter: brightness(1.04);
-  outline: none;
 }
 
 .btn-continue:active {

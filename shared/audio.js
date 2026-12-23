@@ -86,7 +86,7 @@
     const style = document.createElement("style");
     style.id = "webgame-audio-style";
     style.textContent = `
-.webgame-audio-toggle{position:fixed;right:.8rem;bottom:.8rem;z-index:2147483000;width:2.6rem;height:2.6rem;border-radius:50%;border:none;background:#ffffffcc;box-shadow:0 2px 8px rgba(0,0,0,.2);font-size:1.3rem;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.webgame-audio-toggle{position:fixed;right:.8rem;bottom:.8rem;z-index:2147483000;width:2.75rem;height:2.75rem;border-radius:50%;border:none;background:#ffffffcc;box-shadow:0 2px 8px rgba(0,0,0,.2);font-size:1.3rem;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center}
 .webgame-audio-toggle:focus-visible{outline:3px solid #2b6cb0;outline-offset:2px}`;
     document.head.appendChild(style);
     button = document.createElement("button");

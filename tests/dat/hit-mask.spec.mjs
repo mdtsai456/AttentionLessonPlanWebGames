@@ -46,9 +46,9 @@ async function findPoints(page, birdPath) {
 }
 
 test.describe('命中遮罩跟著目前的動物圖', () => {
-  let birdPng;
+  let birdImage;
   test.beforeAll(async () => {
-    birdPng = await readFile(new URL('../../DAT/assets/animals/bird.png', import.meta.url));
+    birdImage = await readFile(new URL('../../DAT/assets/animals/bird.webp', import.meta.url));
   });
 
   const routeOverride = async ({ route, url }) => {
@@ -57,13 +57,13 @@ test.describe('命中遮罩跟著目前的動物圖', () => {
       // route.fulfill 遇到沒有 access-control-allow-origin（要小寫）的跨來源請求會自動補上許可，
       // 所以回一個別的來源，CORS 檢查一樣不過。圖片要在素材平台底下：CSP 的 img-src 不准其他來源。
       await route.fulfill({
-        status: 200, contentType: 'image/png', headers: { 'access-control-allow-origin': 'https://elsewhere.test' }, body: birdPng,
+        status: 200, contentType: 'image/webp', headers: { 'access-control-allow-origin': 'https://elsewhere.test' }, body: birdImage,
       });
       return true;
     }
     if (url === `${ASSET_HOST}/uploads/bird-cors.png`) {
       // 正式素材伺服器的上傳圖片有 Access-Control-Allow-Origin: *（R6）
-      await route.fulfill({ status: 200, contentType: 'image/png', headers: { 'Access-Control-Allow-Origin': '*' }, body: birdPng });
+      await route.fulfill({ status: 200, contentType: 'image/webp', headers: { 'Access-Control-Allow-Origin': '*' }, body: birdImage });
       return true;
     }
     return false;
@@ -73,7 +73,7 @@ test.describe('命中遮罩跟著目前的動物圖', () => {
   async function setImage(page, selector, src) {
     return page.evaluate(async ({ selector, src }) => {
       const img = document.querySelector(selector);
-      await window.DatAssets.setImage(img, src, 'assets/animals/rabbit.png');
+      await window.DatAssets.setImage(img, src, 'assets/animals/rabbit.webp');
       await img.decode();
       return img.src;
     }, { selector, src });
@@ -84,7 +84,7 @@ test.describe('命中遮罩跟著目前的動物圖', () => {
       const session = await openGame({ game, realAim: true, routeOverride });
       const imageSelector = game === 'single' ? '#animal-image' : '.player-1 [data-ui="animal-image"]';
       try {
-        const points = await findPoints(session.page, '/DAT/assets/animals/bird.png');
+        const points = await findPoints(session.page, '/DAT/assets/animals/bird.webp');
         assert.ok(points.rabbitOnly, '找得到兔子遮罩有、鳥透明的檢查點');
         assert.ok(points.birdOnly, '找得到鳥不透明、兔子遮罩沒有的檢查點');
 
@@ -111,7 +111,7 @@ test.describe('命中遮罩跟著目前的動物圖', () => {
         assert.equal(await hitAt(points.rabbitOnly), true, '兔子圖：兔子遮罩內算命中');
         assert.equal(await hitAt(center), true);
 
-        await showImage(session.page, imageSelector, 'assets/animals/bird.png');
+        await showImage(session.page, imageSelector, 'assets/animals/bird.webp');
         assert.equal(await hitAt(points.rabbitOnly), false, `鳥圖：鳥的透明處 ${JSON.stringify(points.rabbitOnly)} 不可因兔子遮罩算命中`);
         assert.equal(await hitAt(points.birdOnly), true, `鳥圖：鳥的不透明處 ${JSON.stringify(points.birdOnly)} 要算命中`);
         assert.equal(await hitAt(center), true);

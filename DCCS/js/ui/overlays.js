@@ -49,7 +49,7 @@ const CSS = `
   color: #2f5d3a;
   background:
     linear-gradient(rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0.38)),
-    url("../Home/img/HomeBack.png") center / cover no-repeat;
+    url("../Home/img/HomeBack.webp") center / cover no-repeat;
 }
 .dccs-overlay-loading .dccs-panel {
   min-width: min(78vw, 360px);
@@ -66,7 +66,7 @@ const CSS = `
 }
 .dccs-overlay-loading .dccs-panel h1 {
   margin: 0 0 0.45rem;
-  color: #3f8f4e;
+  color: var(--text-title);
   font-size: clamp(1.55rem, 3vw, 2rem);
   font-weight: 800;
   letter-spacing: 0.04em;
@@ -101,7 +101,7 @@ const CSS = `
   color: #2f5d3a;
   background:
     linear-gradient(rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0.38)),
-    url("../Home/img/HomeBack.png") center / cover no-repeat;
+    url("../Home/img/HomeBack.webp") center / cover no-repeat;
 }
 .dccs-overlay-level .dccs-panel {
   position: relative;
@@ -130,8 +130,8 @@ const CSS = `
   min-width: clamp(160px, 42%, 240px);
   padding: clamp(10px, 1.8vh, 16px) clamp(22px, 4vw, 36px);
   border-radius: 999px;
-  background: linear-gradient(#8ed8f6, #57b8e8);
-  box-shadow: 0 6px 0 #3494c4, 0 10px 14px rgba(60, 140, 180, 0.28);
+  background: linear-gradient(var(--btn-sky-top), var(--btn-sky-bottom));
+  box-shadow: 0 6px 0 var(--btn-sky-edge), 0 10px 14px rgba(60, 140, 180, 0.28);
   color: #fff;
   font-size: clamp(1.15rem, 2.6vw, 1.7rem);
   font-weight: 800;
@@ -140,7 +140,7 @@ const CSS = `
 }
 .dccs-level-message {
   margin: auto 0;
-  color: #3f8f4e;
+  color: var(--text-title);
   font-size: clamp(1.45rem, 3vw, 2.15rem);
   font-weight: 800;
   letter-spacing: 0.04em;
@@ -155,14 +155,14 @@ const CSS = `
   padding: clamp(10px, 1.8vh, 14px) 28px;
   border: 0;
   border-radius: 999px;
-  background: linear-gradient(#9ee36a, #6ec94a);
+  background: linear-gradient(var(--btn-green-top), var(--btn-green-bottom));
   color: #fff;
   font: inherit;
   font-size: clamp(1.05rem, 2.2vw, 1.35rem);
   font-weight: 800;
   letter-spacing: 0.04em;
   cursor: pointer;
-  box-shadow: 0 6px 0 #4aa43a, 0 10px 14px rgba(70, 140, 60, 0.28);
+  box-shadow: 0 6px 0 var(--btn-green-edge), 0 10px 14px rgba(70, 140, 60, 0.28);
 }
 .dccs-level-continue:hover,
 .dccs-level-continue:focus-visible,
@@ -174,7 +174,7 @@ const CSS = `
 .dccs-level-continue:active,
 .dccs-error-retry:active {
   transform: translateY(4px);
-  background: linear-gradient(#4fbe3c, #3a9a2c);
+  background: linear-gradient(var(--btn-green-pressed-top), var(--btn-green-pressed-bottom));
   box-shadow: none;
 }
 .dccs-break-actions {
@@ -192,14 +192,14 @@ const CSS = `
   padding: clamp(10px, 1.8vh, 14px) 28px;
   border: 0;
   border-radius: 999px;
-  background: linear-gradient(#8ed8f6, #57b8e8);
+  background: linear-gradient(var(--btn-sky-top), var(--btn-sky-bottom));
   color: #fff;
   font: inherit;
   font-size: clamp(1.05rem, 2.2vw, 1.35rem);
   font-weight: 800;
   letter-spacing: 0.04em;
   cursor: pointer;
-  box-shadow: 0 6px 0 #3494c4, 0 10px 14px rgba(60, 140, 180, 0.28);
+  box-shadow: 0 6px 0 var(--btn-sky-edge), 0 10px 14px rgba(60, 140, 180, 0.28);
 }
 .dccs-break-lobby:hover,
 .dccs-break-lobby:focus-visible {
@@ -208,7 +208,7 @@ const CSS = `
 }
 .dccs-break-lobby:active {
   transform: translateY(4px);
-  background: linear-gradient(#3aa3d0, #2b86b4);
+  background: linear-gradient(var(--btn-sky-pressed-top), var(--btn-sky-pressed-bottom));
   box-shadow: none;
 }
 .dccs-overlay-result .dccs-result-score {

@@ -4,25 +4,25 @@
 // 角色同時前進並切換為側身。轉場結束後恢復 TGameBack，僅更新牆面物品與題目。
 // =============================================================================
 
-const PLAYER_BACK = "img/player1/playerBack.png";
+const PLAYER_BACK = "img/player1/playerBack.webp";
 const PLAYER_TURN = {
-  left: "img/player1/playerTurnLeft.png",
-  right: "img/player1/playerTurnRight.png",
+  left: "img/player1/playerTurnLeft.webp",
+  right: "img/player1/playerTurnRight.webp",
 };
 const PLAYER_WALK_BACK = Array.from(
   { length: 12 },
-  (_, index) => `img/player1/walk/playerBackWalk${String(index + 1).padStart(2, "0")}.png`
+  (_, index) => `img/player1/walk/playerBackWalk${String(index + 1).padStart(2, "0")}.webp`
 );
 const PLAYER_WALK_TURN = {
   left: Array.from(
     { length: 5 },
     (_, index) =>
-      `img/player1/walkLeft/playerTurnLeftWalk${String(index + 1).padStart(2, "0")}.png`
+      `img/player1/walkLeft/playerTurnLeftWalk${String(index + 1).padStart(2, "0")}.webp`
   ),
   right: Array.from(
     { length: 5 },
     (_, index) =>
-      `img/player1/walkRight/playerTurnRightWalk${String(index + 1).padStart(2, "0")}.png`
+      `img/player1/walkRight/playerTurnRightWalk${String(index + 1).padStart(2, "0")}.webp`
   ),
 };
 
@@ -562,10 +562,10 @@ function setPlayerSprite(src) {
 
 function preloadSceneImages() {
   const sources = [
-    "img/TGameBack.png",
-    "img/TGameNear.png",
-    "img/TGameTurnLeft.png",
-    "img/TGameTurnRight.png",
+    "img/TGameBack.webp",
+    "img/TGameNear.webp",
+    "img/TGameTurnLeft.webp",
+    "img/TGameTurnRight.webp",
     PLAYER_BACK,
     PLAYER_TURN.left,
     PLAYER_TURN.right,

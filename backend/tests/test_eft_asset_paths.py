@@ -65,8 +65,8 @@ def _own_file_cases() -> list[str]:
 def test_shared_eft_assets_declares_the_expected_files():
     """正則失效時，須阻止參數化測試因零筆資料而通過。"""
     paths = _referenced_paths(REPO_ROOT / "shared" / "eft-assets.js")
-    assert "assets/arrow/反向提示.png" in paths
-    assert {f"assets/arrow/箭頭0{i}.png" for i in range(4)} <= set(paths)
+    assert "assets/arrow/反向提示.webp" in paths
+    assert {f"assets/arrow/箭頭0{i}.webp" for i in range(4)} <= set(paths)
     assert len(paths) == 7
 
 

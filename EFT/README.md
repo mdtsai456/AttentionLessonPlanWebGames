@@ -46,13 +46,13 @@ API 超過 5 秒沒回應就當作失敗。清單是「本機 `箭頭00`，後�
 | 記憶中的其他位置 | 一般泡泡 |
 | 顯示答案 | 一般泡泡、箭頭、需要時再疊反向提示 |
 
-箭頭圖預設朝左，朝右時把該層水平翻轉。顯示箭頭時不用發光泡泡。本機檔在 `assets/arrow/`：`目標泡泡.png`、`空泡泡.png`、`反向提示.png`、`箭頭00.png` 到 `箭頭03.png`。
+箭頭圖預設朝左，朝右時把該層水平翻轉。顯示箭頭時不用發光泡泡。本機檔在 `assets/arrow/`：`目標泡泡.webp`、`空泡泡.webp`、`反向提示.webp`、`箭頭00.webp` 到 `箭頭03.webp`。
 
 ## 成績
 
 `lessonId` 是 `1140908_EFT`。欄位由 `shared/eft-game-logic.js` 的 `buildEftStats()` 組成，前綴是 `EFT_`。
 
-每筆成績另帶 `data.assets`，記這一局答題畫面出現過的箭頭（`shared/assets-used.js`，#154），泡泡與反向提示不記：`shown` 依出現順序列檔名，上傳圖是網址最後一段，內建圖片是 `builtin:箭頭00.png` 這種；`fallback` 是改用內建箭頭的原因（`asset-timeout`、`asset-unavailable`、`image-failed`，老師沒上傳是 `null`）；`failed` 是載不到而換掉的上傳箭頭。後端存進 `eft_result.assets_used`，只供分析，格式不對存 NULL，成績照收。
+每筆成績另帶 `data.assets`，記這一局答題畫面出現過的箭頭（`shared/assets-used.js`，#154），泡泡與反向提示不記：`shown` 依出現順序列檔名，上傳圖是網址最後一段，內建圖片是 `builtin:箭頭00.webp` 這種；`fallback` 是改用內建箭頭的原因（`asset-timeout`、`asset-unavailable`、`image-failed`，老師沒上傳是 `null`）；`failed` 是載不到而換掉的上傳箭頭。後端存進 `eft_result.assets_used`，只供分析，格式不對存 NULL，成績照收。
 
 ## 雙人
 

@@ -201,10 +201,10 @@ if (midLobby) {
 // 雙人模式的動態素材與動物升級清單載入流程
 // 預設的動物升級備用圖片清單。未取得素材時，依序切換此清單的圖片。
 const DEFAULT_ANIMAL_POOL = [
-  'assets/animals/rabbit.png',
-  'assets/animals/cat.png',
-  'assets/animals/dog.png',
-  'assets/animals/bird.png',
+  'assets/animals/rabbit.webp',
+  'assets/animals/cat.webp',
+  'assets/animals/dog.webp',
+  'assets/animals/bird.webp',
 ];
 
 // 1. 取得 P1／P2 的素材清單。後端用各自的登入帳號查；補足動物升級所需的素材。
@@ -242,8 +242,8 @@ async function initDoubleGameWorkflow() {
 
   // C. 預載共用圖片與每位玩家的首張圖片。
   const [, , p1Initial, p2Initial] = await Promise.all([
-    window.DatAssets.loadImage('assets/background-double.png', 'assets/background-double.png'),
-    window.DatAssets.loadImage('assets/crosshair.png', 'assets/crosshair.png'),
+    window.DatAssets.loadImage('assets/background-double.webp', 'assets/background-double.webp'),
+    window.DatAssets.loadImage('assets/crosshair.webp', 'assets/crosshair.webp'),
     window.DatAssets.loadImage(p1List[0]),
     window.DatAssets.loadImage(p2List[0])
   ]);

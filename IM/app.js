@@ -65,14 +65,14 @@ const ROOM_LABEL = {
   Study: "書房",
 };
 const ROOM_SCENE = {
-  Kitchen: "img/scene/kitchen.png",
-  LivingRoom: "img/scene/livingroom.png",
-  Bedroom: "img/scene/bedroom.png",
-  Bathroom: "img/scene/bathroom.png",
-  Study: "img/scene/studyroom.png",
+  Kitchen: "img/scene/kitchen.webp",
+  LivingRoom: "img/scene/livingroom.webp",
+  Bedroom: "img/scene/bedroom.webp",
+  Bathroom: "img/scene/bathroom.webp",
+  Study: "img/scene/studyroom.webp",
 };
 
-/** 物品 id 對應中文名稱。圖片路徑固定為 img/object/{id}.png。 */
+/** 物品 id 對應中文名稱。圖片路徑固定為 img/object/{id}.webp。 */
 const OBJECT_LABEL = {
   apple: "蘋果",
   banana: "香蕉",
@@ -105,16 +105,16 @@ const ZONE_LAYOUT = [
  * 同一房間同時有上門與下門時，將兩者左右錯開，避免重疊。
  */
 const DOOR_X = { left: 8, right: 92, up: 44, down: 56 };
-const DOOR_CLOSED_SRC = "img/item/closedoor.png";
-const DOOR_OPEN_SRC = "img/item/opendoor.png";
+const DOOR_CLOSED_SRC = "img/item/closedoor.webp";
+const DOOR_OPEN_SRC = "img/item/opendoor.webp";
 /** 所有房間連通後，再隨機多開幾次門（可能開到已有的門），讓路線不只一條。 */
 const EXTRA_CONNECTIONS = 2;
 /** 沒放目標物品的放置點，有這個機率放一件干擾物。 */
 const DECOY_CHANCE = 0.5;
 
-const PLAYER_IDLE = [1, 2, 3, 4].map((n) => `img/player/dog_idle_0${n}.png`);
+const PLAYER_IDLE = [1, 2, 3, 4].map((n) => `img/player/dog_idle_0${n}.webp`);
 const PLAYER_WALK = [1, 2, 3, 4, 5, 6, 7, 8].map(
-  (n) => `img/player/dog_walk_0${n}.png`
+  (n) => `img/player/dog_walk_0${n}.webp`
 );
 
 /**
@@ -692,7 +692,8 @@ function renderZones(room) {
       const body = zone.item
         ? `<img src="${objectSrc(zone.item)}" alt="${OBJECT_LABEL[zone.item]}" />`
         : `<div class="zone-slot" aria-hidden="true"></div>`;
-      return `<button class="zone" data-zone="${zone.id}" style="left:${zone.x}%" type="button">${body}</button>`;
+      const name = zone.item ? "" : ' aria-label="可以放東西的位置"';
+      return `<button class="zone" data-zone="${zone.id}" style="left:${zone.x}%" type="button"${name}>${body}</button>`;
     })
     .join("");
 }
@@ -1154,7 +1155,7 @@ function controlHint(problem) {
 }
 
 function objectSrc(id) {
-  return `img/object/${id}.png`;
+  return `img/object/${id}.webp`;
 }
 
 /** 顯示提示；給 autoHideMs 時時間到自動收起（關卡結束的提示由 endStage 收）。 */
@@ -1210,8 +1211,8 @@ function preloadImages() {
   const sources = [
     ...Object.values(ROOM_SCENE),
     ...OBJECTS.map(objectSrc),
-    "img/item/closedoor.png",
-    "img/item/opendoor.png",
+    "img/item/closedoor.webp",
+    "img/item/opendoor.webp",
     ...PLAYER_IDLE,
     ...PLAYER_WALK,
   ];

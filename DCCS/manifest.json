@@ -1,27 +1,27 @@
 {
   "backgrounds": {
-    "single": "assets/Single.png"
+    "single": "assets/Single.webp"
   },
   "shapes": [
     {
       "id": "shape/未命名的作品 10",
-      "src": "assets/shape/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%2010.png"
+      "src": "assets/shape/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%2010.webp"
     },
     {
       "id": "shape/未命名的作品 11",
-      "src": "assets/shape/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%2011.png"
+      "src": "assets/shape/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%2011.webp"
     },
     {
       "id": "shape/未命名的作品 12",
-      "src": "assets/shape/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%2012.png"
+      "src": "assets/shape/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%2012.webp"
     },
     {
       "id": "shape/未命名的作品 13",
-      "src": "assets/shape/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%2013.png"
+      "src": "assets/shape/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%2013.webp"
     },
     {
       "id": "shape/未命名的作品 9",
-      "src": "assets/shape/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%209.png"
+      "src": "assets/shape/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%209.webp"
     }
   ],
   "categories": [
@@ -31,12 +31,12 @@
       "images": [
         {
           "id": "2/未命名的作品 1",
-          "src": "assets/2/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%201.png",
+          "src": "assets/2/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%201.webp",
           "categoryId": "2"
         },
         {
           "id": "2/未命名的作品",
-          "src": "assets/2/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81.png",
+          "src": "assets/2/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81.webp",
           "categoryId": "2"
         }
       ]
@@ -47,17 +47,17 @@
       "images": [
         {
           "id": "3/未命名的作品 6",
-          "src": "assets/3/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%206.png",
+          "src": "assets/3/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%206.webp",
           "categoryId": "3"
         },
         {
           "id": "3/未命名的作品 7",
-          "src": "assets/3/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%207.png",
+          "src": "assets/3/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%207.webp",
           "categoryId": "3"
         },
         {
           "id": "3/未命名的作品 8",
-          "src": "assets/3/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%208.png",
+          "src": "assets/3/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%208.webp",
           "categoryId": "3"
         }
       ]
@@ -68,22 +68,22 @@
       "images": [
         {
           "id": "4/未命名的作品 2",
-          "src": "assets/4/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%202.png",
+          "src": "assets/4/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%202.webp",
           "categoryId": "4"
         },
         {
           "id": "4/未命名的作品 3",
-          "src": "assets/4/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%203.png",
+          "src": "assets/4/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%203.webp",
           "categoryId": "4"
         },
         {
           "id": "4/未命名的作品 4",
-          "src": "assets/4/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%204.png",
+          "src": "assets/4/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%204.webp",
           "categoryId": "4"
         },
         {
           "id": "4/未命名的作品 5",
-          "src": "assets/4/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%205.png",
+          "src": "assets/4/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%205.webp",
           "categoryId": "4"
         }
       ]
@@ -94,27 +94,27 @@
       "images": [
         {
           "id": "5/ChatGPT Image 2026年9月8日 下午03_58_58 (1)",
-          "src": "assets/5/ChatGPT%20Image%202026%E5%B9%B49%E6%9C%888%E6%97%A5%20%E4%B8%8B%E5%8D%8803_58_58%20%281%29.png",
+          "src": "assets/5/ChatGPT%20Image%202026%E5%B9%B49%E6%9C%888%E6%97%A5%20%E4%B8%8B%E5%8D%8803_58_58%20%281%29.webp",
           "categoryId": "5"
         },
         {
           "id": "5/ChatGPT Image 2026年9月8日 下午03_58_58 (2)",
-          "src": "assets/5/ChatGPT%20Image%202026%E5%B9%B49%E6%9C%888%E6%97%A5%20%E4%B8%8B%E5%8D%8803_58_58%20%282%29.png",
+          "src": "assets/5/ChatGPT%20Image%202026%E5%B9%B49%E6%9C%888%E6%97%A5%20%E4%B8%8B%E5%8D%8803_58_58%20%282%29.webp",
           "categoryId": "5"
         },
         {
           "id": "5/ChatGPT Image 2026年9月8日 下午03_58_58 (3)",
-          "src": "assets/5/ChatGPT%20Image%202026%E5%B9%B49%E6%9C%888%E6%97%A5%20%E4%B8%8B%E5%8D%8803_58_58%20%283%29.png",
+          "src": "assets/5/ChatGPT%20Image%202026%E5%B9%B49%E6%9C%888%E6%97%A5%20%E4%B8%8B%E5%8D%8803_58_58%20%283%29.webp",
           "categoryId": "5"
         },
         {
           "id": "5/ChatGPT Image 2026年9月8日 下午03_58_58 (4)",
-          "src": "assets/5/ChatGPT%20Image%202026%E5%B9%B49%E6%9C%888%E6%97%A5%20%E4%B8%8B%E5%8D%8803_58_58%20%284%29.png",
+          "src": "assets/5/ChatGPT%20Image%202026%E5%B9%B49%E6%9C%888%E6%97%A5%20%E4%B8%8B%E5%8D%8803_58_58%20%284%29.webp",
           "categoryId": "5"
         },
         {
           "id": "5/ChatGPT Image 2026年9月8日 下午03_58_58 (5)",
-          "src": "assets/5/ChatGPT%20Image%202026%E5%B9%B49%E6%9C%888%E6%97%A5%20%E4%B8%8B%E5%8D%8803_58_58%20%285%29.png",
+          "src": "assets/5/ChatGPT%20Image%202026%E5%B9%B49%E6%9C%888%E6%97%A5%20%E4%B8%8B%E5%8D%8803_58_58%20%285%29.webp",
           "categoryId": "5"
         }
       ]

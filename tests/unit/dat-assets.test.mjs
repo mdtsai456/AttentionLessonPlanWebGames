@@ -9,7 +9,7 @@ const siteRoot = process.env.SITE_ROOT
   : path.resolve(import.meta.dirname, '../..');
 const scriptPath = path.join(siteRoot, 'shared/dat-assets.js');
 const trackerPath = path.join(siteRoot, 'shared/assets-used.js');
-const defaults = ['assets/animals/rabbit.png', 'assets/animals/cat.png'];
+const defaults = ['assets/animals/rabbit.webp', 'assets/animals/cat.webp'];
 
 // assetFiles：替身 WebGameApi.fetchAssets（shared/api.js），不給時頁面上沒有 WebGameApi。
 // 回傳陣列時當成查成功的清單（fallback null）；要模擬逾時等狀況就直接回 { files, fallback }。
@@ -67,8 +67,8 @@ test('無素材回預設清單拷貝，單張素材補預設清單', async () =>
   ]);
   const sameDefault = harness(async () => ['https://cdn.example/rabbit.png']);
   assert.deepEqual(Array.from(await sameDefault.fetchAssetList(1, [
-    'https://cdn.example/rabbit.png', 'assets/animals/cat.png',
-  ])), ['https://cdn.example/rabbit.png', 'assets/animals/cat.png']);
+    'https://cdn.example/rabbit.png', 'assets/animals/cat.webp',
+  ])), ['https://cdn.example/rabbit.png', 'assets/animals/cat.webp']);
 });
 
 test('頁面沒有 WebGameApi 或清單取得失敗時回預設清單', async () => {
@@ -159,11 +159,11 @@ test('同源圖片不設 crossOrigin，畫面元素原本的 crossOrigin 會拿�
   const assets = pageHarness();
   const element = recordingElement();
   element._crossOrigin = 'anonymous';
-  const result = assets.setImage(element, 'assets/animals/dog.png', 'fallback.png');
+  const result = assets.setImage(element, 'assets/animals/dog.webp', 'fallback.png');
   assert.equal(assets.images[0].crossOrigin, undefined);
   assets.images[0].emit('load');
-  assert.equal(await result, 'assets/animals/dog.png');
-  assert.deepEqual(element.log, [['crossOrigin', null], ['src', 'assets/animals/dog.png']]);
+  assert.equal(await result, 'assets/animals/dog.webp');
+  assert.deepEqual(element.log, [['crossOrigin', null], ['src', 'assets/animals/dog.webp']]);
 });
 
 test('CORS 載入失敗時改用一般載入仍顯示原圖，畫面元素不帶 crossOrigin（R6）', async () => {
@@ -237,7 +237,7 @@ test('trackImage：換上的圖記進 shown，上傳圖載不到時記進 failed
   const element = { src: 'initial.png' };
   assets.trackImage(element, tracker);
 
-  const loaded = assets.setImage(element, 'https://assets.example/uploads/cat.png', 'assets/animals/rabbit.png');
+  const loaded = assets.setImage(element, 'https://assets.example/uploads/cat.png', 'assets/animals/rabbit.webp');
   assets.images[0].emit('load');
   await loaded;
   const failed = assets.setImage(element, 'https://assets.example/uploads/dog.png', 'https://assets.example/uploads/cat.png');
@@ -253,12 +253,12 @@ test('trackImage：被新指派取消的舊預載不記', async () => {
   const element = { src: 'initial.png' };
   assets.trackImage(element, tracker);
 
-  const first = assets.setImage(element, 'assets/animals/cat.png');
-  const second = assets.setImage(element, 'assets/animals/dog.png');
+  const first = assets.setImage(element, 'assets/animals/cat.webp');
+  const second = assets.setImage(element, 'assets/animals/dog.webp');
   assets.images[1].emit('load');
   await Promise.all([first, second]);
 
-  assert.deepEqual(plain(tracker.snapshot()), { shown: ['builtin:dog.png'], fallback: null });
+  assert.deepEqual(plain(tracker.snapshot()), { shown: ['builtin:dog.webp'], fallback: null });
 });
 
 test('沒有 trackImage 的元素照常換圖，不記任何東西', async () => {
@@ -266,8 +266,8 @@ test('沒有 trackImage 的元素照常換圖，不記任何東西', async () =>
   const tracker = assets.createTracker();
   const element = { src: 'initial.png' };
 
-  const loaded = assets.setImage(element, 'assets/animals/cat.png');
+  const loaded = assets.setImage(element, 'assets/animals/cat.webp');
   assets.images[0].emit('load');
-  assert.equal(await loaded, 'assets/animals/cat.png');
+  assert.equal(await loaded, 'assets/animals/cat.webp');
   assert.deepEqual(plain(tracker.snapshot()), { shown: [], fallback: null });
 });

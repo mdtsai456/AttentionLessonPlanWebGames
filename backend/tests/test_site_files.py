@@ -66,7 +66,7 @@ def test_missing_site_directories_still_start(tmp_path):
         "IM/tutorial.html",
         "shared/require-student.js",
         "DCCS/manifest.json",
-        "shared/fonts/MaokenAssortedSans-TC.woff2",
+        "shared/fonts/MaokenAssortedSans-TC.core.woff2",
         "TGame/asset/主題資料.csv",
     ],
 )
@@ -88,6 +88,7 @@ def test_tests_directory_is_not_listed_or_redirected():
         ("js/game.js", True),
         ("css/style.css", True),
         ("assets/cat.png", True),
+        ("assets/cat.webp", True),
         ("asset/題目.csv", True),
         ("fonts/a.woff2", True),
         ("manifest.json", True),
@@ -154,7 +155,7 @@ def test_every_tracked_game_file_is_served():
         "Home/index.html",
         "shared/api.js",
         "Home/style.css",
-        "Home/img/HomeBack.png",
+        "Home/img/HomeBack.webp",
         "DCCS/manifest.json",
     ],
 )
