@@ -9,13 +9,15 @@ const PAGES = [
   ...['DAT', 'EFT', 'TGame'].flatMap((game) => [[`${game}/single.html`, STUDENT], [`${game}/double.html`, DOUBLE]]),
 ];
 
-function problems() {
+/** root 給了就只看它裡面，例如蓋在遊戲上面的結果畫面。 */
+function problems(root = 'body') {
+  const roots = [...document.querySelectorAll(root)];
   const visible = (el) => {
     const box = el.getBoundingClientRect();
     return box.width > 0 && box.height > 0 && getComputedStyle(el).visibility === 'visible';
   };
   const name = (el) => el.getAttribute('aria-label') || el.textContent.trim().slice(0, 12) || el.className;
-  const buttons = [...document.querySelectorAll('button, a[href]')].filter(visible);
+  const buttons = roots.flatMap((el) => [...el.querySelectorAll('button, a[href]')]).filter(visible);
   const found = [];
   for (const el of buttons) {
     const { width, height, left, right, top, bottom } = el.getBoundingClientRect();
@@ -31,6 +33,7 @@ function problems() {
   const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   while (texts.nextNode()) {
     const el = texts.currentNode.parentElement;
+    if (!roots.some((area) => area.contains(el))) continue;
     const text = texts.currentNode.textContent.trim();
     // 進度條上的勾是圖示，不是要讀的字。
     if (!text || !visible(el) || el.matches('script, style, .progress-mark')) continue;
@@ -50,6 +53,28 @@ for (const [label, [width, height]] of Object.entries(SIZES)) {
       await expect(page.locator('button:visible, a[href]:visible').first()).toBeVisible();
       await page.waitForLoadState('networkidle');
       await expect.poll(() => page.evaluate(problems)).toEqual([]);
+    });
+  }
+}
+
+// 結果畫面要打完六關才出現，這裡直接打開、填上分數，只看版面。
+const RESULTS = '[data-ui="results"], #result';
+for (const [label, [width, height]] of Object.entries(SIZES)) {
+  for (const game of ['DAT', 'EFT', 'TGame', 'IM']) for (const mode of game === 'IM' ? ['single'] : ['single', 'double']) {
+    test(`${label} ${game}/${mode}.html 的結果畫面：按鈕夠大、不重疊，字看得清楚`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await loginAs(page, mode === 'double' ? DOUBLE : STUDENT);
+      await page.goto(`${game}/${mode}.html?mode=game`);
+      await page.waitForLoadState('networkidle');
+      await page.evaluate((selector) => {
+        for (const result of document.querySelectorAll(selector)) {
+          result.hidden = false;
+          result.classList.remove('is-hidden'); // IM 用 class
+          for (const el of result.querySelectorAll('strong, [data-ui], .result-score')) if (!el.children.length && !el.textContent) el.textContent = '88 分';
+        }
+      }, RESULTS);
+      await expect(page.locator(RESULTS).getByRole('button', { name: '再玩一次' }).first()).toBeVisible();
+      await expect.poll(() => page.evaluate(problems, RESULTS)).toEqual([]);
     });
   }
 }

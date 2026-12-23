@@ -38,3 +38,11 @@
   font-weight: 700;
   pointer-events: none;
 }
+
+/* 平板直放：每人的半邊很窄，「離開」縮窄，讓出位置給玩家二的剩餘時間。 */
+@media (max-width: 800px) {
+  .btn-leave {
+    min-width: 5rem;
+    padding-inline: 1rem;
+  }
+}

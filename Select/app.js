@@ -97,6 +97,11 @@ function markSelectedGame(list, gameId) {
   });
 }
 
+/** 進度條上一半與結尾的記號：還沒到是空格，到了才打勾。 */
+function progressMark(position, reached) {
+  return `<span class="progress-mark mark-${position}${reached ? " is-reached" : ""}">${reached ? "✓" : ""}</span>`;
+}
+
 function gameCard(game, progressByGame) {
   const percent = progressByGame[game.id];
   return `
@@ -107,8 +112,8 @@ function gameCard(game, progressByGame) {
       <div class="progress-row" aria-label="${game.name}進度 ${percent}%">
         <div class="progress-track" data-progress="${percent}">
           <div class="progress-fill"></div>
-          <span class="progress-mark mark-mid${percent === 50 ? " is-reached" : ""}">✓</span>
-          <span class="progress-mark mark-end${percent === 100 ? " is-reached" : ""}">✓</span>
+          ${progressMark("mid", percent === 50)}
+          ${progressMark("end", percent === 100)}
         </div>
       </div>
     </article>

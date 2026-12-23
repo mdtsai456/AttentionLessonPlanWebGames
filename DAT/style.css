@@ -311,11 +311,11 @@ button:disabled {
 
 .result-card h1 {
   margin: 0 0 1cqw;
-  font-size: 3.5cqw;
+  font-size: max(3.5cqw, 24px);
 }
 
 [data-ui="final-score"] {
-  font-size: 5cqw;
+  font-size: max(5cqw, 28px);
   color: #c48221;
 }
 
@@ -325,7 +325,7 @@ button:disabled {
   border-radius: 2em;
   background: #359d59;
   color: white;
-  font-size: 2cqw;
+  font-size: max(2cqw, 16px);
   font-weight: bold;
 }
 
@@ -335,7 +335,7 @@ button.secondary {
   border: none;
   padding: 0.6em 1.5em;
   border-radius: 1cqw;
-  font-size: 1.8cqw;
+  font-size: max(1.8cqw, 16px);
   cursor: pointer;
 }
 
@@ -381,6 +381,11 @@ button.secondary:hover {
 }
 
 /* 搭檔還沒打完、或成績正在存時，按鈕先停用。 */
+.result-card button {
+  min-height: var(--tap);
+  margin: .25rem;
+}
+
 .result-card button:disabled {
   opacity: 0.5;
   cursor: not-allowed;

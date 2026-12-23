@@ -2,6 +2,9 @@
 
 import { CONFIG } from '../config.js';
 
+/** 決定字級的長度。平常是畫面高度；雙人的半邊（或直放）較窄，改跟著寬度縮小，字才不會疊在一起或超出畫面。 */
+const textUnit = ({ w, h }) => Math.min(h, 1.1 * w);
+
 const FONT_STACK = '"MaokenAssortedSans", "Microsoft JhengHei", sans-serif';
 
 /**
@@ -18,8 +21,8 @@ export function drawHud(ctx, viewport, state) {
 
   ctx.save();
 
-  drawScorePill(ctx, vx, vy, w, h, score, level);
-  drawRemaining(ctx, vx, vy, w, h, state.remaining);
+  const scoreRight = drawScorePill(ctx, viewport, score, level);
+  drawRemaining(ctx, viewport, state.remaining, scoreRight);
   drawVerticalTitleAndProgress(ctx, viewport, elapsed, total, progressSide);
   if (showTick) {
     drawTick(ctx, vx, vy, w, h);
@@ -28,12 +31,26 @@ export function drawHud(ctx, viewport, state) {
   ctx.restore();
 }
 
-function drawScorePill(ctx, vx, vy, w, h, score, level) {
+/** 分數與關卡。寬度放不下兩段字時加寬。回傳右緣的 x。 */
+function drawScorePill(ctx, viewport, score, level) {
+  const { x: vx, y: vy, w, h } = viewport;
   const pillX = vx + 0.08 * w;
   const pillY = vy + 0.02 * h;
-  const pillW = 0.26 * w;
-  const pillH = 0.07 * h;
+  const pillH = 0.07 * textUnit(viewport);
   const radius = pillH / 2;
+  const scoreText = `得分 ${score}`;
+  // 關卡總數由 manifest 決定，此處只顯示目前序號。
+  const levelText = `第 ${level} 關`;
+  const fontSize = Math.round(pillH * 0.4);
+  const scoreFont = `bold ${fontSize}px ${FONT_STACK}`;
+  const levelFont = `${fontSize}px ${FONT_STACK}`;
+
+  ctx.font = scoreFont;
+  const scoreW = ctx.measureText(scoreText).width;
+  ctx.font = levelFont;
+  const levelW = ctx.measureText(levelText).width;
+  const barMargin = 0.0234 * w;
+  const pillW = Math.max(0.26 * w, scoreW + levelW + fontSize * 0.6 + barMargin * 2);
 
   ctx.save();
   ctx.globalAlpha = 0.55;
@@ -43,7 +60,6 @@ function drawScorePill(ctx, vx, vy, w, h, score, level) {
   ctx.restore();
 
   // SCORE_BAR_FULL 是分數條的滿格顯示基準。分數可超過此值。
-  const barMargin = pillW * 0.09;
   const barX = pillX + barMargin;
   const barY = pillY + pillH * 0.66;
   const barW = pillW * 0.42;
@@ -61,28 +77,24 @@ function drawScorePill(ctx, vx, vy, w, h, score, level) {
 
   ctx.save();
   ctx.fillStyle = '#ffffff';
-  ctx.font = `bold ${Math.round(pillH * 0.4)}px ${FONT_STACK}`;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
-  ctx.fillText(`得分 ${score}`, pillX + barMargin, pillY + pillH * 0.38);
+  ctx.font = scoreFont;
+  ctx.fillText(scoreText, pillX + barMargin, pillY + pillH * 0.38);
+  ctx.textAlign = 'right';
+  ctx.font = levelFont;
+  ctx.fillText(levelText, pillX + pillW - barMargin, pillY + pillH * 0.38);
   ctx.restore();
 
-  // 關卡總數由 manifest 決定，此處只顯示目前序號。
-  if (level != null) {
-    ctx.save();
-    ctx.fillStyle = '#ffffff';
-    ctx.font = `${Math.round(pillH * 0.32)}px ${FONT_STACK}`;
-    ctx.textBaseline = 'middle';
-    ctx.textAlign = 'right';
-    ctx.fillText(`第 ${level} 關`, pillX + pillW - barMargin, pillY + pillH * 0.38);
-    ctx.restore();
-  }
+  return pillX + pillW;
 }
 
-function drawRemaining(ctx, vx, vy, w, h, remaining) {
+/** 剩餘時間放在正中間；和左邊的分數碰到時往右讓開。 */
+function drawRemaining(ctx, viewport, remaining, scoreRight) {
+  const { x: vx, y: vy, w, h } = viewport;
   const seconds = Math.max(0, Math.ceil(Number(remaining) || 0));
   const label = `剩餘 ${seconds} 秒`;
-  const fontSize = Math.round(h * 0.038);
+  const fontSize = Math.round(textUnit(viewport) * 0.038);
 
   ctx.save();
   ctx.font = `bold ${fontSize}px ${FONT_STACK}`;
@@ -92,7 +104,7 @@ function drawRemaining(ctx, vx, vy, w, h, remaining) {
   const padX = fontSize * 0.55;
   const boxW = textW + padX * 2;
   const boxH = fontSize * 1.7;
-  const boxX = vx + (w - boxW) / 2;
+  const boxX = Math.max(vx + (w - boxW) / 2, scoreRight + 0.012 * w);
   const boxY = vy + h * 0.02;
 
   ctx.globalAlpha = 0.55;
@@ -101,7 +113,7 @@ function drawRemaining(ctx, vx, vy, w, h, remaining) {
   ctx.fill();
   ctx.globalAlpha = 1;
   ctx.fillStyle = '#ffffff';
-  ctx.fillText(label, vx + w / 2, boxY + boxH / 2);
+  ctx.fillText(label, boxX + boxW / 2, boxY + boxH / 2);
   ctx.restore();
 }
 
@@ -113,17 +125,18 @@ function drawRemaining(ctx, vx, vy, w, h, remaining) {
 export function progressBarLayout(viewport, side = 'left') {
   const { x: vx, y: vy, w, h } = viewport;
   const barW = 0.018 * w;
-  const inset = 0.03 * w;
-  const gap = 0.012 * w;
+  const titleSize = Math.round(0.028 * textUnit(viewport));
+  // 進度條外側要放得下一個字寬的標題，不壓到進度條、不超出畫面。
+  const gap = Math.max(0.012 * w, titleSize / 2);
+  const inset = Math.max(0.03 * w, gap + titleSize / 2 + 0.006 * w);
   const barX = side === 'right' ? vx + w - inset - barW : vx + inset;
   // 標題排在進度條外側：左側時在左邊，右側時在右邊。
   const titleX = side === 'right' ? barX + barW + gap : barX - gap;
-  return { barX, barY: vy + 0.14 * h, barW, barH: 0.72 * h, titleX };
+  return { barX, barY: vy + 0.14 * h, barW, barH: 0.72 * h, titleX, titleSize };
 }
 
 function drawVerticalTitleAndProgress(ctx, viewport, elapsed, total, side) {
-  const { h } = viewport;
-  const { barX, barY, barW, barH, titleX } = progressBarLayout(viewport, side);
+  const { barX, barY, barW, barH, titleX, titleSize } = progressBarLayout(viewport, side);
   const ratio = total > 0 ? Math.max(0, Math.min(1, elapsed / total)) : 0;
 
   ctx.save();
@@ -139,17 +152,16 @@ function drawVerticalTitleAndProgress(ctx, viewport, elapsed, total, side) {
 
   // 直立標題：文字逐字向下排列於進度條外側。
   const title = '賽道攔截';
-  const charSize = Math.round(0.028 * h);
   let titleY = barY;
 
   ctx.save();
   ctx.fillStyle = '#ffffff';
-  ctx.font = `bold ${charSize}px ${FONT_STACK}`;
+  ctx.font = `bold ${titleSize}px ${FONT_STACK}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   for (const ch of title) {
     ctx.fillText(ch, titleX, titleY);
-    titleY += charSize * 1.15;
+    titleY += titleSize * 1.15;
   }
   ctx.restore();
 }

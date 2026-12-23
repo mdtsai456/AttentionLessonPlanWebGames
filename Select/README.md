@@ -20,7 +20,7 @@
 
 進頁時先等留在這台電腦的成績補送完（`WebGameOutbox.settled()`，最多等 3 秒），再用該生 token 查 `GET /api/students/{studentKey}/report`。只算登入時填的那一天。
 
-進度來自 `shared/api.js` 的 `dayProgress`（與 `Teacher_platform/` 共用）：成績裡的關卡 `stage` 在 3 以內是 50%，超過是 100%。沒有 `stage` 的紀錄當成 100%。畫面只顯示 0、50、100 三格。查不到或連不上時，該生進度顯示 0，不阻擋選遊戲。
+進度來自 `shared/api.js` 的 `dayProgress`（與 `Teacher_platform/` 共用）：成績裡的關卡 `stage` 在 3 以內是 50%，超過是 100%。沒有 `stage` 的紀錄當成 100%。畫面只顯示 0、50、100 三格，到了那一格才打勾。查不到或連不上時，該生進度顯示 0，不阻擋選遊戲。
 
 50% 代表這個課次已完成前半；在同一個模式再進遊戲會從第 4 關開始（`shared/second-half.js`），打完第 6 關變 100%。這裡的進度不分單人、雙人，所以雙人玩過前半時，單人這頁也顯示 50%，但單人進遊戲仍從第 1 關開始。
 
