@@ -26,8 +26,8 @@ const SESSION_SECONDS = 3600;
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json', '.csv': 'text/csv; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg',
-  '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.mp3': 'audio/mpeg', '.wav': 'audio/wav',
+  '.json': 'application/json', '.csv': 'text/csv; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp',
+  '.woff2': 'font/woff2',
 };
 
 function json(res, status, body) {
@@ -94,7 +94,7 @@ export async function startFakeBackend({ port = 0, root = SITE_ROOT, logCsp = tr
       return json(res, 200, { ticket: fakeTicket(owner, gameId, submissionId) });
     }
     if (url.pathname === '/api/sessions') {
-      // 同正式後端：沒有本人這一局的成績票就不收（#147）。
+      // 只檢查成績票：沒有本人這一局的票就不收，同正式後端（#147）。
       if (!ticketMatches(await readJson(req))) return json(res, 400, { detail: '成績票無效' });
       return json(res, 201, { sessionId: 'http-test-session', message: '已接收' });
     }
@@ -105,8 +105,8 @@ export async function startFakeBackend({ port = 0, root = SITE_ROOT, logCsp = tr
     }
     if (url.pathname === '/api/me/rejected-scores') return json(res, 200, { school: 'TEST', total: 0, rejected: [] });
     if (url.pathname === '/api/attention/me') return json(res, 200, { result: 0 });
-    // 同後端沒設 ASSET_API_BASE：沒有學生素材，遊戲立刻用內建圖片。
-    if (url.pathname === '/api/assets/me') return json(res, 200, { DAT: { assets: { files: [] } }, EFT: { assets: { files: [] } } });
+    // 老師沒上傳素材：查得到、清單是空的，遊戲立刻用內建圖片。
+    if (url.pathname === '/api/assets/me') return json(res, 200, { available: true, DAT: { assets: { files: [] } }, EFT: { assets: { files: [] } } });
     // 報表預設沒有紀錄：遊戲照舊從第 1 關開始。要模擬已完成前半時，測試用 page.route 蓋過。
     if (/^\/api\/students\/[^/]+\/report$/.test(url.pathname)) return json(res, 200, { records: [] });
     return json(res, 200, { students: [], sessions: [] });

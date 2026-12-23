@@ -12,7 +12,6 @@
   const status = document.getElementById("rejected-status");
   const refresh = document.getElementById("rejected-refresh");
 
-  let token = null;
   let loading = null;
 
   /** 回報時間只到分鐘，台灣時間。 */
@@ -40,9 +39,7 @@
     return td;
   }
 
-  function render(body) {
-    const items = Array.isArray(body.rejected) ? body.rejected : [];
-    const total = Number.isFinite(body.total) ? body.total : items.length;
+  function render({ rejected: items, total }) {
     section.hidden = total === 0;
     const more = total > items.length ? `，這裡列出最新的 ${items.length} 筆` : "";
     sub.textContent = `共 ${total} 筆還沒處理${more}。`;
@@ -65,17 +62,11 @@
   }
 
   async function load() {
-    if (!token) return;
     if (loading) return loading;
     refresh.disabled = true;
     loading = (async () => {
       try {
-        const res = await global.WebGameApi.authGet("/me/rejected-scores", token);
-        // 舊後端沒有這個端點：當作沒有，不顯示。
-        if (res.status === 404) {
-          render({ rejected: [], total: 0 });
-          return;
-        }
+        const res = await global.WebGameApi.authGet("/me/rejected-scores", global.WebGameAuth.teacher().token);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         render(await res.json());
         status.textContent = "";
@@ -96,7 +87,7 @@
     button.disabled = true;
     status.textContent = "";
     try {
-      const res = await global.WebGameApi.authPost(`/me/rejected-scores/${encodeURIComponent(id)}/resolve`, token);
+      const res = await global.WebGameApi.authPost(`/me/rejected-scores/${id}/resolve`, global.WebGameAuth.teacher().token);
       // 已經有人處理過是 200 {resolved: false}。404 是這一筆已不存在（例如學生被刪除）或不是這個場域的：
       // 都當成不用再列。
       if (!res.ok && res.status !== 404) throw new Error(`HTTP ${res.status}`);
@@ -112,12 +103,5 @@
 
   refresh.addEventListener("click", () => load());
 
-  global.WebGameRejected = {
-    /** 老師登入後呼叫一次。 */
-    init(teacherToken) {
-      token = teacherToken;
-      return load();
-    },
-    load,
-  };
+  global.WebGameRejected = { load };
 })(window);

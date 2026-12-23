@@ -1,7 +1,7 @@
 // 010：學生單人頁面的登入驗證。
 import { test, expect } from "@playwright/test";
 import { GUARDED_PAGES, DCCS_PAGE } from "../support/site.mjs";
-import { HOME_URL, STUDENT, DOUBLE, TEACHER, loginAs, recordWrites, waitForPageScripts, withLogin } from "../support/helpers.mjs";
+import { HOME_URL, STUDENT, DOUBLE, TEACHER, gamePlayers, loginAs, recordWrites, waitForPageScripts, withLogin } from "../support/helpers.mjs";
 
 const STUDENT_WITHOUT_ROLE = { ...STUDENT };
 delete STUDENT_WITHOUT_ROLE.role;
@@ -91,8 +91,8 @@ test("功能腳本載入中重新驗證登入：驗證完成前遊戲時鐘不�
   await expect.poll(() => auth.held.length).toBe(1);
   releaseScript();
   // 其餘功能腳本都載完、遊戲已經初始化，重新驗證還卡著：遊戲時鐘要停著。
-  await expect.poll(() => page.evaluate(() => typeof state !== "undefined"
-    && !document.querySelector('script[type="application/x-webgame-script"]'))).toBe(true);
+  await expect.poll(() => page.evaluate(() => !document.querySelector('script[type="application/x-webgame-script"]'))).toBe(true);
+  await gamePlayers(page);
   expect(await page.evaluate(() => document.documentElement.style.visibility)).toBe("hidden");
   expect(await page.evaluate(() => window.WebGameRuntime.paused)).toBe(true);
 

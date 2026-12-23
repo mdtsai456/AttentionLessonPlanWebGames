@@ -22,12 +22,10 @@ from __future__ import annotations
 import getpass
 import sys
 
-from dotenv import load_dotenv
-
+import db
+from auth import generate_password, hash_password, student_account, teacher_account
 from cli_db import select_database
 from converters import split_student_key
-
-load_dotenv()
 
 # 自己指定的密碼至少幾個字。登入每個帳號一天大約能猜 960 次，帳號又是連號，
 # 4 位數字密碼一班幾小時內就可能被猜中；預設的隨機密碼是 12 個字。
@@ -39,8 +37,6 @@ def set_teacher_password(connection, school: str, name: str, new_password: str) 
     """更新老師密碼。尚未有 account 時，建立帳號。
     回傳 account。查無老師時，回傳 None。
     """
-    from auth import hash_password, teacher_account
-
     with connection.cursor() as cursor:
         cursor.execute(
             "SELECT teacher_id, account FROM teacher WHERE school = %s AND name = %s",
@@ -68,8 +64,6 @@ def set_student_password(
     connection, school: str, student_key: str, new_password: str
 ) -> str | None:
     """使用與 set_teacher_password 相同的流程更新學生密碼。查無學生時，回傳 None。"""
-    from auth import hash_password, student_account
-
     try:
         grade, case_id = split_student_key(student_key)
     except ValueError as exc:
@@ -123,15 +117,11 @@ def main() -> None:
     if role not in ("teacher", "student"):
         raise SystemExit(f"第一個參數要是 teacher 或 student，收到：{role}")
 
-    from auth import generate_password
-
     asked = "--ask" in sys.argv[1:]
     new_password = _ask_password() if asked else generate_password()
 
     target_db = select_database(sys.argv[1:], allow_prod=True)
-    from db import get_admin_connection
-
-    with get_admin_connection() as connection:
+    with db.get_admin_connection() as connection:
         if role == "teacher":
             account = set_teacher_password(connection, school, identifier, new_password)
         else:

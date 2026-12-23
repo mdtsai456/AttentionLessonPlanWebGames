@@ -1,45 +1,10 @@
-/* 基本設定 */
-* {
-  box-sizing: border-box;
-}
-
-html,
 body {
-  height: 100%;
-  overflow: hidden;
-}
-
-body {
-  margin: 0;
-  background: #164e62;
   font-family: "MaokenAssortedSans", "Microsoft JhengHei", "PingFang TC", sans-serif;
-  color: #175467;
 }
 
-button {
-  font: inherit;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-
-button:focus-visible {
-  outline: 4px solid #6638ad;
-  outline-offset: 5px;
-}
-
-[hidden] {
-  display: none !important;
-}
-
-/* 雙人畫面：左右各一半，1cqw 為各自遊戲區寬度的 1%。 */
 .game {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  overflow: hidden;
 }
 
 .player {
@@ -54,18 +19,10 @@ button:focus-visible {
   border-left: 4px dashed #fffbed;
 }
 
-/* 左側進度條 */
 .progress-panel {
-  position: absolute;
-  inset: 0 auto 0 0;
   width: 4.2%;
-  background: #fffbedee;
   border-radius: 0 2cqw 2cqw 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
   gap: 1.2cqw;
-  padding: 2% 0;
 }
 
 /* 玩家二進度條放在最右側，圓角朝向遊戲區。 */
@@ -81,160 +38,71 @@ button:focus-visible {
 }
 
 .progress-label {
-  writing-mode: vertical-rl;
   font-size: max(2.1cqw, 12px);
-  font-weight: 800;
   letter-spacing: .12em;
 }
 
-.progress-track {
-  position: relative;
-  flex: 1;
-  width: 43%;
-  overflow: hidden;
-  border-radius: 3cqw;
-  background: #c6dce0;
-  box-shadow: inset 0 2px 4px #245b6840;
-}
-
-[data-ui="progress-fill"] {
-  position: absolute;
-  bottom: 0;
-  width: 100%;
-  height: 0;
-  background: #60acd1;
-  transition: height .35s;
-}
-
-/* 分數與題數 */
 .score {
-  position: absolute;
   left: 7%;
   top: 2.2%;
-  display: flex;
-  align-items: center;
   width: 46%;
   height: 6.6%;
   border: .4cqw solid white;
   border-radius: .7cqw;
-  background: #f4fffd;
   box-shadow: 0 .15cqw .3cqw #16647333;
   font-size: max(2.2cqw, 14px);
 }
 
 .score span {
-  display: grid;
-  place-items: center;
   height: 100%;
   width: 34%;
-  background: linear-gradient(#ffce44,#e9a719);
   border-radius: .5cqw;
-  color: var(--on-gold);
-  font-weight: 900;
-}
-
-.score strong {
-  flex: 1;
-  text-align: center;
 }
 
 .btn-leave {
-  position: fixed;
   top: 2%;
-  right: 2%;
-  /* 遊戲區自己是一層，過關畫面又掛在 body（z-index 200）。離開鈕必須在這一層外面，中場和過關時才按得到。 */
-  z-index: 210;
-  appearance: none;
-  border: none;
-  border-radius: 999px;
   padding: 0.55rem 1.2rem;
   min-width: 6.4rem;
-  font-family: inherit;
-  font-size: 1.05rem;
-  font-weight: 800;
-  color: #fff;
-  cursor: pointer;
-  background: linear-gradient(var(--btn-sky-top), var(--btn-sky-bottom));
-  box-shadow: 0 6px 0 var(--btn-sky-edge), 0 10px 14px var(--btn-sky-shadow);
   min-height: var(--tap);
 }
 
-.btn-leave:active {
-  transform: translateY(6px);
-  background: linear-gradient(var(--btn-sky-pressed-top), var(--btn-sky-pressed-bottom));
-  box-shadow: none;
-}
-
 .round {
-  position: absolute;
   left: 7%;
   top: 10%;
   right: auto;
   width: max-content;
   font-size: max(1.85cqw, 13px);
-  font-weight: bold;
-  background: #ffffffd9;
   padding: .35em .8em;
-  border-radius: 2em;
 }
 
-/* 泡泡區域：left／top 設定位置，width／height 設定範圍。 */
 .bubble-field {
-  position: absolute;
   left: 12%;
   top: 16%;
   width: 78%;
   height: 48%;
 }
 
-/* width 以泡泡區域寬度的百分比設定泡泡大小。JS 的 positions 設定每顆泡泡的位置。 */
 .bubble {
-  position: absolute;
   width: 22%;
-  aspect-ratio: 1;
 }
 
-.bubble img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  user-select: none;
-  pointer-events: none;
-}
-
-/* 中央作答區與提示文字 */
 .answer-panel {
-  position: absolute;
   left: 30%;
   bottom: 2%;
   width: 40%;
   height: 28%;
-  background: #287fae70;
-  border: .2cqw solid #c0faff66;
   border-radius: 2cqw;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  text-align: center;
   padding: .4cqw;
-  color: white;
 }
 
 .answer-panel h1 {
-  position: absolute;
   top: -3.6cqw;
-  left: 0;
-  width: 100%;
   font-size: 3.8cqw;
-  margin: 0;
   text-shadow: 0 .15cqw #378cab;
 }
 
 [data-ui="feedback"] {
   font-size: max(2.4cqw, 14px);
-  font-weight: bold;
   margin: .2em 0;
 }
 
@@ -243,24 +111,15 @@ button:focus-visible {
   margin: .15em 0;
 }
 
-/* 左右作答按鈕：width 設定大小，bottom 設定垂直位置。 */
 .direction {
-  position: absolute;
-  bottom: 5%;
   width: 16%;
-  aspect-ratio: 1;
   border: .7cqw solid #efffff;
   border-radius: 2cqw;
-  background: #cf79f4;
   box-shadow: 0 .2cqw .2cqw #24788c33;
-  display: grid;
-  place-items: center;
-  color: #4a1277;
 }
 
 .direction span {
   font-size: 5.4cqw;
-  line-height: 1;
 }
 
 .direction.left {
@@ -269,29 +128,6 @@ button:focus-visible {
 
 .direction.right {
   right: 8%;
-}
-
-.direction:hover:not(:disabled) {
-  background: #df9dff;
-  transform: translateY(-.3cqw);
-}
-
-.direction:active:not(:disabled) {
-  transform: translateY(.15cqw);
-}
-
-.direction:disabled {
-  cursor: default;
-  opacity: .65;
-}
-
-/* 答題結果的背景顏色 */
-.answer-panel[data-result="correct"] {
-  background: #147b65dc;
-}
-
-.answer-panel[data-result="wrong"] {
-  background: #a44957e8;
 }
 
 /* 結算畫面 */
@@ -360,61 +196,6 @@ button:focus-visible {
 [data-ui="final-score"] {
   color: #139bc1;
   font-size: 3.2cqw;
-}
-
-/* 減少動態效果的偏好設定 */
-#mid-break {
-  z-index: 8;
-  background: rgba(44, 24, 8, 0.45);
-}
-
-.mid-card {
-  width: min(420px, 46%);
-  padding: 1.6rem 1.4rem 1.3rem;
-  border-radius: 28px;
-  background: #fffefd;
-  text-align: center;
-}
-
-.mid-card h2 {
-  position: static;
-  width: auto;
-  margin: 0 0 0.6rem;
-  padding: 0.35em 0.8em;
-  font-size: 1.6rem;
-}
-
-.mid-card p {
-  margin: 0 0 0.8rem;
-  font-size: 1.25rem;
-  font-weight: 800;
-}
-
-.mid-card .primary,
-.mid-lobby {
-  display: block;
-  width: min(240px, 80%);
-  margin: 0.55rem auto 0;
-  border: 0;
-  border-radius: 999px;
-  padding: 0.55em 1.2em;
-  font: inherit;
-  font-size: 1.15rem;
-  font-weight: 800;
-  cursor: pointer;
-}
-
-.mid-lobby {
-  background: #24afe0;
-  color: white;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation: none !important;
-    transition: none !important;
-  }
-
 }
 
 /* 音效鈕放在「離開」左邊，不蓋住玩家二的向右鍵與進度條。 */

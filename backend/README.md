@@ -445,7 +445,7 @@ roster_admin import_roster.py schools --dry-run < schools.csv
 欄位層級的權限與管理帳號已在 2026-12-21 套用到兩個庫：先做手動備份，再用 `railway_db_accounts.sh --admin`
 建好正式庫的 `roster_admin`、測試庫的 `wg_stage_admin`，`game_writer`、`wg_stage_writer` 資料庫層只剩 `SELECT`。
 之後用 DEMO 學生在正式站玩完一局，成績、遊戲鎖、heartbeat 都正常（#121）。
-之後改 `db_grants.sql` 時照上面「改權限時」用 `--grants-only` 重新套用，先備份。
+之後改 `db_grants.sql` 時照上面「改 `writes.py` 的寫入」那一條，用 `--grants-only` 重新套用，先備份。
 
 **退回**（新權限擋到網站的寫入時）：用 root 把 `game_writer` 改回 #234 之前的權限，網站馬上恢復；
 `roster_admin` 留著不影響。之後補上 `db_grants.sql` 漏掉的權限，再重新套用。

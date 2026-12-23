@@ -1,33 +1,20 @@
 // 漂浮泡泡雙人：存檔時機、重複送出、中場離開、startTime。
 // 用 page.clock 快轉關卡時間；兩位玩家都不作答，每關固定 5 題逾時算錯。
 import { test, expect } from '@playwright/test';
-import { DOUBLE, loginAs, recordWrites, saveFailedDialog, waitForPageScripts } from '../support/helpers.mjs';
+import { DOUBLE, loginAs, recordWrites, saveFailedDialog, waitForPageScripts, leaveDialog, sessionsOf, watchNativeDialogs } from '../support/helpers.mjs';
 
 // 一關 60 秒，最後一題回饋最晚 60.5 秒結束；多留幾秒確保兩人都停在過關畫面。
 const STAGE_RUN_MS = 65_000;
 
-// 按「離開」先在頁面內確認（第 41 項）：取消什麼都不送，確定才存檔並回大廳。
-const leaveDialog = (page) => page.getByRole('dialog', { name: '確定要離開嗎？' });
-// 記下瀏覽器原生的對話框；確定離開時不可再跳出「離開網站？」。
-function watchNativeDialogs(page) {
-  const seen = [];
-  page.on('dialog', (dialog) => {
-    seen.push(dialog.type());
-    dialog.dismiss().catch(() => {});
-  });
-  return seen;
-}
 async function leaveAndConfirm(page, options = {}) {
   await page.click('#leave-btn', options);
   await leaveDialog(page).getByRole('button', { name: '離開', exact: true }).click();
   await page.waitForURL('**/Select/index.html');
 }
-const sessionsOf = (writes) => writes.filter((request) => /\/api\/sessions$/.test(request.url));
 const stat = (body, name) => body.data.stats.find((item) => item.apiname === name)?.value;
 
 async function openDouble(page, { clock = true } = {}) {
   const writes = await recordWrites(page);
-  // 素材 API 一律 404，改用內建箭頭，避免測試依賴外部網路。
   await loginAs(page, DOUBLE);
   if (clock) await page.clock.install();
   await page.goto('EFT/double.html');
@@ -45,13 +32,13 @@ async function runStage(page, stage) {
     await expect(page.locator('.player-1 [data-ui="results"]')).toBeVisible();
     await expect(page.locator('.player-2 [data-ui="results"]')).toBeVisible();
   } else {
-    await expect(page.locator('.shared-stage-clear')).toBeVisible();
+    await expect(page.locator('#stage-clear')).toBeVisible();
   }
 }
 
 async function continueAfter(page, stage) {
   if (stage === 3) await page.click('#mid-continue');
-  else await page.click('.shared-stage-clear-btn');
+  else await page.click('#stage-continue');
 }
 
 // 從頭打到第 lastStage 關結束；第 6 關之前的每關都按繼續。
@@ -140,7 +127,7 @@ test('#6 再玩一次之後送的成績換新的 submissionId', async ({ page })
   const firstPlayId = sessionsOf(writes)[0].body.data.submissionId;
 
   // 任一人按「再玩一次」兩人一起開新局（與 tianjin 分支的規則一致）。
-  await page.click('.player-1 [data-ui="restart"]');
+  await page.click('.player-1 [data-action="restart"]');
   await expect(page.locator('.player-1 [data-ui="results"]')).toBeHidden();
   await expect(page.locator('.player-2 [data-ui="results"]')).toBeHidden();
   await playStages(page, 1, 3);
@@ -184,7 +171,7 @@ test('#55 過關畫面開著時點得到「離開」：先確認，取消回到�
   await expect(leaveDialog(page)).toBeVisible();
   await leaveDialog(page).getByRole('button', { name: '繼續遊戲', exact: true }).click();
   await expect(leaveDialog(page)).toHaveCount(0);
-  await expect(page.locator('.shared-stage-clear')).toBeVisible();
+  await expect(page.locator('#stage-clear')).toBeVisible();
   await expect(page.locator('#leave-btn')).toBeEnabled();
 
   await leaveAndConfirm(page);
@@ -223,7 +210,7 @@ test('#28 startTime 是牆上時間，不是暫停後的遊戲時鐘', async ({ 
     const { players } = await import(document.querySelector('script[type="module"][src*="double.js"]').src);
     const startedAt = Date.now();
     players.forEach((player) => player.startGame());
-    await players[0].saveRun(3);
+    await players[0].save(3);
     return startedAt;
   });
   await expect.poll(() => sessionsOf(writes).length).toBe(1);

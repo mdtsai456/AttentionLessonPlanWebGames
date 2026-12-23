@@ -182,7 +182,7 @@ erDiagram
 | `name` | varchar(50) | 老師姓名，`UNIQUE(school, name)`——只在場域內唯一 |
 | `school` FK→`school` | varchar(100) | 所屬場域 |
 | `password_hash` | varchar(255) | pbkdf2 雜湊，預設空字串（尚未指派） |
-| `account` | varchar(20) NULL, UNIQUE | 登入帳號，全域唯一，格式 `T001`（見 §1.2） |
+| `account` | varchar(20) NULL, UNIQUE | 登入帳號，全域唯一，格式 `T001`（見 [`backend-reference.md`](backend-reference.md) §1.2） |
 
 **`student`** — 學生名冊
 
@@ -412,7 +412,7 @@ railway ssh --project 4dd5ada5-d73e-4e52-ad1c-02b04945a52a --environment product
    CI 會在測試庫上從舊的樣子跑兩次，確認結果和 `schema.sql` 一樣。
 
    `ALTER` 只在表尾加可為 NULL 的欄位，既有資料不變，舊版後端照常運作（它不寫這三欄）。
-   `app_ro`／`game_writer` 的權限是整個資料庫（`railway_db_accounts.sh`），新表不用另外授權。
+   `app_ro`／`game_writer` 的權限當時是整個資料庫（`railway_db_accounts.sh`），新表不用另外授權；#234 起逐表授權，新表要補。
 3. 確認兩個庫都有這三欄與新表，再合併。
 
 退回：新版後端在沒有這三欄時寫成績會失敗，所以要退回時先把程式退回舊版，再視需要刪欄位與表。

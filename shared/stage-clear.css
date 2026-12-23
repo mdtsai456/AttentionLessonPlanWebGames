@@ -1,4 +1,4 @@
-.shared-stage-clear {
+.stage-prompt {
   position: fixed;
   inset: 0;
   z-index: 200;
@@ -13,11 +13,11 @@
     url("../Home/img/HomeBack.webp") center / cover no-repeat;
 }
 
-.shared-stage-clear[hidden] {
+.stage-prompt[hidden] {
   display: none !important;
 }
 
-.shared-stage-clear-card {
+.stage-prompt-card {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -36,7 +36,7 @@
   backdrop-filter: blur(6px);
 }
 
-.shared-stage-clear-badge {
+.stage-prompt-badge {
   position: absolute;
   top: 0;
   left: 50%;
@@ -52,22 +52,21 @@
   white-space: nowrap;
 }
 
-.shared-stage-clear-text {
+.stage-prompt-text {
   margin: 0 0 1.4rem;
   color: var(--text-title);
   font-size: clamp(1.45rem, 3vw, 2.15rem);
   font-weight: 800;
   letter-spacing: 0.04em;
+  line-height: 1.45;
   text-shadow: 0 2px 0 rgba(255, 255, 255, 0.8);
 }
 
-.shared-stage-clear-btn {
+.stage-prompt button {
   width: min(80%, 280px);
   padding: clamp(10px, 1.8vh, 14px) 28px;
   border: 0;
   border-radius: 999px;
-  background: linear-gradient(var(--btn-green-top), var(--btn-green-bottom));
-  box-shadow: 0 6px 0 var(--btn-green-edge), 0 10px 14px var(--btn-green-shadow);
   color: #fff;
   font: inherit;
   font-size: clamp(1.05rem, 2.2vw, 1.35rem);
@@ -76,8 +75,30 @@
   cursor: pointer;
 }
 
-.shared-stage-clear-btn:active {
+.stage-prompt button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.stage-prompt-continue {
+  background: linear-gradient(var(--btn-green-top), var(--btn-green-bottom));
+  box-shadow: 0 6px 0 var(--btn-green-edge), 0 10px 14px var(--btn-green-shadow);
+}
+
+.stage-prompt-continue:active {
   transform: translateY(4px);
   background: linear-gradient(var(--btn-green-pressed-top), var(--btn-green-pressed-bottom));
+  box-shadow: none;
+}
+
+.stage-prompt-lobby {
+  margin-top: 0.75rem;
+  background: linear-gradient(var(--btn-sky-top), var(--btn-sky-bottom));
+  box-shadow: 0 6px 0 var(--btn-sky-edge), 0 10px 14px var(--btn-sky-shadow);
+}
+
+.stage-prompt-lobby:active {
+  transform: translateY(4px);
+  background: linear-gradient(var(--btn-sky-pressed-top), var(--btn-sky-pressed-bottom));
   box-shadow: none;
 }

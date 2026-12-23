@@ -12,15 +12,6 @@ export function scaleAt(z) {
 }
 
 /**
- * 由縮放係數反推世界深度 z（scaleAt 的反函式）。
- * @param {number} s 縮放係數 (0, 1]
- * @returns {number}
- */
-export function zAtScale(s) {
-  return CONFIG.CAM_DEPTH / s - CONFIG.CAM_DEPTH;
-}
-
-/**
  * 將世界座標 (z, lane) 投影到 viewport 內的螢幕座標。
  * @param {number} z 世界深度，0 = 鏡頭處，愈大愈遠
  * @param {number} lane 橫向座標，單位為「賽道半寬」，0 = 賽道正中

@@ -4,7 +4,6 @@
 // 攔截：學生素材（有給 assetFiles 時）回傳指定清單，素材服務的圖片回測試圖，其他外部請求（例如 Google Fonts）回空內容；
 // 成績請求都記下來（sessionPosts），測試可用 routeOverride 改回應，沒改的交給假後端驗票。
 // 在頁面注入觀測函式，記錄回饋文字、動物圖片、data-result 與準心的瞄準狀態。
-/* global questions, index -- DAT/single.js 的頂層變數，在 page.evaluate 裡讀 */
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -109,7 +108,7 @@ function installProbes({ frameMs, realAim, realClock, randomValue }) {
   window.__qa = qa;
 
   const playerOf = (el) => (el.closest('.player-2') ? 1 : 0);
-  const is = (el, id) => el.matches?.(`[data-ui="${id}"], #${id}`);
+  const is = (el, id) => el.matches?.(`[data-ui="${id}"]`);
 
   const textDesc = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent');
   Object.defineProperty(Node.prototype, 'textContent', {
@@ -129,9 +128,9 @@ function installProbes({ frameMs, realAim, realClock, randomValue }) {
   if (!realAim) Element.prototype.getBoundingClientRect = function () {
     if (is(this, 'animal') || is(this, 'animal-image')) {
       const p = playerOf(this);
-      const root = p === 1 ? document.querySelector('.player-2') : (document.querySelector('.player-1') || document);
-      const field = root.querySelector('[data-ui="field"], #field');
-      const cross = root.querySelector('[data-ui="crosshair"], #crosshair');
+      const root = this.closest('.player');
+      const field = root.querySelector('[data-ui="field"]');
+      const cross = root.querySelector('[data-ui="crosshair"]');
       if (qa.offTarget[p]) return new DOMRect(-9999, -9999, 0, 0);
       if (is(this, 'animal-image')) return rectOf.call(this);
       const f = rectOf.call(field);
@@ -145,7 +144,7 @@ function installProbes({ frameMs, realAim, realClock, randomValue }) {
   // 記錄 data-result 的紅光與綠光值，使用 oldValue 還原設定順序。
   document.addEventListener('readystatechange', () => {
     if (document.readyState !== 'interactive') return;
-    document.querySelectorAll('[data-ui="animal"], #animal').forEach((el) => {
+    document.querySelectorAll('[data-ui="animal"]').forEach((el) => {
       const p = playerOf(el);
       const history = [];
       new MutationObserver((records) => {
@@ -174,7 +173,6 @@ async function openGame(browser, origin, { game, mode = 'game', assetFiles = nul
   const pageErrors = [];
   const sessionPosts = [];
   const badTickets = [];
-  const blocked = [];
   const assetRequests = [];
   const network = trackNetwork(page);
 
@@ -225,7 +223,6 @@ async function openGame(browser, origin, { game, mode = 'game', assetFiles = nul
       return route.fulfill({ status: 200, contentType: 'image/webp', body: placeholderImage });
     }
     // 其他外部資源，例如 Google Fonts，回傳空內容，不連線至外部服務。
-    blocked.push(url);
     return route.fulfill({ status: 200, body: '' });
   });
   // 報表要在上面的攔截之後註冊才會先處理（route.continue() 不會再交給先註冊的 route）。
@@ -252,8 +249,13 @@ async function openGame(browser, origin, { game, mode = 'game', assetFiles = nul
     await page.waitForFunction(() => !!window.WebGameAuth);
     await driver.waitFor(() => window.__qa.feedback[0].some((t) => /動物身上/.test(t)), '遊戲載入完成');
   }
-  return { page, context, driver, errors, pageErrors, sessionPosts, badTickets, blocked, dialogs, assetRequests };
+  return { page, context, driver, errors, pageErrors, sessionPosts, badTickets, dialogs, assetRequests };
 }
+
+/** 第 p 位玩家（0 起算）畫面上的 data-ui 元素。 */
+export const selector = (game, name, p = 0) => `${game === 'single' ? '.player' : `.player-${p + 1}`} [data-ui="${name}"]`;
+/** 第 p 位玩家結果畫面上的按鈕：restart、lobby。 */
+export const actionButton = (game, name, p = 0) => `${game === 'single' ? '.player' : `.player-${p + 1}`} [data-action="${name}"]`;
 
 export class GameDriver {
   constructor(page, game, players) {
@@ -287,7 +289,7 @@ export class GameDriver {
       const done = await this.page.evaluate(({ src, arg }) => {
         if (new Function(`return (${src})`)()(arg)) return true;
         const visible = (el) => el && el.getClientRects().length && !el.disabled && !el.closest('[hidden]');
-        for (const sel of ['.shared-stage-clear-btn', '#btn-next-stage', '#mid-continue']) {
+        for (const sel of ['#stage-continue', '#mid-continue']) {
           const btn = document.querySelector(sel);
           if (visible(btn)) btn.click();
         }
@@ -301,11 +303,8 @@ export class GameDriver {
 
   async snapshot() {
     return this.page.evaluate(() => {
-      const roots = document.querySelector('.player-1')
-        ? [document.querySelector('.player-1'), document.querySelector('.player-2')]
-        : [document];
-      return roots.map((root) => {
-        const q = (id) => root.querySelector(`[data-ui="${id}"], #${id}`);
+      return [...document.querySelectorAll('.player')].map((root) => {
+        const q = (id) => root.querySelector(`[data-ui="${id}"]`);
         return {
           questionType: q('question-type').textContent,
           questionText: q('question-text').textContent,
@@ -317,12 +316,8 @@ export class GameDriver {
     });
   }
 
-  // 依 DOM 中的題目計算答案。雙人模式未對外提供題目資料。
+  // 依畫面上的題目計算答案。
   async solve(p) {
-    if (this.game === 'single') {
-      // 單人版的題目是全域變數
-      return this.page.evaluate(() => questions[index].answer);
-    }
     const snap = (await this.snapshot())[p];
     if (/顏色判斷/.test(snap.questionType)) {
       return this.page.evaluate(({ text, color }) => {
@@ -375,8 +370,8 @@ export class GameDriver {
     await this.page.evaluate(() => { window.__qa.offTarget = [false, false]; });
     // 換圖前，須等待非同步預載完成。推進 300 ms 不代表 HTTP 請求或圖片解碼已完成。
     await this.tick(300);
-    await this.waitFor(() => [...document.querySelectorAll('#animal-image, [data-ui="animal-image"]')]
-      .every((img) => img.complete && img.naturalWidth > 0 && img.style.opacity !== '0.2'),
+    await this.waitFor(() => [...document.querySelectorAll('[data-ui="animal-image"]')]
+      .every((img) => img.complete && img.naturalWidth > 0 && !img.classList.contains('evolving')),
     '動物圖片預載或回退完成', { stepMs: 100, maxMs: 6000 });
 
     const state = await this.page.evaluate(
@@ -409,7 +404,7 @@ export function hintFor(remaining) {
 }
 
 // 登入的學生：單人與雙人第 1 位是 STUDENT（S99），雙人第 2 位是 DOUBLE 的 student2（S88）。
-export { PLAYER1, PLAYER2, leaveDialog, saveFailedDialog as failedDialog, firstHalfRecord } from '../support/helpers.mjs';
+export { PLAYER1, PLAYER2, gamePlayers, leaveDialog, saveFailedDialog as failedDialog, firstHalfRecord } from '../support/helpers.mjs';
 
 // 留在這台電腦、等著補送的成績（shared/score-outbox.js 的 webgame_pending_*）
 export function pendingScores(page) {
@@ -436,3 +431,6 @@ export async function waitSaved(session, count, maxMs = 30000) {
   }
   throw new Error('等待逾時：成績存好（還留在這台電腦）');
 }
+
+/** 送出的成績算到第幾關。 */
+export const stageOf = (post) => post.data.stats.find((stat) => stat.apiname === 'DAT_stage').value;

@@ -2,24 +2,19 @@
 // 以前任何一張圖卡住，畫面就永遠停在「載入中」，沒有進度、錯誤訊息或重試按鈕。
 // 圖片請求由 page.route 攔截，決定要正常回應、失敗還是永遠不回應。
 
-import { QUERY, setup, expect, test } from './helpers.mjs';
+import { QUERY, gameScreen, setup, expect, test } from './helpers.mjs';
 
-// image：攔截的圖。兩種模式都用 Single.webp：單人畫成背景，雙人照樣預載（雙人頁的背景是 css 的同一張）。
-// ready：載入完成後出現的畫面。單人是關卡提示的「繼續」，雙人是兩人共用的第 1 關提示。
-// errorScreen／retry：學生看到的錯誤畫面與按鈕。雙人版由共用畫面蓋住兩位玩家各自的遮罩。
 const GAMES = [
-  {
-    mode: 'single', path: '/DCCS/single.html', image: '**/DCCS/assets/Single.webp*',
-    ready: '.dccs-level-continue:not([data-break])', errorScreen: '.dccs-overlay-error', retry: '.dccs-error-retry',
-  },
-  {
-    mode: 'double', path: '/DCCS/double.html', image: '**/DCCS/assets/Single.webp*',
-    ready: '#shared-level', errorScreen: '#shared-error', retry: '#shared-error-retry',
-  },
+  { mode: 'single', path: '/DCCS/single.html' },
+  { mode: 'double', path: '/DCCS/double.html' },
 ];
 
-// 雙人版每位玩家各有一組遮罩，兩邊一起載入，取第一位玩家的即可。
-const loading = (page) => page.locator('.dccs-overlay-loading').first();
+// 攔截的圖。單人畫成背景，雙人照樣預載（雙人頁的背景是 css 的同一張）。
+const IMAGE = '**/DCCS/assets/Single.webp*';
+
+const loading = (page) => gameScreen(page, 'loading');
+const errorOverlay = (page) => gameScreen(page, 'error');
+const retryButton = (page) => page.locator('.dccs-error-retry');
 
 /**
  * 只等 HTML 載入：瀏覽器會等所有圖片請求結束才觸發 load 事件，
@@ -28,17 +23,16 @@ const loading = (page) => page.locator('.dccs-overlay-loading').first();
 const open = (page, url) => page.goto(url, { waitUntil: 'domcontentloaded' });
 
 /** 載入完成：出現開始畫面，載入中與錯誤畫面都已消失。 */
-async function expectLoaded(page, game) {
-  await expect(page.locator(game.ready).first()).toBeVisible({ timeout: 30_000 });
+async function expectLoaded(page) {
+  await expect(gameScreen(page, 'level')).toBeVisible({ timeout: 30_000 });
   await expect(loading(page)).toBeHidden();
-  await expect(page.locator(game.errorScreen).first()).toBeHidden();
+  await expect(errorOverlay(page)).toBeHidden();
 }
 
 /**
  * 攔截某張圖，記下每次請求是第幾次嘗試：遊戲重試時網址會加 ?retry=1，第一次沒有，記成 0。
  * fail(retry) 回傳 true 的那次用 how 處理（'abort' 或 'hang'），其餘正常回應。
- * 依「第幾次嘗試」決定成敗，不依請求總數：雙人版兩位玩家各載一次同一張圖，
- * 瀏覽器有時把兩個請求合成一個、有時分開送，總數不固定，以前用總數判斷的測試會時好時壞。
+ * 依「第幾次嘗試」決定成敗，不依請求總數：雙人頁的 css 也用同一張圖，總數不固定。
  */
 async function interceptImage(page, pattern, { fail = () => true, how = 'abort' } = {}) {
   const state = { tries: [] };
@@ -55,32 +49,29 @@ async function interceptImage(page, pattern, { fail = () => true, how = 'abort' 
 /** 出現過哪幾次嘗試（去重、排序）：[0, 1] 代表第一次失敗後重試了一次，沒有再試第二次。 */
 const triesSeen = (state) => [...new Set(state.tries)].sort();
 
-for (const game of GAMES) {
-  const { mode, path, image } = game;
-  const errorOverlay = (page) => page.locator(game.errorScreen).first();
-  const retryButton = (page) => page.locator(game.retry).first();
+for (const { mode, path } of GAMES) {
   test.describe(`${mode} 圖片載入`, () => {
     test('載入中顯示進度（已載入張數／總張數）', async ({ page }) => {
       await setup(page, mode);
       // 讓一張圖晚一點回應，才看得到進度停在中間。
       let release;
       const held = new Promise((resolve) => { release = resolve; });
-      await page.route(image, async (route) => { await held; await route.continue(); });
+      await page.route(IMAGE, async (route) => { await held; await route.continue(); });
 
       await open(page, `${path}${QUERY}`);
 
       await expect(loading(page)).toContainText(/正在載入圖片…（19／20）/, { timeout: 30_000 });
       release();
-      await expectLoaded(page, game);
+      await expectLoaded(page);
     });
 
     test('第一次載入失敗會自動重試，學生不會看到錯誤', async ({ page }) => {
       const { pageErrors } = await setup(page, mode);
-      const state = await interceptImage(page, image, { fail: (retry) => retry === 0 });
+      const state = await interceptImage(page, IMAGE, { fail: (retry) => retry === 0 });
 
       await open(page, `${path}${QUERY}`);
 
-      await expectLoaded(page, game);
+      await expectLoaded(page);
       expect(triesSeen(state)).toEqual([0, 1]);
       expect(pageErrors).toEqual([]);
     });
@@ -89,7 +80,7 @@ for (const game of GAMES) {
       await setup(page, mode);
       const consoleErrors = [];
       page.on('console', (message) => { if (message.type() === 'error') consoleErrors.push(message.text()); });
-      const state = await interceptImage(page, image);
+      const state = await interceptImage(page, IMAGE);
 
       await open(page, `${path}${QUERY}`);
 
@@ -106,7 +97,7 @@ for (const game of GAMES) {
       await setup(page, mode);
       // 按「重新載入」之前一律失敗（第一次 + 自動重試），之後恢復。
       let online = false;
-      const state = await interceptImage(page, image, { fail: () => !online });
+      const state = await interceptImage(page, IMAGE, { fail: () => !online });
 
       await open(page, `${path}${QUERY}`);
       await expect(retryButton(page)).toBeVisible({ timeout: 30_000 });
@@ -114,20 +105,17 @@ for (const game of GAMES) {
       online = true;
       await retryButton(page).click();
 
-      await expectLoaded(page, game);
+      await expectLoaded(page);
       expect(state.tries.length).toBeGreaterThan(failed);
     });
   });
 }
 
-const errorOverlay = (page) => page.locator(GAMES[0].errorScreen);
-const retryButton = (page) => page.locator(GAMES[0].retry);
-
 test('單人：圖片一直沒有回應（連線卡住）時，逾時後顯示錯誤，不會永遠停在載入中', async ({ page }) => {
   // 預設每次等 15 秒，加上自動重試共約 30 秒。
   test.setTimeout(90_000);
   await setup(page, 'single');
-  const state = await interceptImage(page, GAMES[0].image, { how: 'hang' });
+  const state = await interceptImage(page, IMAGE, { how: 'hang' });
 
   await open(page, `${GAMES[0].path}${QUERY}`);
   await expect(loading(page)).toBeVisible({ timeout: 30_000 });

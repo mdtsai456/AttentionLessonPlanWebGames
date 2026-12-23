@@ -15,10 +15,11 @@ export class Track {
   /**
    * @param {{manifest: object, images: Map<string, HTMLImageElement>, input: object,
    *          viewport: {x:number,y:number,w:number,h:number}, rng: () => number, stats: object,
-   *          backgroundKey?: string, sessionSeconds?: number,
+   *          backgroundKey?: string|null, sessionSeconds?: number,
    *          progressSide?: 'left'|'right', startLevelIdx?: number}} opts
    *   startLevelIdx：同一個課次已完成前半時從第 4 關（startLevelIdx = 3）開始，
    *   場次時間從第 3 關結束接著算；分數與題號照常從 0 開始。
+   *   backgroundKey：畫布上畫哪張背景（manifest.backgrounds）；null 不畫。
    */
   constructor({
     manifest,
@@ -43,7 +44,7 @@ export class Track {
     this.progressSide = progressSide;
 
     this.levels = Array.isArray(manifest.levels) ? manifest.levels.slice() : [];
-    this.trialGen = createTrialGenerator(manifest, rng);
+    this.trialGen = createTrialGenerator(rng);
 
     // 每關平均分配場次時間；無關卡時避免除以零。一律用這一場的 sessionSeconds，
     // 不讀 CONFIG.SESSION_SECONDS：否則縮短場次時關卡步調不跟著縮。
@@ -66,8 +67,6 @@ export class Track {
     this._target = null;
     // 使用出題時固定的屬性判定答案，不讀取目前關卡的屬性。
     this._trialLevelNo = null;
-    this._trialShapeCount = null;
-    this._trialObjectCount = null;
     this._trialObjectRule = null;
     this._valveShape = null;
     this._valveObject = null;
@@ -101,26 +100,10 @@ export class Track {
     return this._elapsed;
   }
 
-  /** 目前關卡形狀閥的選項數（供 UI 使用）。 */
-  get currentLevelShapeCount() {
-    if (this.levels.length === 0) return 0;
-    return this.levels[this._levelIdx].shapeCount;
-  }
-
-  /** 目前關卡物件閥的選項數（供 UI 使用）。 */
-  get currentLevelObjectCount() {
-    if (this.levels.length === 0) return 0;
-    return this.levels[this._levelIdx].objectCount;
-  }
-
-  /** 目前關卡序號（1..N，供 UI 使用）。 */
+  /** 目前關卡序號（1..N）。 */
   get currentLevelNo() {
     if (this.levels.length === 0) return 0;
     return this.levels[this._levelIdx].levelNo;
-  }
-
-  setViewport(viewport) {
-    this.viewport = viewport;
   }
 
   _resetPressTracking() {
@@ -145,8 +128,6 @@ export class Track {
       }
       this._target = null;
       this._trialLevelNo = null;
-      this._trialShapeCount = null;
-      this._trialObjectCount = null;
       this._trialObjectRule = null;
       this._valveShape = null;
       this._valveObject = null;
@@ -158,8 +139,6 @@ export class Track {
 
     // 目標移動期間可能達到換關時間，因此在此固定判定屬性。
     this._trialLevelNo = trial.levelNo;
-    this._trialShapeCount = trial.shapeCount;
-    this._trialObjectCount = trial.objectCount;
     this._trialObjectRule = trial.objectRule;
     this._target = createTarget(trial.target, CONFIG.Z_SPAWN);
 
@@ -186,23 +165,17 @@ export class Track {
     const rule = ruleForValve(valve, this._trialObjectRule);
     const answer = valve.answer();
     const correct = isCorrect(rule, { frame: target.frame, content: target.content }, answer);
-    const targetId = valve.kind === 'shape' ? target.frame.id : target.content.id;
-
-    const isShape = valve.kind === 'shape';
-    const firstPressAgeMs = isShape ? this._shapeFirstPressAgeMs : this._objectFirstPressAgeMs;
+    const firstPressAgeMs =
+      valve.kind === 'shape' ? this._shapeFirstPressAgeMs : this._objectFirstPressAgeMs;
 
     // 不記 rtMs（目標出生到判定）：它由 Z_SPAWN／TARGET_SPEED 決定，每題都一樣。
     const firstInputMs = firstPressAgeMs === null ? null : Math.round(firstPressAgeMs);
 
-    const optionCount = isShape ? this._trialShapeCount : this._trialObjectCount;
-
     this.stats.record({
       trialIndex: this._currentTrialIndex,
       level: this._trialLevelNo,
-      optionCount,
       valveKind: valve.kind,
       rule,
-      targetId,
       answerId: answer.id,
       correct,
       firstInputMs,

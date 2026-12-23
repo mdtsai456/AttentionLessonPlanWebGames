@@ -16,105 +16,60 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../shared/theme.css" />
+    <link rel="stylesheet" href="style.css" />
     <link rel="stylesheet" href="single.css" />
-    <link rel="stylesheet" href="../shared/tgame-support.css" />
+    <link rel="stylesheet" href="viewport-guard.css" />
   </head>
   <body>
     <main class="stage" aria-label="勇闖迷宮">
-      <div class="world" id="world">
-        <div class="scene" id="scene">
+      <div class="world">
+        <div class="scene">
           <div class="bg is-show" data-bg="back"></div>
           <div class="bg" data-bg="near"></div>
           <div class="bg" data-bg="turn-left"></div>
           <div class="bg" data-bg="turn-right"></div>
-          <img
-            class="item item-left"
-            id="item-left"
-            alt=""
-            draggable="false"
-          />
-          <img
-            class="item item-right"
-            id="item-right"
-            alt=""
-            draggable="false"
-          />
+          <img class="item item-left" alt="" draggable="false" />
+          <img class="item item-right" alt="" draggable="false" />
         </div>
       </div>
 
-      <div class="player" id="player">
-          <img
-            id="player-img"
-            src="img/player1/playerBack.webp"
-            alt=""
-            draggable="false"
-          />
-          <div
-            class="player-placeholder is-hidden"
-            id="player-placeholder"
-            aria-hidden="true"
-          >
-            <div class="ph-hair"></div>
-            <div class="ph-body"></div>
-            <div class="ph-legs"></div>
-          </div>
+      <div class="player">
+        <img src="img/player1/playerBack.webp" alt="" draggable="false" />
       </div>
 
       <div class="hud-bar">
         <div class="hud-score" aria-live="polite">
           <span class="hud-chip hud-chip-gold">得分</span>
-          <span class="hud-box" id="score-box">0 分</span>
+          <span class="hud-box score-box">0 分</span>
         </div>
 
         <div class="hud-level" aria-live="polite">
           <span class="hud-chip hud-chip-sky">關卡</span>
-          <span class="hud-box" id="level-box">1 / 6</span>
+          <span class="hud-box level-box">1 / 6</span>
         </div>
 
         <div class="hud-timer" aria-live="polite">
           <span class="hud-chip hud-chip-sky">剩餘</span>
-          <span class="hud-box" id="timer-box">60 秒</span>
+          <span class="hud-box timer-box">60 秒</span>
         </div>
-                <div class="hud-actions">
-          <!-- <button type="button" class="btn btn-sky btn-small is-hidden" id="reset-themes-btn">還原預設題目</button>
-          <button type="button" class="btn btn-green btn-small" id="import-csv-btn">重新載入題目</button> -->
 
         <button type="button" class="btn btn-sky btn-leave" id="leave-btn">離開</button>
       </div>
-      
-        <input type="file" id="csv-input" accept=".csv,text/csv" hidden />
-      </div>
 
-      
-      <p class="prompt" id="prompt">請選擇符合題目的方向</p>
-      <p class="feedback" id="feedback" aria-live="assertive"></p>
+      <p class="prompt">圖片載入中…</p>
+      <p class="feedback" aria-live="assertive"></p>
       <!-- 訊息提示 -->
       <p class="toast" id="toast" role="status" aria-live="polite"></p>
 
-      <section class="result is-hidden" id="result" aria-label="結算">
-        <h1 class="title" id="result-title">闖關結束</h1>
-        <p class="result-score" id="result-score">0 / 8 分</p>
-        <p class="label" id="result-hint">用左右鍵選擇正確的岔路</p>
+      <section class="result" id="result" aria-label="結算" hidden>
+        <h1 class="title">挑戰完成！</h1>
+        <p class="result-score"></p>
+        <p class="label">六關都結束了，看看這次的得分</p>
         <div class="btn-row">
-          <button type="button" class="btn btn-green" id="replay-btn">
-            再玩一次
-          </button>
-          <button type="button" class="btn btn-sky" id="back-btn">
-            返回遊戲大廳
-          </button>
+          <button type="button" class="btn btn-green" data-action="restart">再玩一次</button>
+          <button type="button" class="btn btn-sky" data-action="lobby">返回遊戲大廳</button>
         </div>
       </section>
-
-      <div class="modal-overlay is-hidden" id="stage-clear-modal">
-        <div class="stage-clear-card">
-          <div class="stage-title-badge" id="stage-clear-title">第 1 關結束</div>
-          <p class="stage-clear-text" id="stage-clear-text">準備開始下一關嘍！</p>
-          <div class="stage-clear-actions">
-            <button type="button" class="btn btn-green" id="btn-next-stage">繼續</button>
-            <button type="button" class="btn btn-sky is-hidden" id="btn-lobby">返回遊戲大廳</button>
-          </div>
-        </div>
-      </div>
     </main>
     <script type="application/x-webgame-script" data-src="../shared/api.js"></script>
     <script type="application/x-webgame-script" data-src="../shared/score-outbox.js"></script>
@@ -123,8 +78,6 @@
     <script type="application/x-webgame-script" data-src="../shared/game-lock.js"></script>
     <script type="application/x-webgame-script" data-src="../shared/stage-clear.js"></script>
     <script type="application/x-webgame-script" data-src="../shared/leave-confirm.js"></script>
-    <script type="application/x-webgame-script" data-src="../shared/tgame-support.js"></script>
-    <script type="application/x-webgame-script" data-src="common.js"></script>
-    <script type="application/x-webgame-script" data-src="single.js"></script>
+    <script type="application/x-webgame-script" data-src="single.js" data-type="module"></script>
   </body>
 </html>

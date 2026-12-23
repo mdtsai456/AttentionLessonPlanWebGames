@@ -306,14 +306,3 @@ def mount_site_directories(application: FastAPI, site_root: Path) -> None:
 
 
 mount_site_directories(app, _SITE_ROOT)
-
-
-if __name__ == "__main__":
-    import uvicorn
-
-    uvicorn.run(
-        "main:app",
-        host=os.getenv("API_HOST", "127.0.0.1"),
-        port=int(os.getenv("API_PORT", "5001")),
-        reload=True,
-    )

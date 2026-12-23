@@ -1,7 +1,7 @@
 // HTTP 與 MariaDB 整合驗收。先依 README 準備獨立的 _test 資料庫，並啟動本機後端。
-/* global EFTSingle, saveBoth, saveGameDataToBackend, session, startGame, submitResult -- 遊戲頁的頂層名稱，在 page.evaluate 裡讀 */
 import assert from 'node:assert/strict';
 import { chromium } from '@playwright/test';
+import { saveMidStage } from '../support/helpers.mjs';
 const base = process.env.LIVE_BASE_URL || 'http://127.0.0.1:19368';
 assert.ok(['localhost', '127.0.0.1'].includes(new URL(base).hostname), '只允許本機測試服務');
 // 登入帳號：後端指派的 S###／T###，只收 ASCII 英數字（62dd04b 起其他寫法一律當成不存在）。
@@ -32,7 +32,7 @@ async function ready(page) {
 async function login(page, mode) {
   await page.goto(base + '/app/Home/index.html');
   await page.click('[data-role="student"]');
-  await page.click(`[data-mode="${mode === 'double' ? 'dual' : 'single'}"]`);
+  await page.click(`[data-mode="${mode}"]`);
   for (let index = 0; index < (mode === 'double' ? 2 : 1); index++) {
     await page.fill(`[name="username-${index}"]`, accounts.students[index]);
     await page.fill(`[name="password-${index}"]`, accounts.studentPassword);
@@ -42,7 +42,7 @@ async function login(page, mode) {
   await page.waitForURL('**/app/Select/index.html');
   await ready(page);
   // 成績的 caseId 要是登入的這幾位學生（帳號可換，不寫死個案編號）。
-  return page.evaluate((count) => Array.from({ length: count }, (_, index) => sessionStorage.getItem(`student${index + 1}_case`)), mode === 'double' ? 2 : 1);
+  return page.evaluate(() => window.WebGameAuth.players().map((player) => player.caseId));
 }
 try {
   for (const mode of ['single', 'double']) {
@@ -82,38 +82,12 @@ try {
       const before = saves.length;
       if (id === 'DCCS') {
         await page.goto(base + '/app/' + gamePath + '?sessionSeconds=5');
-        if (mode === 'single') {
-          await page.click('.dccs-level-continue');
-          await page.click('[data-result="lobby"]', { timeout: 20000 });
-        } else await page.click('#shared-continue');
+        await page.click('.dccs-level-continue');
+        if (mode === 'single') await page.click('.dccs-result-lobby', { timeout: 20000 });
         await page.waitForURL('**/app/Select/index.html', { timeout: 20000 });
-      } else if (mode === 'single') {
-        await page.waitForFunction((id) => id === 'EFT' ? !!window.EFTSingle : typeof startGame === 'function' && (id === 'DAT' ? typeof saveGameDataToBackend === 'function' : typeof submitResult === 'function'), id);
-        await page.evaluate(async (id) => {
-          const data = { score: 3, wrong: 1, accuracy: 0.75, duration: 1000, stage: 3, levelAccuracy: '1,0.5,0.75', avgReactionMs: 500, questionCount: 4, aimRatio: 0.5, focusMs: 500 };
-          if (id === 'EFT') { EFTSingle.startGame(); await EFTSingle.saveGameDataToBackend(data); }
-          else if (id === 'DAT') { startGame(); await saveGameDataToBackend(data); }
-          else { startGame(); await submitResult(data); }
-        }, id);
-      } else if (id === 'DAT') {
-        // 存檔器在兩位玩家都進正式模式後才建立；用頁面實際載入的 main.js 網址，
-        // 網址不同會另外載入一份從未開局的 players。
-        await page.waitForFunction(() => document.querySelectorAll('[data-ui="field"][data-mode="game"]').length === 2);
-        await page.evaluate(async () => { const { players } = await import(document.querySelector('script[type="module"][src="double.js"]').src); await Promise.all(players.map((player) => player.saveRun(3))); });
-      } else if (id === 'EFT') {
-        // 泡泡出現代表 startSession() 已換好 submissionId 並開局。用頁面實際載入的模組網址，
-        // 才不會另外載入一份從未開局的 players。
-        await page.waitForFunction(() => [...document.querySelectorAll('[data-ui="bubble-field"]')].filter((field) => field.querySelector('.bubble')).length === 2);
-        await page.evaluate(async () => {
-          const { players } = await import(document.querySelector('script[type="module"][src*="double.js"]').src);
-          await Promise.all(players.map((player) => player.saveRun(3)));
-        });
       } else {
-        // saveBoth 在腳本載入時就存在；submissionId 與開局時間要等 startGame()。
-        await page.waitForFunction(() => typeof session !== 'undefined' && session.playId && session.startedAt);
-        await page.evaluate(() => saveBoth(3));
+        await saveMidStage(page, id, mode === 'double' ? 2 : 1);
       }
-      await page.waitForFunction(() => true); // 等待回應本文的 Promise 完成。
       const deadline = Date.now() + 10000;
       while (saves.length < before + (mode === 'double' ? 2 : 1) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20));
       const mine = saves.slice(before);

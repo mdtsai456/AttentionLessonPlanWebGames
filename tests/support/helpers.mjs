@@ -1,5 +1,6 @@
 // 瀏覽器測試共用：登入資料與登入方式、等頁面腳本載完、成績攔截、離開確認框、報表與學生名單模擬、成績票檢查。
 // 身分要和假後端（server.mjs 的 FIXTURES）一致：student-token 是 G9_S99，student2-token 是 G8_S88（PLAYER1、PLAYER2）。
+/* global playId, submitResult -- IM/app.js 的頂層名稱，在 page.evaluate 裡讀 */
 import { ticketMatches } from './ticket.mjs';
 
 // 兩位測試學生：假後端（server.mjs 的 FIXTURES）依 token 回的學生編號、年級、個案編號、場域，以及登入的課次。
@@ -211,4 +212,75 @@ export function routeStudents(page, students) {
 export function readStudentGroups(page) {
   return page.locator('#student-select').evaluate((select) => [...select.querySelectorAll('optgroup')]
     .map((group) => ({ label: group.label, options: [...group.children].map((option) => option.textContent) })));
+}
+
+/**
+ * 遊戲頁入口模組（single.js、double.js）匯出的 players，測試直接呼叫存檔或讀狀態時用：
+ *   await (await gamePlayers(page)).evaluate((players) => players[0].save(3));
+ * 用頁面實際載入的網址 import，才會拿到同一個模組實例；網址不同會另外載入一份從未開局的 players。
+ */
+export async function gamePlayers(page) {
+  await page.waitForFunction(() => document.querySelector('script[type="module"][src]'));
+  return page.evaluateHandle(async () => (await import(document.querySelector('script[type="module"][src]').src)).players);
+}
+
+// 每位玩家開局後才有的畫面。submissionId 開局才產生，太早存會送出空的（#257）。
+const STARTED = {
+  DAT: '[data-ui="field"][data-mode="game"]',
+  EFT: '[data-ui="bubble-field"]:has(.bubble)',
+  TGame: '.item-left[src]:not(.is-fading)',
+};
+
+/** 等 DAT、EFT、TGame 的每位玩家都開局：素材載完、查完前半紀錄（最多 5 秒）。回傳 gamePlayers。 */
+export async function startedPlayers(page, game, count = 1) {
+  await page.waitForFunction(({ selector, count }) => document.querySelectorAll(selector).length === count, { selector: STARTED[game], count }, { timeout: 20_000 });
+  return gamePlayers(page);
+}
+
+/** 開局後直接存每位玩家的第 3 關（DAT、EFT、TGame、IM），不用真的打完。 */
+export async function saveMidStage(page, game, count = 1) {
+  if (game !== 'IM') {
+    const players = await startedPlayers(page, game, count);
+    await players.evaluate((all) => Promise.all(all.map((player) => player.save(3))));
+    return;
+  }
+  await page.waitForFunction(() => typeof playId !== 'undefined' && playId !== '');
+  await page.evaluate(() => submitResult({
+    score: 3, wrong: 1, accuracy: 0.75, duration: 1000, stage: 3, levelAccuracy: '1,0.5,0.75', avgReactionMs: 500, questionCount: 4, endTime: Date.now(),
+  }));
+}
+
+/** submissionId 的格式。 */
+export const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+/** recordWrites 記到的請求裡，送成績的那幾筆。 */
+export const sessionsOf = (writes) => writes.filter((request) => /\/api\/sessions$/.test(request.url));
+
+/** 現在關分頁會不會跳瀏覽器的離開詢問。 */
+export const unloadBlocked = (page) => page.evaluate(() => {
+  const event = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
+});
+
+/** 記下瀏覽器原生的對話框（每次都留在頁面）：確定離開時不可再跳出「離開網站？」。 */
+export function watchNativeDialogs(page) {
+  const seen = [];
+  page.on('dialog', (dialog) => {
+    seen.push(dialog.type());
+    dialog.dismiss().catch(() => {});
+  });
+  return seen;
+}
+
+/** 第一筆成績回 500（自己記到 writes），之後交給 recordWrites 照常回應。要在 recordWrites 之後呼叫。 */
+export async function failFirstSave(page, writes) {
+  let calls = 0;
+  await page.route('**/api/sessions', async (route) => {
+    calls += 1;
+    if (calls > 1) return route.fallback();
+    const request = route.request();
+    writes.push({ method: request.method(), url: request.url(), body: request.postDataJSON(), headers: request.headers() });
+    return route.fulfill({ status: 500, contentType: 'application/json', body: '{"detail":"測試失敗"}' });
+  });
 }

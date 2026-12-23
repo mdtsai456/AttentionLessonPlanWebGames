@@ -1,16 +1,15 @@
 // 後半那一局：同一個課次、同模式只完成前 3 關時，進遊戲直接從第 4 關開始，打完只送一筆只含第 4～6 關的 stage 6。
 // 用 openGame 的 report 模擬後端報表（/api/students/{key}/report）。登入的課次：第 1 位是 3、雙人第 2 位是 1。
 import assert from 'node:assert/strict';
-import { test, GameDriver, RESULT_RE, leaveDialog, firstHalfRecord, PLAYER1, PLAYER2, pendingScores, waitPosts, waitSaved } from './helpers.mjs';
+import { test, GameDriver, RESULT_RE, leaveDialog, firstHalfRecord, PLAYER1, PLAYER2, pendingScores, waitPosts, waitSaved, actionButton, selector } from './helpers.mjs';
 import { expectNoErrors } from './animal-model.mjs';
+import { UUID_V4 } from '../support/helpers.mjs';
 
-const V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const P1 = PLAYER1.key;
 const P2 = PLAYER2.key;
 const KEYS = { single: [P1], double: [P1, P2].sort() };
 const TOKENS = { [P1]: PLAYER1.token, [P2]: PLAYER2.token };
 const DAYS = { [P1]: PLAYER1.day, [P2]: PLAYER2.day };
-const selector = (game, id, p = 0) => game === 'single' ? `#${id}` : `.player-${p + 1} [data-ui="${id}"]`;
 const statsOf = (post) => Object.fromEntries(post.data.stats.map(({ apiname, value }) => [apiname, value]));
 
 // 這位學生在登入的課次、mode 模式只完成前半的紀錄
@@ -41,7 +40,6 @@ function backend(reports, { failFirstStage6 = null } = {}) {
     await route.fulfill({
       status: failed ? 500 : 201,
       contentType: 'application/json',
-      headers: { 'Access-Control-Allow-Origin': '*' },
       body: JSON.stringify(failed ? { detail: '測試存檔失敗' } : { sessionId: 'second-half-test' }),
     });
     return true;
@@ -84,7 +82,7 @@ function assertSecondHalfPosts(posts, game) {
     assert.equal(stats.DAT_accuracy, 1);
     assert.ok(stats.DAT_duration <= 3 * 60000 + 10000, `${who} 時長只算後半：${stats.DAT_duration}`);
     assert.equal(post.data.endTime - post.data.startTime, stats.DAT_duration);
-    assert.match(post.data.submissionId, V4);
+    assert.match(post.data.submissionId, UUID_V4);
     assert.equal(post.data.mode, game);
   }
   // 雙人一局兩位共用一個 submissionId，後端用它推導 pair_id；前端不送 pairId（#196）。
@@ -102,7 +100,7 @@ test.describe('動物追擊令後半那一局', () => {
       try {
         assert.deepEqual([...reportRequests].sort(), KEYS[game], '每位學生各查一次報表');
         await assertStage(session, game, 4, '一進場就是第 4 關');
-        const progress = await session.page.locator(game === 'single' ? '#progress' : '.player-1 [data-ui="progress"]').getAttribute('aria-valuenow');
+        const progress = await session.page.locator('.player [data-ui="progress"] >> nth=0').getAttribute('aria-valuenow');
         assert.equal(progress, '50', '進度條從 50% 開始');
 
         await playSecondHalf(session, game);
@@ -113,7 +111,7 @@ test.describe('動物追擊令後半那一局', () => {
           assert.equal(midBreakShown, false, '不出現中場');
         }
 
-        await session.page.locator(selector(game, 'restart')).click();
+        await session.page.locator(actionButton(game, 'restart')).click();
         await assertStage(session, game, 1, '再玩一次是新的一局，從第 1 關開始');
         assert.equal(reportRequests.length, KEYS[game].length, '再玩一次不再查報表');
         expectNoErrors(session);
@@ -193,7 +191,7 @@ test.describe('動物追擊令後半那一局', () => {
     const { reportRequests, report, routeOverride, assertOwnTokens } = backend({ [P1]: [firstHalf(P1, 'single')] });
     const session = await openGame({ game: 'single', mode: 'practice', report, routeOverride });
     try {
-      assert.match(await session.page.locator('#round').textContent(), /練習關卡/);
+      assert.match(await session.page.locator('[data-ui="round"]').textContent(), /練習關卡/);
       assert.deepEqual(reportRequests, []);
       expectNoErrors(session);
       assertOwnTokens();
@@ -232,7 +230,7 @@ test.describe('動物追擊令後半那一局', () => {
       session.driver.seenQuestions = counts.questions;
       session.driver.seenResults = counts.results;
       session.driver.seenMarks = counts.marks;
-      await session.page.locator('#enter-formal-btn').click();
+      await session.page.locator('[data-action="start-game"]').click();
       await session.driver.waitFor(
         () => [...document.querySelectorAll('[data-ui="field"]')].every((field) => field.dataset.mode === 'game'),
         '進入正式模式',

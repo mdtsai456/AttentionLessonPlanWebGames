@@ -8,19 +8,18 @@ import {
   LEVEL_TIMEOUT,
   SUBMIT_PATH,
   answerLeave,
+  continueAfterBreak,
   drive,
   pendingResults,
   reachBreak,
   setup,
   stat,
   trackStates,
-  unloadGuardActive,
   expect,
   test,
   watchTracks,
 } from './helpers.mjs';
-
-const V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+import { UUID_V4, unloadBlocked } from '../support/helpers.mjs';
 
 test.describe('單人版 中場先送第 3 關', () => {
   test('一進中場就送出第 3 關，不用按任何按鈕；關掉頁面也不會再少', async ({ page }) => {
@@ -30,7 +29,7 @@ test.describe('單人版 中場先送第 3 關', () => {
     await expect.poll(() => posts.length).toBe(1);
     expect(stat(posts[0], 'stage')).toBe(3);
     expect(stat(posts[0], 'levelsPlayed')).toBe('1,2,3');
-    expect(posts[0].data.submissionId).toMatch(V4);
+    expect(posts[0].data.submissionId).toMatch(UUID_V4);
     expect(pageErrors).toEqual([]);
     await page.close();
     expect(posts).toHaveLength(1);
@@ -40,10 +39,7 @@ test.describe('單人版 中場先送第 3 關', () => {
     const { posts, pageErrors } = await setup(page, 'single');
     await reachBreak(page, 'single');
     await expect.poll(() => posts.length).toBe(1);
-    await page.locator('[data-break="continue"]').click();
-    await expect.poll(() => page.locator('[data-break]').evaluateAll(
-      (nodes) => nodes.some((node) => node.checkVisibility())
-    )).toBe(false);
+    await continueAfterBreak(page);
 
     await page.locator('#leave-btn').click();
     await answerLeave(page, 'leave');
@@ -64,8 +60,8 @@ test.describe('單人版 中場先送第 3 關', () => {
 
     // 中場休息停留的時間也算遊玩時間。
     await page.waitForTimeout(3000);
-    await page.locator('[data-break="continue"]').click();
-    await drive(page, 'single', 'session-end', 3 * LEVEL_TIMEOUT + 15_000);
+    await page.locator('#mid-continue').click();
+    await drive(page, 'session-end', 3 * LEVEL_TIMEOUT + 15_000);
     await page.waitForURL(/\/Select\/index\.html/);
 
     expect(posts).toHaveLength(2);
@@ -93,7 +89,7 @@ test.describe('單人版 中場先送第 3 關', () => {
     await expect.poll(() => pendingResults(page).then((list) => list.length)).toBe(1);
     const [pending] = await pendingResults(page);
     expect(stat(pending, 'stage')).toBe(3);
-    expect(pending.data.submissionId).toMatch(V4);
+    expect(pending.data.submissionId).toMatch(UUID_V4);
   });
 
   // #187：成績經 WebGameOutbox.submit 送，中場沒送成的第 3 關在離開時重新組一次再送。
@@ -112,9 +108,9 @@ test.describe('單人版 中場先送第 3 關', () => {
     await reachBreak(page, 'single');
     await expect.poll(() => pendingResults(page).then((list) => list.length)).toBe(1);
     const [midway] = await pendingResults(page);
-    await page.locator('[data-break="continue"]').click();
-    await drive(page, 'single', 'level4-clear', LEVEL_TIMEOUT);
-    await page.locator('.shared-stage-clear-btn').click();
+    await page.locator('#mid-continue').click();
+    await drive(page, 'level4-clear', LEVEL_TIMEOUT);
+    await page.locator('#stage-continue').click();
     await watchTracks(page, 'single');
     await expect.poll(async () => (await trackStates(page))[0].level).toBe(5);
 
@@ -134,11 +130,11 @@ test.describe('單人版 中場先送第 3 關', () => {
     await expect.poll(() => posts.length).toBe(1);
     // 暫存的是成績本文；sentAt 是送出當下才加的（shared/api.js），不在暫存裡。
     expect(await pendingResults(page)).toEqual(posts.map(({ sentAt, ...body }) => body));
-    expect(await unloadGuardActive(page)).toBe(true);
+    expect(await unloadBlocked(page)).toBe(true);
 
     releaseSubmit();
     await expect.poll(() => pendingResults(page).then((list) => list.length)).toBe(0);
-    expect(await unloadGuardActive(page)).toBe(false);
+    expect(await unloadBlocked(page)).toBe(false);
     expect(pageErrors).toEqual([]);
   });
 });
@@ -153,7 +149,7 @@ test.describe('雙人版 中場先送第 3 關', () => {
     for (const payload of posts) {
       expect(stat(payload, 'stage')).toBe(3);
       expect(payload.data.mode).toBe('double');
-      expect(payload.data.submissionId).toMatch(V4);
+      expect(payload.data.submissionId).toMatch(UUID_V4);
     }
     // 兩位共用這一局的 submissionId，後端用它推導 pair_id；前端不送 pairId（#196）。
     expect(posts[0].data.submissionId).toBe(posts[1].data.submissionId);
@@ -161,17 +157,16 @@ test.describe('雙人版 中場先送第 3 關', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  // #145：雙人版的成績由 double.js 在兩位玩家的引擎之外送，引擎的離開保護管不到。
   test('中場兩筆第 3 關還在送：已先存到本機、關分頁會先問；送完就清掉、不再問', async ({ page }) => {
     const { posts, pageErrors, releaseSubmit } = await setup(page, 'double', { hold: true });
     await reachBreak(page, 'double');
     await expect.poll(() => posts.length).toBe(2);
     expect((await pendingResults(page)).map((p) => p.data.caseId).sort()).toEqual(['S88', 'S99']);
-    expect(await unloadGuardActive(page)).toBe(true);
+    expect(await unloadBlocked(page)).toBe(true);
 
     releaseSubmit();
     await expect.poll(() => pendingResults(page).then((list) => list.length)).toBe(0);
-    expect(await unloadGuardActive(page)).toBe(false);
+    expect(await unloadBlocked(page)).toBe(false);
     expect(pageErrors).toEqual([]);
   });
 
@@ -180,7 +175,7 @@ test.describe('雙人版 中場先送第 3 關', () => {
     await reachBreak(page, 'double');
     await expect.poll(() => posts.length).toBe(2);
 
-    await page.locator('#shared-break-lobby').click();
+    await page.locator('#mid-lobby').click();
     await expect(page).toHaveURL(/\/Select\/index\.html/, { timeout: 15_000 });
     expect(posts).toHaveLength(2);
     expect(pageErrors).toEqual([]);

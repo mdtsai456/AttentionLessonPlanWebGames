@@ -20,12 +20,10 @@ import sys
 import uuid
 from datetime import date, datetime, timedelta
 
-from dotenv import load_dotenv
-
+import db
 import games
+from auth import student_account
 from cli_db import assert_test_database, select_database
-
-load_dotenv()
 
 # 資料產生參數。修改常數可調整資料量與趨勢。
 
@@ -404,11 +402,9 @@ def main() -> None:
 
     scores_only = "--scores-only" in sys.argv
     target_db = select_database(sys.argv[1:], allow_prod=False)
-    from auth import student_account
-    from db import get_connection
 
     sample_account = None
-    with get_connection() as connection:
+    with db.get_connection() as connection:
         with connection.cursor() as cursor:
             # 刪資料前再確認一次目標名稱以 _test 結尾。
             assert_test_database(os.environ["DB_NAME"])

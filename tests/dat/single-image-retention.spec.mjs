@@ -30,14 +30,14 @@ test.describe('單人升級圖片失敗仍保留已顯示的貓', () => {
         for (let i = 0; i < 5; i++) await session.driver.playQuestion('correct');
         // driver 等待預載／期限回退；CSS transition 使用真實畫面時間，另外等還原完成。
         for (let i = 0; i < 80; i++) {
-          const ready = await session.page.locator('#animal-image').evaluate((img) => {
+          const ready = await session.page.locator('[data-ui="animal-image"]').evaluate((img) => {
             const style = getComputedStyle(img);
             return style.opacity === '1' && style.transform === 'matrix(1, 0, 0, 1, 0, 0)';
           });
           if (ready) break;
           await new Promise((resolve) => setTimeout(resolve, 25));
         }
-        const image = await session.page.locator('#animal-image').evaluate((img) => ({
+        const image = await session.page.locator('[data-ui="animal-image"]').evaluate((img) => ({
           src: img.src, valid: img.complete && img.naturalWidth > 0, visible: getComputedStyle(img).visibility,
           opacity: getComputedStyle(img).opacity, transform: getComputedStyle(img).transform,
         }));

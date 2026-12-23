@@ -1,7 +1,8 @@
 // 勇闖迷宮：同一個課次已完成前半時從第 4 關開始。
 // 測試名稱開頭的 round／images／viewport／flow／leave／second-half 可用 -g 篩選，例如 npx playwright test --project=tgame -g viewport。
 import assert from 'node:assert/strict';
-import { test, until, UUID_V4, firstHalfRecord, PLAYER1, PLAYER2 } from './helpers.mjs';
+import { test, until, firstHalfRecord, PLAYER1, PLAYER2 } from './helpers.mjs';
+import { UUID_V4, leaveDialog } from '../support/helpers.mjs';
 // 後半（第 4～6 關）：同一個課次已完成前半的學生，下次進來直接從第 4 關開始。
 {
   // 第 1 位玩家登入的課次是 3，雙人第 2 位是 1：紀錄要記在各自的課次。
@@ -11,8 +12,7 @@ import { test, until, UUID_V4, firstHalfRecord, PLAYER1, PLAYER2 } from './helpe
     ? { [P1]: [firstHalf('single')] }
     : { [P1]: [firstHalf('double')], [P2]: [firstHalf('double', P2)] };
   const stat = (save, name) => save.data.stats.find(x => x.apiname === name).value;
-  const confirmBox = t => t.page.getByRole('dialog', { name: '確定要離開嗎？' });
-  const playSecondHalf = async t => { for (let level = 4; level <= 6; level++) { await t.answer(); await t.advance(60100); if (level < 6) { await t.page.click('.shared-stage-clear-btn'); await t.ready(); } } };
+  const playSecondHalf = async t => { for (let level = 4; level <= 6; level++) { await t.answer(); await t.advance(60100); if (level < 6) { await t.page.click('#stage-continue'); await t.ready(); } } };
   for (const game of ['single', 'double']) {
     const saveCount = game === 'single' ? 1 : 2;
     test(`second-half ${game} 前半已完成：直接從第 4 關開始，沒有中場畫面`, async ({ gamePage }) => {
@@ -21,7 +21,7 @@ import { test, until, UUID_V4, firstHalfRecord, PLAYER1, PLAYER2 } from './helpe
         assert.equal(s.level, 4); assert.ok(s.players.every(p => p.score === 0 && p.answers.length === 0));
         const hud = await t.page.evaluate(() => document.body.innerText);
         assert.match(hud, /4 \/ 6/, '關卡顯示第 4 關');
-        assert.equal(await t.page.locator(game === 'single' ? '#stage-clear-modal' : '#mid-break').isHidden(), true);
+        assert.equal(await t.page.locator('#mid-break').isHidden(), true);
         assert.deepEqual(t.saves, [], '進場不得送任何成績');
       } finally { await t.close(); }
     });
@@ -41,7 +41,7 @@ import { test, until, UUID_V4, firstHalfRecord, PLAYER1, PLAYER2 } from './helpe
         assert.match(t.saves[0].data.submissionId, UUID_V4);
         if (game === 'double') assert.equal(t.saves[0].data.submissionId, t.saves[1].data.submissionId);
         // 再玩一次是新的一局，從第 1 關開始
-        await t.page.click('#replay-btn'); await t.ready(); const s = await t.snapshot();
+        await t.page.click('[data-action="restart"]'); await t.ready(); const s = await t.snapshot();
         assert.equal(s.level, 1); assert.ok(s.players.every(p => p.score === 0 && p.answers.length === 0));
       } finally { await t.close(); }
     });
@@ -49,9 +49,9 @@ import { test, until, UUID_V4, firstHalfRecord, PLAYER1, PLAYER2 } from './helpe
       for (const stopAt of [4, 5]) {
         const t = await gamePage(game, { report: reportOf(game) }); try {
           await t.ready();
-          for (let level = 4; level < stopAt; level++) { await t.answer(); await t.advance(60100); await t.page.click('.shared-stage-clear-btn'); await t.ready(); }
-          await t.page.click('#leave-btn'); await confirmBox(t).waitFor({ state: 'visible', timeout: 2000 });
-          await Promise.all([t.page.waitForURL('**/Select/index.html', { timeout: 5000 }), confirmBox(t).getByRole('button', { name: '離開', exact: true }).click()]);
+          for (let level = 4; level < stopAt; level++) { await t.answer(); await t.advance(60100); await t.page.click('#stage-continue'); await t.ready(); }
+          await t.page.click('#leave-btn'); await leaveDialog(t.page).waitFor({ state: 'visible', timeout: 2000 });
+          await Promise.all([t.page.waitForURL('**/Select/index.html', { timeout: 5000 }), leaveDialog(t.page).getByRole('button', { name: '離開', exact: true }).click()]);
           assert.deepEqual(t.saves, [], `第 ${stopAt} 關離開不得送成績`);
         } finally { await t.close(); }
       }
@@ -66,8 +66,8 @@ import { test, until, UUID_V4, firstHalfRecord, PLAYER1, PLAYER2 } from './helpe
         await t.ready(); await playSecondHalf(t);
         await until(t, () => failed === saveCount, '第一次送出應失敗'); await t.advance(200);
         assert.deepEqual(t.saves, []);
-        await t.page.click('#leave-btn'); await confirmBox(t).waitFor({ state: 'visible', timeout: 2000 });
-        await Promise.all([t.page.waitForURL('**/Select/index.html', { timeout: 5000 }), confirmBox(t).getByRole('button', { name: '離開', exact: true }).click()]);
+        await t.page.click('#leave-btn'); await leaveDialog(t.page).waitFor({ state: 'visible', timeout: 2000 });
+        await Promise.all([t.page.waitForURL('**/Select/index.html', { timeout: 5000 }), leaveDialog(t.page).getByRole('button', { name: '離開', exact: true }).click()]);
         assert.equal(t.saves.length, saveCount); assert.ok(t.saves.every(s => stat(s, 'TGame_stage') === 6));
       } finally { await t.close(); }
     });

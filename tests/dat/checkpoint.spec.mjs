@@ -21,14 +21,13 @@ for (const game of ['single', 'double']) {
           const count = sessionPosts.filter((post) => post.data.caseId === id).length;
           const failed = id === PLAYER1.caseId && count === 1;
           await route.fulfill({ status: failed ? 500 : 201, contentType: 'application/json',
-            headers: { 'Access-Control-Allow-Origin': '*' },
             body: JSON.stringify(failed ? { detail: '測試失敗' } : { sessionId: 'checkpoint-test' }) });
           return true;
         },
       });
       for (let i = 0; i < 18; i++) await session.driver.playQuestion('correct', 'correct');
       await waitNotice(session, () => {
-        const panel = document.querySelector('#mid-break, #stage-clear-modal');
+        const panel = document.querySelector('#mid-break');
         return panel && !panel.hidden;
       });
       // 到中場就自動送第 3 關；第一次失敗，成績留在這台電腦，還留在遊戲頁（中場不提示，按返回大廳時才問）。
@@ -44,7 +43,7 @@ for (const game of ['single', 'double']) {
       }
       // 返回大廳時用原本那一筆重送，成功後才回大廳；已存好的伙伴不重送。
       const count = session.sessionPosts.length;
-      const lobby = game === 'single' ? '#btn-lobby' : '#mid-lobby';
+      const lobby = '#mid-lobby';
       await session.page.locator(lobby).click();
       await session.page.waitForURL('**/Select/index.html');
       assert.equal(session.sessionPosts.length, count + 1);

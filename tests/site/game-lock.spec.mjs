@@ -1,7 +1,7 @@
 // 同帳號雙分頁玩同一款遊戲的鎖定：見 docs/adr/0006-game-lock.md。
-/* global session, state -- 遊戲頁的頂層變數，在 page.evaluate 裡讀 */
+/* global state -- IM/app.js 的頂層變數，在 page.evaluate 裡讀 */
 import { test, expect } from "@playwright/test";
-import { STUDENT, DOUBLE, loginAs } from "../support/helpers.mjs";
+import { STUDENT, DOUBLE, loginAs, startedPlayers } from "../support/helpers.mjs";
 
 /** 攔截 /api/game-lock/*，記錄每次呼叫並回傳指定的狀態碼。 */
 async function stubGameLock(page, { acquireStatus = 200, heartbeatStatus = 204 } = {}) {
@@ -153,7 +153,7 @@ test("雙人模式：兩位玩家各自用自己的 token 取鎖", async ({ page
   await loginAs(page, DOUBLE);
 
   await page.goto("TGame/double.html");
-  await page.waitForFunction(() => typeof session !== "undefined" && session.startedAt !== 0);
+  await startedPlayers(page, "TGame", 2);
 
   const acquireCalls = calls.filter((c) => c.path === "acquire");
   expect(acquireCalls).toHaveLength(2);

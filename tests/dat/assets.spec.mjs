@@ -1,18 +1,17 @@
-/* global saveGameDataToBackend, startGame, updateAnimalImage -- DAT/single.js 的頂層函式，在 page.evaluate 裡讀 */
 import assert from 'node:assert/strict';
-import { test, ASSET_HOST as assetHost, PLAYER1, PLAYER2 } from './helpers.mjs';
+import { test, gamePlayers, ASSET_HOST as assetHost, PLAYER1, PLAYER2 } from './helpers.mjs';
 
 const files = ['/uploads/initial.png', '/uploads/evolved.png'];
 
 async function expectAnimal(session, game, expectedPath = '/assets/animals/rabbit.webp') {
-  await session.driver.waitFor((expectedPath) => [...document.querySelectorAll('#animal-image, [data-ui="animal-image"]')]
+  await session.driver.waitFor((expectedPath) => [...document.querySelectorAll('[data-ui="animal-image"]')]
     .every((img) => img.complete && img.naturalWidth > 0 && img.src.endsWith(expectedPath)),
   '有效動物圖片載入', { maxMs: 15000, arg: expectedPath });
   // 換圖的淡入是 0.2 秒的 CSS transition（真實時間，不受假時鐘控制）；跨來源圖失敗時會先試 CORS 再試一般載入，
   // 回退較晚完成。用真實時間等淡入結束：放在上面的 waitFor 裡，假時鐘的步數可能在淡入結束前就用完。
-  await session.page.waitForFunction(() => [...document.querySelectorAll('#animal-image, [data-ui="animal-image"]')]
+  await session.page.waitForFunction(() => [...document.querySelectorAll('[data-ui="animal-image"]')]
     .every((img) => getComputedStyle(img).opacity === '1'), null, { timeout: 5000 });
-  const images = await session.page.locator('#animal-image, [data-ui="animal-image"]').evaluateAll((list) => list.map((img) => ({
+  const images = await session.page.locator('[data-ui="animal-image"]').evaluateAll((list) => list.map((img) => ({
     width: img.naturalWidth, visibility: getComputedStyle(img).visibility,
     opacity: getComputedStyle(img).opacity,
   })));
@@ -26,25 +25,6 @@ async function expectAnimal(session, game, expectedPath = '/assets/animals/rabbi
 }
 
 test.describe('DAT 素材錯誤回退', () => {
-  test('single：重玩取消舊變身後，舊 Promise 不會恢復新動畫的樣式', async ({ openGame }) => {
-    const session = await openGame({
-      game: 'single', assetFiles: [...files, '/uploads/second-hung.png'],
-      routeOverride: async ({ url }) => url === `${assetHost}${files[1]}` || url.endsWith('/uploads/second-hung.png'),
-    });
-    try {
-      const opacity = await session.page.evaluate(async () => {
-        updateAnimalImage(1);
-        startGame();
-        updateAnimalImage(2);
-        await Promise.resolve();
-        await Promise.resolve();
-        await Promise.resolve();
-        return document.querySelector('#animal-image').style.opacity;
-      });
-      assert.equal(opacity, '0.2', '新的變身仍在預載，舊 Promise 不應提前恢復 opacity');
-    } finally { await session.context.close(); }
-  });
-
   test('single：用自己的登入向後端要素材，畫面上是學生的圖', async ({ openGame }) => {
     const session = await openGame({
       game: 'single', assetFiles: (token) => (token === PLAYER1.token ? ['/uploads/S099/DAT/mine.png'] : []),
@@ -77,7 +57,7 @@ test.describe('DAT 素材錯誤回退', () => {
               if (failure === 'api-hung') return true;
               if (failure === 'api-error' || failure === 'api-invalidjson') {
                 await route.fulfill({ status: failure === 'api-error' ? 503 : 200,
-                  contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' },
+                  contentType: 'application/json',
                   body: failure === 'api-error' ? '{}' : '{bad JSON' });
                 return true;
               }
@@ -132,12 +112,7 @@ async function waitForPost(session, caseId) {
 
 // 單人直接存一次檔（不必打到中場），只看成績本文帶的 assets。
 async function saveNow(session) {
-  await session.page.evaluate(() => {
-    saveGameDataToBackend({
-      stage: 1, score: 1, wrong: 0, accuracy: 1, duration: 1000, levelAccuracy: '1',
-      avgReactionMs: 500, questionCount: 1, aimRatio: 1, focusMs: 1000,
-    });
-  });
+  await (await gamePlayers(session.page)).evaluate((players) => { void players[0].save(3); });
   return (await waitForPost(session, PLAYER1.caseId)).data.assets;
 }
 

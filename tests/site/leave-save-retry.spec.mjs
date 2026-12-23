@@ -3,13 +3,11 @@
 // 勇闖迷宮的同一組情境在 tests/tgame/leave.spec.mjs。
 /* global passStage, state -- IM/app.js 的頂層變數與函式，在 page.evaluate 裡讀 */
 import { test, expect } from '@playwright/test';
-import { DOUBLE, STUDENT, loginAs, recordWrites, saveFailedDialog as failedDialog } from '../support/helpers.mjs';
+import { DOUBLE, STUDENT, loginAs, recordWrites, saveFailedDialog as failedDialog, leaveDialog, sessionsOf } from '../support/helpers.mjs';
 
 const STAGE_RUN_MS = 65_000;
 
-const leaveDialog = (page) => page.getByRole('dialog', { name: '確定要離開嗎？' });
 const retryButton = (page) => failedDialog(page).getByRole('button', { name: '再試一次', exact: true });
-const sessionsOf = (writes) => writes.filter((request) => /\/api\/sessions$/.test(request.url));
 const stat = (body, name) => body.data.stats.find((item) => item.apiname.endsWith(`_${name}`))?.value;
 
 /**
@@ -47,23 +45,23 @@ async function openEft(page, mode) {
   await loginAs(page, STUDENT);
   await page.clock.install();
   await page.goto('EFT/single.html');
-  await expect(page.locator('#bubble-field .bubble')).toHaveCount(3);
+  await expect(page.locator('[data-ui="bubble-field"] .bubble')).toHaveCount(3);
   return { writes, control };
 }
 
 async function eftRunStages(page, from, to) {
   for (let stage = from; stage <= to; stage++) {
     await page.clock.runFor(STAGE_RUN_MS);
-    if (stage !== 3 && stage !== 6) await page.click('.shared-stage-clear-btn');
+    if (stage !== 3 && stage !== 6) await page.click('#stage-continue');
   }
 }
 
 test('EFT 單人：離開時存檔失敗會提示，再試一次成功才回選遊戲頁', async ({ page }) => {
   const { writes, control } = await openEft(page, 'fail');
   await eftRunStages(page, 1, 3);
-  await expect(page.locator('#mid-break-modal')).toBeVisible();
+  await expect(page.locator('#mid-break')).toBeVisible();
   await expect.poll(() => control.attempts.length).toBe(1);
-  await page.click('#btn-continue');
+  await page.click('#mid-continue');
   await page.clock.runFor(5_000);
 
   await confirmLeave(page);
@@ -90,9 +88,9 @@ test('EFT 單人：離開時存檔失敗會提示，再試一次成功才回選�
 test('EFT 單人：後端回 422 時說系統沒有收下、請告訴老師，不說網路不穩；500 才說網路不穩', async ({ page }) => {
   const { control } = await openEft(page, 'fail');
   await eftRunStages(page, 1, 3);
-  await expect(page.locator('#mid-break-modal')).toBeVisible();
+  await expect(page.locator('#mid-break')).toBeVisible();
   await expect.poll(() => control.attempts.length).toBe(1);
-  await page.click('#btn-continue');
+  await page.click('#mid-continue');
   await page.clock.runFor(5_000);
 
   await confirmLeave(page);
@@ -124,10 +122,10 @@ test('EFT 單人：後端回 422 時說系統沒有收下、請告訴老師，�
 test('EFT 單人：中場返回時後端沒回應，10 秒後提示，可以先離開，成績留著之後補送', async ({ page }) => {
   const { writes, control } = await openEft(page, 'hang');
   await eftRunStages(page, 1, 3);
-  await expect(page.locator('#mid-break-modal')).toBeVisible();
+  await expect(page.locator('#mid-break')).toBeVisible();
   await expect.poll(() => control.attempts.length).toBe(1);
 
-  await page.click('#btn-lobby');
+  await page.click('#mid-lobby');
   await page.clock.runFor(5_000);
   await expect(failedDialog(page)).toHaveCount(0);
   await page.clock.runFor(5_500);
@@ -138,24 +136,44 @@ test('EFT 單人：中場返回時後端沒回應，10 秒後提示，可以先�
   expect(sessionsOf(writes)).toHaveLength(0);
 });
 
+test('EFT 單人：中場按「離開」並確定後，存檔期間中場的按鈕不能按；沒存好只跳一個提示', async ({ page }) => {
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  const { control } = await openEft(page, 'hang');
+  await eftRunStages(page, 1, 3);
+  await expect(page.locator('#mid-break')).toBeVisible();
+  await expect.poll(() => control.attempts.length).toBe(1);
+
+  await confirmLeave(page);
+  await expect(leaveDialog(page)).toHaveCount(0);
+  for (const button of ['#mid-continue', '#mid-lobby', '#leave-btn']) await expect(page.locator(button)).toBeDisabled();
+  await page.locator('#mid-lobby').click({ force: true });
+
+  await page.clock.runFor(10_500);
+  await expect(failedDialog(page)).toHaveCount(1);
+  await failedDialog(page).getByRole('button', { name: '先離開，之後補送', exact: true }).click();
+  await page.waitForURL('**/Select/index.html');
+  expect(pageErrors).toEqual([]);
+});
+
 test('EFT 單人：第 6 關成績送失敗時按再玩一次，先提示、存好才開新局', async ({ page }) => {
   const { writes, control } = await openEft(page, 'ok');
   await eftRunStages(page, 1, 3);
-  await page.click('#btn-continue');
+  await page.click('#mid-continue');
   control.mode = 'fail';
   await eftRunStages(page, 4, 6);
-  await expect(page.locator('#results')).toBeVisible();
+  await expect(page.locator('[data-ui="results"]')).toBeVisible();
   await expect.poll(() => control.attempts.length).toBe(1);
 
-  await page.click('#restart');
+  await page.click('[data-action="restart"]');
   await expect(failedDialog(page)).toBeVisible();
   await expect(failedDialog(page).getByRole('button', { name: '之後補送，再玩一次', exact: true })).toBeVisible();
-  await expect(page.locator('#results')).toBeVisible();
+  await expect(page.locator('[data-ui="results"]')).toBeVisible();
 
   control.mode = 'ok';
   await retryButton(page).click();
   await expect(failedDialog(page)).toHaveCount(0);
-  await expect(page.locator('#results')).toBeHidden();
+  await expect(page.locator('[data-ui="results"]')).toBeHidden();
   const stages = sessionsOf(writes).map((request) => stat(request.body, 'stage'));
   expect(stages).toEqual([3, 6]);
 });
@@ -174,7 +192,7 @@ test('EFT 雙人：離開時兩人存檔失敗會提示，再試一次成功才�
   await expect(page.locator('.player-2 [data-ui="bubble-field"] .bubble')).toHaveCount(3);
   for (let stage = 1; stage <= 3; stage++) {
     await page.clock.runFor(STAGE_RUN_MS);
-    if (stage < 3) await page.click('.shared-stage-clear-btn');
+    if (stage < 3) await page.click('#stage-continue');
   }
   await expect(page.locator('#mid-break')).toBeVisible();
   await expect.poll(() => control.attempts.length).toBe(2);
@@ -210,16 +228,16 @@ async function imToMidway(page) {
     await page.locator('#start-stage-btn').click();
     await page.waitForFunction(() => state.stageLive && !state.busy);
     await page.evaluate(() => passStage());
-    if (stage < 3) await page.locator('.shared-stage-clear-btn').click();
+    if (stage < 3) await page.locator('#stage-continue').click();
   }
-  await expect(page.locator('#midway-panel')).toBeVisible();
+  await expect(page.locator('#mid-break')).toBeVisible();
 }
 
 test('IM：離開時存檔失敗會提示，再試一次成功才回選遊戲頁', async ({ page }) => {
   const { writes, control } = await openIm(page, 'fail');
   await imToMidway(page);
   await expect.poll(() => control.attempts.length).toBe(1);
-  await page.locator('#continue-btn').click();
+  await page.locator('#mid-continue').click();
   await expect(page.locator('#problem-title')).toHaveText('第 4 關');
 
   await confirmLeave(page);
@@ -241,7 +259,7 @@ test('IM：中場返回時後端沒回應，10 秒後提示，可以先離開，
   await imToMidway(page);
   await expect.poll(() => control.attempts.length).toBe(1);
 
-  await page.locator('#midway-back-btn').click();
+  await page.locator('#mid-lobby').click();
   // 真實時間：中場自動送的那次 10 秒逾時後才提示。
   await expect(failedDialog(page)).toBeVisible({ timeout: 15_000 });
   await failedDialog(page).getByRole('button', { name: '先離開，之後補送', exact: true }).click();

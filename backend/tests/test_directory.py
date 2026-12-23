@@ -1,7 +1,6 @@
 """老師看自己場域學生（/api/me/students）與名錄資料表約束的測試。
 
-不存取資料庫的測試驗證回應模型的欄位與型別。
-資料庫測試驗證場域隔離、零場次學生、外鍵及 UNIQUE 約束。
+驗證場域隔離、零場次學生、外鍵及 UNIQUE 約束。
 """
 
 from __future__ import annotations
@@ -10,34 +9,6 @@ from datetime import datetime
 
 import pymysql
 import pytest
-
-from models import TeacherStudentsResponse
-
-
-# 不存取資料庫
-
-
-def test_teacher_students_response_counts_match():
-    resp = TeacherStudentsResponse.model_validate(
-        {
-            "teacherId": 1,
-            "teacherName": "吳老師",
-            "school": "KMU",
-            "studentCount": 1,
-            "students": [
-                {
-                    "studentKey": "G1_S01",
-                    "grade": "G1",
-                    "caseId": "S01",
-                    "school": "KMU",
-                    "sessionCount": 0,
-                    "lastPlayedAt": None,
-                }
-            ],
-        }
-    )
-    assert resp.studentCount == len(resp.students) == 1
-
 
 # 存取測試資料庫
 

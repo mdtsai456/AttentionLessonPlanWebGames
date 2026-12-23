@@ -120,7 +120,7 @@ GET  /api/me/rejected-scores （帶 Authorization，§2.9）
 ## 2. 端點詳規
 
 §2.1、§2.2、§2.4、§2.5、§2.7 原本是場域清單、老師清單、學生清單、場次清單與遊戲清單，30 天內只有測試工具在打，
-#198 刪掉了。節號不重排，別的文件引用的 §2.6、§2.8 以後都不變。
+#198 刪掉了。其他節號不重排，別的文件引用的 §2.6、§2.8 以後都不變；§2.4 後來改放 `GET /api/me/students/records`。
 
 ### 2.0 登入
 
@@ -538,7 +538,7 @@ fetch(url, { headers: { Authorization: `Bearer ${token}` } })
 | `rejected[]` | array | 還沒處理的回報，依 `reportedAt` 新到舊，最多 200 筆 |
 | `rejected[].id` | int | 標記已處理時用 |
 | `rejected[].studentKey` | string | `grade_caseId`，和學生下拉選單的 value 相同。**不帶登入帳號**（#178） |
-| `rejected[].gameType` | string | `DAT` / `DCCS` / `EFT` / `IM` / `TGame`；回報裡的 `lessonId` 認不出遊戲時是原字串（最多 20 字），沒有 `lessonId` 時是 `"未知"` |
+| `rejected[].gameType` | string | `DAT` / `DCCS` / `EFT` / `IM` / `TGame`；回報裡的 `lessonId` 認不出遊戲時是原字串（最多 20 字，控制字元換成空白），沒有 `lessonId` 時是 `"未知"` |
 | `rejected[].mode` | string | `single` / `double` |
 | `rejected[].currentDay` | int \| null | 成績上寫的第幾天；格式不對時為 `null` |
 | `rejected[].stage` | int \| null | 打到第幾關；同一局回報多次時取最高的 |
@@ -745,7 +745,7 @@ fetch(url, { headers: { Authorization: `Bearer ${token}` } })
 | 請求本文超過 64 KiB（所有端點） | `413` | `{"detail":"請求內容太大"}`（`main.py` 的 `RequestSizeLimitMiddleware`；uvicorn、Starlette 和 Railway 的轉送主機都不限制本文大小） | 不會發生在正常使用；一筆成績約 1 KB。`score-outbox.js` 把 `413` 當成永久拒絕 |
 | 沒帶 token / token 無效、過期或被新登入接手（受保護端點） | `401` | `{"detail":"請重新登入"}` | 清掉本地登入狀態，導回登入頁 |
 | 角色不對（學生 token 打老師端點、老師 token 打學生端點） | `403` | `{"detail":"無權查看其他場域資料"}` | 顯示「無權限」 |
-| 查到不屬於自己的資料（老師查別場域、學生查別人、`teacherId` 不是自己的） | `403` | `{"detail":"無權查看其他場域資料"}` | 顯示「無權限」，不是「查無資料」 |
+| 查到不屬於自己的資料（老師查別場域、學生查別人） | `403` | `{"detail":"無權查看其他場域資料"}` | 顯示「無權限」，不是「查無資料」 |
 | `studentKey` 格式錯（不是 `grade_caseId`） | `400` | `{"detail":"studentKey 格式應為 G1_S03（grade_caseId）"}` | 檢查自己組的字串 |
 | 雙人登入兩格同一個帳號 | `400` | `{"detail":"兩位學生要使用不同的帳號"}` | 提示換帳號 |
 | 遊戲鎖的 `gameId` 不對 | `400` | `{"detail":"不支援的遊戲類型"}` | 開發期修好即可 |

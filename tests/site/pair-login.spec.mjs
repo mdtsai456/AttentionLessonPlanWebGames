@@ -82,7 +82,7 @@ async function openDualForm(browser, backend) {
   const page = await context.newPage();
   await page.goto("Home/index.html");
   await page.locator('[data-role="student"]').click();
-  await page.locator('[data-mode="dual"]').click();
+  await page.locator('[data-mode="double"]').click();
   return { context, page };
 }
 

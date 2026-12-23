@@ -1,6 +1,5 @@
 // 只開三條規則（#184）：沒用到的變數、沒定義的名稱、跑不到的程式。
 // 要關掉某一行的檢查時，在那一行寫清楚原因；不整個檔案或整個資料夾關掉。
-import fs from 'node:fs';
 import globals from 'globals';
 
 const rules = {
@@ -41,21 +40,22 @@ const pageGlobals = {
   // shared/leave-confirm.js
   confirmLeave: 'readonly',
   cancelLeave: 'readonly',
+  saveAndExit: 'readonly',
   saveBeforeLeave: 'readonly',
+  saveBeforeReplay: 'readonly',
   leaveTo: 'readonly',
   guardUnload: 'readonly',
   trackSave: 'readonly',
   // shared/stage-clear.js
   showStageClear: 'readonly',
+  showMidBreak: 'readonly',
   // shared/fireworks.js
   showFireworks: 'readonly',
   // shared/dat-assets.js、shared/dat-questions.js
   DatAssets: 'readonly',
   DatQuestions: 'readonly',
-  // DAT/assets/animals/rabbit-hit-mask.js（頂層 const，不在 window 上）
+  // 兔子的命中遮罩（頂層 const，不在 window 上）
   RABBIT_HIT_MASK: 'readonly',
-  // shared/tgame-support.js
-  TGameSupport: 'readonly',
   // Teacher_platform/format.js、overview-stats.js、overview.js、rejected.js
   WebGameTeacherFormat: 'readonly',
   WebGameOverviewStats: 'readonly',
@@ -63,20 +63,12 @@ const pageGlobals = {
   WebGameRejected: 'readonly',
 };
 
-// TGame/common.js 的頂層名稱：勇闖迷宮的兩個頁面（single.js、double.js）直接用（#189）。
-// 從檔案讀出來，common.js 增減名稱時不用改這裡；用 let 宣告的頁面會重新指定，設成 writable。
-const tgameCommon = Object.fromEntries(
-  [...fs.readFileSync(new URL('./TGame/common.js', import.meta.url), 'utf8').matchAll(/^(const|let|(?:async )?function) (\w+)/gm)]
-    .map(([, kind, name]) => [name, kind === 'let' ? 'writable' : 'readonly']),
-);
-
 // 用 import/export 的瀏覽器檔案：頁面用 data-type="module" 載入的入口，與它們 import 的檔案。
 const browserModules = [
-  'DAT/double.js',
-  'DAT/double-player.js',
+  'DAT/*.js',
   'DCCS/js/**/*.js',
-  'EFT/single.js',
-  'EFT/double.js',
+  'EFT/*.js',
+  'TGame/*.js',
   'shared/eft-*.js',
 ];
 
@@ -91,10 +83,6 @@ export default [
     ignores: ['tests/**', ...browserModules],
     languageOptions: { ecmaVersion: 'latest', sourceType: 'script', globals: browser },
     rules,
-  },
-  {
-    files: ['TGame/single.js', 'TGame/double.js'],
-    languageOptions: { globals: tgameCommon },
   },
   {
     files: browserModules,

@@ -94,14 +94,6 @@ test('newSubmissionId：這一局每位登入學生各有一張票，用各自�
   assert.deepEqual(mine.map((call) => call.headers.Authorization), ['Bearer one', 'Bearer two']);
 });
 
-test('newSubmissionId(student)：沒有預拿的票時只替那位拿', () => {
-  // 載入時登入還沒驗證完：沒有預拿。
-  const { instance, calls, auth } = api({ active: false });
-  auth.active = true;
-  const id = instance.newSubmissionId(SECOND);
-  assert.deepEqual(calls.filter((call) => idOf(call) === id).map((call) => call.headers.Authorization), ['Bearer two']);
-});
-
 test('登入還沒驗證完時不預取，存檔時 ensureTicket 補拿', async () => {
   const { instance, calls, auth } = api({ active: false });
   const id = instance.newSubmissionId();

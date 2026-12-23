@@ -92,7 +92,7 @@ async function answerCorrectly(page) {
 test('#154 答對 5 題換上傳的箭頭後，紀錄依序是內建箭頭與上傳的箭頭', async ({ page }) => {
   await page.route(`${ASSET_ORIGIN}/**`, (route) => route.fulfill({ status: 404, body: '' }));
   await openHarness(page);
-  await page.evaluate((origin) => window.player.setArrowAssets(['assets/arrow/箭頭00.webp', `${origin}/uploads/A.png`]), ASSET_ORIGIN);
+  await page.evaluate((origin) => window.player.setArrowAssets({ arrows: ['assets/arrow/箭頭00.webp', `${origin}/uploads/A.png`] }), ASSET_ORIGIN);
 
   for (let i = 0; i < 5; i++) await answerCorrectly(page);
   await page.clock.runFor(1_100);
@@ -106,8 +106,8 @@ test('#154 答對 5 題換上傳的箭頭後，紀錄依序是內建箭頭與上
 
 test('#154 素材清單的原因與載不到的圖整場都在，新的一局只清看過的箭頭', async ({ page }) => {
   await openHarness(page);
-  await page.evaluate(() => window.player.setArrowAssets(['assets/arrow/箭頭00.webp'], {
-    fallback: 'asset-timeout', failed: ['https://assets.test/uploads/B.png'],
+  await page.evaluate(() => window.player.setArrowAssets({
+    arrows: ['assets/arrow/箭頭00.webp'], fallback: 'asset-timeout', failed: ['https://assets.test/uploads/B.png'],
   }));
   await untilPhase(page, 'answer');
 

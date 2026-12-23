@@ -89,16 +89,3 @@ test('require-student：驗證成功不刪共用副本', async () => {
   assert.equal(run.login.calls.length, 0);
   assert.deepEqual(run.replaced, []);
 });
-
-test('logoutAll：登出 WebGameLogin.tokens() 的每個 token（含其他分頁共用的）', async () => {
-  const sessionStorage = memoryStorage();
-  const loggedOut = [];
-  const window = { location: { pathname: '/', hostname: 'example.test', origin: 'https://example.test' }, WebGameLogin: fakeLogin(sessionStorage, ['a', 'b']) };
-  const fetch = async (url, options) => { loggedOut.push([url, options.headers.Authorization]); return {}; };
-  vm.runInNewContext(API_BASE, { window });
-  vm.runInNewContext(read('shared/api.js'), { window, sessionStorage, fetch });
-
-  await window.WebGameApi.logoutAll();
-
-  assert.deepEqual(loggedOut.map(([url, auth]) => [new URL(url).pathname, auth]), [['/api/auth/logout', 'Bearer a'], ['/api/auth/logout', 'Bearer b']]);
-});

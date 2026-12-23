@@ -15,7 +15,7 @@ const choiceButtons = document.querySelectorAll("[data-role], [data-mode]");
 
 const state = {
   role: null, // "student" | "teacher"
-  mode: null, // "single" | "dual" | null。老師不需要選擇模式。
+  mode: null, // "single" | "double" | null。老師不需要選擇模式。
 };
 
 // 點擊學生或老師按鈕時，使用 closest 識別按鈕內文字的點擊。
@@ -59,62 +59,36 @@ function setLoginBusy(busy) {
 function selectRole(role) {
   state.role = role;
   state.mode = null; // 切換身分時，清除先前選擇的模式。
-  setSelected("[data-role]", `[data-role="${role}"]`);
+  setSelected("role", role);
+  setSelected("mode", null);
   errorMsg.textContent = "";
   clearAuthNotice();
-  panel.classList.remove("is-dual", "is-single");
+  panel.classList.remove("is-double", "is-single");
 
-  if (role === "teacher") {
-    modeStep.classList.add("is-hidden");
-    clearSelected("[data-mode]");
-    renderCredentialSlots(1, ["老師"], false);
-    loginForm.classList.remove("is-hidden");
-    clearCredentialInputs();
-    return;
-  }
-
-  loginForm.classList.add("is-hidden");
-  credentialSlots.innerHTML = "";
-  modeStep.classList.remove("is-hidden");
+  const teacher = role === "teacher";
+  modeStep.classList.toggle("is-hidden", teacher);
+  loginForm.classList.toggle("is-hidden", !teacher);
+  renderCredentialSlots(teacher ? ["老師"] : [], false);
 }
 
 /**
  * 選擇單人或雙人模式。
- * 雙人模式加入 is-dual，將帳號與密碼欄位排成兩欄。
+ * 雙人模式加入 is-double，將帳號與密碼欄位排成兩欄。
  */
 function selectMode(mode) {
   state.mode = mode;
-  setSelected("[data-mode]", `[data-mode="${mode}"]`);
+  setSelected("mode", mode);
   errorMsg.textContent = "";
   clearAuthNotice();
-  panel.classList.toggle("is-dual", mode === "dual");
+  panel.classList.toggle("is-double", mode === "double");
   panel.classList.toggle("is-single", mode === "single");
-
-  if (mode === "single") {
-    renderCredentialSlots(1, ["學生"], true);
-  } else {
-    renderCredentialSlots(2, ["學生 1", "學生 2"], true);
-  }
-
   loginForm.classList.remove("is-hidden");
-  clearCredentialInputs();
+  renderCredentialSlots(mode === "double" ? ["學生 1", "學生 2"] : ["學生"], true);
 }
 
-/**
- * 切換身分或模式後清空帳密欄位：共用電腦、多位學生輪流登入時，
- * 瀏覽器的自動填入仍可能把新畫出來的欄位帶入前一位使用者的帳號或密碼。
- */
-function clearCredentialInputs() {
-  loginForm.reset();
-  credentialSlots.querySelectorAll("input").forEach((input) => {
-    input.value = "";
-  });
-}
-
-/** 依玩家人數建立欄位。學生另填施測日，年級與場域由登入回應提供。老師只填帳號與密碼。 */
-function renderCredentialSlots(count, titles, includeSession) {
+/** 每個標題一組欄位。學生另填施測日，年級與場域由登入回應提供。老師只填帳號與密碼。 */
+function renderCredentialSlots(titles, includeSession) {
   credentialSlots.innerHTML = titles
-    .slice(0, count)
     .map((title, index) => {
       const sessionFields = includeSession
         ? `
@@ -151,6 +125,8 @@ function renderCredentialSlots(count, titles, includeSession) {
       `;
     })
     .join("");
+  // 共用電腦、多位學生輪流登入時，瀏覽器可能把前一位的帳號或密碼還原到新畫出來的欄位。
+  loginForm.reset();
 }
 
 function fieldValue(slot, name) {
@@ -158,84 +134,84 @@ function fieldValue(slot, name) {
   return input ? input.value.trim() : "";
 }
 
-/** 從畫面欄位取得帳號、密碼與施測日。移除帳號前後的空白。 */
+/** 從畫面欄位取得每一位的帳號、密碼與施測日。 */
 function collectAccounts() {
   const slots = [...credentialSlots.querySelectorAll(".slot")];
   return slots.map((slot, index) => ({
-    username: fieldValue(slot, `username-${index}`),
+    account: fieldValue(slot, `username-${index}`),
     password: fieldValue(slot, `password-${index}`),
     currentDay: fieldValue(slot, `day-${index}`),
   }));
 }
 
-/**
- * 執行前端基本檢查。失敗時回傳錯誤訊息，通過時回傳空字串。
- * 雙人模式須有兩組帳號與密碼，其他情況使用一組。
- */
+/** 送出前的基本檢查。失敗時回傳錯誤訊息，通過時回傳空字串。 */
 function validate(accounts) {
-  if (!state.role) return "請先選擇身份";
-  if (state.role === "student" && !state.mode) return "請選擇單人或雙人";
+  if (accounts.some((item) => !item.account || !item.password)) return "請輸入完整帳號與密碼";
+  if (state.role === "teacher") return "";
 
-  const expected = state.role === "student" && state.mode === "dual" ? 2 : 1;
-  if (accounts.length !== expected) return "帳密欄位不完整";
-
-  const hasEmpty = accounts.some((item) => !item.username || !item.password);
-  if (hasEmpty) return "請輸入完整帳號與密碼";
-
-  if (state.role === "student") {
-    const missing = accounts.findIndex((item) => !item.currentDay);
-    if (missing !== -1) {
-      return expected === 2
-        ? `請輸入學生 ${missing + 1} 的第幾天`
-        : "請輸入第幾天";
-    }
-    // 後端是「新登入接手」：兩格填同一個帳號時，第二格會讓第一格的登入失效。
-    if (expected === 2 && sameAccount(accounts[0].username, accounts[1].username)) {
-      return "兩位學生要使用不同的帳號";
-    }
-    const outOfRange = accounts.findIndex((item) => {
-      const day = Number(item.currentDay);
-      return !Number.isInteger(day) || day < 1 || day > 24;
-    });
-    if (outOfRange !== -1) {
-      return expected === 2
-        ? `學生 ${outOfRange + 1} 的第幾天請輸入 1 到 24`
-        : "第幾天請輸入 1 到 24";
-    }
+  const double = state.mode === "double";
+  const missing = accounts.findIndex((item) => !item.currentDay);
+  if (missing !== -1) return double ? `請輸入學生 ${missing + 1} 的第幾天` : "請輸入第幾天";
+  // 後端是「新登入接手」：兩格填同一個帳號時，第二格會讓第一格的登入失效。
+  if (double && sameAccount(accounts[0].account, accounts[1].account)) return "兩位學生要使用不同的帳號";
+  const outOfRange = accounts.findIndex((item) => {
+    const day = Number(item.currentDay);
+    return !Number.isInteger(day) || day < 1 || day > 24;
+  });
+  if (outOfRange !== -1) {
+    return double ? `學生 ${outOfRange + 1} 的第幾天請輸入 1 到 24` : "第幾天請輸入 1 到 24";
   }
-
   return "";
 }
 
-/** 帳號比對不分大小寫、忽略前後空白，和後端查帳號的方式一致。 */
+/** 帳號比對不分大小寫，和後端查帳號的方式一致。 */
 function sameAccount(a, b) {
-  return String(a).trim().toUpperCase() === String(b).trim().toUpperCase();
+  return a.toUpperCase() === b.toUpperCase();
 }
 
 function backendErrorMessage(err) {
   // 頁面和 API 來自同一台後端：頁面載得出來，連不上就只是暫時的。
-  if (err && err.name === "TypeError") return "後端連不上，請稍後再試";
-  return err && err.message ? err.message : "登入失敗，請稍後再試";
+  return err.name === "TypeError" ? "後端連不上，請稍後再試" : err.message;
 }
 
-// 登入身分只存一個物件（shared/login-share.js 的 save），同時存成共用副本：同一個瀏覽器開新分頁
-// 不用重新登入；其他分頁的舊登入會回登入頁。年級、個案編號、場域、老師名字由各頁向 /auth/me 拿，不存。
-function storeTeacherSession(result) {
-  sessionStorage.clear();
-  window.WebGameLogin.save({ role: "teacher", mode: "teacher", logins: [{ token: result.token }] });
+/** 向後端登入，回傳每一位的登入結果（依表單順序）。登入不成時丟出錯誤，message 是要顯示的訊息。 */
+async function requestLogin(role, mode, accounts) {
+  if (mode === "double") {
+    // 兩位一起送：後端兩位都通過才一起接手登入。一位一位登入的話，第二位密碼錯時，
+    // 第一位在別處的登入已經被接手作廢（issue #138，見 ADR 0005）。
+    const { students, wrongPlayer } = await WebGameApi.loginStudentPair(...accounts);
+    if (students) return students;
+    throw new Error(wrongPlayer ? `學生 ${wrongPlayer} 帳號或密碼錯誤` : "帳號或密碼錯誤");
+  }
+  const login = role === "teacher" ? WebGameApi.loginTeacher : WebGameApi.loginStudent;
+  const result = await login(accounts[0].account, accounts[0].password);
+  if (!result) throw new Error("帳號或密碼錯誤");
+  return [result];
 }
 
-function storeStudentSession(mode, results, days, accounts) {
-  sessionStorage.clear();
-  window.WebGameLogin.save({
-    role: "student",
-    mode: mode === "dual" ? "double" : "single",
-    logins: results.map((result, index) => ({
-      token: result.token,
-      account: accounts[index],
-      currentDay: Number(days[index]),
-    })),
-  });
+/**
+ * 登入身分只存一個物件（shared/login-share.js 的 save），同時存成共用副本：同一個瀏覽器開新分頁
+ * 不用重新登入；其他分頁的舊登入會回登入頁。年級、個案編號、場域、老師名字由各頁向 /auth/me 拿，不存。
+ */
+function saveLogin(role, mode, accounts, results) {
+  try {
+    sessionStorage.clear();
+    WebGameLogin.save({
+      role,
+      mode: role === "teacher" ? "teacher" : mode,
+      logins: results.map(({ token }, index) => role === "teacher"
+        ? { token }
+        : { token, account: accounts[index].account, currentDay: Number(accounts[index].currentDay) }),
+    });
+  } catch {
+    // 不留下存到一半的登入，也不要把這個錯誤顯示成後端錯誤。
+    sessionStorage.clear();
+    throw new Error("無法儲存登入狀態，請重新整理頁面後再試");
+  }
+}
+
+function homePageOf(role) {
+  return role === "teacher" ? "../Teacher_platform/index.html" : "../Select/index.html";
 }
 
 async function submitLogin() {
@@ -246,99 +222,37 @@ async function submitLogin() {
 
   setLoginBusy(true);
   errorMsg.textContent = "登入中…";
-
-  // 已取得的登入結果。登入流程未完成時，在 finally 登出，避免伺服器保留 token。
-  const results = [];
-  let loggedIn = false;
   // 送出當下就記住身份與模式：下面有 await，等待期間 state 可能被改掉，
   // 存登入狀態時讀 state.mode 會存錯模式（例如雙人卻沒有第二位學生的 token）。
-  const teacher = state.role === "teacher";
-  const mode = state.mode;
-  const dual = mode === "dual";
+  const { role, mode } = state;
+  let newTokens = [];
 
   try {
-    if (teacher) {
-      const result = await WebGameApi.loginTeacher(
-        accounts[0].username,
-        accounts[0].password
-      );
-      if (!result) {
-        errorMsg.textContent = "帳號或密碼錯誤";
-        return;
-      }
-      results.push(result);
-    } else if (dual) {
-      // 兩位一起送：後端兩位都通過才一起接手登入。一位一位登入的話，第二位密碼錯時，
-      // 第一位在別處的登入已經被接手作廢（issue #138，見 ADR 0005）。
-      const pair = await WebGameApi.loginStudentPair(
-        { account: accounts[0].username, password: accounts[0].password },
-        { account: accounts[1].username, password: accounts[1].password }
-      );
-      if (!pair.students) {
-        errorMsg.textContent = pair.wrongPlayer
-          ? `學生 ${pair.wrongPlayer} 帳號或密碼錯誤`
-          : "帳號或密碼錯誤";
-        return;
-      }
-      results.push(...pair.students);
-    } else {
-      const result = await WebGameApi.loginStudent(
-        accounts[0].username,
-        accounts[0].password
-      );
-      if (!result) {
-        errorMsg.textContent = "帳號或密碼錯誤";
-        return;
-      }
-      results.push(result);
-    }
+    const results = await requestLogin(role, mode, accounts);
+    newTokens = results.map((result) => result.token);
 
     // 新登入成功後，才登出這台瀏覽器原本的 token（包含按上一頁返回後的再次登入）。
     // 不在登入前先登出：密碼打錯時，同一瀏覽器另一個分頁正在進行的遊戲會被作廢。
     // 同帳號的舊登入後端已經接手作廢（見 docs/adr/0005-block-duplicate-login.md）。
-    const newTokens = results.map((result) => result.token);
-    window.WebGameLogin.tokens()
-      .filter((token) => !newTokens.includes(token))
-      .forEach((token) => WebGameApi.logout(token));
+    WebGameLogin.tokens().filter((token) => !newTokens.includes(token)).forEach(WebGameLogin.revoke);
 
-    try {
-      if (teacher) {
-        storeTeacherSession(results[0]);
-      } else {
-        const days = accounts.map((item) => item.currentDay);
-        storeStudentSession(mode, results, days, accounts.map((item) => item.username));
-      }
-    } catch {
-      // 寫入登入狀態失敗時，清除已登出 token 的狀態，並避免將錯誤顯示為後端錯誤。
-      sessionStorage.clear();
-      throw new Error("無法儲存登入狀態，請重新整理頁面後再試");
-    }
-    loggedIn = true;
-    location.href = teacher ? "../Teacher_platform/index.html" : "../Select/index.html";
+    saveLogin(role, mode, accounts, results);
+    // 導向期間按鈕維持停用，避免重複送出並取得額外 token。
+    location.href = homePageOf(role);
   } catch (err) {
+    // 拿到 token 卻沒登入成功（存不了登入狀態）：登出，避免伺服器保留 token。
+    newTokens.forEach(WebGameLogin.revoke);
     // 雙人登入的錯誤帶著是哪一位（err.player），連不上後端等錯誤沒有。
-    const prefix = dual && err && err.player ? `學生 ${err.player}：` : "";
+    const prefix = err.player ? `學生 ${err.player}：` : "";
     errorMsg.textContent = `${prefix}${backendErrorMessage(err)}`;
-  } finally {
-    // 登入成功並導向頁面時，維持按鈕停用，避免重複送出並取得額外 token。
-    if (!loggedIn) {
-      results.forEach((result) => WebGameApi.logout(result.token));
-      setLoginBusy(false);
-    }
+    setLoginBusy(false);
   }
 }
 
-/** 同一組按鈕中，僅為目前選取的按鈕加入 is-selected 樣式。 */
-function setSelected(allSelector, activeSelector) {
-  document.querySelectorAll(allSelector).forEach((button) => {
-    button.classList.toggle("is-selected", button.matches(activeSelector));
-  });
-}
-
-/** 清除指定按鈕的選取樣式。例如，老師不需選擇模式，須清除單人與雙人按鈕的選取狀態。 */
-function clearSelected(selector) {
-  document.querySelectorAll(selector).forEach((button) => {
-    button.classList.remove("is-selected");
+/** 同一組按鈕（data-role 或 data-mode）中，只有值是 value 的按鈕加上 is-selected。 */
+function setSelected(group, value) {
+  document.querySelectorAll(`[data-${group}]`).forEach((button) => {
+    button.classList.toggle("is-selected", button.dataset[group] === value);
   });
 }
 
@@ -360,14 +274,13 @@ if (authReason === 'retry' || authReason === 'expired') {
 // 按上一頁回到登入頁時也不自動進入，仍可照舊重新登入、換人登入（登入時會登出原本的帳號）。
 // 從快取（bfcache）返回不會重新執行這裡；沒有快取、重新載入時，用 navigation type 判斷。
 function enterIfLoggedIn() {
-  const role = window.WebGameLogin?.adopt();
-  if (!role) return;
-  location.replace(role === "teacher" ? "../Teacher_platform/index.html" : "../Select/index.html");
+  const role = WebGameLogin.adopt();
+  if (role) location.replace(homePageOf(role));
 }
 const cameBack = performance.getEntriesByType?.("navigation")[0]?.type === "back_forward";
 if (!authReason && !cameBack) enterIfLoggedIn();
 // 停在登入頁時，別的分頁登入成功：一起進入，避免同一個瀏覽器又登入第二組帳號。
-window.WebGameLogin?.onSharedLogin(enterIfLoggedIn);
+WebGameLogin.onSharedLogin(enterIfLoggedIn);
 
 /** 重新選身分或模式後，舊的提示已不適用：移除提示，網址也拿掉 ?auth=，重新整理不會再出現。 */
 function clearAuthNotice() {

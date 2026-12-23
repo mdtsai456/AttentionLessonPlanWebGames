@@ -41,7 +41,6 @@ def write_calls(monkeypatch):
 
     def record_write(**kwargs):
         calls.append(kwargs)
-        return f"00000000-0000-4000-8000-{len(calls):012d}"
 
     monkeypatch.setattr(sessions.writes, "insert_session_with_stats", record_write)
     return calls

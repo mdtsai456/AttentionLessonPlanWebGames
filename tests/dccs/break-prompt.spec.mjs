@@ -8,7 +8,9 @@ import {
   FULL_SESSION_LEVELS,
   FULL_SESSION_STAGE,
   LEVEL_TIMEOUT,
+  continueAfterBreak,
   drive,
+  expectNoScreen,
   reachBreak,
   saveFailedDialog,
   recordNativeDialogs,
@@ -16,10 +18,10 @@ import {
   setup,
   stat,
   TRACK_MODULE_URL,
-  unloadGuardActive,
   expect,
   test,
 } from './helpers.mjs';
+import { unloadBlocked } from '../support/helpers.mjs';
 // 觀察既有的 Track 實例，保留題目、計時與判定。透過鍵盤事件作答。
 async function observeTracks(page, mode) {
   await page.evaluate(async (url) => {
@@ -74,31 +76,21 @@ async function assertPlayable(page, mode) {
   await page.screenshot({ path: screenshotPath(`dccs-${mode}-verified-play`) });
 }
 
-function anyVisible(page, selector) {
-  return page.evaluate(
-    (selector) => [...document.querySelectorAll(selector)].some((el) => el.checkVisibility()),
-    selector
-  );
-}
-
 test.describe('雙人版 第 3 關後中場休息', () => {
   test('點「繼續遊玩」：共用遮罩關閉、第 4 關正常進行、離開保護恢復', async ({ page }) => {
     const { posts, pageErrors } = await setup(page, 'double');
     await reachBreak(page, 'double');
 
-    await expect(page.locator('#shared-break')).toBeVisible();
-    await expect(page.locator('#shared-break')).toContainText('已完成一半的遊玩進度');
+    await expect(page.locator('#mid-break')).toBeVisible();
+    await expect(page.locator('#mid-break')).toContainText('已完成一半的遊玩進度');
     await observeTracks(page, 'double');
 
-    await page.locator('#shared-break-continue').click();
-
-    await expect(page.locator('#shared-overlay')).toBeHidden({ timeout: 2000 });
-    expect(await anyVisible(page, '.game-root [data-break]')).toBe(false);
-    expect(await unloadGuardActive(page)).toBe(true);
+    await continueAfterBreak(page);
+    expect(await unloadBlocked(page)).toBe(true);
     await assertPlayable(page, 'double');
 
     // 第 4 關正在進行時，時間結束後會顯示「第 4 關結束」。
-    await drive(page, 'double', 'level4-clear', LEVEL_TIMEOUT);
+    await drive(page, 'level4-clear', LEVEL_TIMEOUT);
     // 只有到中場時兩位玩家各先送的一筆第 3 關。
     expect(posts.map((p) => stat(p, 'stage'))).toEqual([3, 3]);
     expect(pageErrors).toEqual([]);
@@ -111,22 +103,21 @@ test.describe('雙人版 第 3 關後中場休息', () => {
     // 進入畫面時，若空白鍵已按住，須先放開再按。此處使用一次新的按鍵事件。
     await page.keyboard.press('Space');
 
-    await expect(page.locator('#shared-overlay')).toBeHidden({ timeout: 2000 });
-    expect(await unloadGuardActive(page)).toBe(true);
-    await drive(page, 'double', 'level4-clear', LEVEL_TIMEOUT);
+    await expectNoScreen(page);
+    expect(await unloadBlocked(page)).toBe(true);
+    await drive(page, 'level4-clear', LEVEL_TIMEOUT);
     expect(pageErrors).toEqual([]);
   });
 
   test('選「繼續遊玩」後打完全場：兩位玩家都送出全場成績並回到大廳', async ({ page }) => {
     const { posts, pageErrors } = await setup(page, 'double');
     await reachBreak(page, 'double');
-    await page.locator('#shared-break-continue').click();
-    await expect(page.locator('#shared-overlay')).toBeHidden({ timeout: 2000 });
+    await continueAfterBreak(page);
 
     // 若遊戲結束時未解除離開保護，導頁會跳出瀏覽器的離開詢問。
     const dialogs = recordNativeDialogs(page);
 
-    await drive(page, 'double', 'session-end', 3 * LEVEL_TIMEOUT + 15_000);
+    await drive(page, 'session-end', 3 * LEVEL_TIMEOUT + 15_000);
     await page.waitForURL(/\/Select\/index\.html/);
 
     expect(dialogs).toEqual([]);
@@ -154,7 +145,7 @@ test.describe('雙人版 第 3 關後中場休息', () => {
     // 中場「返回遊戲大廳」是明確的選擇：不再問要不要離開，也不能跳出瀏覽器的離開詢問。
     const dialogs = recordNativeDialogs(page);
 
-    const lobby = page.locator('#shared-break-lobby');
+    const lobby = page.locator('#mid-lobby');
     const box = await lobby.boundingBox();
     const x = box.x + box.width / 2;
     const y = box.y + box.height / 2;
@@ -162,16 +153,15 @@ test.describe('雙人版 第 3 關後中場休息', () => {
     await page.mouse.click(x, y);
     await page.mouse.click(x, y);
 
-    const loading = page.locator('#shared-loading');
-    await expect(loading).toBeVisible();
-    await expect(loading.locator('h1')).toHaveText('正在送出成績…');
-    await expect(loading.locator('p')).toHaveText('完成後會自動返回遊戲大廳');
-    await expect(page.locator('#shared-break')).toBeHidden();
+    const midBreak = page.locator('#mid-break');
+    await expect(midBreak).toContainText('正在送出成績…');
+    await expect(lobby).toBeDisabled();
+    await expect(page.locator('#mid-continue')).toBeDisabled();
     await page.screenshot({ path: screenshotPath('dccs-double-verified-submitting') });
 
     // 送出中按空白鍵不應有任何作用。
     await page.keyboard.press('Space');
-    await expect(loading).toBeVisible();
+    await expect(midBreak).toContainText('正在送出成績…');
 
     await page.waitForURL(/\/Select\/index\.html/, { timeout: 15_000 });
 
@@ -191,7 +181,7 @@ test.describe('雙人版 第 3 關後中場休息', () => {
     const { posts, pageErrors } = await setup(page, 'double', { fail: true });
     await reachBreak(page, 'double');
 
-    await page.locator('#shared-break-lobby').click();
+    await page.locator('#mid-lobby').click();
     // 中場自動送的兩筆失敗後，返回大廳再存一次（同一個 submissionId 重送），仍失敗就提示（和另外四款遊戲一樣）。
     await expect(saveFailedDialog(page)).toContainText('可能是網路不穩');
     // 選遊戲頁載入時會替登入的學生補送，要在離開這頁之前數。
@@ -209,8 +199,8 @@ test.describe('雙人版 第 3 關後中場休息', () => {
   test('後端一直不回應：10 秒後提示成績還沒存好，先離開時暫存兩筆成績', async ({ page }) => {
     const { posts, pageErrors } = await setup(page, 'double', { hang: true });
     await reachBreak(page, 'double');
-    await page.locator('#shared-break-lobby').click();
-    await expect(page.locator('#shared-loading')).toBeVisible();
+    await page.locator('#mid-lobby').click();
+    await expect(page.locator('#mid-break')).toContainText('正在送出成績…');
     // 中場自動送的兩筆還在等（同一關正在送就等那一次，不另送）；逾時用原生計時器。
     await expect(saveFailedDialog(page)).toBeVisible({ timeout: 20_000 });
     // 選遊戲頁載入時會替登入的學生補送，要在離開這頁之前數。
@@ -232,12 +222,10 @@ test.describe('單人版 第 3 關後中場休息（回歸）', () => {
     await reachBreak(page, 'single');
     await observeTracks(page, 'single');
 
-    await page.locator('[data-break="continue"]').click();
-
-    await expect.poll(() => anyVisible(page, '[data-break]'), { timeout: 2000 }).toBe(false);
-    expect(await unloadGuardActive(page)).toBe(true);
+    await continueAfterBreak(page);
+    expect(await unloadBlocked(page)).toBe(true);
     await assertPlayable(page, 'single');
-    await drive(page, 'single', 'level4-clear', LEVEL_TIMEOUT);
+    await drive(page, 'level4-clear', LEVEL_TIMEOUT);
     // 只有到中場時先送的一筆第 3 關。
     expect(posts.map((p) => stat(p, 'stage'))).toEqual([3]);
     expect(pageErrors).toEqual([]);
@@ -249,20 +237,20 @@ test.describe('單人版 第 3 關後中場休息（回歸）', () => {
 
     await page.keyboard.press('Space');
 
-    await expect.poll(() => anyVisible(page, '[data-break]'), { timeout: 2000 }).toBe(false);
-    expect(await unloadGuardActive(page)).toBe(true);
-    await drive(page, 'single', 'level4-clear', LEVEL_TIMEOUT);
+    await expectNoScreen(page);
+    expect(await unloadBlocked(page)).toBe(true);
+    await drive(page, 'level4-clear', LEVEL_TIMEOUT);
     expect(pageErrors).toEqual([]);
   });
 
   test('選「繼續遊玩」後打完全場：送出全場成績並回到大廳', async ({ page }) => {
     const { posts, pageErrors } = await setup(page, 'single');
     await reachBreak(page, 'single');
-    await page.locator('[data-break="continue"]').click();
+    await page.locator('#mid-continue').click();
 
     const dialogs = recordNativeDialogs(page);
 
-    await drive(page, 'single', 'session-end', 3 * LEVEL_TIMEOUT + 15_000);
+    await drive(page, 'session-end', 3 * LEVEL_TIMEOUT + 15_000);
     await page.waitForURL(/\/Select\/index\.html/);
 
     expect(dialogs).toEqual([]);
@@ -279,7 +267,7 @@ test.describe('單人版 第 3 關後中場休息（回歸）', () => {
     await reachBreak(page, 'single');
     const dialogs = recordNativeDialogs(page);
 
-    await page.locator('[data-break="lobby"]').click();
+    await page.locator('#mid-lobby').click();
     await page.waitForURL(/\/Select\/index\.html/, { timeout: 15_000 });
 
     expect(dialogs).toEqual([]);

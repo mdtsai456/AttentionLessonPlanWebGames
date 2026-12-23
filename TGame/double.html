@@ -16,8 +16,9 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../shared/theme.css" />
+    <link rel="stylesheet" href="style.css" />
     <link rel="stylesheet" href="double.css" />
-    <link rel="stylesheet" href="../shared/tgame-support.css" />
+    <link rel="stylesheet" href="viewport-guard.css" />
   </head>
   <body>
     <main class="stage" aria-label="勇闖迷宮雙人模式">
@@ -41,17 +42,7 @@
           </div>
 
           <div class="player">
-            <img
-              class="player-img"
-              src="img/player1/playerBack.webp"
-              alt=""
-              draggable="false"
-            />
-            <div class="player-placeholder is-hidden" aria-hidden="true">
-              <div class="ph-hair"></div>
-              <div class="ph-body"></div>
-              <div class="ph-legs"></div>
-            </div>
+            <img src="img/player1/playerBack.webp" alt="" draggable="false" />
           </div>
 
           <div class="hud-score" aria-live="polite">
@@ -61,7 +52,7 @@
 
           <p class="round">第 1 題・剩餘 60 秒（第 1 / 6 關）</p>
 
-          <p class="prompt">請選擇符合題目的方向</p>
+          <p class="prompt">圖片載入中…</p>
           <p class="feedback" aria-live="assertive"></p>
         </section>
 
@@ -84,17 +75,7 @@
           </div>
 
           <div class="player">
-            <img
-              class="player-img"
-              src="img/player2/playerBack.webp"
-              alt=""
-              draggable="false"
-            />
-            <div class="player-placeholder is-hidden" aria-hidden="true">
-              <div class="ph-hair"></div>
-              <div class="ph-body"></div>
-              <div class="ph-legs"></div>
-            </div>
+            <img src="img/player2/playerBack.webp" alt="" draggable="false" />
           </div>
 
           <div class="hud-score" aria-live="polite">
@@ -104,36 +85,24 @@
 
           <p class="round">第 1 題・剩餘 60 秒（第 1 / 6 關）</p>
 
-          <p class="prompt">請選擇符合題目的方向</p>
+          <p class="prompt">圖片載入中…</p>
           <p class="feedback" aria-live="assertive"></p>
         </section>
       </div>
 
       <div class="divider" aria-hidden="true"></div>
-        <button type="button" class="btn btn-sky btn-leave" id="leave-btn">離開</button>
-    
-    <p class="toast" id="toast" role="status" aria-live="polite"></p>
-      <section class="result is-hidden" id="mid-break" aria-label="第 3 關結束">
-        <h1 class="title">中場休息</h1>
-        <p class="label">已完成一半的遊玩進度<br>要繼續遊玩嗎？</p>
-        <div class="btn-row">
-          <button type="button" class="btn btn-green" id="mid-continue">繼續遊玩</button>
-          <button type="button" class="btn btn-sky" id="mid-lobby">返回大廳</button>
-        </div>
-      </section>
+      <button type="button" class="btn btn-sky btn-leave" id="leave-btn">離開</button>
 
-      <section class="result is-hidden" id="result" aria-label="結算">
-        <h1 class="title" id="result-title">闖關結束</h1>
-        <p class="result-score" id="result-score-p1">玩家一：0 分</p>
-        <p class="result-score" id="result-score-p2">玩家二：0 分</p>
-        <p class="label" id="result-hint">玩家一用 A / D，玩家二用左右鍵</p>
+      <p class="toast" id="toast" role="status" aria-live="polite"></p>
+
+      <section class="result" id="result" aria-label="結算" hidden>
+        <h1 class="title">挑戰完成！</h1>
+        <p class="result-score"></p>
+        <p class="result-score"></p>
+        <p class="label">六關都結束了，看看這次的得分</p>
         <div class="btn-row">
-          <button type="button" class="btn btn-green" id="replay-btn">
-            再玩一次
-          </button>
-          <button type="button" class="btn btn-sky" id="back-btn">
-            返回選單
-          </button>
+          <button type="button" class="btn btn-green" data-action="restart">再玩一次</button>
+          <button type="button" class="btn btn-sky" data-action="lobby">返回遊戲大廳</button>
         </div>
       </section>
     </main>
@@ -144,8 +113,6 @@
     <script type="application/x-webgame-script" data-src="../shared/game-lock.js"></script>
     <script type="application/x-webgame-script" data-src="../shared/stage-clear.js"></script>
     <script type="application/x-webgame-script" data-src="../shared/leave-confirm.js"></script>
-    <script type="application/x-webgame-script" data-src="../shared/tgame-support.js"></script>
-    <script type="application/x-webgame-script" data-src="common.js"></script>
-    <script type="application/x-webgame-script" data-src="double.js"></script>
+    <script type="application/x-webgame-script" data-src="double.js" data-type="module"></script>
   </body>
 </html>

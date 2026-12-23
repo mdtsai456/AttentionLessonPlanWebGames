@@ -84,7 +84,7 @@ test('manifest.json 的關卡與 levels.json 一致，且六關都可出題', as
     const feasibility = trialGen.levelFeasibility(manifest, level);
     assert.equal(feasibility.ok, true, `第 ${level.levelNo} 關不可行：${feasibility.reason}`);
     const deck = trialGen.buildLevelDeck(manifest, level);
-    const trial = trialGen.createTrialGenerator(manifest, seededRng(1)).next(level, deck);
+    const trial = trialGen.createTrialGenerator(seededRng(1)).next(level, deck);
     assert.ok(trial, `第 ${level.levelNo} 關產生不出題目`);
     assert.equal(trial.objectItems.length, level.objectCount);
   }

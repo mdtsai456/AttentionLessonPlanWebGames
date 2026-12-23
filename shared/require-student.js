@@ -154,7 +154,6 @@
       // 恢復照舊交給那次驗證完成時的 resume()（#55）。
       if (document.documentElement.style.visibility === 'hidden' && global.WebGameRuntime) global.WebGameRuntime.pause();
     }
-
   }
 
   // 到期重新驗證時連不上後端：隔這麼久再問一次，不因為暫時斷線就登出。
@@ -194,7 +193,6 @@
         new Promise((_, reject) => { timeout = nativeTimeout(() => { controller.abort(); reject(new Error('驗證連線逾時')); }, 5000); }),
       ]);
       nativeClear(timeout);
-      if (attempt !== generation) return;
       const signature = JSON.stringify({ login, bodies: bodies.map(({ expiresAt, expiresIn, ...body }) => body) });
       if (authenticated && authenticated.signature !== signature) { home(null, false); return; }
       if (expectedRole === 'student' && pageMode !== 'select' && mode !== pageMode) {
@@ -233,7 +231,8 @@
       home(error.invalid ? 'expired' : 'retry', Boolean(error.invalid));
     } finally {
       nativeClear(timeout);
-      checking = false;
+      // 等腳本時新的驗證已經開始的話，checking 是它的。
+      if (attempt === generation) checking = false;
     }
   }
 
@@ -264,7 +263,7 @@
       const body = authenticated.bodies[0];
       return { token: authenticated.tokens[0], teacherId: body.teacherId, teacherName: body.teacherName, school: body.school };
     },
-    /** 後端回 401（登入已失效）時呼叫。每支 API 都走這裡（shared/api.js 的 checkLogin）。 */
+    /** 後端回 401（登入已失效）時呼叫。每支 API 都走這裡（shared/api.js 的 authFetch）。 */
     invalidate() { authenticated = null; home('expired', true); },
     revalidate: () => validate('expiry'),
     /** 這組登入在本機時鐘的到期時間（毫秒）。heartbeat 會延長它。 */

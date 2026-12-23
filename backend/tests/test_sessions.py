@@ -97,26 +97,18 @@ def write_calls(monkeypatch):
 
     def record_write(**kwargs):
         calls.append(kwargs)
-        # 跟真正的寫入層一樣：有傳 session_id 就用它，沒有才自己產生。
-        return kwargs.get("session_id") or "123e4567-e89b-42d3-a456-426614174000"
 
     monkeypatch.setattr(sessions.writes, "insert_session_with_stats", record_write)
     return calls
 
 
-def test_post_session_returns_created_response(monkeypatch):
-    monkeypatch.setattr(
-        sessions.writes,
-        "insert_session_with_stats",
-        lambda **kwargs: "123e4567-e89b-42d3-a456-426614174000",
-    )
-
+def test_post_session_returns_created_response(write_calls):
     with TestClient(main.app) as client:
         response = client.post("/api/sessions", json=with_ticket(dccs_payload()))
 
     assert response.status_code == 201
     assert response.json() == {
-        "sessionId": "123e4567-e89b-42d3-a456-426614174000",
+        "sessionId": write_calls[0]["session_id"],
         "message": "已接收",
     }
 
@@ -473,7 +465,7 @@ def test_post_session_rejects_non_finite_or_non_numeric_core_value(write_calls, 
     assert write_calls == []
 
 
-# DCCS 另送的細項（#195，DCCS/js/net/client.js）存進 dccs_result 的同名欄位。
+# DCCS 另送的細項（#195，DCCS/js/net/payload.js）存進 dccs_result 的同名欄位。
 DCCS_DETAILS = {
     "frameCorrectCount": 8,
     "frameWrongCount": 1,

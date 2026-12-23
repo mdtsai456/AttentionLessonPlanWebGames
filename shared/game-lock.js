@@ -8,11 +8,6 @@
   // 每次 release() 加一；用來認出「取鎖途中就已經放掉」的回應。
   let releaseCount = 0;
 
-  /** 後端位址統一由 shared/api-base.js 決定（各頁在 <head> 最先載入），不在這裡另寫一份。 */
-  function apiBase() {
-    return global.resolveApiBase();
-  }
-
   /** 登入學生的 token。雙人模式兩位玩家的 token 各自取鎖。 */
   function tokensInUse() {
     return global.WebGameAuth.players().map(function (player) {
@@ -20,11 +15,12 @@
     });
   }
 
-  function callLock(path, token, body) {
-    return fetch(apiBase() + "/game-lock/" + path, {
+  function callLock(path, token, body, options) {
+    return fetch(global.resolveApiBase() + "/game-lock/" + path, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
       body: JSON.stringify(body),
+      ...options,
     });
   }
 
@@ -135,12 +131,8 @@
   }
 
   function sendRelease(holder) {
-    fetch(apiBase() + "/game-lock/release", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: "Bearer " + holder.token },
-      body: JSON.stringify({ gameId: holder.gameId, lockId: holder.lockId }),
-      keepalive: true,
-    }).catch(function () {});
+    callLock("release", holder.token, { gameId: holder.gameId, lockId: holder.lockId }, { keepalive: true })
+      .catch(function () {});
   }
 
   /** leaveTo 離開時呼叫；pagehide 時也會呼叫，用 keepalive 盡量送達。 */

@@ -42,19 +42,6 @@ def test_fetch_assessment_rows_orders_by_start_time_descending(db):
     assert [row["uuid"] for row in rows] == ["new", "old"]
 
 
-def test_fetch_assessment_rows_selects_mode_and_pair_id(db):
-    db.insert_student("G1", "S03", "測試場域")
-    db.insert_session(
-        "G1", "S03", "測試場域", uuid="u1", game_type="DAT",
-        mode="double", pair_id="pair-1",
-    )
-
-    rows = queries.fetch_assessment_rows("G1", "S03", "測試場域")
-
-    assert rows[0]["mode"] == "double"
-    assert rows[0]["pair_id"] == "pair-1"
-
-
 def test_fetch_assessment_rows_filters_by_mode(db):
     db.insert_student("G1", "S03", "測試場域")
     db.insert_session("G1", "S03", "測試場域", uuid="s1", game_type="DAT", mode="single")
@@ -155,7 +142,7 @@ def test_zero_session_student_has_count_zero_not_one(db):
     """LEFT JOIN 為零場次學生產生一列，COUNT(*) 會將此列計為一場。"""
     db.insert_student("G1", "S04", "測試場域")
 
-    rows = queries.fetch_students()
+    rows = queries.fetch_students("測試場域")
 
     assert len(rows) == 1
     assert rows[0]["session_count"] == 0
@@ -184,7 +171,7 @@ def test_same_case_id_in_two_schools_is_not_merged(db):
             start_time=datetime(2026, 7, 1 + index, 9, 0, 0),
         )
 
-    rows = queries.fetch_students()
+    rows = queries.fetch_students("SchoolA") + queries.fetch_students("SchoolB")
 
     assert len(rows) == 2  # 每個場域各回傳一列，不可重複。
     counts = {row["school"]: row["session_count"] for row in rows}
@@ -205,16 +192,16 @@ def test_last_played_at_uses_start_time_and_ignores_null_end_time(db):
         end_time=None,
     )
 
-    rows = queries.fetch_students()
+    rows = queries.fetch_students("測試場域")
 
     assert rows[0]["session_count"] == 2
     assert rows[0]["last_played_at"] == datetime(2026, 7, 8, 14, 30, 0)
 
 
-def test_fetch_students_orders_by_school_grade_case_id(db):
-    """在 SchoolA 放入兩位 case_id 相同、grade 不同的學生。
+def test_fetch_students_orders_by_grade_then_case_id(db):
+    """放入兩位 case_id 相同、grade 不同的學生。
 
-    若缺少這些資料，ORDER BY school, case_id, grade 仍會產生相同結果，
+    若缺少這些資料，ORDER BY case_id, grade 仍會產生相同結果，
     無法驗證 grade 與 case_id 的排序優先順序。
     """
     db.insert_student("G2", "S01", "SchoolB")
@@ -222,14 +209,9 @@ def test_fetch_students_orders_by_school_grade_case_id(db):
     db.insert_student("G2", "S01", "SchoolA")
     db.insert_student("G1", "S01", "SchoolA")
 
-    rows = queries.fetch_students()
+    rows = queries.fetch_students("SchoolA")
 
-    assert [(r["school"], r["grade"], r["case_id"]) for r in rows] == [
-        ("SchoolA", "G1", "S01"),
-        ("SchoolA", "G1", "S02"),
-        ("SchoolA", "G2", "S01"),
-        ("SchoolB", "G2", "S01"),
-    ]
+    assert [(r["grade"], r["case_id"]) for r in rows] == [("G1", "S01"), ("G1", "S02"), ("G2", "S01")]
 
 
 def test_fetch_students_of_unknown_school_is_empty(db):

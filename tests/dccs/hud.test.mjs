@@ -94,8 +94,8 @@ test('Track 把 progressSide 交給 HUD，預設為左側', async () => {
 
 test('雙人頁：只有玩家 2 設定 progressSide 為右側', async () => {
   const source = await readFile(new URL('../../DCCS/js/double.js', import.meta.url), 'utf8');
-  const player2 = source.slice(source.indexOf('const player2Handle'));
-  const player1 = source.slice(source.indexOf('const player1Handle'), source.indexOf('const player2Handle'));
+  const player2 = source.slice(source.indexOf("'player2-game'"));
+  const player1 = source.slice(source.indexOf("'player1-game'"), source.indexOf("'player2-game'"));
   assert.match(player2, /progressSide:\s*'right'/);
   assert.doesNotMatch(player1, /progressSide/);
 });

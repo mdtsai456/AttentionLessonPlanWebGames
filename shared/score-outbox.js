@@ -463,6 +463,18 @@
     return flushing;
   }
 
+  // 查進度、決定起始關之前最多等補送這麼久。
+  const SETTLE_MS = 3000;
+
+  /**
+   * 等載入時的補送結束（最多 SETTLE_MS，沒有待送成績時立刻結束），不會 reject。
+   * 留在這台電腦的第 3 關成績剛補送時，同時去查報表會查到補送前的結果：選遊戲頁的進度顯示 0%，
+   * 進遊戲會從第 1 關而不是第 4 關開始，那天又多一筆第 3 關（#150）。
+   */
+  function settled() {
+    return within(flush().catch(() => {}), SETTLE_MS);
+  }
+
   /** 目前登入的學生（雙人登入是兩位）的身分與 token（WebGameAuth.players()）。不是學生登入時是空陣列。 */
   function loggedInStudents() {
     const auth = global.WebGameAuth;
@@ -504,9 +516,7 @@
   async function reportOnce() {
     const store = storage();
     const students = loggedInStudents();
-    if (!store || students.length === 0 || typeof global.resolveApiBase !== 'function' || typeof global.fetch !== 'function') {
-      return 0;
-    }
+    if (!store || students.length === 0) return 0;
     let reported = 0;
     for (const { key, payload } of allRejected()) {
       const rejection = payload.rejection && typeof payload.rejection === 'object' ? payload.rejection : {};
@@ -516,24 +526,19 @@
       const data = payload.data;
       let res;
       try {
-        res = await global.fetch(`${global.resolveApiBase()}/sessions/rejections`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + owner.token },
-          body: JSON.stringify({
-            lessonId: payload.lessonId,
-            submissionId: data.submissionId,
-            mode: data.mode,
-            currentDay: data.currentDay,
-            stage: stageValue(payload),
-            endTime: data.endTime,
-            status: rejection.status ?? null,
-            reason: rejection.reason ?? null,
-          }),
+        res = await global.WebGameApi.authPost('/sessions/rejections', owner.token, {
+          lessonId: payload.lessonId,
+          submissionId: data.submissionId,
+          mode: data.mode,
+          currentDay: data.currentDay,
+          stage: stageValue(payload),
+          endTime: data.endTime,
+          status: rejection.status ?? null,
+          reason: rejection.reason ?? null,
         });
       } catch {
         break;
       }
-      global.WebGameApi.checkLogin(res);
       if (!res.ok) break;
       let body = null;
       try { body = await res.json(); } catch { body = null; }
@@ -560,6 +565,7 @@
   global.WebGameOutbox = {
     submit,
     flush,
+    settled,
     /** 這台裝置上所有被後端拒絕、不會再送的成績，不分學生。 */
     listAllRejected: allRejected,
     listOwnRejected,
@@ -574,7 +580,6 @@
       const store = storage();
       return collect(PENDING_PREFIX).filter(({ key }) => !isSending(store, key));
     },
-    isPermanentRejection,
     resetFailures,
     rejectedByServer,
     missingTicket,

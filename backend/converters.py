@@ -11,9 +11,8 @@ from typing import Any
 def normalize_mode_for_db(mode: str | None) -> str | None:
     """將查詢參數 ?mode= 正規化為資料庫值。
 
-    與 games.normalize_game_type_for_db 相同，None 或空白值回傳 None，不加入篩選條件。
-    其他值執行 strip().lower() 後回傳。無效值如 "foo" 會使 SQL 回傳空結果，不拋出錯誤。
-    此行為與 ?game_type= 的既有處理相同。
+    與 games.normalize_game_type_for_db 相同：None 或空白值回傳 None，不加入篩選條件；
+    其他值去頭尾空白、轉小寫。無效值如 "foo" 會使 SQL 回傳空結果，不拋出錯誤。
     """
     if not mode or not mode.strip():
         return None

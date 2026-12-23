@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from typing import Any
-from uuid import uuid4
 
 import pymysql
 
@@ -14,8 +13,7 @@ from db import get_connection
 from games import GAME_RESULT_TABLES
 from queries import CORE_STAT_COLUMNS, RESULT_EXTRA_COLUMNS
 
-# assessment_result 裡由後端在收件時填的欄位（#140）。receipt 參數是這幾個 key 的 dict；
-# 沒給（或少了某個 key）就存 NULL。
+# assessment_result 裡由後端在收件時填的欄位（#140）。receipt 參數是這幾個 key 的 dict。
 RECEIPT_COLUMNS = ("received_at", "clock_correction_seconds", "ticket_issued_at")
 
 # 第 6 關覆寫第 3 關時，新成績的票最多比已存那一列的票（ticket_issued_at）晚這麼久簽發（#235）。
@@ -50,22 +48,25 @@ def _lock_student(cursor, grade: str, case_id: str, school: str) -> None:
 
 
 def insert_session_with_stats(
+    *,
+    session_id: str,
     grade: str,
     case_id: str,
     school: str,
     start_time: datetime,
     game_type: str,
+    mode: str,
+    pair_id: str | None,
     current_day: int,
-    end_time: datetime | None,
+    end_time: datetime,
     stats: dict[str, Any],
-    mode: str = "single",
-    pair_id: str | None = None,
-    session_id: str | None = None,
-    receipt: dict[str, Any] | None = None,
-    day_limit: int | None = None,
-) -> str:
-    """建立 Session 與它的遊戲統計（共同欄位加上該款的 RESULT_EXTRA_COLUMNS），並回傳 UUID。
+    receipt: dict[str, Any],
+    day_limit: int,
+) -> None:
+    """建立 Session 與它的遊戲統計（共同欄位加上該款的 RESULT_EXTRA_COLUMNS）。
 
+    session_id 由學生身分與 submissionId 推導（routers/sessions.py 的 submission_session_id），
+    重送同一筆會撞主鍵而不是多一列。
     receipt 是後端收件時填的 received_at／clock_correction_seconds／ticket_issued_at（#140）。
 
     day_limit：這位學生這一天這款遊戲最多幾場，已滿就丟 DayLimitReached、不寫入。
@@ -76,18 +77,9 @@ def insert_session_with_stats(
     不在表裡時（例如請求途中被刪除）由外鍵擋下，拋出 errno 1452 的 IntegrityError。
     以前這裡先 INSERT IGNORE INTO student，撞到重複被忽略時 AUTO_INCREMENT 仍會用掉一號，
     之後新增的學生帳號（S 加 student_id）就會跳號（#157）。
-
-    mode 預設為 "single"，pair_id 預設為 None。既有單人呼叫端可沿用此預設值。
-    後端依傳入值儲存這兩個欄位。
     """
-    table_name = GAME_RESULT_TABLES.get(game_type)
-    if table_name is None:
-        raise ValueError(f"不支援的遊戲類型：{game_type}")
+    table_name = GAME_RESULT_TABLES[game_type]
 
-    # 前端帶了 submissionId 時，呼叫端會傳入由它推導的 UUID（routers/sessions.py
-    # submission_session_id），重送同一筆會撞主鍵而不是多一列。
-    session_id = session_id or str(uuid4())
-    receipt = receipt or {}
     assessment_sql = f"""
         INSERT INTO assessment_result
             (grade, case_id, school, uuid, start_time, game_type,
@@ -114,7 +106,7 @@ def insert_session_with_stats(
         pair_id,
         current_day,
         end_time,
-        *[receipt.get(column) for column in RECEIPT_COLUMNS],
+        *[receipt[column] for column in RECEIPT_COLUMNS],
     ]
     result_params = [
         grade,
@@ -128,14 +120,11 @@ def insert_session_with_stats(
     # 不會只留下 assessment_result。
     with get_connection(write=True) as connection:
         with connection.cursor() as cursor:
-            if day_limit is not None:
-                _check_day_limit(cursor, grade, case_id, school, current_day, game_type,
-                                 session_id, day_limit)
+            _check_day_limit(cursor, grade, case_id, school, current_day, game_type,
+                             session_id, day_limit)
             cursor.execute(assessment_sql, assessment_params)
             cursor.execute(result_sql, result_params)
         connection.commit()
-
-    return session_id
 
 
 def _check_day_limit(
@@ -159,14 +148,15 @@ def _check_day_limit(
 
 
 def upgrade_session_stats(
+    *,
     session_id: str,
     grade: str,
     case_id: str,
     school: str,
     game_type: str,
-    end_time: datetime | None,
+    end_time: datetime,
     stats: dict[str, Any],
-    receipt: dict[str, Any] | None = None,
+    receipt: dict[str, Any],
 ) -> bool:
     """同一場（同一個 submissionId）已寫入時，用關卡較高的成績更新那一列。
 
@@ -174,8 +164,8 @@ def upgrade_session_stats(
     同一場在報表裡只會有一列。新成績的 stage 沒有比已存的高時不動
     （逾時重送同一筆、晚到的第 3 關），回傳是否有更新。
 
-    有更新時，received_at 與 clock_correction_seconds 換成這一次的（和結束時間、成績一起，#140；
-    receipt 沒給就保留原值）；沒更新時保留第一次收到的。ticket_issued_at 寫入後不改。
+    有更新時，received_at 與 clock_correction_seconds 換成這一次的（和結束時間、成績一起，#140）；
+    沒更新時保留第一次收到的。ticket_issued_at 寫入後不改。
 
     要覆寫（stage 比已存的高）時，這一次的票要是同一局的（#235）：receipt 的 ticket_issued_at（這一次的票的簽發時間）
     不晚於已存那一列的 ticket_issued_at 加 UPGRADE_TICKET_GRACE，否則丟 UpgradeTicketMismatch、不動那一列。
@@ -187,14 +177,7 @@ def upgrade_session_stats(
     已存的那一場是另一款遊戲時丟 SubmissionGameMismatch、不動那一列（#192）：場次 UUID 不含遊戲，
     客戶端拿同一個 submissionId 送別款遊戲就會撞到它，以前這時更新 0 列，成績無聲遺失。
     """
-    table_name = GAME_RESULT_TABLES.get(game_type)
-    if table_name is None:
-        raise ValueError(f"不支援的遊戲類型：{game_type}")
-    new_stage = stats.get("stage")
-    if new_stage is None:
-        return False
-
-    receipt = receipt or {}
+    table_name = GAME_RESULT_TABLES[game_type]
     extra_columns = RESULT_EXTRA_COLUMNS.get(table_name, ())
     # 額外欄位沒帶值（例如第 6 關是舊版前端送的）就保留第 3 關已存的值，不蓋成 NULL。
     stat_assignments = ", ".join(
@@ -207,21 +190,18 @@ def upgrade_session_stats(
           ON a.grade = r.grade AND a.case_id = r.case_id
          AND a.school = r.school AND a.uuid = r.uuid
         SET {stat_assignments}, a.end_time = %s,
-            a.received_at = COALESCE(%s, a.received_at),
-            a.clock_correction_seconds = COALESCE(%s, a.clock_correction_seconds)
+            a.received_at = %s, a.clock_correction_seconds = %s
         WHERE r.grade = %s AND r.case_id = %s AND r.school = %s AND r.uuid = %s
-          AND (r.stage IS NULL OR r.stage < %s)
     """
     params = [
         *[stats.get(column) for column in CORE_STAT_COLUMNS + extra_columns],
         end_time,
-        receipt.get("received_at"),
-        receipt.get("clock_correction_seconds"),
+        receipt["received_at"],
+        receipt["clock_correction_seconds"],
         grade,
         case_id,
         school,
         session_id,
-        new_stage,
     ]
 
     with get_connection(write=True) as connection:
@@ -238,17 +218,16 @@ def upgrade_session_stats(
                 [game_type, grade, case_id, school, session_id],
             )
             stored = cursor.fetchone()
-            if stored is not None:
-                if not stored["same_game"]:
-                    raise SubmissionGameMismatch
-                upgrading = stored["stage"] is None or stored["stage"] < new_stage
-                if upgrading and not _same_play_ticket(stored["ticket_issued_at"], receipt.get("ticket_issued_at")):
-                    raise UpgradeTicketMismatch
-            # 關卡沒有比較高時，UPDATE 的條件讓它不動任何一列。
-            updated = cursor.execute(sql, params)
+            if not stored["same_game"]:
+                raise SubmissionGameMismatch
+            if stored["stage"] is not None and stored["stage"] >= stats["stage"]:
+                return False
+            if not _same_play_ticket(stored["ticket_issued_at"], receipt["ticket_issued_at"]):
+                raise UpgradeTicketMismatch
+            cursor.execute(sql, params)
         connection.commit()
 
-    return bool(updated)
+    return True
 
 
 def _same_play_ticket(stored_issued_at: datetime | None, new_issued_at: datetime | None) -> bool:
@@ -583,10 +562,8 @@ def resolve_rejected_score(
             )
             row = cursor.fetchone()
             if row is None:
-                connection.commit()
                 return None
             if row["resolved_at"] is not None:
-                connection.commit()
                 return False
             cursor.execute(
                 "UPDATE rejected_score SET resolved_at = %s, resolved_by = %s WHERE id = %s",

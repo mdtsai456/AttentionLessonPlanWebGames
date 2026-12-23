@@ -3,15 +3,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
+import { SITE_ROOT } from '../support/site.mjs';
 
-const siteRoot = process.env.SITE_ROOT
-  ? path.resolve(process.env.SITE_ROOT)
-  : path.resolve(import.meta.dirname, '../..');
-const scriptPath = path.join(siteRoot, 'shared/dat-assets.js');
-const trackerPath = path.join(siteRoot, 'shared/assets-used.js');
-const defaults = ['assets/animals/rabbit.webp', 'assets/animals/cat.webp'];
+const scriptPath = path.join(SITE_ROOT, 'shared/dat-assets.js');
+const trackerPath = path.join(SITE_ROOT, 'shared/assets-used.js');
+const defaults = ['rabbit', 'cat', 'dog', 'bird'].map((name) => `assets/animals/${name}.webp`);
 
-// assetFiles：替身 WebGameApi.fetchAssets（shared/api.js），不給時頁面上沒有 WebGameApi。
+// assetFiles：替身 WebGameApi.fetchAssets（shared/api.js）；只測圖片載入的測試不給。
 // 回傳陣列時當成查成功的清單（fallback null）；要模擬逾時等狀況就直接回 { files, fallback }。
 function harness(assetFiles, extra = {}) {
   let nextTimer = 0;
@@ -32,7 +30,7 @@ function harness(assetFiles, extra = {}) {
     ...extra,
   });
   // 缺少正式程式碼時，測試應因缺少 API 而失敗，不因檔案讀取錯誤而失敗。
-  const source = fs.existsSync(scriptPath) ? fs.readFileSync(scriptPath, 'utf8') : '';
+  const source = fs.readFileSync(scriptPath, 'utf8');
   vm.runInContext(source, context, { filename: scriptPath });
   assert.ok(context.window.DatAssets, 'shared script must expose window.DatAssets');
   vm.runInContext(fs.readFileSync(trackerPath, 'utf8'), context, { filename: trackerPath });
@@ -43,44 +41,34 @@ function harness(assetFiles, extra = {}) {
   };
 }
 
-test('向共用的素材清單要這位玩家的 DAT 素材，逾時設定一併傳過去', async () => {
+test('向共用的素材清單要這位玩家的 DAT 素材', async () => {
   const calls = [];
   const assets = harness(async (game, options) => {
     calls.push({ game, ...options });
     return ['https://assets.example/uploads/S007/DAT/cat.png', 'https://assets.example/uploads/S007/DAT/dog.png'];
   });
-  assert.deepEqual(Array.from(await assets.fetchAssetList(2, defaults, 20)), [
+  assert.deepEqual(Array.from(await assets.fetchAnimals(2, assets.createTracker())), [
     'https://assets.example/uploads/S007/DAT/cat.png', 'https://assets.example/uploads/S007/DAT/dog.png',
   ]);
-  assert.deepEqual(calls, [{ game: 'DAT', player: 2, timeoutMs: 20 }]);
+  assert.deepEqual(calls, [{ game: 'DAT', player: 2 }]);
 });
 
-test('無素材回預設清單拷貝，單張素材補預設清單', async () => {
+test('無素材用內建動物，單張素材後面補內建動物；每次都是新的清單', async () => {
   const empty = harness(async () => []);
-  const result = await empty.fetchAssetList(1, defaults);
-  assert.deepEqual(Array.from(result), defaults);
-  assert.notEqual(result, defaults);
+  const first = await empty.fetchAnimals(1, empty.createTracker());
+  assert.deepEqual(Array.from(first), defaults);
+  assert.notEqual(await empty.fetchAnimals(2, empty.createTracker()), first, '兩位玩家各自一份，改自己的不影響搭檔');
 
   const single = harness(async () => ['https://assets.example/custom.png']);
-  assert.deepEqual(Array.from(await single.fetchAssetList(1, defaults)), [
+  assert.deepEqual(Array.from(await single.fetchAnimals(1, single.createTracker())), [
     'https://assets.example/custom.png', ...defaults,
   ]);
-  const sameDefault = harness(async () => ['https://cdn.example/rabbit.png']);
-  assert.deepEqual(Array.from(await sameDefault.fetchAssetList(1, [
-    'https://cdn.example/rabbit.png', 'assets/animals/cat.webp',
-  ])), ['https://cdn.example/rabbit.png', 'assets/animals/cat.webp']);
 });
 
-test('頁面沒有 WebGameApi 或清單取得失敗時回預設清單', async () => {
-  for (const assets of [harness(), harness(async () => { throw new TypeError('offline'); })]) {
-    assert.deepEqual(Array.from(await assets.fetchAssetList(1, defaults)), defaults);
-  }
-});
-
-test('圖片預載成功回原網址，失敗與逾時回備援並移除 timer 和 listener', async () => {
+test('換圖成功用原網址，失敗與逾時用備援，並移除 timer 和 listener', async () => {
   for (const outcome of ['load', 'error', 'timeout']) {
     const assets = harness();
-    const result = assets.loadImage('https://cdn.example/animal.png', 'fallback.png', 20);
+    const result = assets.setImage({}, 'https://cdn.example/animal.png', 'fallback.png');
     assert.equal(assets.images[0].src, 'https://cdn.example/animal.png');
     if (outcome === 'timeout') assets.expire();
     else assets.images[0].emit(outcome);
@@ -89,6 +77,17 @@ test('圖片預載成功回原網址，失敗與逾時回備援並移除 timer �
     assert.equal(assets.images[0].onload, null);
     assert.equal(assets.images[0].onerror, null);
     assets.images[0].emit('load');
+  }
+});
+
+test('preload 載不到或逾時也會結束，不擋開局', async () => {
+  for (const outcome of ['load', 'error', 'timeout']) {
+    const assets = harness();
+    const done = assets.preload('assets/background.webp');
+    if (outcome === 'timeout') assets.expire();
+    else assets.images[0].emit(outcome);
+    await done;
+    assert.equal(assets.timers.size, 0);
   }
 });
 
@@ -181,7 +180,7 @@ test('CORS 載入失敗時改用一般載入仍顯示原圖，畫面元素不帶
   assert.deepEqual(element.log, [['src', src]]);
   assert.equal(assets.timers.size, 0);
   // 之後同一張圖直接用一般載入，不再先失敗一次
-  const again = assets.loadImage(src, 'fallback.png');
+  const again = assets.setImage(element, src, 'fallback.png');
   assert.equal(assets.images[2].crossOrigin, undefined);
   assets.images[2].emit('load');
   assert.equal(await again, src);
@@ -189,14 +188,14 @@ test('CORS 載入失敗時改用一般載入仍顯示原圖，畫面元素不帶
 
 test('CORS 與一般載入都失敗才回備援圖，逾時仍有效（R6）', async () => {
   const assets = pageHarness();
-  const failed = assets.loadImage('https://cdn.example/missing.png', 'fallback.png');
+  const failed = assets.setImage(recordingElement(), 'https://cdn.example/missing.png', 'fallback.png');
   assets.images[0].emit('error');
   assets.images[1].emit('error');
   assert.equal(await failed, 'fallback.png');
   assert.equal(assets.timers.size, 0);
   assert.equal(assets.images[1].onerror, null);
 
-  const slow = assets.loadImage('https://cdn.example/slow.png', 'fallback.png', 20);
+  const slow = assets.setImage(recordingElement(), 'https://cdn.example/slow.png', 'fallback.png');
   assets.expire();
   assert.equal(await slow, 'fallback.png');
   assert.equal(assets.images[2].onload, null);
@@ -209,7 +208,7 @@ test('素材清單逾時：回預設清單，紀錄器記下 asset-timeout', asy
   const assets = harness(async () => ({ files: [], fallback: 'asset-timeout' }));
   const tracker = assets.createTracker();
 
-  assert.deepEqual(Array.from(await assets.fetchAssetList(1, defaults, 5000, tracker)), defaults);
+  assert.deepEqual(Array.from(await assets.fetchAnimals(1, tracker)), defaults);
   assert.equal(tracker.snapshot().fallback, 'asset-timeout');
 });
 
@@ -217,18 +216,10 @@ test('素材清單查成功：紀錄器的 fallback 維持 null', async () => {
   const assets = harness(async () => ['https://assets.example/a.png', 'https://assets.example/b.png']);
   const tracker = assets.createTracker();
 
-  assert.deepEqual(Array.from(await assets.fetchAssetList(1, defaults, 5000, tracker)), [
+  assert.deepEqual(Array.from(await assets.fetchAnimals(1, tracker)), [
     'https://assets.example/a.png', 'https://assets.example/b.png',
   ]);
   assert.equal(tracker.snapshot().fallback, null);
-});
-
-test('頁面沒有 WebGameApi 或查詢丟例外：紀錄器記下 asset-unavailable', async () => {
-  for (const assets of [harness(), harness(async () => { throw new TypeError('offline'); })]) {
-    const tracker = assets.createTracker();
-    assert.deepEqual(Array.from(await assets.fetchAssetList(1, defaults, 5000, tracker)), defaults);
-    assert.equal(tracker.snapshot().fallback, 'asset-unavailable');
-  }
 });
 
 test('trackImage：換上的圖記進 shown，上傳圖載不到時記進 failed', async () => {

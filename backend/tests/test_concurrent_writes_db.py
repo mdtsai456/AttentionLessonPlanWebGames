@@ -234,7 +234,7 @@ def day_one_sessions(db) -> int:
 
 @pytest.fixture
 def one_play_left(db):
-    """這位學生第 1 天的指令出擊只差一場就到上限。"""
+    """這位學生第 1 天的賽道攔截只差一場就到上限。"""
     db.insert_student("G1", "S03", "測試場域")
     for _ in range(sessions.MAX_SESSIONS_PER_DAY_GAME - 1):
         db.insert_session("G1", "S03", "測試場域", str(uuid4()), game_type="DCCS", current_day=1)

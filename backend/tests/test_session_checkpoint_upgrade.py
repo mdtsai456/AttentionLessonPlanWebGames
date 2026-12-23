@@ -227,7 +227,7 @@ def test_different_plays_stay_separate_rows(owner_client, db):
 
 
 def as_dccs(body: dict) -> dict:
-    """同一筆成績改成指令出擊送：lessonId 與統計名稱換成 DCCS，submissionId 不變。"""
+    """同一筆成績改成賽道攔截送：lessonId 與統計名稱換成 DCCS，submissionId 不變。"""
     body = json.loads(json.dumps(body))
     body["lessonId"] = "1140908_DCCS"
     for stat in body["data"]["stats"]:

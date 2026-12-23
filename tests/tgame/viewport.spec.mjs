@@ -1,6 +1,5 @@
 // 勇闖迷宮：支援寬度不遮擋、縮小暫停與恢復時的計時。
 // 測試名稱開頭的 round／images／viewport／flow／leave／second-half 可用 -g 篩選，例如 npx playwright test --project=tgame -g viewport。
-/* global players, state -- TGame 頁面的頂層變數與函式，在 page.evaluate 裡讀 */
 import assert from 'node:assert/strict';
 import { test } from './helpers.mjs';
 test('viewport double 所有支援寬度的 HUD／回饋／提示／進度條不遮擋', async ({ gamePage }) => {
@@ -27,30 +26,23 @@ for(const game of ['single','double']){
       });
       await t.page.getByRole('button',{name:'繼續',exact:true}).click();await t.resize({width:320,height:400});await t.advance(50);
       await t.resize({width:900,height:620});for(let i=0;i<10;i++)await t.advance(100);
-      assert.equal((await t.snapshot()).paused,true);assert.equal((await t.snapshot()).remaining,before.remaining);
+      assert.equal((await t.snapshot()).paused,true);assert.equal((await t.snapshot()).seconds,before.seconds);
       assert.ok(await t.page.getByRole('dialog',{name:'遊戲暫停',exact:true}).isVisible());await t.answer();assert.ok((await t.snapshot()).players.every(p=>p.answers.length===0));
       await t.page.getByRole('button',{name:'繼續',exact:true}).click();
       for(let i=0;i<20&&(await t.snapshot()).paused;i++)await t.advance(50);
       assert.equal((await t.snapshot()).paused,false);
-      await t.advance(500);await t.answer();const samples=await t.page.evaluate(g=>(g==='single'?[state]:[players.p1,players.p2]).map(p=>p.reactionSamples[0]),game);
+      await t.advance(500);await t.answer();const samples=(await t.snapshot()).players.map(p=>p.reactionSamples[0]);
       assert.ok(samples.every(ms=>ms>=5500&&ms<=5800),`重新恢復有效反應時間：${samples}`);
     }finally{await t.close();}
   });
   test(`viewport ${game} 錯答重試保留思考時間，多次暫停仍累計有效時間`, async ({ gamePage }) => {
     const t=await gamePage(game);try{
-      await t.ready();await t.page.evaluate(g=>{
-        const ps=g==='single'?[state]:[players.p1,players.p2];
-        ps.forEach((p,i)=>{
-          const left=p.currentQuestion.correct!=='left';
-          const key=i===0?(left?'a':'d'):(left?'ArrowLeft':'ArrowRight');
-          document.dispatchEvent(new KeyboardEvent('keydown',{key,code:key==='a'?'KeyA':key==='d'?'KeyD':key,bubbles:true}));
-        });
-      },game);
+      await t.ready();await t.answer({wrong:true});
       await t.advance(1080);await t.advance(5000);await t.resize({width:320,height:400});await t.advance(20000);
       await t.resize({width:900,height:620});await t.page.getByRole('button',{name:'繼續',exact:true}).click();await t.advance(1000);
       await t.resize({width:320,height:400});await t.advance(20000);await t.resize({width:900,height:620});
       await t.page.getByRole('button',{name:'繼續',exact:true}).click();await t.advance(500);await t.answer();
-      const samples=await t.page.evaluate(g=>(g==='single'?[state]:[players.p1,players.p2]).map(p=>p.reactionSamples[1]),game);
+      const samples=(await t.snapshot()).players.map(p=>p.reactionSamples[1]);
       assert.ok(samples.every(ms=>ms>=6400&&ms<=6700),`重試有效反應時間應約 6500 ms：${samples}`);
     }finally{await t.close();}
   });
@@ -59,17 +51,17 @@ for(const game of ['single','double']){
       await t.ready();await t.advance(5000);await t.resize({width:320,height:400});await t.advance(20000);
       await t.resize({width:900,height:620});await t.advance(5000);await t.page.getByRole('button',{name:'繼續',exact:true}).click();
       await t.advance(1000);await t.answer();
-      const samples=await t.page.evaluate(g=>(g==='single'?[state]:[players.p1,players.p2]).map(p=>p.reactionSamples[0]),game);
+      const samples=(await t.snapshot()).players.map(p=>p.reactionSamples[0]);
       assert.ok(samples.every(ms=>ms>=5900&&ms<=6200),`有效反應時間應約 6000 ms：${samples}`);
     }finally{await t.close();}
   });
   test(`viewport ${game} 縮小時保留時間與分數、恢復尺寸不能自動繼續`, async ({ gamePage }) => {
     const t=await gamePage(game);try{
       await t.ready();await t.answer();await t.advance(200);await t.resize({width:320,height:400});
-      const before=await t.snapshot();assert.equal(before.paused,true);await t.answer();await t.advance(20000);const after=await t.snapshot();assert.equal(after.remaining,before.remaining);assert.deepEqual(after.players.map(p=>p.score),before.players.map(p=>p.score));
-      await t.resize({width:900,height:620});assert.equal((await t.snapshot()).paused,true);await t.advance(5000);assert.equal((await t.snapshot()).remaining,before.remaining);
+      const before=await t.snapshot();assert.equal(before.paused,true);await t.answer();await t.advance(20000);const after=await t.snapshot();assert.equal(after.seconds,before.seconds);assert.deepEqual(after.players.map(p=>p.score),before.players.map(p=>p.score));
+      await t.resize({width:900,height:620});assert.equal((await t.snapshot()).paused,true);await t.advance(5000);assert.equal((await t.snapshot()).seconds,before.seconds);
       await t.page.getByRole('button',{name:'繼續',exact:true}).click();await t.advance(300);await t.answer();await t.advance(2600);
-      const resumed=await t.snapshot();assert.equal(resumed.paused,false);assert.ok(resumed.players.every(p=>p.answers.length===2&&p.seq===2&&p.score===2));assert.ok(resumed.remaining<before.remaining);
+      const resumed=await t.snapshot();assert.equal(resumed.paused,false);assert.ok(resumed.players.every(p=>p.answers.length===2&&p.questionCount===2&&p.score===2));assert.ok(resumed.seconds<before.seconds);
     }finally{await t.close();}
   });
 }
@@ -77,11 +69,11 @@ for(const game of ['single','double']){
 for(const game of ['single','double']){
   test(`viewport ${game} 開局就太窄時倒數停在 60 秒，繼續後不按鍵也照常倒數`, async ({ gamePage }) => {
     const t=await gamePage(game,{width:500,height:400});try{
-      await t.ready();assert.equal((await t.snapshot()).paused,true);await t.advance(20000);assert.equal((await t.snapshot()).remaining,60);
+      await t.ready();assert.equal((await t.snapshot()).paused,true);await t.advance(20000);assert.equal((await t.snapshot()).seconds,60);
       await t.resize({width:1024,height:768});await t.page.getByRole('button',{name:'繼續',exact:true}).click();
       for(let i=0;i<20&&(await t.snapshot()).paused;i++)await t.advance(50);
-      await t.advance(5000);const {remaining}=await t.snapshot();
-      assert.ok(remaining>=54&&remaining<=55,`繼續後 5 秒應剩約 55 秒：${remaining}`);
+      await t.advance(5000);const {seconds}=await t.snapshot();
+      assert.ok(seconds>=54&&seconds<=55,`繼續後 5 秒應剩約 55 秒：${seconds}`);
     }finally{await t.close();}
   });
 }

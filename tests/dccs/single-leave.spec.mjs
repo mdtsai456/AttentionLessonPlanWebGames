@@ -8,6 +8,7 @@ import {
   QUERY,
   SUBMIT_PATH,
   answerLeave,
+  continueAfterBreak,
   drive,
   leaveDialog,
   pendingResults,
@@ -20,24 +21,17 @@ import {
   stat,
   takeQueuedPresses,
   trackStates,
-  unloadGuardActive,
   watchTracks,
   expect,
   test,
 } from './helpers.mjs';
-
-async function continueAfterBreak(page) {
-  await page.locator('[data-break="continue"]').click();
-  await expect.poll(() => page.evaluate(() =>
-    [...document.querySelectorAll('[data-break]')].some((el) => el.checkVisibility())
-  ), { timeout: 2000 }).toBe(false);
-}
+import { unloadBlocked } from '../support/helpers.mjs';
 
 test.describe('單人版 離開：先確認，確定後才存檔', () => {
   test('第 1 關：取消後遊戲照常、什麼都不送；確定後直接回大廳，不跳瀏覽器離開詢問', async ({ page }) => {
     const { posts, pageErrors } = await setup(page, 'single');
     await page.goto(`/DCCS/single.html${QUERY}`);
-    await page.locator('.dccs-level-continue:not([data-break])').click({ timeout: 30_000 });
+    await page.locator('.dccs-level-continue').click({ timeout: 30_000 });
     const dialogs = recordNativeDialogs(page);
 
     const leave = page.locator('#leave-btn');
@@ -46,7 +40,7 @@ test.describe('單人版 離開：先確認，確定後才存檔', () => {
     await page.waitForTimeout(500);
     expect(posts).toHaveLength(0);
     expect(new URL(page.url()).pathname).toBe('/DCCS/single.html');
-    expect(await unloadGuardActive(page)).toBe(true);
+    expect(await unloadBlocked(page)).toBe(true);
 
     await leave.click();
     await answerLeave(page, 'leave');
@@ -83,7 +77,7 @@ test.describe('單人版 離開：先確認，確定後才存檔', () => {
     await page.waitForTimeout(200);
     expect(await leaveDialog(page).count()).toBe(0);
     releaseSubmit();
-    // 送完後只由 main.js（handle.done 完成）導回選遊戲頁；離開流程只在 finish() 失敗時才自己導頁（#55）。
+    // 送完後只導頁一次（#55）。
     await expect(page).toHaveURL(/\/Select\/index\.html/, { timeout: 15_000 });
     // 多等一下：如果離開流程也導頁，第二次導頁請求會在這段時間出現。
     await page.waitForTimeout(500);
@@ -116,7 +110,7 @@ test.describe('單人版 離開：先確認，確定後才存檔', () => {
     await page.waitForTimeout(500);
     expect(posts).toHaveLength(1);
 
-    await drive(page, 'single', 'session-end', 3 * LEVEL_TIMEOUT + 15_000);
+    await drive(page, 'session-end', 3 * LEVEL_TIMEOUT + 15_000);
     await page.waitForURL(/\/Select\/index\.html/);
 
     expect(posts.map((p) => stat(p, 'stage'))).toEqual([3, FULL_SESSION_STAGE]);
@@ -156,10 +150,10 @@ test.describe('單人版 離開：先確認，確定後才存檔', () => {
       if (new URL(request.url()).pathname === SUBMIT_PATH) aborted.push(request.failure()?.errorText);
     });
     await page.goto('/DCCS/single.html?sessionSeconds=5');
-    await page.locator('.dccs-level-continue:not([data-break])').click();
+    await page.locator('.dccs-level-continue').click();
     // 結算畫面出現、最終成績已在送。
     await expect.poll(() => posts.length, { timeout: LEVEL_TIMEOUT }).toBe(1);
-    await expect(page.locator('[data-result="lobby"]')).toBeDisabled();
+    await expect(page.locator('.dccs-result-lobby')).toBeDisabled();
     const dialogs = recordNativeDialogs(page);
 
     const leave = page.locator('#leave-btn');

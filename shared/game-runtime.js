@@ -76,7 +76,6 @@
       if (Math.abs(ahead - wallAhead) > WALL_JUMP_MS) wallAhead = Math.round(ahead);
       return Math.round(value + (offset ? offset.offset : 0) + wallAhead);
     },
-    performanceNow: () => (paused ? pausedPerf : perfNow()) - perfOffset,
     get paused() { return paused; },
     pause(reason = "default") {
       holds.add(reason);

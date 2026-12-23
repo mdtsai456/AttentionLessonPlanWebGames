@@ -514,7 +514,7 @@ def test_login_session_stores_only_token_digest(client, db):
 
 
 def test_student_takeover_clears_game_locks(client, db):
-    """新裝置登入後不用等舊分頁的遊戲鎖逾時；舊分頁的鎖心跳會拿到 409。"""
+    """新裝置登入後不用等舊分頁的遊戲鎖逾時；舊分頁的登入已失效，鎖心跳會拿到 401。"""
     db.insert_student("G1", "S01", "A", password="right-password", account="S001")
     first = client.post(
         "/api/auth/student/login",

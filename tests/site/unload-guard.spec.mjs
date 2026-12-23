@@ -1,12 +1,10 @@
 // 漂浮泡泡、指令出擊、勇闖迷宮：遊戲進行中直接關分頁／重新整理／按上一頁，
-// 先跳瀏覽器的離開詢問（和動物追擊令、賽道攔截一樣），避免一不小心就丟掉成績。
+// 先跳瀏覽器的離開詢問（guardUnload，shared/leave-confirm.js），避免一不小心就丟掉成績。
 // 已在頁面內確認離開、打完六關、登入逾時登出時不問。
-// 動物追擊令、賽道攔截有自己的 beforeunload，最後一段確認它們在登入被清掉時也放行。
-/* global finishGame, passStage, phase, session, state -- 遊戲頁的頂層變數與函式，在 page.evaluate 裡讀 */
+// 動物追擊令、賽道攔截用同一個 guardUnload，最後一段確認登入被清掉時也放行。
+/* global passStage, state -- IM/app.js 的頂層變數與函式，在 page.evaluate 裡讀 */
 import { test, expect } from '@playwright/test';
-import { STUDENT, DOUBLE, loginAs, recordWrites, waitForPageScripts } from '../support/helpers.mjs';
-
-const leaveDialog = (page) => page.getByRole('dialog', { name: '確定要離開嗎？' });
+import { DOUBLE, STUDENT, gamePlayers, loginAs, recordWrites, startedPlayers, waitForPageScripts, leaveDialog, unloadBlocked, watchNativeDialogs } from '../support/helpers.mjs';
 
 // 瀏覽器要有使用者互動過，才會顯示離開詢問；點一下畫面角落（不會按到按鈕）。
 async function touch(page) {
@@ -24,15 +22,6 @@ async function closeAndStay(page) {
   return type;
 }
 
-function watchNativeDialogs(page) {
-  const seen = [];
-  page.on('dialog', (dialog) => {
-    seen.push(dialog.type());
-    dialog.dismiss().catch(() => {});
-  });
-  return seen;
-}
-
 async function confirmLeave(page) {
   await page.click('#leave-btn');
   await leaveDialog(page).getByRole('button', { name: '離開', exact: true }).click();
@@ -44,7 +33,7 @@ const GAMES = [
     name: '漂浮泡泡單人',
     session: STUDENT,
     url: 'EFT/single.html',
-    ready: (page) => expect(page.locator('#bubble-field .bubble')).toHaveCount(3),
+    ready: (page) => expect(page.locator('[data-ui="bubble-field"] .bubble')).toHaveCount(3),
   },
   {
     name: '漂浮泡泡雙人',
@@ -62,13 +51,13 @@ const GAMES = [
     name: '勇闖迷宮單人',
     session: STUDENT,
     url: 'TGame/single.html',
-    ready: (page) => page.waitForFunction(() => typeof state !== 'undefined' && state.startedAt !== 0),
+    ready: (page) => startedPlayers(page, 'TGame'),
   },
   {
     name: '勇闖迷宮雙人',
     session: DOUBLE,
     url: 'TGame/double.html',
-    ready: (page) => page.waitForFunction(() => typeof session !== 'undefined' && session.startedAt !== 0),
+    ready: (page) => startedPlayers(page, 'TGame', 2),
   },
 ];
 
@@ -107,10 +96,10 @@ test('漂浮泡泡單人：打完六關後關分頁不問', async ({ page }) => 
   await open(page, GAMES[0]);
   for (let stage = 1; stage <= 6; stage++) {
     await page.clock.runFor(65_000);
-    if (stage === 3) await page.click('#btn-continue');
-    else if (stage < 6) await page.click('.shared-stage-clear-btn');
+    if (stage === 3) await page.click('#mid-continue');
+    else if (stage < 6) await page.click('#stage-continue');
   }
-  await expect(page.locator('#results')).toBeVisible();
+  await expect(page.locator('[data-ui="results"]')).toBeVisible();
   expect(await closeAndStay(page)).toBeNull();
 });
 
@@ -120,9 +109,9 @@ test('漂浮泡泡單人：中場按「返回遊戲大廳」不跳瀏覽器的�
   const dialogs = watchNativeDialogs(page);
   for (let stage = 1; stage <= 3; stage++) {
     await page.clock.runFor(65_000);
-    if (stage < 3) await page.click('.shared-stage-clear-btn');
+    if (stage < 3) await page.click('#stage-continue');
   }
-  await page.click('#btn-lobby');
+  await page.click('#mid-lobby');
   await page.waitForURL('**/Select/index.html');
   expect(dialogs).toEqual([]);
 });
@@ -134,31 +123,24 @@ test('指令出擊：打完六關後關分頁不問', async ({ page }) => {
     await page.locator('#start-stage-btn').click();
     await page.waitForFunction(() => state.stageLive && !state.busy);
     await page.evaluate(() => passStage());
-    if (stage === 3) await page.locator('#continue-btn').click();
-    else if (stage < 6) await page.locator('.shared-stage-clear-btn').click();
+    if (stage === 3) await page.locator('#mid-continue').click();
+    else if (stage < 6) await page.locator('#stage-continue').click();
   }
   await expect(page.locator('#result')).toBeVisible();
   expect(await closeAndStay(page)).toBeNull();
 });
 
-// 動物追擊令、賽道攔截用自己的 beforeunload，不走 shared/leave-confirm.js 的 guardUnload。
 // 登入逾時、別的分頁登出或換人時，sessionStorage 先清空才導回 Home；這時還攔的話，
 // 「確定離開嗎」會擋住導頁，下一位按「留下」就讓上一位的遊戲留在畫面上。
-const OWN_GUARD_GAMES = [
+const LOGOUT_GAMES = [
   { name: '動物追擊令單人', session: STUDENT, url: 'DAT/single.html?mode=game' },
   { name: '動物追擊令雙人', session: DOUBLE, url: 'DAT/double.html?mode=game' },
   { name: '賽道攔截單人', session: STUDENT, url: 'DCCS/single.html' },
   { name: '賽道攔截雙人', session: DOUBLE, url: 'DCCS/double.html' },
 ];
 
-/** 送一個 beforeunload：被 preventDefault 代表離開保護會跳詢問（同 tests/dccs/helpers.mjs）。 */
-const unloadBlocked = (page) => page.evaluate(() => {
-  const event = new Event('beforeunload', { cancelable: true });
-  window.dispatchEvent(event);
-  return event.defaultPrevented;
-});
 
-for (const game of OWN_GUARD_GAMES) {
+for (const game of LOGOUT_GAMES) {
   test(`${game.name}：登入被清掉（sessionStorage 已清空）時不攔離開，免得擋住登出`, async ({ page }) => {
     await recordWrites(page);
     await loginAs(page, game.session);
@@ -233,10 +215,10 @@ test('漂浮泡泡單人：第 6 關成績還在送時關分頁會問；送完�
   for (let stage = 1; stage <= 6; stage++) {
     if (stage === 6) saves.hold = true;
     await page.clock.runFor(65_000);
-    if (stage === 3) await page.click('#btn-continue');
-    else if (stage < 6) await page.click('.shared-stage-clear-btn');
+    if (stage === 3) await page.click('#mid-continue');
+    else if (stage < 6) await page.click('#stage-continue');
   }
-  await expect(page.locator('#results')).toBeVisible();
+  await expect(page.locator('[data-ui="results"]')).toBeVisible();
   await expect.poll(() => saves.held.length).toBe(1);
   // 送出前就先留底：這時關掉也不會丟。
   expect(await pendingScores(page)).toBe(1);
@@ -260,8 +242,8 @@ test('指令出擊：第 6 關成績還在送時關分頁會問', async ({ page 
     await page.waitForFunction(() => state.stageLive && !state.busy);
     if (stage === 6) saves.hold = true;
     await page.evaluate(() => passStage());
-    if (stage === 3) await page.locator('#continue-btn').click();
-    else if (stage < 6) await page.locator('.shared-stage-clear-btn').click();
+    if (stage === 3) await page.locator('#mid-continue').click();
+    else if (stage < 6) await page.locator('#stage-continue').click();
   }
   await expect(page.locator('#result')).toBeVisible();
   await expect.poll(() => saves.held.length).toBe(1);
@@ -276,13 +258,12 @@ test('動物追擊令單人：打完後成績還在送時離開保護還在；�
   await recordWrites(page);
   const saves = await holdSaves(page);
   await loginAs(page, STUDENT);
-  await page.goto(OWN_GUARD_GAMES[0].url);
+  await page.goto(LOGOUT_GAMES[0].url);
   await expect.poll(() => unloadBlocked(page), { timeout: 30_000 }).toBe(true);
   saves.hold = true;
-  // 直接結束這一局（finishGame 會把 phase 設成 finished，再送第 6 關成績）。
-  await page.evaluate(() => finishGame());
+  // 直接結束這一局（finish 之後不再是遊戲中），再送第 6 關成績。
+  await (await gamePlayers(page)).evaluate(([player]) => { player.finish(); void player.save(6); });
   await expect.poll(() => saves.held.length).toBe(1);
-  expect(await page.evaluate(() => phase)).toBe('finished');
   expect(await unloadBlocked(page)).toBe(true);
 
   await saves.release();

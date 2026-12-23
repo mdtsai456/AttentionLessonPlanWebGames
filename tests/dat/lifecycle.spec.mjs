@@ -1,19 +1,16 @@
 // 完整生命週期與存檔契約測試。openGame 攔截所有外部流量。
 // 存檔走 shared/score-outbox.js 的 WebGameOutbox.submit，離開與再玩一次前用 saveBeforeLeave（#187）。
 import assert from 'node:assert/strict';
-import { test, GameDriver, RESULT_RE, leaveDialog, failedDialog, pendingScores, waitPosts, waitSaved, PLAYER1, PLAYER2 } from './helpers.mjs';
+import { test, GameDriver, RESULT_RE, leaveDialog, failedDialog, pendingScores, waitPosts, waitSaved, PLAYER1, PLAYER2, actionButton, selector, stageOf } from './helpers.mjs';
 import { expectNoErrors } from './animal-model.mjs';
+import { UUID_V4 } from '../support/helpers.mjs';
 
-const V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const selector = (game, id, p = 0) => game === 'single' ? `#${id}` : `.player-${p + 1} [data-ui="${id}"]`;
 const isSessionPost = (request, url) => request.method() === 'POST' && new URL(url).pathname.endsWith('/api/sessions');
-const stageOf = (post) => post.data.stats.find((stat) => stat.apiname === 'DAT_stage').value;
 
 async function fulfillSession(route, status = 201) {
   await route.fulfill({
     status,
     contentType: 'application/json',
-    headers: { 'Access-Control-Allow-Origin': '*' },
     body: JSON.stringify(status === 201 ? { sessionId: 'lifecycle-test' } : { detail: '測試存檔失敗' }),
   });
 }
@@ -64,7 +61,7 @@ function assertPayloads(all, game) {
     assert.equal(stats.DAT_correct, 36);
     assert.equal(stats.DAT_wrong, 0);
     assert.ok(post.data.stats.every(({ apiname }) => apiname.startsWith('DAT_')));
-    assert.match(post.data.submissionId, V4, '每筆成績帶 UUID v4 的 submissionId（#42）');
+    assert.match(post.data.submissionId, UUID_V4, '每筆成績帶 UUID v4 的 submissionId（#42）');
   }
   // 雙人一局兩位共用一個 submissionId，後端用它推導 pair_id；前端不送 pairId（#196）。
   assert.equal(new Set(posts.map((post) => post.data.submissionId)).size, 1, '同一局只有一個 submissionId');
@@ -80,13 +77,12 @@ async function assertReset(session, game) {
     '新局初始動物圖片預載完成',
     { arg: (game === 'double' ? [0, 1] : [0]).map((p) => selector(game, 'animal-image', p)), maxMs: 3000, stepMs: 100 },
   );
-  const state = await session.page.evaluate((game) => {
-    const roots = game === 'double' ? [...document.querySelectorAll('.player')] : [document];
-    return roots.map((root) => {
-      const q = (id) => root.querySelector(`[data-ui="${id}"], #${id}`);
+  const state = await session.page.evaluate(() => {
+    return [...document.querySelectorAll('.player')].map((root) => {
+      const q = (id) => root.querySelector(`[data-ui="${id}"]`);
       return { resultsHidden: q('results').hidden, score: q('score').textContent, round: q('round').textContent, image: q('animal-image').getAttribute('src') };
     });
-  }, game);
+  });
   assert.equal(state.length, game === 'double' ? 2 : 1);
   for (const player of state) {
     assert.equal(player.resultsHidden, true, '雙方結算畫面都關閉');
@@ -105,17 +101,11 @@ test.describe('動物追擊令完整流程與存檔錯誤', () => {
         await session.driver.playQuestion('correct', 'correct');
         await session.driver.playQuestion('correct', 'correct');
         await session.driver.waitFor(
-          (game) => game === 'single' ? !document.querySelector('#results').hidden : window.__qa.feedback.every((list) => list.some((t) => t.startsWith('練習結束'))),
-          '練習完成', { arg: game },
+          () => [...document.querySelectorAll('[data-ui="results"]')].every((results) => !results.hidden), '練習完成',
         );
         assert.equal(session.sessionPosts.length, 0, '練習不寫入成績');
-        if (game === 'double') await resetDriver(session, game);
-        await session.page.locator(game === 'single' ? '#btn-start-game' : '#enter-formal-btn').click();
-        if (game === 'single') {
-          await session.page.waitForURL('**/DAT/single.html?mode=game');
-          await session.driver.waitFor(() => window.__qa?.feedback[0].some((t) => /動物身上/.test(t)), '正式模式載入');
-        }
-        if (game === 'single') session.driver = new GameDriver(session.page, game, [0]);
+        await resetDriver(session, game);
+        await session.page.locator('[data-action="start-game"]').click();
         await completeSixStages(session, game);
         await waitSaved(session, game === 'double' ? 4 : 2);
         assertPayloads(session.sessionPosts, game);
@@ -132,22 +122,20 @@ test.describe('動物追擊令完整流程與存檔錯誤', () => {
         assert.equal(session.sessionPosts.length, game === 'double' ? 4 : 2, '已完成成績離開時不可重複寫入');
         const firstRound = session.sessionPosts[0].data.submissionId;
         await resetDriver(session, game);
-        await session.page.locator(selector(game, 'restart')).click();
+        await session.page.locator(actionButton(game, 'restart')).click();
         await assertReset(session, game);
         if (game === 'double') {
           await session.driver.playQuestion('correct', 'correct');
-          const scoresBeforeStaleClick = await session.page.locator('[data-ui="score"]').allTextContents();
-          assert.deepEqual(scoresBeforeStaleClick, ['1 分', '1 分']);
-          // P1 已啟動新局，P2 的上一局重玩事件晚到時不可再次清空新局。
-          await session.page.evaluate((s) => document.querySelector(s).dispatchEvent(new MouseEvent('click', { bubbles: true })), selector(game, 'restart', 1));
-          assert.deepEqual(await session.page.locator('[data-ui="score"]').allTextContents(), scoresBeforeStaleClick);
+          assert.deepEqual(await session.page.locator('[data-ui="score"]').allTextContents(), ['1 分', '1 分']);
+          // P1 已開新局：P2 晚一步按到上一局的「再玩一次」時不可再重設。
+          assert.equal(await session.page.locator(actionButton(game, 'restart', 1)).isDisabled(), true);
           await completeSixStages(session, game, 35);
           await waitSaved(session, 8);
           assertPayloads(session.sessionPosts.slice(4), game);
           assert.notEqual(session.sessionPosts[4].data.submissionId, firstRound, '第二局是新的 submissionId');
           assert.equal(new Set(session.sessionPosts.map((post) => post.data.submissionId)).size, 2, '兩局各一個 submissionId');
           assert.ok(session.sessionPosts[4].data.startTime > session.sessionPosts[0].data.startTime, '第二局有新的開始時間');
-          await session.page.locator(selector(game, 'restart', 1)).click();
+          await session.page.locator(actionButton(game, 'restart', 1)).click();
           await assertReset(session, game);
         } else {
           await completeSixStages(session, game);
@@ -187,7 +175,7 @@ test.describe('動物追擊令完整流程與存檔錯誤', () => {
         await session.driver.waitFor(() => Object.keys(localStorage).filter((key) => key.startsWith('webgame_pending_')).length === 1, '沒存好的第 6 關留在這台電腦');
         const original = structuredClone(session.sessionPosts.find((post) => post.data.caseId === failing && stageOf(post) === 6));
 
-        await session.page.locator(selector(game, 'restart')).click();
+        await session.page.locator(actionButton(game, 'restart')).click();
         const dialog = failedDialog(session.page);
         await dialog.waitFor();
         assert.match(await dialog.textContent(), /可能是網路不穩/);
@@ -232,7 +220,7 @@ test.describe('動物追擊令完整流程與存檔錯誤', () => {
           // 同一局只留一筆（關卡較高的第 6 關），帶這一局的 submissionId。
           const kept = await pendingScores(session.page);
           assert.deepEqual(kept.map(stageOf), Array(players).fill(6));
-          for (const payload of kept) assert.match(payload.data.submissionId, V4);
+          for (const payload of kept) assert.match(payload.data.submissionId, UUID_V4);
 
           serverBack = true;
           // 打完六關按離開：不再確認；沒存好的成績用同一個 submissionId 再送一次，存好才導頁
@@ -243,7 +231,7 @@ test.describe('動物追擊令完整流程與存檔錯誤', () => {
           for (const caseId of new Set(session.sessionPosts.map((post) => post.data.caseId))) {
             const posts = session.sessionPosts.filter((post) => post.data.caseId === caseId && stageOf(post) === 6);
             assert.equal(posts.length, 2);
-            assert.match(posts[0].data.submissionId, V4);
+            assert.match(posts[0].data.submissionId, UUID_V4);
             assert.deepEqual(posts[1], posts[0], `${caseId} 重送同一筆（同一個 submissionId、同樣內容）`);
           }
           assert.equal(await leaveDialog(session.page).count(), 0);

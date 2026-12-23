@@ -6,20 +6,21 @@
 // GoTo（進入房間）。背包固定四格。
 //
 // 場次流程：
-//   init → startGame → startStage → prepareTask（生成地圖、出題卡）
+//   init → startGame → startStage（生成地圖、出題卡）
 //        → beginCurrentStage（開始倒數與移動）
 //        → 過關（passStage）或逾時（timeOut）→ endStage
 // endStage 在第 3 關後先送第 3 關、顯示中場休息，其餘關卡進入下一關，第 6 關後呼叫 finishGame。
 // 同一個課次已完成前半（後端有 stage 3）時，init 會從第 4 關開始，這一局沒有中場，也不送 stage 3。
 //
-// 題目是本檔的 LOCAL_QUESTIONS；成績由 submitResult 經 WebGameOutbox 送出。
+// 題目是本檔的 LOCAL_QUESTIONS，每關一題；成績由 submitResult 經 WebGameOutbox 送出。
 // =============================================================================
 
 // -----------------------------------------------------------------------------
 // 常數
 // -----------------------------------------------------------------------------
 
-/** 第 3 關結束後顯示中場休息。索引從 0 開始，此時 index 即將變為 3。 */
+const STAGE_COUNT = 6;
+/** 第 3 關結束後顯示中場休息。從後面的關卡開始的是後半那一局，沒有自己的第 3 關。 */
 const MIDWAY_STAGE = 3;
 const TIME_LIMIT_SEC = 60;
 /** 背包格數上限。 */
@@ -48,8 +49,6 @@ const ROOM_ENTER_LOCK_MS = 80;
 const STAGE_END_MS = 700;
 /** 「背包滿了」這類短提示顯示多久後自動收起。 */
 const HINT_MS = 1200;
-/** 後半那一局的起始關。 */
-const SECOND_HALF_STAGE = 4;
 
 // -----------------------------------------------------------------------------
 // 房間與物品資料
@@ -189,14 +188,8 @@ const problemText = document.getElementById("problem-text");
 const problemItems = document.getElementById("problem-items");
 const problemHint = document.getElementById("problem-hint");
 const startStageBtn = document.getElementById("start-stage-btn");
-const midwayPanel = document.getElementById("midway-panel");
-const midwayText = document.getElementById("midway-text");
-const continueBtn = document.getElementById("continue-btn");
-const midwayBackBtn = document.getElementById("midway-back-btn");
 const resultEl = document.getElementById("result");
-const resultTitle = document.getElementById("result-title");
 const resultScore = document.getElementById("result-score");
-const resultHint = document.getElementById("result-hint");
 const replayBtn = document.getElementById("replay-btn");
 const backBtn = document.getElementById("back-btn");
 
@@ -213,13 +206,9 @@ const state = {
   questions: LOCAL_QUESTIONS, // 題庫
   stage: 1, // 目前關卡（1-based，共 6 關）
   task: null, // 目前關卡的題目
-  taskCursor: 0,
-  stageTasks: [], // 本關已結束的題目
-  levelAccuracies: [],
-  finishedStages: 0,
-  endingStage: false,
+  finishedStages: 0, // 已結束的最後一關
   score: 0, // 過關數
-  remaining: 60, // 本關剩餘秒數
+  remaining: TIME_LIMIT_SEC, // 本關剩餘秒數
   playing: false, // 場次是否正在進行。結算後為 false。
   stageLive: false, // 本關是否已按開始，可開始移動與倒數。
   busy: false, // 進入房間或轉場時，停用操作。
@@ -240,7 +229,7 @@ const state = {
   col: 0,
   bag: [], // [{ id, from }]。from 表示拿取物品時所在的房間類型。
   completedItems: [], // 本關已正確完成的目標物品 id
-  stageResults: [], // 各關卡的成績記錄，用於送出結果。
+  stageResults: [], // 每關一筆成績記錄（後半局只有第 4–6 關），用於送出結果。
   lastTime: 0, // requestAnimationFrame 上一幀時間戳
   feedbackTimer: null, // 短提示自動收起的 timeout
 };
@@ -275,48 +264,19 @@ async function init() {
 /** 綁定按鈕、鍵盤、點擊門／物品，並啟動移動迴圈。 */
 function bindEvents() {
   startStageBtn.addEventListener("click", beginCurrentStage);
-  continueBtn.addEventListener("click", continueAfterMidway);
-  midwayBackBtn.addEventListener("click", async () => {
-    continueBtn.disabled = true;
-    midwayBackBtn.disabled = true;
-    try {
-      await window.saveBeforeLeave(() => saveCurrentRun(MIDWAY_STAGE));
-      window.leaveTo("../Select/index.html");
-    } finally {
-      // 從上一頁（bfcache）回來時兩個按鈕要能再按。
-      continueBtn.disabled = false;
-      midwayBackBtn.disabled = false;
-    }
-  });
-  // 「再玩一次」會換新的一局；上一局的第 6 關成績還沒存好就先存，失敗時提示，不直接丟掉。
   replayBtn.addEventListener("click", async () => {
-    replayBtn.disabled = true;
-    try {
-      if (state.finishedStages >= 6) {
-        await window.saveBeforeLeave(() => saveCurrentRun(6), { giveUpText: "不存了，再玩一次", queuedText: "之後補送，再玩一次", rejectedText: "先不管，再玩一次" });
-      }
-    } finally {
-      replayBtn.disabled = false;
-    }
+    await window.saveBeforeReplay(saveCheckpoint);
     startGame();
   });
-  // 結果畫面的「返回」：第 6 關成績還在送就等它送完，上次送失敗就再送一次，
-  // 否則一離開頁面請求會被取消，選單進度停在 50%。送失敗或 10 秒沒回應會提示，可再試一次。
-  backBtn.addEventListener("click", async () => {
-    backBtn.disabled = true;
-    try {
-      await window.saveBeforeLeave(() => saveCurrentRun(6));
-    } finally {
-      window.leaveTo("../Select/index.html");
-      backBtn.disabled = false;
-    }
-  });
+  // 結果畫面的「返回」不必再問。
+  backBtn.addEventListener("click", exitGame);
   // 還沒打完六關就關掉頁面時，先跳瀏覽器的離開詢問。
   window.guardUnload(() => state.playing);
 
   document.addEventListener("keydown", (event) => {
-    // 遊戲暫停時（例如確定離開、成績還在送）不收操作，免得存檔期間還能撿東西、過關。
-    if (inputPaused()) return;
+    // 關卡進行中才收：指令卡、中場與結算的按鈕要能用空白鍵、Enter 按。
+    // 遊戲暫停時（例如確定離開、成績還在送）也不收，免得存檔期間還能撿東西、過關。
+    if (!state.stageLive || inputPaused()) return;
     // 用 event.code 判斷實體按鍵：開著注音等輸入法時，按 A 的 event.key 不是 "a"（例如「ㄇ」），用 key 會收不到。
     if (event.code === "ArrowLeft" || event.code === "KeyA") {
       keys.left = true;
@@ -367,7 +327,6 @@ function bindEvents() {
  */
 function startGame(fromStage = 1) {
   clearInterval(state.timerId);
-  state.timerId = null;
   stopWalkCycle();
   state.score = 0;
   state.playing = true;
@@ -377,38 +336,21 @@ function startGame(fromStage = 1) {
   state.bag = [];
   state.completedItems = [];
   state.stageResults = [];
-  state.levelAccuracies = [];
   state.finishedStages = 0;
-  state.taskCursor = fromStage - 1;
-  state.endingStage = false;
   firstStage = fromStage;
   playId = window.WebGameApi.newSubmissionId();
   resultEl.classList.add("is-hidden");
-  midwayPanel.classList.add("is-hidden");
-  continueBtn.disabled = false;
-  midwayBackBtn.disabled = false;
   hideFeedback();
   renderHud();
   renderBackpack();
   startStage(fromStage);
 }
 
+/** 為這一關的題目產生地圖並放置物品，接著顯示題目卡。玩家按開始後，才開始倒數。 */
 function startStage(stageNumber) {
   state.stage = stageNumber;
+  state.task = state.questions[stageNumber - 1];
   state.remaining = TIME_LIMIT_SEC;
-  state.stageTasks = [];
-  state.endingStage = false;
-  clearInterval(state.timerId);
-  state.timerId = null;
-  prepareTask();
-}
-
-/** 為本關題目產生地圖並放置物品，接著顯示題目卡。玩家按開始後，才開始倒數。 */
-function prepareTask() {
-  const list = state.questions;
-  state.task = list[state.taskCursor % list.length];
-  state.taskCursor += 1;
-
   state.stageLive = false;
   state.busy = true;
   state.completedItems = [];
@@ -440,19 +382,7 @@ function beginCurrentStage() {
   state.stageLive = true;
   state.busy = false;
   state.stageStartedAt = window.WebGameRuntime.now();
-  if (!state.timerId) {
-    state.timerId = setInterval(tickTimer, 1000);
-  }
-}
-
-/** 中場按「繼續挑戰」後，進入下一關。 */
-function continueAfterMidway() {
-  midwayPanel.classList.add("is-hidden");
-  startStage(state.stage + 1);
-}
-
-function currentProblem() {
-  return state.task;
+  state.timerId = setInterval(tickTimer, 1000);
 }
 
 function currentRoom() {
@@ -892,11 +822,8 @@ async function useDoor(dir) {
   state.walkTarget = null;
   renderRoom();
   fadeEl.classList.remove("is-on");
-  handleProcess("GoTo", currentRoom().type, "None");
-  const problem = currentProblem();
-  const success =
-    problem.problemType === "GoTo" && problem.targetRoom === currentRoom().type;
-  if (success && state.stageLive) {
+  const { problemType, targetRoom } = state.task;
+  if (problemType === "GoTo" && targetRoom === currentRoom().type && state.stageLive) {
     // 等待那一秒倒數不能再跑，否則最後一秒抵達會被判逾時，用時也會多算。
     passStage(GOTO_WAIT_MS);
     return;
@@ -937,7 +864,7 @@ function useZone(zoneId) {
   renderZones(currentRoom());
   renderBackpack();
   updateNearHints();
-  handleProcess("Take", taken, "None");
+  handleProcess("Take", taken);
 }
 
 // -----------------------------------------------------------------------------
@@ -945,16 +872,14 @@ function useZone(zoneId) {
 // -----------------------------------------------------------------------------
 
 /**
- * 記錄 Take／Place 的完成狀態。GoTo 由 useDoor 判定，不在此記錄物品。
+ * 拿起（Take）或放下（Place）物品 id 後，更新已完成的目標物品，全部完成就過關。GoTo 由 useDoor 判定。
  * 題型、目標物品與目前房間皆符合時，將物品加入 completedItems。
  * targetRoom 為 None 時，不限制房間。Take 題須將物品留在背包，放下後取消完成狀態。
  * Place 題從目標房間再次拿起目標物品時，取消完成狀態。
  * Take 題放回物品且 from 符合指定房間時，取消完成狀態。指定房間為 None 時，放回即取消。
  */
 function handleProcess(type, id, from) {
-  const problem = currentProblem();
-  if (!problem || type === "GoTo") return;
-
+  const problem = state.task;
   if (type === problem.problemType) {
     if (isTargetItem(id) && roomMatches(problem.targetRoom, currentRoom().type)) {
       if (!state.completedItems.includes(id)) state.completedItems.push(id);
@@ -971,7 +896,7 @@ function handleProcess(type, id, from) {
 }
 
 function isTargetItem(id) {
-  return currentProblem().targetItems.includes(id);
+  return state.task.targetItems.includes(id);
 }
 
 /** targetRoom 為空或 "None" 時，所有房間皆符合條件。 */
@@ -981,18 +906,12 @@ function roomMatches(targetRoom, roomType) {
 
 /** Take／Place 題的所有目標物品皆加入 completedItems 時，判定過關。 */
 function completedItemTask() {
-  const problem = currentProblem();
-  const unique = [...new Set(state.completedItems)];
-  if (unique.length === problem.targetItems.length && problem.targetItems.length > 0) {
-    passStage();
-  }
+  if (state.completedItems.length === state.task.targetItems.length) passStage();
 }
 
 /** holdMs：記完成績後多停一下再換關（GoTo 抵達時用）。 */
 function passStage(holdMs = 0) {
-  if (!state.stageLive || state.endingStage) return;
-  state.stageLive = false;
-  state.busy = true;
+  if (!state.stageLive) return;
   commitStage(true);
   state.score += 1;
   renderHud();
@@ -1002,141 +921,95 @@ function passStage(holdMs = 0) {
 
 /** 本關的 60 秒結束時，將題目記為未完成，並進入下一關或結算。 */
 function timeOut() {
-  if (!state.stageLive || state.endingStage) return;
-  state.stageLive = false;
+  if (!state.stageLive) return;
   commitStage(false);
   showFeedback("時間到", false);
   endStage();
 }
 
-/** 記錄本關題目的作答結果。 */
+/** 停止操作與倒數，記錄本關的作答結果。 */
 function commitStage(passed) {
-  const problem = currentProblem();
+  state.stageLive = false;
+  state.busy = true;
+  clearInterval(state.timerId);
   const now = window.WebGameRuntime.now();
-  const record = {
-    problemID: problem.id,
-    type: problem.problemType,
-    timeLimit: TIME_LIMIT_SEC,
-    targetItemCount: problem.targetItems.length,
+  state.stageResults.push({
     passed,
     timeUsage: (now - state.stageStartedAt) / 1000,
     elapsedMs: now - state.startedAt, // 整局開始到這關結束，中途離開存檔用
-  };
-  state.stageResults.push(record);
-  state.stageTasks.push(record);
+  });
+  state.finishedStages = state.stage;
   window.WebGameAudio?.[passed ? "playCorrect" : "playWrong"]();
 }
 
 /** 題目完成或 60 秒結束後，進入下一關。第 3 關後顯示中場休息，第 6 關後結算。 */
 async function endStage(holdMs = 0) {
-  if (state.endingStage) return;
-  state.endingStage = true;
-  state.busy = true;
-  state.stageLive = false;
-  clearInterval(state.timerId);
-  state.timerId = null;
-  const tasks = state.stageTasks;
-  const rate = tasks.length ? tasks.filter((item) => item.passed).length / tasks.length : 0;
-  state.levelAccuracies.push(Number(rate.toFixed(4)));
-  state.finishedStages = state.stage;
   await wait(STAGE_END_MS + holdMs);
   hideFeedback();
-  if (state.stage >= 6) {
+  if (state.stage === STAGE_COUNT) {
     finishGame();
     return;
   }
   if (state.stage === MIDWAY_STAGE) {
     // 到中場就先送第 3 關，之後直接關掉頁面也保得住前三關。
     void saveCurrentRun(MIDWAY_STAGE);
-    showMidway();
-    return;
+    await window.showMidBreak(exitGame);
+  } else {
+    await window.showStageClear(state.stage);
   }
-  await window.showStageClear(state.stage);
   startStage(state.stage + 1);
-}
-
-/** 顯示中場畫面（第 3 關成績由 endStage 先送）。 */
-function showMidway() {
-  state.busy = true;
-  midwayText.innerHTML = "已完成一半的遊玩進度<br>要繼續遊玩嗎？";
-  midwayPanel.classList.remove("is-hidden");
 }
 
 /** 所有關卡結束後結算。單關逾時不會結束整場遊戲。 */
 function finishGame() {
-  if (!state.playing) return;
   state.playing = false;
-  state.stageLive = false;
-  state.busy = true;
-  clearInterval(state.timerId);
   stopWalkCycle();
-  problemPanel.classList.add("is-hidden");
-  midwayPanel.classList.add("is-hidden");
-
-  const answered = Math.max(state.stageResults.length, 1);
-  resultTitle.textContent = "挑戰完成！";
-  resultScore.textContent = `${state.score} / ${answered} 分`;
-  resultHint.textContent = "六關都結束了";
+  resultScore.textContent = `${state.score} / ${state.stageResults.length} 分`;
   resultEl.classList.remove("is-hidden");
   window.WebGameAudio?.playComplete();
 
   // 第 6 關結束等待的空檔裡按過「離開」就已經存過了，saveCurrentRun 不會重送。
-  void saveCurrentRun(6);
+  void saveCurrentRun(STAGE_COUNT);
 }
 
 /**
- * 先在頁面內確認，確定後才存檔並回大廳；取消什麼都不送，遊戲照常繼續。
- * 確認框開著時遊戲時鐘暫停，第 6 關結束的等待不會在這時結算；確定後先存第 6 關，
- * 之後才跑完的結算再存第 6 關時，WebGameOutbox.submit 不會重送。
+ * 現在離開要存的成績：打完六關存第 6 關，過了中場存第 3 關，其餘沒有要存的。存好（或沒有要存）回傳 true。
+ * 後半局沒有前半的紀錄，第 4、5 關離開什麼都不送。
  */
-async function leaveGame() {
-  const leaveBtn = document.getElementById("leave-btn");
-  leaveBtn.disabled = true;
-  if (!(await window.confirmLeave())) {
-    leaveBtn.disabled = false;
-    return;
-  }
+function saveCheckpoint() {
   const completed = state.finishedStages;
-  // 後半局沒有前半的紀錄，第 4、5 關離開什麼都不送，只有打完第 6 關才送。
-  const midway = firstStage < SECOND_HALF_STAGE && completed >= MIDWAY_STAGE;
-  const stage = completed >= 6 ? 6 : midway ? MIDWAY_STAGE : 0;
-  // 存檔失敗或後端 10 秒沒回應會提示，可再試一次；不會默默丟掉成績。
-  if (stage) await window.saveBeforeLeave(() => saveCurrentRun(stage));
-  window.leaveTo("../Select/index.html");
-  // 從上一頁（bfcache）回來時按鈕要能再按；已送過的檢查點不會重送。
-  leaveBtn.disabled = false;
+  if (completed === STAGE_COUNT) return saveCurrentRun(STAGE_COUNT);
+  return firstStage <= MIDWAY_STAGE && completed >= MIDWAY_STAGE ? saveCurrentRun(MIDWAY_STAGE) : true;
+}
+
+const exitGame = () => window.saveAndExit(saveCheckpoint);
+
+/** 先在頁面內確認，確定後才存檔並回大廳；取消什麼都不送，遊戲照常繼續。 */
+async function leaveGame() {
+  if (await window.confirmLeave()) await exitGame();
 }
 
 /**
  * 送出到第 stage 關為止的成績。每關一題，所以只取前 stage 筆紀錄：
  * 第 4–6 關中途離開存的是 stage 3，答對數、用時等都不能把第 4 關之後算進去。
  * 後半局只有第 4–6 關的紀錄，stage 6 的成績就只含這 3 關。
+ * 同一關或更低的關卡已送過（或正在送）時，WebGameOutbox.submit 不另送（shared/score-outbox.js）。
  */
 function saveCurrentRun(stage) {
-  // 同一關或更低的關卡已送過（或正在送）時，WebGameOutbox.submit 不另送（shared/score-outbox.js）。
-  return sendStageResult(stage);
-}
-
-function sendStageResult(stage) {
   const records = state.stageResults.slice(0, stage);
   const passed = records.filter((item) => item.passed).length;
-  const answered = Math.max(records.length, 1);
-  // 時長一律算到第 stage 關結束當下：不含中場畫面停留、第 6 關結束後的等待，
-  // 也不含之後關卡。只有還沒有紀錄時才算到現在。後半局只有 3 筆，所以取最後一筆。
-  const stageRecord = records[records.length - 1];
-  const endClock = stageRecord
-    ? state.startedAt + stageRecord.elapsedMs
-    : window.WebGameRuntime.now();
-  const duration = endClock - state.startedAt;
+  // 時長一律算到第 stage 關結束當下：不含中場畫面停留、第 6 關結束後的等待，也不含之後關卡。
+  // 後半局只有 3 筆，所以取最後一筆。
+  const duration = records[records.length - 1].elapsedMs;
   return submitResult({
-    endTime: window.WebGameRuntime.toWallTime(endClock),
+    endTime: window.WebGameRuntime.toWallTime(state.startedAt + duration),
     score: passed,
     wrong: records.length - passed,
     // 0–1 的原始比例，與其他遊戲一致，不先四捨五入。
-    accuracy: passed / answered,
+    accuracy: passed / records.length,
     duration,
     stage,
-    levelAccuracy: state.levelAccuracies.slice(0, stage).join(","),
+    levelAccuracy: records.map((item) => (item.passed ? 1 : 0)).join(","),
     avgReactionMs: averageReaction(records),
   });
 }
@@ -1211,8 +1084,8 @@ function preloadImages() {
   const sources = [
     ...Object.values(ROOM_SCENE),
     ...OBJECTS.map(objectSrc),
-    "img/item/closedoor.webp",
-    "img/item/opendoor.webp",
+    DOOR_CLOSED_SRC,
+    DOOR_OPEN_SRC,
     ...PLAYER_IDLE,
     ...PLAYER_WALK,
   ];
@@ -1247,7 +1120,7 @@ function clamp(value, min, max) {
 
 /** 遊戲時鐘暫停中（離開確認、確定離開後存檔中、視窗太小等）：不收玩家操作。 */
 function inputPaused() {
-  return Boolean(window.WebGameRuntime && window.WebGameRuntime.paused);
+  return window.WebGameRuntime.paused;
 }
 
 function wait(ms) {
@@ -1267,7 +1140,7 @@ async function submitResult(data) {
       currentDay,
       startTime: window.WebGameRuntime.toWallTime(state.startedAt),
       // 第 stage 關結束當下，endTime − startTime 才會等於 IM_duration。
-      endTime: data.endTime ?? Date.now(),
+      endTime: data.endTime,
       mode: "single",
       submissionId: playId,
       stats: [

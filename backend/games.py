@@ -59,20 +59,20 @@ ASSET_GAMES = tuple(game.id for game in GAMES if game.uses_assets)
 # assessment_result.game_type → 細部成績表
 GAME_RESULT_TABLES = {game.db_type: game.result_table for game in GAMES}
 
-_DB_TYPE_BY_ID = {game.id: game.db_type for game in GAMES}
+DB_TYPE_BY_ID = {game.id: game.db_type for game in GAMES}
 _ID_BY_DB_TYPE = {game.db_type: game.id for game in GAMES}
 
 
 def normalize_game_type_for_db(game_type: str | None) -> str | None:
-    """遊戲代號轉成 assessment_result.game_type。None 或空白回傳 None，不加入篩選條件。
+    """查詢參數 ?game_type= 轉成 assessment_result.game_type。None 或空白回傳 None，不加入篩選條件。
 
-    認不得的代號轉大寫照用：查詢參數 ?game_type= 給錯只會查不到，不拋出錯誤。
+    認不得的代號轉大寫照用：給錯只會查不到，不拋出錯誤。
     """
     if not game_type or not game_type.strip():
         return None
 
     normalized = game_type.strip()
-    return _DB_TYPE_BY_ID.get(normalized, normalized.upper())
+    return DB_TYPE_BY_ID.get(normalized, normalized.upper())
 
 
 def normalize_game_type_from_db(game_type: str) -> str:
@@ -205,20 +205,6 @@ def build_summary_by_game(records: list[PlayRecord]) -> list[GameSummary]:
     summaries: list[GameSummary] = []
     for (game_type, mode), game_records in grouped.items():
         stats_list = [r.stats for r in game_records if r.stats is not None]
-        if not stats_list:
-            summaries.append(
-                GameSummary(
-                    gameType=game_type,
-                    mode=mode,
-                    sessionCount=len(game_records),
-                    totalCorrect=0,
-                    totalWrong=0,
-                    avgAccuracy=0.0,
-                    totalDuration=0.0,
-                )
-            )
-            continue
-
         summaries.append(
             GameSummary(
                 gameType=game_type,
@@ -226,8 +212,9 @@ def build_summary_by_game(records: list[PlayRecord]) -> list[GameSummary]:
                 sessionCount=len(game_records),
                 totalCorrect=sum(s.correctCount for s in stats_list),
                 totalWrong=sum(s.wrongCount for s in stats_list),
+                # 全部場次都沒有明細時算 0。
                 avgAccuracy=round(
-                    sum(s.accuracy for s in stats_list) / len(stats_list), 2
+                    sum(s.accuracy for s in stats_list) / max(len(stats_list), 1), 2
                 ),
                 totalDuration=sum(s.duration for s in stats_list),
             )

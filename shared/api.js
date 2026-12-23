@@ -1,8 +1,5 @@
 // 全站共用的登入、查詢、遊戲進度與送成績（Home、Select、Teacher_platform 與五款遊戲）。後端位址見 api-base.js。
 (function (global) {
-  /** 進度只接受這三個值。 */
-  const PROGRESS_STEPS = [0, 50, 100];
-
   async function postJson(path, body) {
     return fetch(`${global.resolveApiBase()}${path}`, {
       method: "POST",
@@ -106,50 +103,34 @@
   }
 
   /**
-   * 帶登入 token 的請求都先經過這裡：後端回 401（登入已失效）就交給 WebGameAuth.invalidate()，
+   * 帶登入 token 的請求都經過這裡：後端回 401（登入已失效）就交給 WebGameAuth.invalidate()，
    * 每支 API 都是同一種處理（向後端登出這組登入、回登入頁並提示「登入已失效」）。回傳原本的回應。
    */
-  function checkLogin(res) {
+  async function authFetch(path, token, { headers, ...options } = {}) {
+    const res = await fetch(`${global.resolveApiBase()}${path}`, {
+      ...options,
+      headers: { ...headers, Authorization: `Bearer ${token}` },
+    });
     if (res.status === 401) global.WebGameAuth.invalidate();
     return res;
   }
 
-  async function authGet(path, token) {
-    return checkLogin(await fetch(`${global.resolveApiBase()}${path}`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    }));
+  function authGet(path, token) {
+    return authFetch(path, token);
   }
 
-  /** 帶登入 token 的 POST，沒有內容。 */
-  async function authPost(path, token) {
-    return checkLogin(await fetch(`${global.resolveApiBase()}${path}`, {
+  /** 帶登入 token 的 POST；body 有給就以 JSON 送出。 */
+  function authPost(path, token, body, { headers, ...options } = {}) {
+    return authFetch(path, token, body === undefined ? { method: "POST" } : {
+      ...options,
       method: "POST",
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    }));
-  }
-
-  async function logout(token) {
-    const headers = token ? { Authorization: `Bearer ${token}` } : {};
-    try {
-      // keepalive 讓登出請求在導向頁面或關閉分頁後，仍可送至後端。
-      await fetch(`${global.resolveApiBase()}/auth/logout`, {
-        method: "POST",
-        headers,
-        keepalive: true,
-      });
-    } catch {
-      // 後端登出失敗時，仍清除本機登入狀態。
-    }
-  }
-
-  /** 登出這個分頁與其他分頁共用的登入（login-share.js 的 tokens()）。 */
-  async function logoutAll() {
-    await Promise.all(global.WebGameLogin.tokens().map((token) => logout(token)));
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify(body),
+    });
   }
 
   /** 手錶專心判定回傳 1 或 0。1 表示專心。失敗時回傳 0，不阻止畫面顯示。 */
   async function fetchAttention(token) {
-    if (!token) return 0;
     try {
       const res = await authGet("/attention/me", token);
       if (!res.ok) return 0;
@@ -199,10 +180,7 @@
     });
     const request = (async () => {
       try {
-        const res = checkLogin(await fetch(`${global.resolveApiBase()}/assets/me`, {
-          headers: { Authorization: `Bearer ${token}` },
-          signal: controller.signal,
-        }));
+        const res = await authFetch("/assets/me", token, { signal: controller.signal });
         if (!res.ok) return unavailable;
         const body = await res.json();
         if (!body || typeof body !== "object" || body.available === false) return unavailable;
@@ -219,11 +197,8 @@
   }
 
   /** 中場返回時，五款遊戲完成前 3 關的進度皆為 50%，完成 6 關為 100%。 */
-  function progressFromRecord(gameId, record) {
-    const stage = record && record.stats ? Number(record.stats.stage) : NaN;
-    if (!Number.isFinite(stage)) return 100;
-    if (stage <= 3) return 50;
-    return 100;
+  function progressFromRecord(record) {
+    return record.stats && record.stats.stage <= 3 ? 50 : 100;
   }
 
   /** 各遊戲都是 0 的進度表。選遊戲頁在報表回來前先用它畫出骨架。games 是 shared/games.js 的清單或其中幾款。 */
@@ -238,17 +213,9 @@
       if (Number(record.currentDay) !== Number(day)) return;
       const gameId = record.gameType;
       if (!(gameId in progress)) return;
-      progress[gameId] = Math.max(progress[gameId], progressFromRecord(gameId, record));
+      progress[gameId] = Math.max(progress[gameId], progressFromRecord(record));
     });
     return progress;
-  }
-
-  /** 將數值轉換為最接近的 0、50 或 100。後端回傳其他數值時，畫面仍可顯示三格進度條。 */
-  function normalizeProgress(value) {
-    const number = Number(value) || 0;
-    return PROGRESS_STEPS.reduce((closest, step) =>
-      Math.abs(step - number) < Math.abs(closest - number) ? step : closest
-    );
   }
 
   function sameStudent(identity, data) {
@@ -276,8 +243,8 @@
     const index = sessionPlayer(payload, player);
     if (index < 0) throw Object.assign(new Error('登入未驗證或成績身分不符'), { status: 401 });
     const players = global.WebGameAuth.players();
-    const headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + players[index].token };
-    if (payload.data.mode === 'double') headers['X-Partner-Authorization'] = 'Bearer ' + players[1 - index].token;
+    const headers = payload.data.mode === 'double'
+      ? { 'X-Partner-Authorization': 'Bearer ' + players[1 - index].token } : {};
     let signal;
     let cancelTimer = null;
     if (timeoutMs) {
@@ -291,9 +258,7 @@
       // sentAt：送出當下的裝置時間，每次送出（含補送）重新填，不存進暫存的成績。
       // 後端用它和伺服器時間的差校正裝置時鐘不準造成的起訖時間偏差（#124）。
       // WebGameRuntime 沒有改 Date.now，遊戲暫停時這個值照樣是當下的時間。
-      return checkLogin(await fetch(`${global.resolveApiBase()}/sessions`, {
-        method: 'POST', headers, body: JSON.stringify({ ...payload, sentAt: Date.now() }), signal,
-      }));
+      return await authPost('/sessions', players[index].token, { ...payload, sentAt: Date.now() }, { headers, signal });
     } finally {
       if (cancelTimer) cancelTimer();
     }
@@ -358,11 +323,7 @@
     if (entry.pending && Date.now() - entry.startedAt < maxAge) return entry.pending;
     const pending = (async () => {
       try {
-        const res = checkLogin(await fetch(`${global.resolveApiBase()}/sessions/ticket`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: "Bearer " + login.token },
-          body: JSON.stringify({ gameId, submissionId }),
-        }));
+        const res = await authPost("/sessions/ticket", login.token, { gameId, submissionId });
         if (!res.ok) return null;
         const body = await res.json();
         const ticket = body && typeof body.ticket === "string" && body.ticket ? body.ticket : null;
@@ -381,20 +342,24 @@
     return pending;
   }
 
-  /** 要替他拿票的登入學生（WebGameAuth.players() 的索引）。student 有給就只有那位。 */
-  function studentIndexes(players, student) {
-    return players.flatMap((login, index) => (!student || sameStudent(login, student) ? [index] : []));
+  /** 這一局、每位登入學生的票：ready 拿到了、pending 還在拿、failed 沒拿到。 */
+  function ticketStates(players, submissionId) {
+    return players.map((player) => {
+      const entry = tickets.get(ticketKey(submissionId, player));
+      if (entry && entry.ticket) return "ready";
+      return entry && entry.pending ? "pending" : "failed";
+    });
   }
 
-  /** 這一局、這位學生的票：ready 拿到了、pending 還在拿、failed 沒拿到。 */
-  function ticketState(players, index, submissionId) {
-    const entry = tickets.get(ticketKey(submissionId, players[index]));
-    if (entry && entry.ticket) return "ready";
-    return entry && entry.pending ? "pending" : "failed";
+  /** 產生一局，並在背景替每位登入學生各拿一張它的票（雙人兩位各用自己的 token）。 */
+  function newPlay(players, gameId) {
+    const submissionId = uuid();
+    players.forEach((player, index) => requestTicket(index, gameId, submissionId));
+    return submissionId;
   }
 
   /**
-   * 預拿的局：丟掉有人沒拿到票的，補到 TICKET_POOL_SIZE 局，每局替每位登入學生各拿一張。
+   * 預拿的局：丟掉有人沒拿到票的，補到 TICKET_POOL_SIZE 局。
    * 不是遊戲頁（沒有 WEBGAME_GAME_ID）或登入還沒驗證完時不拿。
    */
   function fillPool() {
@@ -402,25 +367,19 @@
     const gameId = global.WEBGAME_GAME_ID;
     if (!auth || !auth.active || !gameId) return;
     const players = auth.players();
-    const indexes = studentIndexes(players);
-    if (indexes.length === 0) return;
-    for (let at = pool.length - 1; at >= 0; at -= 1) {
-      if (indexes.every((index) => ticketState(players, index, pool[at]) !== "failed")) continue;
-      indexes.forEach((index) => tickets.delete(ticketKey(pool[at], players[index])));
-      pool.splice(at, 1);
+    if (players.length === 0) return;
+    for (const submissionId of [...pool]) {
+      if (!ticketStates(players, submissionId).includes("failed")) continue;
+      players.forEach((player) => tickets.delete(ticketKey(submissionId, player)));
+      pool.splice(pool.indexOf(submissionId), 1);
     }
-    while (pool.length < TICKET_POOL_SIZE) {
-      const submissionId = uuid();
-      indexes.forEach((index) => requestTicket(index, gameId, submissionId));
-      pool.push(submissionId);
-    }
+    while (pool.length < TICKET_POOL_SIZE) pool.push(newPlay(players, gameId));
   }
 
-  /** 從預拿的局取一局：這一局要的每位學生都拿到票的優先，其次是都還在拿的。沒有可用的回 null。 */
-  function takeFromPool(players, indexes) {
-    const states = (submissionId) => indexes.map((index) => ticketState(players, index, submissionId));
-    let at = pool.findIndex((submissionId) => states(submissionId).every((state) => state === "ready"));
-    if (at < 0) at = pool.findIndex((submissionId) => states(submissionId).every((state) => state !== "failed"));
+  /** 從預拿的局取一局：每位學生都拿到票的優先，其次是還在拿的。沒有可用的回 null。 */
+  function takeFromPool(players) {
+    let at = pool.findIndex((submissionId) => ticketStates(players, submissionId).every((state) => state === "ready"));
+    if (at < 0) at = pool.findIndex((submissionId) => !ticketStates(players, submissionId).includes("failed"));
     return at < 0 ? null : pool.splice(at, 1)[0];
   }
 
@@ -432,21 +391,15 @@
   /**
    * 產生這一局的 submissionId（取代直接呼叫 uuid()），並確保在背景替它拿票，不擋遊戲。
    * 產生新的、當場拿；裝置說斷線時才從頁面載入時預拿的局取（見 TICKET_POOL_SIZE），沒有可用的一樣產生新的。
-   * student（{ grade, caseId, school }）有給就只替那位拿，沒給就是目前登入的每一位學生（雙人兩位各用自己的 token）。
    * 遊戲用頁面的 window.WEBGAME_GAME_ID。登入還沒驗證完時不拿，存檔時 ensureTicket 會補拿。
    */
-  function newSubmissionId(student) {
+  function newSubmissionId() {
     const auth = global.WebGameAuth;
     const gameId = global.WEBGAME_GAME_ID;
     if (!auth || !auth.active || !gameId) return uuid();
     const players = auth.players();
-    const indexes = studentIndexes(players, student);
-    if (indexes.length === 0) return uuid();
-    let submissionId = deviceOffline() ? takeFromPool(players, indexes) : null;
-    if (!submissionId) {
-      submissionId = uuid();
-      indexes.forEach((index) => requestTicket(index, gameId, submissionId));
-    }
+    if (players.length === 0) return uuid();
+    const submissionId = (deviceOffline() && takeFromPool(players)) || newPlay(players, gameId);
     fillPool();
     return submissionId;
   }
@@ -587,15 +540,10 @@
     loginTeacher,
     authGet,
     authPost,
-    checkLogin,
-    logout,
-    logoutAll,
     fetchAttention,
     fetchAssets,
-    progressFromRecord,
     emptyProgress,
     dayProgress,
-    normalizeProgress,
   };
 
   // 比這支先載入的 shared/score-outbox.js 等這個事件才做載入時的補送（#187）。

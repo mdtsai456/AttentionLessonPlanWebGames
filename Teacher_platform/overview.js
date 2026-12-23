@@ -426,7 +426,6 @@
   function init(config) {
     options = config;
     dom = {
-      root: el("school-overview"),
       sub: el("overview-sub"),
       refresh: el("overview-refresh"),
       status: el("overview-status"),
