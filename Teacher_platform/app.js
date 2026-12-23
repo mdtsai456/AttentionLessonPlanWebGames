@@ -62,12 +62,12 @@ async function init() {
   renderProgress();
 }
 
-/** 場域總覽自己抓全場域學生的成績；點學生卡等於在選單選了這位學生。 */
+/** 場域總覽自己一次讀完全場域的成績；點學生卡等於在選單選了這位學生。 */
 function startOverview() {
   WebGameOverview.init({
     games: GAMES,
     school: teacherSchool(),
-    fetchReport: fetchStudentReport,
+    fetchSchoolRecords,
     onPickStudent: (studentId) => {
       selectStudent(studentId);
       renderStudents();
@@ -438,6 +438,14 @@ async function fetchStudentReport(studentKey) {
   if (!res.ok) throw new Error(`讀取成績失敗（HTTP ${res.status}）`);
   const body = await res.json();
   return Array.isArray(body.records) ? body.records : [];
+}
+
+/** 全場域每位學生的成績：Map（studentKey → records）。讀取失敗時丟出錯誤。 */
+async function fetchSchoolRecords() {
+  const res = await WebGameApi.authGet("/me/students/records", teacherToken());
+  if (!res.ok) throw new Error(`讀取場域成績失敗（HTTP ${res.status}）`);
+  const body = await res.json();
+  return new Map((body.students || []).map((student) => [student.studentKey, student.records]));
 }
 
 /** 讀取登入老師的學生名單。讀取失敗回傳 null，和「沒有學生」分開。 */

@@ -102,6 +102,28 @@ def test_fetch_stats_for_rows_groups_by_game_type_across_tables(db):
     assert stats["u2"]["correct_count"] == 5
 
 
+def test_fetch_stats_for_one_student_uses_the_primary_key(db):
+    """單用 uuid 查用不到主鍵，每查一位學生就掃一次整張表。"""
+    db.insert_student("G1", "S03", "測試場域")
+    db.insert_student("G1", "S04", "測試場域")
+    for case_id in ("S03", "S04"):
+        for number in range(30):
+            uuid = f"{case_id}-{number}"
+            db.insert_session("G1", case_id, "測試場域", uuid=uuid, game_type="DCCS")
+            db.insert_result("dccs_result", "G1", case_id, "測試場域", uuid, correct_count=number)
+
+    student = ("G1", "S03", "測試場域")
+    stats = queries.fetch_game_stats_by_uuids("dccs_result", ["S03-7", "S04-7"], student=student)
+
+    assert {uuid: row["correct_count"] for uuid, row in stats.items()} == {"S03-7": 7}
+    plan = db.query(
+        "EXPLAIN SELECT uuid FROM dccs_result WHERE uuid IN (%s, %s)"
+        " AND grade = %s AND case_id = %s AND school = %s",
+        ["S03-7", "S03-8", *student],
+    )
+    assert plan[0]["key"] == "PRIMARY" and plan[0]["type"] in ("range", "ref")
+
+
 def test_fetch_stats_for_rows_skips_sessions_without_stats_row(db):
     db.insert_student("G1", "S03", "測試場域")
     db.insert_session("G1", "S03", "測試場域", uuid="u1", game_type="DCCS")

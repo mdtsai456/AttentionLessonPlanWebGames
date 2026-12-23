@@ -81,6 +81,44 @@ def test_teacher_students_excludes_other_school_same_case_id(
     ]
 
 
+def test_school_records_match_each_student_report(client, db, login_as_teacher):
+    """場域總覽用的整批成績，和逐位學生的 /report 是同樣的 records；別的場域的學生不在裡面。"""
+    db.insert_school("A")
+    db.insert_school("B")
+    _, headers = login_as_teacher(name="吳老師", school="A")
+    for grade, case_id, school in [("G1", "S01", "A"), ("G1", "S02", "A"), ("G1", "S01", "B")]:
+        db.insert_student(grade, case_id, school)
+    for uuid, school, game_type, mode, day in [
+        ("a1", "A", "DCCS", "single", 1), ("a2", "A", "TGAME", "double", 2), ("b1", "B", "DCCS", "single", 1),
+    ]:
+        db.insert_session(
+            "G1", "S01", school, uuid=uuid, game_type=game_type, mode=mode,
+            start_time=datetime(2026, 9, day, 12, 0, 0),
+        )
+    db.insert_result(
+        "dccs_result", "G1", "S01", "A", "a1",
+        correct_count=8, wrong_count=2, accuracy=0.8, duration=1000.0, stage=6,
+    )
+
+    body = client.get("/api/me/students/records", headers=headers).json()
+
+    assert body["school"] == "A"
+    assert [s["studentKey"] for s in body["students"]] == ["G1_S01", "G1_S02"]
+    assert [r["sessionId"] for r in body["students"][0]["records"]] == ["a2", "a1"]
+    assert body["students"][0]["records"][1]["stats"]["accuracy"] == 0.8
+    for student in body["students"]:
+        report = client.get(
+            f"/api/students/{student['studentKey']}/report", params={"school": "A"}, headers=headers
+        ).json()
+        assert student["records"] == report["records"]
+
+
+def test_school_records_requires_teacher(client, db, login_as_student):
+    assert client.get("/api/me/students/records").status_code == 401
+    _, headers = login_as_student()
+    assert client.get("/api/me/students/records", headers=headers).status_code == 403
+
+
 def test_teacher_with_nonexistent_school_is_rejected_by_foreign_key(db):
     with pytest.raises(pymysql.IntegrityError):
         db.execute(

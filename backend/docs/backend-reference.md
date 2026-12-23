@@ -96,6 +96,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 | 方法 | 路徑 | 驗證 | 說明 |
 |---|---|---|---|
 | GET | `/api/me/students` | 老師 | 老師所屬場域全部學生的概況，身分只取自 token，不接受任何參數 |
+| GET | `/api/me/students/records` | 老師 | 所屬場域每位學生的場次明細（單人與雙人），一次回完；老師頁的場域總覽用。身分只取自 token，不接受任何參數 |
 | POST | `/api/me/students/{studentKey}/unlock-login` | 老師 | 解除自己場域某位學生的登入鎖定；別的場域的學生回 `404`。每次解除都寫一筆 log（`auth.unlock`） |
 | GET | `/api/me/rejected-scores` | 老師 | 自己場域還沒處理的被退回成績（#139），新到舊最多 200 筆。不回傳學生帳號（#178） |
 | POST | `/api/me/rejected-scores/{id}/resolve` | 老師 | 標記一筆被退回的成績已處理，從清單拿掉；不存在或別的場域回 `404`。每次標記寫一筆 log（`rejected_scores`） |
@@ -182,7 +183,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 | `writes.py` | 寫入用 SQL，走寫入帳號：成績、登入 token、遊戲鎖、被退回成績的回報 |
 | `routers/sessions.py` | `POST /api/sessions`、`POST /api/sessions/ticket` |
 | `routers/students.py` | `/api/students/{studentKey}/report`（組裝函式在 `games.py`） |
-| `routers/directory.py` | `/api/me/students`（含解除學生登入鎖定） |
+| `routers/directory.py` | `/api/me/students`（含整個場域的成績、解除學生登入鎖定） |
 | `routers/auth.py` | 登入、雙人登入、登出、`/api/auth/me`、heartbeat |
 | `routers/game_lock.py` | `/api/game-lock/acquire`、`heartbeat`、`release` |
 | `routers/attention.py` | `/api/attention/me`（轉發手錶專心判定） |

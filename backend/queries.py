@@ -77,6 +77,7 @@ def fetch_assessment_rows(
     school: str,
     game_type: str | None = None,
     mode: str | None = None,
+    connection: Any = None,
 ) -> list[dict[str, Any]]:
     """查詢場次索引表 assessment_result。
 
@@ -100,14 +101,13 @@ def fetch_assessment_rows(
 
     sql += " ORDER BY start_time DESC"
 
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(sql, params)
-            return list(cursor.fetchall())
+    with _read_cursor(connection) as cursor:
+        cursor.execute(sql, params)
+        return list(cursor.fetchall())
 
 
 def fetch_school_session_rows(school: str, connection: Any = None) -> list[dict[str, Any]]:
-    """某個場域全部學生的場次索引，供分析匯出一次取完（不逐位學生查詢）。
+    """某個場域全部學生的場次索引，供分析匯出與場域總覽一次取完（不逐位學生查詢）。
 
     先依學生、再依開始時間由新到舊；同一位學生內的順序和 fetch_assessment_rows 相同。
     另外取後端收件時填的三個時間欄位（#140），只有分析匯出提供。
@@ -129,8 +129,13 @@ def fetch_game_stats_by_uuids(
     table_name: str,
     uuids: list[str],
     connection: Any = None,
+    student: tuple[str, str, str] | None = None,
 ) -> dict[str, dict[str, Any]]:
     """依 uuid 批次查詢遊戲明細表。
+
+    student 是 (grade, case_id, school)，只查一位學生時要給：主鍵是
+    (grade, case_id, school, uuid)，單用 uuid 查用不到索引，每次都會掃完整張表。
+    查整個場域（分析匯出、場域總覽）時不給，一次掃完各表就夠。
 
     table_name 以 f-string 加入 SQL，來源僅限 games.GAME_RESULT_TABLES 白名單，不接受外部輸入。
     uuids 使用參數化查詢。
@@ -144,21 +149,28 @@ def fetch_game_stats_by_uuids(
         FROM {table_name}
         WHERE uuid IN ({placeholders})
     """
+    params: list[Any] = list(uuids)
+    if student is not None:
+        sql += " AND grade = %s AND case_id = %s AND school = %s"
+        params += student
 
     with _read_cursor(connection) as cursor:
-        cursor.execute(sql, uuids)
+        cursor.execute(sql, params)
         rows = cursor.fetchall()
 
     return {row["uuid"]: row for row in rows}
 
 
 def fetch_stats_for_rows(
-    rows: list[dict[str, Any]], connection: Any = None
+    rows: list[dict[str, Any]],
+    connection: Any = None,
+    student: tuple[str, str, str] | None = None,
 ) -> dict[str, dict[str, Any]]:
     """依 game_type 將場次分組，再逐表查詢統計，建立 uuid 與統計列的對應關係。
 
     此函式負責 build_play_records 所需的資料庫查詢。
     合併邏輯使用純函式，可直接以 dict 測試。
+    rows 都是同一位學生的場次時給 student，見 fetch_game_stats_by_uuids。
     """
     stats_by_uuid: dict[str, dict[str, Any]] = {}
     uuids_by_game_type: dict[str, list[str]] = {}
@@ -170,7 +182,7 @@ def fetch_stats_for_rows(
         table_name = GAME_RESULT_TABLES.get(db_game_type)
         if table_name is None:
             continue
-        stats_by_uuid.update(fetch_game_stats_by_uuids(table_name, uuids, connection))
+        stats_by_uuid.update(fetch_game_stats_by_uuids(table_name, uuids, connection, student))
 
     return stats_by_uuid
 
