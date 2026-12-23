@@ -124,8 +124,8 @@
   }
 
   /**
-   * 功能腳本要等驗證通過才執行，但檔案先抓：驗證和下載同時進行，驗證完不必再一支一支等。
-   * 只下載不執行，執行順序照舊由 loadScripts 決定。
+   * 驗證通過後一次平行下載全部功能腳本，不必等前一支執行完才抓下一支。
+   * 只下載不執行，執行順序照舊由 loadScripts 決定。驗證沒過時一支都不下載。
    */
   function preloadScripts() {
     for (const placeholder of document.querySelectorAll('script[type="application/x-webgame-script"]')) {
@@ -138,6 +138,7 @@
   }
 
   async function loadScripts() {
+    preloadScripts();
     for (const placeholder of document.querySelectorAll('script[type="application/x-webgame-script"]')) {
       const script = document.createElement('script');
       if (placeholder.dataset.type) script.type = placeholder.dataset.type;
@@ -188,7 +189,6 @@
       const tokens = login.logins.map((item) => item && item.token);
       if (tokens.some((token) => !token)) { home(null, false); return; }
       loginTokens = tokens;
-      if (!authenticated) preloadScripts();
       const bodies = await Promise.race([
         Promise.all(tokens.map((token) => identity(token, controller.signal))),
         new Promise((_, reject) => { timeout = nativeTimeout(() => { controller.abort(); reject(new Error('驗證連線逾時')); }, 5000); }),

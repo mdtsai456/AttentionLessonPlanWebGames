@@ -2,7 +2,7 @@
 
 各頁面共用的腳本與樣式。遊戲頁用相對路徑引用這裡，不要把同一份邏輯再複製進遊戲資料夾。
 
-功能頁在 `<head>` 先載入 `api-base.js` 與 `require-student.js`。驗證通過後，它才依序執行標成 `type="application/x-webgame-script"` 的腳本（一律用 `data-src` 指到檔案）。驗證完成前頁面不可見、不可操作。等待驗證的同時，先用 `<link rel="preload">`（module 用 `modulepreload`）把這些腳本下載好，但不執行，驗證一通過就能開始。
+功能頁在 `<head>` 先載入 `api-base.js` 與 `require-student.js`。驗證通過後，它才依序執行標成 `type="application/x-webgame-script"` 的腳本（一律用 `data-src` 指到檔案）。驗證完成前頁面不可見、不可操作。驗證通過後先用 `<link rel="preload">`（module 用 `modulepreload`）平行下載全部腳本，再照順序執行；驗證沒過時一支都不下載。
 
 頁面不寫行內 `<script>`、`onclick` 這類屬性，也不用 `eval`：後端的 Content-Security-Policy 只准執行本站的 `.js` 檔，圖片只准本站、`data:` 與素材平台（規則在 [`backend/csp.json`](../backend/csp.json)，理由見 [`backend/csp.py`](../backend/csp.py)）。要載入新的外部網站時先改那份規則，瀏覽器測試跑在同一份規則下，違反就失敗。
 
