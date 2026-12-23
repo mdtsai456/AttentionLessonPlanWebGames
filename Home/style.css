@@ -72,7 +72,7 @@ body {
 }
 
 .panel.is-dual .step {
-  margin-bottom: 0.55rem;
+  margin-bottom: 0.9rem;
 }
 
 .label {
@@ -218,7 +218,7 @@ body {
 }
 
 .panel.is-single .step {
-  margin-bottom: 0.4rem;
+  margin-bottom: 0.9rem;
 }
 
 .panel.is-single .label {
