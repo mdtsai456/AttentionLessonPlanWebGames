@@ -123,7 +123,22 @@
     heartbeat(authenticated);
   }
 
+  /**
+   * 驗證通過後一次平行下載全部功能腳本，不必等前一支執行完才抓下一支。
+   * 只下載不執行，執行順序照舊由 loadScripts 決定。驗證沒過時一支都不下載。
+   */
+  function preloadScripts() {
+    for (const placeholder of document.querySelectorAll('script[type="application/x-webgame-script"]')) {
+      const link = document.createElement('link');
+      link.rel = placeholder.dataset.type === 'module' ? 'modulepreload' : 'preload';
+      if (link.rel === 'preload') link.as = 'script';
+      link.href = placeholder.dataset.src;
+      document.head.append(link);
+    }
+  }
+
   async function loadScripts() {
+    preloadScripts();
     for (const placeholder of document.querySelectorAll('script[type="application/x-webgame-script"]')) {
       const script = document.createElement('script');
       if (placeholder.dataset.type) script.type = placeholder.dataset.type;

@@ -181,7 +181,7 @@ Target = { frame: ShapeAsset | null , content: ImageAsset | null }
 
 ## 2. 座標系統與投影常數
 
-背景圖 `assets/Single.png` 為 1672×941。以下比例值由實際量測取得，
+背景圖 `assets/Single.webp` 為 1672×941。以下比例值由實際量測取得，
 直接寫進 `config.js`，**不要自己改**：
 
 | 常數 | 值 | 意義 |

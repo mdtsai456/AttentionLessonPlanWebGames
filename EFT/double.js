@@ -209,7 +209,7 @@ const arrowsReady = Promise.all(players.map((player, playerIndex) => resolveArro
 const imagesReady = waitForEftImages(arrowsReady.then(async (reportsByPlayer) => {
     const pathsByPlayer = await Promise.all(reportsByPlayer.map((report, playerIndex) => getEftAssetPaths({
         arrowAssets: report.arrows,
-        backgroundAssets: playerIndex === 0 ? ['assets/background.png'] : [],
+        backgroundAssets: playerIndex === 0 ? ['assets/background.webp'] : [],
     })));
     return pathsByPlayer.flat();
 }));

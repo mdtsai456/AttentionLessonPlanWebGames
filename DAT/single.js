@@ -630,13 +630,13 @@ document.querySelectorAll('[data-move]').forEach((button) => {
 });
 
 // 動態載入學生素材與動物升級清單。
-const DEFAULT_ANIMAL_PATH = 'assets/animals/rabbit.png';
+const DEFAULT_ANIMAL_PATH = 'assets/animals/rabbit.webp';
 let animalImageGeneration = 0;
 const DEFAULT_ANIMAL_POOL = [
-  'assets/animals/rabbit.png',
-  'assets/animals/cat.png',
-  'assets/animals/dog.png',
-  'assets/animals/bird.png',
+  'assets/animals/rabbit.webp',
+  'assets/animals/cat.webp',
+  'assets/animals/dog.webp',
+  'assets/animals/bird.webp',
 ];
 
 async function fetchStudentAssets() {
@@ -670,8 +670,8 @@ async function initGameWorkflow() {
 
   // 2. 並行預載背景、準心與動物圖片。
   const [, , finalAnimalSrc] = await Promise.all([
-    window.DatAssets.loadImage('assets/background.png', 'assets/background.png'),
-    window.DatAssets.loadImage('assets/crosshair.png', 'assets/crosshair.png'),
+    window.DatAssets.loadImage('assets/background.webp', 'assets/background.webp'),
+    window.DatAssets.loadImage('assets/crosshair.webp', 'assets/crosshair.webp'),
     window.DatAssets.loadImage(animalAssetUrl)
   ]);
   if (finalAnimalSrc !== animalAssetUrl) assetsTracker.markFailed(animalAssetUrl);

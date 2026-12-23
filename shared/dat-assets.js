@@ -45,7 +45,7 @@
     return isCrossOrigin(src) && !noCorsSources.has(src) ? 'anonymous' : null;
   }
 
-  function loadImage(src, fallback = 'assets/animals/rabbit.png', timeoutMs = 5000) {
+  function loadImage(src, fallback = 'assets/animals/rabbit.webp', timeoutMs = 5000) {
     let cancel;
     const promise = new Promise((resolve) => {
       let image = null;
@@ -93,7 +93,7 @@
     elementTrackers.set(img, tracker);
   }
 
-  async function setImage(img, src, fallback = 'assets/animals/rabbit.png', timeoutMs = 5000) {
+  async function setImage(img, src, fallback = 'assets/animals/rabbit.webp', timeoutMs = 5000) {
     elementLoads.get(img)?.cancel();
     const promise = loadImage(src, fallback, timeoutMs);
     const load = { cancel: pendingImageLoads.get(promise) };
@@ -120,7 +120,7 @@
   const imageMasks = new Map();
 
   function isBundledRabbit(img) {
-    return img.src === new URL('assets/animals/rabbit.png', document.baseURI).href;
+    return img.src === new URL('assets/animals/rabbit.webp', document.baseURI).href;
   }
 
   // 由目前顯示的圖片透明度建立遮罩；跨來源未授權（canvas 被汙染）或尚未載入時回傳 null。

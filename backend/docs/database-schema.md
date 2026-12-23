@@ -255,7 +255,7 @@ erDiagram
 （見 [`database-schema.md`](database-schema.md)）。
 
 `dat_result`、`eft_result` 另有 `assets_used`（text NULL，2026-12-19 加入，#154）：這一局看到的素材圖，
-JSON 字串，例如 `{"shown":["貓-20261218.png","builtin:dog.png"],"fallback":null}`。`shown` 依出現順序、
+JSON 字串，例如 `{"shown":["貓-20261218.png","builtin:dog.webp"],"fallback":null}`。`shown` 依出現順序、
 不重複，上傳的圖記檔名，內建圖片記 `builtin:` 加檔名；`fallback` 是改用內建圖片的原因
 （`asset-timeout`、`asset-unavailable`、`image-failed` 或 `null`）；`failed` 是載不到的上傳圖，空的不存。
 由 `POST /api/sessions` 的 `data.assets` 驗證後寫入（`assets_used.py`），格式不對存 NULL：`shown`、`failed` 各最多 50 個、
@@ -425,7 +425,7 @@ railway ssh --project 4dd5ada5-d73e-4e52-ad1c-02b04945a52a --environment product
 
 | 欄位 | 型別 | 說明 |
 |---|---|---|
-| `assets_used` | text | JSON 字串，例如 `{"shown":["貓-20261218.png","builtin:dog.png"],"fallback":null}`。格式見上方「欄位」的 `dat_result`／`eft_result`；舊資料、舊前端、格式不對都是 NULL |
+| `assets_used` | text | JSON 字串，例如 `{"shown":["貓-20261218.png","builtin:dog.webp"],"fallback":null}`。格式見上方「欄位」的 `dat_result`／`eft_result`；舊資料、舊前端、格式不對都是 NULL |
 
 上線順序（Railway 會在 `main` 一更新就部署，新版後端寫入時就要有這個欄位，所以先加欄位再合併）：
 

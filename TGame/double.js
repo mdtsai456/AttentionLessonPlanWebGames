@@ -277,26 +277,26 @@ function createPlayer(id) {
 
 function makePlayerAssets(base) {
   return {
-    back: `${base}/playerBack.png`,
+    back: `${base}/playerBack.webp`,
     turn: {
-      left: `${base}/playerTurnLeft.png`,
-      right: `${base}/playerTurnRight.png`,
+      left: `${base}/playerTurnLeft.webp`,
+      right: `${base}/playerTurnRight.webp`,
     },
     walkBack: Array.from(
       { length: 12 },
       (_, index) =>
-        `${base}/walk/playerBackWalk${String(index + 1).padStart(2, "0")}.png`
+        `${base}/walk/playerBackWalk${String(index + 1).padStart(2, "0")}.webp`
     ),
     walkTurn: {
       left: Array.from(
         { length: 5 },
         (_, index) =>
-          `${base}/walkLeft/playerTurnLeftWalk${String(index + 1).padStart(2, "0")}.png`
+          `${base}/walkLeft/playerTurnLeftWalk${String(index + 1).padStart(2, "0")}.webp`
       ),
       right: Array.from(
         { length: 5 },
         (_, index) =>
-          `${base}/walkRight/playerTurnRightWalk${String(index + 1).padStart(2, "0")}.png`
+          `${base}/walkRight/playerTurnRightWalk${String(index + 1).padStart(2, "0")}.webp`
       ),
     },
   };
@@ -644,10 +644,10 @@ function setPlayerSprite(player, src) {
 
 function preloadSceneImages() {
   const sources = [
-    "img/TGameBack.png",
-    "img/TGameNear.png",
-    "img/TGameTurnLeft.png",
-    "img/TGameTurnRight.png",
+    "img/TGameBack.webp",
+    "img/TGameNear.webp",
+    "img/TGameTurnLeft.webp",
+    "img/TGameTurnRight.webp",
     ...[players.p1, players.p2].flatMap((player) => [
       player.assets.back,
       player.assets.turn.left,

@@ -261,7 +261,7 @@ _SITE_DIRECTORIES = (
 # 遊戲資料夾裡也放了說明、規格、測試與本機開發腳本。只送下面這些副檔名，
 # 其餘（README.md、SPEC.md、levels.json、tests/、*.py、點開頭的檔案）回 404（#158）。
 # 遊戲要用新的檔案類型時加在這裡；tests/test_site_files.py 會抓到漏加的。
-_SITE_FILE_SUFFIXES = frozenset({".html", ".js", ".css", ".png", ".csv", ".woff2"})
+_SITE_FILE_SUFFIXES = frozenset({".html", ".js", ".css", ".png", ".webp", ".csv", ".woff2"})
 # JSON 只送 DCCS 的 manifest.json；同資料夾的 levels.json 只給 tools/build_manifest.py 用。
 _SITE_JSON_FILES = frozenset({"manifest.json"})
 

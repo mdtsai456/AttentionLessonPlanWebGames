@@ -47,7 +47,7 @@ button:focus-visible {
   min-width: 0;
   overflow: hidden;
   container-type: inline-size;
-  background: #2cbfd3 url("assets/background.png") center / cover no-repeat;
+  background: #2cbfd3 url("assets/background.webp") center / cover no-repeat;
 }
 
 .player-2 {

@@ -4,7 +4,7 @@ import { test, ASSET_HOST as assetHost, PLAYER1, PLAYER2 } from './helpers.mjs';
 
 const files = ['/uploads/initial.png', '/uploads/evolved.png'];
 
-async function expectAnimal(session, game, expectedPath = '/assets/animals/rabbit.png') {
+async function expectAnimal(session, game, expectedPath = '/assets/animals/rabbit.webp') {
   await session.driver.waitFor((expectedPath) => [...document.querySelectorAll('#animal-image, [data-ui="animal-image"]')]
     .every((img) => img.complete && img.naturalWidth > 0 && img.src.endsWith(expectedPath)),
   '有效動物圖片載入', { maxMs: 15000, arg: expectedPath });
@@ -176,7 +176,7 @@ test.describe('DAT 成績記下看到的素材圖（#154）', () => {
       routeOverride: async ({ url }) => new URL(url).pathname === '/api/assets/me',
     });
     try {
-      assert.deepEqual(await saveNow(session), { shown: ['builtin:rabbit.png'], fallback: 'asset-timeout' });
+      assert.deepEqual(await saveNow(session), { shown: ['builtin:rabbit.webp'], fallback: 'asset-timeout' });
     } finally { await session.context.close(); }
   });
 
@@ -191,7 +191,7 @@ test.describe('DAT 成績記下看到的素材圖（#154）', () => {
     });
     try {
       assert.deepEqual(await saveNow(session), {
-        shown: ['builtin:rabbit.png'], fallback: 'image-failed', failed: ['initial.png'],
+        shown: ['builtin:rabbit.webp'], fallback: 'image-failed', failed: ['initial.png'],
       });
     } finally { await session.context.close(); }
   });

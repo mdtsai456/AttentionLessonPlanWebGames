@@ -1,7 +1,7 @@
 """成績帶的素材紀錄（data.assets）轉成 dat_result／eft_result.assets_used 的 JSON 字串（#154）。
 
 前端（shared/assets-used.js）在每張圖真的顯示時記下檔名，存檔時把快照放進成績：
-    {"shown": ["貓-20261218.png", "builtin:dog.png"], "fallback": null, "failed": [...]}
+    {"shown": ["貓-20261218.png", "builtin:dog.webp"], "fallback": null, "failed": [...]}
 shown 是依出現順序、不重複的檔名；上傳的圖記網址最後一段，內建圖片記 builtin: 加檔名。
 fallback 是整局改用內建圖片的原因；failed 是載不到而換成內建的上傳圖，空的就不帶。
 

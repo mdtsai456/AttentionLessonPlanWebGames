@@ -35,3 +35,27 @@ for (const [session, pages] of [[STUDENT, GUARDED_PAGES], [DOUBLE, DOUBLE_PAGES]
     });
   }
 }
+
+test('平常只下載常用字的切片；畫面出現罕用字時才下載那一段', async ({ page }) => {
+  const fonts = [];
+  page.on('request', (request) => {
+    if (/MaokenAssortedSans/.test(request.url())) fonts.push(request.url().match(/TC\.([\w-]+)\.woff2/)[1]);
+  });
+  await loginAs(page, STUDENT);
+  await page.goto('TGame/tutorial.html');
+  await page.waitForFunction(() => document.documentElement.style.visibility !== 'hidden');
+  await page.evaluate(() => document.fonts.ready);
+  expect([...new Set(fonts)]).toEqual(['core']);
+
+  // 龘：題庫、頁面都沒有的字。
+  const loaded = await page.evaluate(async () => {
+    const text = document.createElement('p');
+    text.textContent = '龘';
+    text.style.fontFamily = 'MaokenAssortedSans';
+    document.body.append(text);
+    const faces = await document.fonts.load('16px MaokenAssortedSans', '龘');
+    return faces.map((face) => face.status);
+  });
+  expect(loaded).toContain('loaded');
+  expect([...new Set(fonts)].filter((name) => name !== 'core')).toHaveLength(1);
+});

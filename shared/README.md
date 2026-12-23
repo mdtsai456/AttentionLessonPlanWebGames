@@ -2,7 +2,7 @@
 
 各頁面共用的腳本與樣式。遊戲頁用相對路徑引用這裡，不要把同一份邏輯再複製進遊戲資料夾。
 
-功能頁在 `<head>` 先載入 `api-base.js` 與 `require-student.js`。驗證通過後，它才依序執行標成 `type="application/x-webgame-script"` 的腳本（一律用 `data-src` 指到檔案）。驗證完成前頁面不可見、不可操作。
+功能頁在 `<head>` 先載入 `api-base.js` 與 `require-student.js`。驗證通過後，它才依序執行標成 `type="application/x-webgame-script"` 的腳本（一律用 `data-src` 指到檔案）。驗證完成前頁面不可見、不可操作。驗證通過後先用 `<link rel="preload">`（module 用 `modulepreload`）平行下載全部腳本，再照順序執行；驗證沒過時一支都不下載。
 
 頁面不寫行內 `<script>`、`onclick` 這類屬性，也不用 `eval`：後端的 Content-Security-Policy 只准執行本站的 `.js` 檔，圖片只准本站、`data:` 與素材平台（規則在 [`backend/csp.json`](../backend/csp.json)，理由見 [`backend/csp.py`](../backend/csp.py)）。要載入新的外部網站時先改那份規則，瀏覽器測試跑在同一份規則下，違反就失敗。
 
@@ -26,7 +26,7 @@
 | `stage-clear.js`、`stage-clear.css` | 過關畫面 | 共用的關卡結束面板。 |
 | `tutorial.css` | 各遊戲的說明頁 | 說明頁共用的版面。標 `data-only="single"`／`data-only="double"` 的元素只在那個模式顯示（看 `require-student.js` 設的 `data-game-mode`），一個 `tutorial.html` 給兩種模式用。 |
 | `theme.css` | 學生端所有頁面（登入、選遊戲、說明頁、各遊戲；老師平台不用） | 全站共用的字型與顏色。`@font-face` 只在這裡宣告一次；顏色變數只收三個以上資料夾共用、用途也一樣的值（文字、天空、面板陰影、綠／藍／金按鈕）。各頁在自己的樣式表前面載入，`fireworks.css`、`stage-clear.css` 由腳本插入，也靠這份的變數。新頁面的樣式用到這些變數就要載入它，`tests/unit/theme.test.mjs` 會檢查。 |
-| `fonts/MaokenAssortedSans-TC.woff2` | 所有頁面 | 全站唯一一份字型（SIL OFL）。由原本的 TTF 用 `pyftsubset 原檔.ttf --unicodes="*" --flavor=woff2` 轉成 woff2，字數不變。只由 `theme.css` 的 `@font-face` 指到這裡，不要再複製到各資料夾或另寫一份 `@font-face`。 |
+| `fonts/MaokenAssortedSans-TC.*.woff2` | 所有頁面 | 全站唯一一份字型（SIL OFL），切成 9 段：`core` 是程式與文件裡用到的字（約 270 KB），`rare-1`～`rare-8` 是其餘的字，畫面真的出現那些字時瀏覽器才下載那一段，所以字數不變。完整字型在 `tools/fonts/`，不對外提供。加了新的文字後執行 `python tools/build_fonts.py` 重切（`tests/unit/fonts.test.mjs` 會檢查畫面用到的字都在 `core`）；它也會改寫 `theme.css` 裡的 `@font-face`，那一段不要手改，也不要在各資料夾另寫一份。 |
 | `itri-mark.png` | 所有頁面 | 分頁圖示（工研院院徽，#105）。各頁的 `<link rel="icon">` 都指到這裡。 |
 | `fireworks.js`、`fireworks.css` | `Select/` | 手錶判定專心時的煙火。 |
 | `assets-used.js` | 動物追擊令、漂浮泡泡 | 記下這一局學生實際看到的素材圖，存檔時放進成績的 `data.assets`，後端存進 `dat_result`／`eft_result` 的 `assets_used` 欄（#154）。每位玩家一個 `WebGameAssetsUsed.createTracker()`，`snapshot()` 是 `{ shown, fallback, failed? }`：`shown` 依出現順序、不重複，上傳圖記網址最後一段（解碼），內建圖片記 `builtin:` 加檔名；`fallback` 是改用內建圖片的原因，查不到素材清單時逾時是 `asset-timeout`、其他（沒登入、連不上、素材服務出錯）是 `asset-unavailable`，清單有但上傳圖載不到是 `image-failed`，老師沒上傳是 `null`；`failed` 列出載不到而換成內建圖片的上傳圖，沒有就不帶。新的一局（`startRound()`）只清 `shown`。檔名最多 50 個、每個 255 字，超過先截掉，免得後端把整份存成 NULL。這欄只供分析：格式不對後端存 NULL，成績照收。呼叫端傳設定裡的原始字串，不要傳 `img.src`：瀏覽器會補成完整網址，內建圖片就被當成上傳圖。DAT 頁直接載入，EFT 由 `eft-player.js` import。 |

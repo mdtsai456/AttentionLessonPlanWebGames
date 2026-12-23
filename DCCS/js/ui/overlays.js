@@ -49,7 +49,7 @@ const CSS = `
   color: #2f5d3a;
   background:
     linear-gradient(rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0.38)),
-    url("../Home/img/HomeBack.png") center / cover no-repeat;
+    url("../Home/img/HomeBack.webp") center / cover no-repeat;
 }
 .dccs-overlay-loading .dccs-panel {
   min-width: min(78vw, 360px);
@@ -101,7 +101,7 @@ const CSS = `
   color: #2f5d3a;
   background:
     linear-gradient(rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0.38)),
-    url("../Home/img/HomeBack.png") center / cover no-repeat;
+    url("../Home/img/HomeBack.webp") center / cover no-repeat;
 }
 .dccs-overlay-level .dccs-panel {
   position: relative;

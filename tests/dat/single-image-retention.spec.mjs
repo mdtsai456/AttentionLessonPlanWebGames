@@ -4,9 +4,9 @@ import { readFile } from 'node:fs/promises';
 import { test } from './helpers.mjs';
 
 test.describe('單人升級圖片失敗仍保留已顯示的貓', () => {
-  let catPng;
+  let catImage;
   test.beforeAll(async () => {
-    catPng = await readFile(new URL('../../DAT/assets/animals/cat.png', import.meta.url));
+    catImage = await readFile(new URL('../../DAT/assets/animals/cat.webp', import.meta.url));
   });
 
   for (const failure of ['404', 'timeout']) {
@@ -16,7 +16,7 @@ test.describe('單人升級圖片失敗仍保留已顯示的貓', () => {
         assetFiles: ['/uploads/rabbit.png', '/uploads/cat.png', '/uploads/dog.png'],
         routeOverride: async ({ route, url }) => {
           if (url.endsWith('/uploads/cat.png')) {
-            await route.fulfill({ status: 200, contentType: 'image/png', body: catPng });
+            await route.fulfill({ status: 200, contentType: 'image/webp', body: catImage });
             return true;
           }
           if (!url.endsWith('/uploads/dog.png')) return false;

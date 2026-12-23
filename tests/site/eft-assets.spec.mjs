@@ -7,7 +7,7 @@ import { SITE_ROOT } from '../support/site.mjs';
 import { ASSET_ORIGIN as ASSET_HOST } from '../support/csp.mjs';
 
 // ASSET_HOST 是素材服務：後端回的是這個網址底下的完整網址，圖片由瀏覽器直接載入（CSP 的 img-src 准這個來源）。
-const ARROW_PNG = fs.readFileSync(`${SITE_ROOT}/EFT/assets/arrow/箭頭01.png`);
+const ARROW_IMAGE = fs.readFileSync(`${SITE_ROOT}/EFT/assets/arrow/箭頭01.webp`);
 
 // 不呼叫 fulfill / continue，請求就一直懸著。
 const hang = () => {};
@@ -52,7 +52,7 @@ test('#15 上傳的箭頭圖卡住時，逾時改用本機箭頭', async ({ page
   });
   // 素材清單查成功（fallback null），卡住的兩張上傳圖換成內建箭頭並記成載不到（#154）。
   expect(loaded).toEqual({
-    arrows: ['assets/arrow/箭頭00.png', 'assets/arrow/箭頭01.png', 'assets/arrow/箭頭02.png'],
+    arrows: ['assets/arrow/箭頭00.webp', 'assets/arrow/箭頭01.webp', 'assets/arrow/箭頭02.webp'],
     fallback: null,
     failed: [`${ASSET_HOST}/hang-1.png`, `${ASSET_HOST}/hang-2.png`],
   });
@@ -61,7 +61,7 @@ test('#15 上傳的箭頭圖卡住時，逾時改用本機箭頭', async ({ page
 test('#116 單人用自己的登入要素材，上傳的箭頭載入素材服務上的圖', async ({ page }) => {
   const upload = `${ASSET_HOST}/uploads/S099/EFT/arrow.png`;
   const tokens = await routeAssets(page, { 'student-token': [upload] });
-  await page.route(`${ASSET_HOST}/uploads/**`, (route) => route.fulfill({ status: 200, contentType: 'image/png', body: ARROW_PNG }));
+  await page.route(`${ASSET_HOST}/uploads/**`, (route) => route.fulfill({ status: 200, contentType: 'image/webp', body: ARROW_IMAGE }));
   await loginAs(page, STUDENT);
   await page.goto('EFT/single.html');
   await expect(page.locator('#bubble-field .bubble')).toHaveCount(3, { timeout: 9000 });
@@ -71,7 +71,7 @@ test('#116 單人用自己的登入要素材，上傳的箭頭載入素材服務
     return resolveArrowAssets(1);
   });
 
-  expect(loaded).toEqual(['assets/arrow/箭頭00.png', upload]);
+  expect(loaded).toEqual(['assets/arrow/箭頭00.webp', upload]);
   expect([...new Set(tokens)]).toEqual(['student-token']);
 });
 
@@ -79,7 +79,7 @@ test('#116 雙人各用自己的登入要素材，拿到各自的箭頭', async 
   const p1 = `${ASSET_HOST}/uploads/S099/EFT/p1.png`;
   const p2 = `${ASSET_HOST}/uploads/S088/EFT/p2.png`;
   const tokens = await routeAssets(page, { 'student-token': [p1], 'student2-token': [p2] });
-  await page.route(`${ASSET_HOST}/uploads/**`, (route) => route.fulfill({ status: 200, contentType: 'image/png', body: ARROW_PNG }));
+  await page.route(`${ASSET_HOST}/uploads/**`, (route) => route.fulfill({ status: 200, contentType: 'image/webp', body: ARROW_IMAGE }));
   await loginAs(page, DOUBLE);
   await page.goto('EFT/double.html');
   await expect(page.locator('.player-1 [data-ui="bubble-field"] .bubble')).toHaveCount(3, { timeout: 9000 });
@@ -89,7 +89,7 @@ test('#116 雙人各用自己的登入要素材，拿到各自的箭頭', async 
     return Promise.all([resolveArrowAssets(1), resolveArrowAssets(2)]);
   });
 
-  expect(loaded).toEqual([['assets/arrow/箭頭00.png', p1], ['assets/arrow/箭頭00.png', p2]]);
+  expect(loaded).toEqual([['assets/arrow/箭頭00.webp', p1], ['assets/arrow/箭頭00.webp', p2]]);
   expect([...new Set(tokens)].sort()).toEqual(['student-token', 'student2-token']);
 });
 
@@ -104,7 +104,7 @@ test('#154 單人成績帶看到的箭頭，載不到的上傳圖記在 failed',
   const writes = await recordWrites(page);
   await routeAssets(page, { 'student-token': [ok, missing] });
   await page.route(`${ASSET_HOST}/uploads/**`, (route) => (route.request().url() === ok
-    ? route.fulfill({ status: 200, contentType: 'image/png', body: ARROW_PNG })
+    ? route.fulfill({ status: 200, contentType: 'image/webp', body: ARROW_IMAGE })
     : route.fulfill({ status: 404, body: '' })));
   await loginAs(page, STUDENT);
   await page.goto('EFT/single.html');
@@ -114,7 +114,7 @@ test('#154 單人成績帶看到的箭頭，載不到的上傳圖記在 failed',
   await expect.poll(() => sessionsOf(writes).length).toBe(1);
 
   expect(sessionsOf(writes)[0].body.data.assets).toEqual({
-    shown: ['builtin:箭頭00.png'], fallback: 'image-failed', failed: ['缺.png'],
+    shown: ['builtin:箭頭00.webp'], fallback: 'image-failed', failed: ['缺.png'],
   });
 });
 
@@ -128,7 +128,7 @@ test('#154 單人素材 API 不回應，成績記 asset-timeout', async ({ page 
   await page.evaluate(() => window.EFTSingle.finishGame());
   await expect.poll(() => sessionsOf(writes).length).toBe(1);
 
-  expect(sessionsOf(writes)[0].body.data.assets).toEqual({ shown: ['builtin:箭頭00.png'], fallback: 'asset-timeout' });
+  expect(sessionsOf(writes)[0].body.data.assets).toEqual({ shown: ['builtin:箭頭00.webp'], fallback: 'asset-timeout' });
 });
 
 test('#154 雙人兩位玩家的成績各記各的', async ({ page }) => {
@@ -151,6 +151,6 @@ test('#154 雙人兩位玩家的成績各記各的', async ({ page }) => {
   const byPlayer = Object.fromEntries(sessionsOf(writes).map((request) => [
     (request.headers.authorization || '').replace(/^Bearer\s+/i, '').split('.')[0], request.body.data.assets,
   ]));
-  expect(byPlayer['student-token']).toEqual({ shown: ['builtin:箭頭00.png'], fallback: 'image-failed', failed: ['p1.png'] });
-  expect(byPlayer['student2-token']).toEqual({ shown: ['builtin:箭頭00.png'], fallback: null });
+  expect(byPlayer['student-token']).toEqual({ shown: ['builtin:箭頭00.webp'], fallback: 'image-failed', failed: ['p1.png'] });
+  expect(byPlayer['student2-token']).toEqual({ shown: ['builtin:箭頭00.webp'], fallback: null });
 });

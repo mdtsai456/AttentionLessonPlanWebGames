@@ -1,12 +1,12 @@
-export const ASSET_EMPTY_BUBBLE = 'assets/arrow/空泡泡.png';
-export const ASSET_TARGET_BUBBLE = 'assets/arrow/目標泡泡.png';
-export const ASSET_OPPOSITE_HINT = 'assets/arrow/反向提示.png';
+export const ASSET_EMPTY_BUBBLE = 'assets/arrow/空泡泡.webp';
+export const ASSET_TARGET_BUBBLE = 'assets/arrow/目標泡泡.webp';
+export const ASSET_OPPOSITE_HINT = 'assets/arrow/反向提示.webp';
 
 export const DEFAULT_ARROW_STYLE = Object.freeze([
-    'assets/arrow/箭頭00.png',
-    'assets/arrow/箭頭01.png',
-    'assets/arrow/箭頭02.png',
-    'assets/arrow/箭頭03.png',
+    'assets/arrow/箭頭00.webp',
+    'assets/arrow/箭頭01.webp',
+    'assets/arrow/箭頭02.webp',
+    'assets/arrow/箭頭03.webp',
 ]);
 
 // 素材 API 或圖片卡住時最多等 5 秒（同 shared/dat-assets.js），之後改用內建箭頭。
