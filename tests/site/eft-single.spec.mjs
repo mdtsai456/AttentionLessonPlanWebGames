@@ -1,26 +1,14 @@
 // 漂浮泡泡單人：彈窗內的 Tab 焦點循環、第 3 關檢查點的成績範圍。
 import { test, expect } from '@playwright/test';
-import { STUDENT, loginAs, recordWrites, waitForPageScripts } from '../support/helpers.mjs';
+import { STUDENT, loginAs, recordWrites, waitForPageScripts, leaveDialog, sessionsOf, watchNativeDialogs } from '../support/helpers.mjs';
 
 const STAGE_RUN_MS = 65_000;
 
-// 按「離開」先在頁面內確認（第 41 項）：取消什麼都不送，確定才存檔並回大廳。
-const leaveDialog = (page) => page.getByRole('dialog', { name: '確定要離開嗎？' });
-// 記下瀏覽器原生的對話框；確定離開時不可再跳出「離開網站？」。
-function watchNativeDialogs(page) {
-  const seen = [];
-  page.on('dialog', (dialog) => {
-    seen.push(dialog.type());
-    dialog.dismiss().catch(() => {});
-  });
-  return seen;
-}
 async function leaveAndConfirm(page) {
   await page.click('#leave-btn');
   await leaveDialog(page).getByRole('button', { name: '離開', exact: true }).click();
   await page.waitForURL('**/Select/index.html');
 }
-const sessionsOf = (writes) => writes.filter((request) => /\/api\/sessions$/.test(request.url));
 const stat = (body, name) => body.data.stats.find((item) => item.apiname === name)?.value;
 
 async function openSingle(page, { clock = false } = {}) {
@@ -28,62 +16,65 @@ async function openSingle(page, { clock = false } = {}) {
   await loginAs(page, STUDENT);
   if (clock) await page.clock.install();
   await page.goto('EFT/single.html');
-  await expect(page.locator('#bubble-field .bubble')).toHaveCount(3);
+  await expect(page.locator('[data-ui="bubble-field"] .bubble')).toHaveCount(3);
   return writes;
 }
 
 const focusedId = (page) => page.evaluate(() => document.activeElement?.id);
 
 test('#29 中場彈窗內 Tab / Shift+Tab 在兩顆按鈕間循環', async ({ page }) => {
-  await openSingle(page);
-  await page.evaluate(() => window.EFTSingle.showMidBreak());
-  await expect(page.locator('#mid-break-modal')).toBeVisible();
-  expect(await focusedId(page)).toBe('btn-continue');
+  await openSingle(page, { clock: true });
+  await playToMidBreak(page);
+  expect(await focusedId(page)).toBe('mid-continue');
   await page.keyboard.press('Tab');
-  expect(await focusedId(page)).toBe('btn-lobby');
+  expect(await focusedId(page)).toBe('mid-lobby');
   await page.keyboard.press('Tab');
-  expect(await focusedId(page)).toBe('btn-continue');
+  expect(await focusedId(page)).toBe('mid-continue');
   await page.keyboard.press('Shift+Tab');
-  expect(await focusedId(page)).toBe('btn-lobby');
+  expect(await focusedId(page)).toBe('mid-lobby');
   await page.keyboard.press('Shift+Tab');
-  expect(await focusedId(page)).toBe('btn-continue');
+  expect(await focusedId(page)).toBe('mid-continue');
 });
 
-test('#29 結果彈窗內 Tab 可以到「返回遊戲大廳」', async ({ page }) => {
-  await openSingle(page);
-  await page.evaluate(() => window.EFTSingle.finishGame());
-  await expect(page.locator('#results')).toBeVisible();
-  expect(await focusedId(page)).toBe('restart');
+test('#29 結果彈窗內 Tab 可以到「返回遊戲大廳」，不會選到後面的作答按鈕', async ({ page }) => {
+  await openSingle(page, { clock: true });
+  await playToMidBreak(page);
+  await page.click('#mid-continue');
+  for (let stage = 4; stage <= 6; stage++) {
+    await page.clock.runFor(STAGE_RUN_MS);
+    if (stage < 6) await page.click('#stage-continue');
+  }
+  await expect(page.locator('[data-action="restart"]')).toBeFocused();
   await page.keyboard.press('Tab');
-  expect(await focusedId(page)).toBe('btn-lobby-finish');
+  await expect(page.locator('[data-action="lobby"]')).toBeFocused();
   await page.keyboard.press('Tab');
-  expect(await focusedId(page)).toBe('restart');
+  await expect(page.locator('#leave-btn')).toBeFocused();
   await page.keyboard.press('Shift+Tab');
-  expect(await focusedId(page)).toBe('btn-lobby-finish');
+  await expect(page.locator('[data-action="lobby"]')).toBeFocused();
 });
 
 async function playToMidBreak(page) {
   for (let stage = 1; stage <= 3; stage++) {
     await page.clock.runFor(STAGE_RUN_MS);
-    if (stage < 3) await page.click('.shared-stage-clear-btn');
+    if (stage < 3) await page.click('#stage-continue');
   }
-  await expect(page.locator('#mid-break-modal')).toBeVisible();
+  await expect(page.locator('#mid-break')).toBeVisible();
 }
 
 test('#41 離開→繼續遊戲不多送、遊戲照常；再離開並確定也不重送中場已送的第 3 關', async ({ page }) => {
   const writes = await openSingle(page, { clock: true });
   const nativeDialogs = watchNativeDialogs(page);
   await playToMidBreak(page);
-  await page.click('#btn-continue');
+  await page.click('#mid-continue');
   await page.clock.runFor(10_000);
 
   await page.click('#leave-btn');
   await expect(leaveDialog(page)).toBeVisible();
   expect(await page.evaluate(() => window.WebGameRuntime.paused)).toBe(true);
   // 確認框開著時本關時間不走。
-  const frozen = await page.locator('#round').textContent();
+  const frozen = await page.locator('[data-ui="round"]').textContent();
   await page.clock.runFor(10_000);
-  await expect(page.locator('#round')).toHaveText(frozen);
+  await expect(page.locator('[data-ui="round"]')).toHaveText(frozen);
   await leaveDialog(page).getByRole('button', { name: '繼續遊戲', exact: true }).click();
   await expect(leaveDialog(page)).toHaveCount(0);
   await page.waitForTimeout(300);
@@ -94,7 +85,7 @@ test('#41 離開→繼續遊戲不多送、遊戲照常；再離開並確定也�
   await expect(page.locator('#leave-btn')).toBeEnabled();
   // 取消後第 4 關照常進行。
   await page.clock.runFor(10_000);
-  await expect(page.locator('#round')).not.toHaveText(frozen);
+  await expect(page.locator('[data-ui="round"]')).not.toHaveText(frozen);
 
   await leaveAndConfirm(page);
   expect(sessionsOf(writes).map((request) => stat(request.body, 'EFT_stage'))).toEqual([3]);
@@ -108,7 +99,7 @@ test('#55 過關畫面開著時點得到「離開」：先確認，取消回到�
   await waitForPageScripts(page);
   const nativeDialogs = watchNativeDialogs(page);
   await page.clock.runFor(STAGE_RUN_MS);
-  await expect(page.locator('.shared-stage-clear')).toBeVisible();
+  await expect(page.locator('#stage-clear')).toBeVisible();
   const onTop = await page.evaluate(() => {
     const rect = document.getElementById('leave-btn').getBoundingClientRect();
     return document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)?.id;
@@ -119,7 +110,7 @@ test('#55 過關畫面開著時點得到「離開」：先確認，取消回到�
   await expect(leaveDialog(page)).toBeVisible();
   await leaveDialog(page).getByRole('button', { name: '繼續遊戲', exact: true }).click();
   await expect(leaveDialog(page)).toHaveCount(0);
-  await expect(page.locator('.shared-stage-clear')).toBeVisible();
+  await expect(page.locator('#stage-clear')).toBeVisible();
   await expect(page.locator('#leave-btn')).toBeEnabled();
 
   await leaveAndConfirm(page);
@@ -127,11 +118,11 @@ test('#55 過關畫面開著時點得到「離開」：先確認，取消回到�
   expect(nativeDialogs).toEqual([]);
 });
 
-// 這裡直接呼叫 leaveGame，只確認中場彈窗自己的 Tab 循環不會跟確認框搶焦點（「離開」按得到另有 #55 那則）。
+// 中場彈窗自己的 Tab 循環不會跟確認框搶焦點。
 test('#41 中場彈窗開著時叫出離開確認：Tab 在確認框內循環，Esc 取消後回到中場彈窗', async ({ page }) => {
   const writes = await openSingle(page, { clock: true });
   await playToMidBreak(page);
-  await page.evaluate(() => { void window.EFTSingle.leaveGame(); });
+  await page.click('#leave-btn');
   await expect(leaveDialog(page)).toBeVisible();
   await expect(leaveDialog(page).getByRole('button', { name: '繼續遊戲', exact: true })).toBeFocused();
   // 遊戲自己的彈窗 Tab 循環不可搶走焦點。
@@ -141,7 +132,7 @@ test('#41 中場彈窗開著時叫出離開確認：Tab 在確認框內循環，
   await expect(leaveDialog(page).getByRole('button', { name: '繼續遊戲', exact: true })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(leaveDialog(page)).toHaveCount(0);
-  await expect(page.locator('#mid-break-modal')).toBeVisible();
+  await expect(page.locator('#mid-break')).toBeVisible();
   await page.waitForTimeout(300);
   // 只有到中場時先送的第 3 關，取消離開不會多送。
   expect(sessionsOf(writes).map((request) => stat(request.body, 'EFT_stage'))).toEqual([3]);
@@ -151,7 +142,7 @@ test('#41 中場「返回遊戲大廳」不用確認，送第 3 關後直接回�
   const writes = await openSingle(page, { clock: true });
   const nativeDialogs = watchNativeDialogs(page);
   await playToMidBreak(page);
-  await page.click('#btn-lobby');
+  await page.click('#mid-lobby');
   await page.waitForURL('**/Select/index.html');
   expect(sessionsOf(writes).map((request) => stat(request.body, 'EFT_stage'))).toEqual([3]);
   expect(nativeDialogs).toEqual([]);
@@ -162,12 +153,12 @@ test('#10 第 4 關中途離開，第 3 關檢查點只含前 3 關的資料', a
   for (let stage = 1; stage <= 3; stage++) {
     await page.clock.runFor(STAGE_RUN_MS);
     if (stage < 3) {
-      await expect(page.locator('.shared-stage-clear')).toBeVisible();
-      await page.click('.shared-stage-clear-btn');
+      await expect(page.locator('#stage-clear')).toBeVisible();
+      await page.click('#stage-continue');
     }
   }
-  await expect(page.locator('#mid-break-modal')).toBeVisible();
-  await page.click('#btn-continue');
+  await expect(page.locator('#mid-break')).toBeVisible();
+  await page.click('#mid-continue');
   // 第 4 關再跑 30 秒：多 2 題逾時算錯。
   await page.clock.runFor(30_000);
   await leaveAndConfirm(page);
@@ -186,12 +177,12 @@ test('#10 中場按返回大廳送的第 3 關成績不含中場等待時間', a
   const writes = await openSingle(page, { clock: true });
   for (let stage = 1; stage <= 3; stage++) {
     await page.clock.runFor(STAGE_RUN_MS);
-    if (stage < 3) await page.click('.shared-stage-clear-btn');
+    if (stage < 3) await page.click('#stage-continue');
   }
-  await expect(page.locator('#mid-break-modal')).toBeVisible();
+  await expect(page.locator('#mid-break')).toBeVisible();
   // 中場停留 60 秒再回大廳。
   await page.clock.runFor(60_000);
-  await page.click('#btn-lobby');
+  await page.click('#mid-lobby');
   await expect.poll(() => sessionsOf(writes).length).toBe(1);
   const body = sessionsOf(writes)[0].body;
   expect(stat(body, 'EFT_questionCount')).toBe(15);
@@ -216,18 +207,18 @@ test('R3 確定離開後存檔還在路上：方向鍵與按鈕都不算作答�
   // 中場先送的第 3 關一直卡著，離開時要等它送完。
   const release = await holdSessionSaves(page);
   await playToMidBreak(page);
-  await page.click('#btn-continue');
+  await page.click('#mid-continue');
   // 第 4 關第 1 題：記憶 1 秒後進入作答。
   await page.clock.runFor(1_200);
-  await expect(page.locator('#feedback')).toHaveText('回答剛才位置的泡泡');
+  await expect(page.locator('[data-ui="feedback"]')).toHaveText('回答剛才位置的泡泡');
   await page.click('#leave-btn');
   await leaveDialog(page).getByRole('button', { name: '離開', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.WebGameRuntime.paused)).toBe(true);
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('ArrowRight');
   await page.locator('[data-direction="left"]').dispatchEvent('click');
-  await expect(page.locator('#feedback')).toHaveText('回答剛才位置的泡泡');
-  await expect(page.locator('#score')).toHaveText('0 分');
+  await expect(page.locator('[data-ui="feedback"]')).toHaveText('回答剛才位置的泡泡');
+  await expect(page.locator('[data-ui="score"]')).toHaveText('0 分');
   expect(await page.locator('.answer-panel').getAttribute('data-result')).toBeNull();
   release();
   await page.waitForURL('**/Select/index.html');

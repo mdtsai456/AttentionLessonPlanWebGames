@@ -168,18 +168,13 @@
 
   /** 向後端登出這個 token，不等回應；離開頁面後照樣送出（keepalive）。 */
   function revoke(token) {
-    if (typeof global.fetch !== "function" || typeof global.resolveApiBase !== "function") return;
-    try {
-      const request = global.fetch(`${global.resolveApiBase()}/auth/logout`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
-        keepalive: true,
-      });
-      // 登出失敗時副本仍已刪除；伺服器端的 token 閒置 30 分鐘後自己失效。
-      if (request && typeof request.catch === "function") request.catch(() => {});
-    } catch {
-      // 同上。
-    }
+    global.fetch(`${global.resolveApiBase()}/auth/logout`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      keepalive: true,
+    }).catch(() => {
+      // 送不到時，伺服器端的 token 閒置 30 分鐘後自己失效。
+    });
   }
 
   /**
@@ -262,14 +257,19 @@
 
   /**
    * 登出或登入失效時呼叫，要在清空 sessionStorage 之前：副本是這個分頁的登入才刪除。
-   * 這個分頁的登入如果已經被別的分頁換掉，就不能刪掉別人的新登入。force 則一律刪除。
+   * 這個分頁的登入如果已經被別的分頁換掉，就不能刪掉別人的新登入。
    */
-  function forget(options) {
+  function forget() {
     const shared = readShared();
-    if (!shared) return;
-    if ((options && options.force) || shared.id === sessionStorage.getItem(ID_KEY)) {
-      removeShared();
-    }
+    if (shared && shared.id === sessionStorage.getItem(ID_KEY)) removeShared();
+  }
+
+  /** 按「登出」：向後端登出這個瀏覽器的登入、刪掉副本（其他分頁也一起回登入頁），回登入頁。 */
+  function signOut() {
+    tokens().forEach(revoke);
+    forget();
+    sessionStorage.clear();
+    global.location.href = homeHref;
   }
 
   /**
@@ -321,6 +321,7 @@
     tokens,
     forget,
     revoke,
+    signOut,
     /** 登入頁用：這個分頁還沒登入時，別的分頁登入成功就呼叫 callback。 */
     onSharedLogin(callback) {
       onSharedLogin = callback;

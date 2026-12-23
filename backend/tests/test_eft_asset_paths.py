@@ -21,8 +21,6 @@ import pytest
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 GAME_DIR = "EFT"
-# 單人、雙人頁共用 EFT/assets/（#189）。
-PAGES = ("single", "double")
 
 # 取得字串常值或 CSS url() 中的相對路徑。排除包含 ${} 的樣板字串。
 LOCAL_ASSET_LITERAL = re.compile(r"""['"`]((?:assets|fonts)/[^'"`$]+)['"`]""")
@@ -55,11 +53,8 @@ def _shared_cases() -> list[str]:
 
 
 def _own_file_cases() -> list[str]:
-    cases = set()
-    for page in PAGES:
-        for suffix in (".js", ".css", ".html"):
-            cases.update(_referenced_paths(REPO_ROOT / GAME_DIR / f"{page}{suffix}"))
-    return sorted(cases)
+    files = (path for path in (REPO_ROOT / GAME_DIR).iterdir() if path.suffix in {".js", ".css", ".html"})
+    return sorted({asset for path in files for asset in _referenced_paths(path)})
 
 
 def test_shared_eft_assets_declares_the_expected_files():

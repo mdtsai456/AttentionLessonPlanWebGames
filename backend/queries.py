@@ -79,13 +79,9 @@ def fetch_assessment_rows(
     mode: str | None = None,
     connection: Any = None,
 ) -> list[dict[str, Any]]:
-    """查詢場次索引表 assessment_result。
-
-    SELECT 也取得 mode／pair_id。目前組裝回應時，不提供 pair_id。
-    保留此欄位供後續比對雙人搭檔。
-    """
+    """查詢某位學生的場次索引（assessment_result），由新到舊。"""
     sql = """
-        SELECT uuid, game_type, mode, pair_id, current_day, start_time, end_time
+        SELECT uuid, game_type, mode, current_day, start_time, end_time
         FROM assessment_result
         WHERE grade = %s AND case_id = %s AND school = %s
     """
@@ -187,8 +183,8 @@ def fetch_stats_for_rows(
     return stats_by_uuid
 
 
-def fetch_students(school: str | None = None, connection: Any = None) -> list[dict[str, Any]]:
-    """查詢學生名冊與遊玩概況，包含沒有場次的學生。
+def fetch_students(school: str, connection: Any = None) -> list[dict[str, Any]]:
+    """查詢某個場域的學生名冊與遊玩概況，包含沒有場次的學生。
 
     1. 使用 COUNT(a.uuid)。LEFT JOIN 會為零場次學生產生一列，右側欄位為 NULL。
        COUNT(*) 會將該列計為一場。
@@ -196,9 +192,7 @@ def fetch_students(school: str | None = None, connection: Any = None) -> list[di
        篩選 a.school 會排除這些學生，使 LEFT JOIN 產生 INNER JOIN 的結果。
     3. ON 包含全部三個鍵欄位。缺少 school 時，不同場域的同名學生會互相連接，增加場次數。
 
-    目前有數十至數百位學生，查詢不分頁。
-    若 student 增至數萬列，須加入 LIMIT/OFFSET 與 school 索引。
-    school 不是主鍵的最左前綴，此查詢會掃描整張 student 表。
+    一個場域有數十至數百位學生，查詢不分頁。student.school 的外鍵有索引，不會掃描整張表。
     """
     sql = """
         SELECT s.grade, s.case_id, s.school,
@@ -209,20 +203,13 @@ def fetch_students(school: str | None = None, connection: Any = None) -> list[di
                ON a.grade   = s.grade
               AND a.case_id = s.case_id
               AND a.school  = s.school
-    """
-    params: list[Any] = []
-
-    if school is not None:
-        sql += " WHERE s.school = %s"
-        params.append(school)
-
-    sql += """
+        WHERE s.school = %s
         GROUP BY s.grade, s.case_id, s.school
-        ORDER BY s.school, s.grade, s.case_id
+        ORDER BY s.grade, s.case_id
     """
 
     with _read_cursor(connection) as cursor:
-        cursor.execute(sql, params)
+        cursor.execute(sql, [school])
         return list(cursor.fetchall())
 
 

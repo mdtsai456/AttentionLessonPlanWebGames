@@ -3,9 +3,9 @@
 // 存檔沒成功時和另外四款遊戲一樣提示「成績還沒存好」（shared/leave-confirm.js 的 saveBeforeLeave，#187）：
 // 可再試一次（同一筆重送），或先離開（成績已留在這台電腦，之後補送）。提示期間遊戲維持暫停。
 import assert from 'node:assert/strict';
-import { test, leaveDialog, failedDialog, pendingScores, waitPosts } from './helpers.mjs';
+import { test, leaveDialog, failedDialog, pendingScores, waitPosts, stageOf } from './helpers.mjs';
+import { UUID_V4 } from '../support/helpers.mjs';
 
-const stageOf = (post) => post.data.stats.find((stat) => stat.apiname === 'DAT_stage').value;
 const isSessionPost = (request) => /\/api\/sessions$/.test(new URL(request.url()).pathname) && request.method() === 'POST';
 
 // 到中場時遊戲會自動先送第 3 關。這裡讓那一筆先回 500，確定離開時才要重送檢查點，
@@ -34,9 +34,9 @@ function sessionRoute(kind) {
 }
 
 // 打到第 4 關，按離開→確定
-async function confirmLeaveAtStage4(session, game) {
+async function confirmLeaveAtStage4(session) {
   for (let i = 0; i < 19; i++) await session.driver.playQuestion('correct', 'correct');
-  const round = await session.page.locator(game === 'single' ? '#round' : '.player-1 [data-ui="round"]').textContent();
+  const round = await session.page.locator('.player [data-ui="round"] >> nth=0').textContent();
   assert.match(round, /第 4 \/ 6 關/);
   await session.page.locator('#leave-btn').click();
   const dialog = leaveDialog(session.page);
@@ -57,14 +57,13 @@ function sequenceRoute(steps) {
     const step = steps[sessionPosts.filter((post) => post.data.caseId === caseId).length - 1] ?? 201;
     if (step === 'hang') return true;
     await route.fulfill({
-      status: step, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' },
+      status: step, contentType: 'application/json',
       body: JSON.stringify(step === 201 ? { sessionId: `seq-${caseId}` } : { detail: '測試失敗' }),
     });
     return true;
   };
 }
 
-const V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 test.describe('確定離開後的存檔與暫停', () => {
   for (const game of ['single', 'double']) {
@@ -74,7 +73,7 @@ test.describe('確定離開後的存檔與暫停', () => {
       const session = await openGame({ game, routeOverride: sessionRoute('slow') });
       session.page.setDefaultTimeout(8000);
       try {
-        await confirmLeaveAtStage4(session, game);
+        await confirmLeaveAtStage4(session);
         const before = await progress(session.page);
         assert.equal(await session.page.evaluate(() => window.WebGameRuntime.paused), true, '存檔中遊戲暫停');
         // 遊戲時間快轉 9 秒（存檔逾時 10 秒之內）：暫停中不出新題、不判定、不送第 4 關以後的成績
@@ -92,7 +91,7 @@ test.describe('確定離開後的存檔與暫停', () => {
       const session = await openGame({ game, routeOverride: sessionRoute('hang') });
       session.page.setDefaultTimeout(8000);
       try {
-        await confirmLeaveAtStage4(session, game);
+        await confirmLeaveAtStage4(session);
         const before = await progress(session.page);
         await session.page.clock.runFor(9000);
         assert.deepEqual(await progress(session.page), before, '逾時前遊戲維持暫停');
@@ -112,7 +111,7 @@ test.describe('確定離開後的存檔與暫停', () => {
         assert.equal(kept.length, players, '每位玩家的第 3 關都留在這台電腦');
         for (const payload of kept) {
           assert.equal(stageOf(payload), 3);
-          assert.match(payload.data.submissionId, V4);
+          assert.match(payload.data.submissionId, UUID_V4);
         }
         assert.deepEqual(session.dialogs, []);
         assert.deepEqual(session.pageErrors, []);
@@ -131,15 +130,15 @@ test.describe('確定離開後的存檔與暫停', () => {
         await dialog.getByRole('button', { name: '離開', exact: true }).click();
         await dialog.waitFor({ state: 'detached' });
         const state = () => session.page.evaluate(() => ({
-          scores: [...document.querySelectorAll('#score, [data-ui="score"]')].map((el) => el.textContent),
+          scores: [...document.querySelectorAll('[data-ui="score"]')].map((el) => el.textContent),
           feedback: window.__qa.feedback.map((list) => list.length),
           marks: window.__qa.resultMarks.map((list) => list.length),
-          aims: [...document.querySelectorAll('#crosshair, [data-ui="crosshair"]')].map((el) => `${el.style.left},${el.style.top}`),
+          aims: [...document.querySelectorAll('[data-ui="crosshair"]')].map((el) => `${el.style.left},${el.style.top}`),
         }));
         const before = await state();
         assert.equal(await session.page.evaluate(() => window.WebGameRuntime.paused), true);
         for (const key of session.driver.keys) await session.page.keyboard.press(key);
-        await session.page.evaluate(() => document.querySelectorAll('#answer-true, [data-ui="answer-true"]').forEach((button) => button.click()));
+        await session.page.evaluate(() => document.querySelectorAll('[data-ui="answer-true"]').forEach((button) => button.click()));
         for (const key of ['KeyD', 'ArrowRight']) await session.page.keyboard.down(key);
         await session.page.clock.runFor(3000);
         for (const key of ['KeyD', 'ArrowRight']) await session.page.keyboard.up(key);
@@ -154,7 +153,7 @@ test.describe('確定離開後的存檔與暫停', () => {
       const dialog = failedDialog(session.page);
       const retry = () => dialog.getByRole('button', { name: '再試一次', exact: true }).click();
       try {
-        await confirmLeaveAtStage4(session, game);
+        await confirmLeaveAtStage4(session);
         // 第一次：逾時，提示成績還沒存好，留在頁面、遊戲維持暫停
         await session.page.clock.runFor(11000);
         await dialog.waitFor();
@@ -177,7 +176,7 @@ test.describe('確定離開後的存檔與暫停', () => {
           const posts = session.sessionPosts.filter((post) => post.data.caseId === caseId);
           // 中場那一筆加上離開時的三次送出，都是同一筆。
           assert.equal(posts.length, 4);
-          assert.match(posts[0].data.submissionId, V4);
+          assert.match(posts[0].data.submissionId, UUID_V4);
           for (const post of posts) {
             assert.equal(stageOf(post), 3, '只送第 3 關檢查點');
             assert.deepEqual(post, posts[0], `${caseId} 每次重送都是同一筆（同一個 submissionId、同樣內容）`);
@@ -196,7 +195,7 @@ test.describe('確定離開後的存檔與暫停', () => {
       const session = await openGame({ game, routeOverride: sessionRoute('fail') });
       session.page.setDefaultTimeout(8000);
       try {
-        await confirmLeaveAtStage4(session, game);
+        await confirmLeaveAtStage4(session);
         const dialog = failedDialog(session.page);
         await dialog.waitFor();
         assert.ok(session.page.url().includes(`DAT/${game}.html`), '提示時留在遊戲頁');

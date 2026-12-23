@@ -14,41 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import main
-import queries
 from routers import attention
-from deps import Identity, require_student
-
-
-# 兩個場域都有個案 S01，登入帳號不同。
-ACCOUNTS = {("G1", "S01", "A"): "S001", ("G1", "S01", "B"): "S007", ("G1", "S02", "A"): None}
-
-
-@pytest.fixture
-def login():
-    """指定目前登入的學生；預設是場域 A 的 S01（帳號 S001）。"""
-    current = {"case_id": "S01", "school": "A"}
-
-    def set_student(case_id: str, school: str) -> None:
-        current.update(case_id=case_id, school=school)
-
-    set_student.current = current
-    return set_student
-
-
-@pytest.fixture
-def student_client(login, monkeypatch):
-    def fake_student() -> Identity:
-        return Identity(subject_type="student", grade="G1", **login.current)
-
-    monkeypatch.setattr(
-        queries, "fetch_student_account", lambda grade, case_id, school: ACCOUNTS.get((grade, case_id, school))
-    )
-    main.app.dependency_overrides[require_student] = fake_student
-    try:
-        with TestClient(main.app) as test_client:
-            yield test_client
-    finally:
-        main.app.dependency_overrides.pop(require_student, None)
 
 
 @pytest.fixture(autouse=True)

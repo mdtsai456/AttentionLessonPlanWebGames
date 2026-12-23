@@ -18,7 +18,7 @@
 
 ## 當天進度
 
-進頁時先等留在這台電腦的成績補送完（`WebGameOutbox.flush()`，最多等 3 秒），再用該生 token 查 `GET /api/students/{studentKey}/report`。只算登入時填的那一天。
+進頁時先等留在這台電腦的成績補送完（`WebGameOutbox.settled()`，最多等 3 秒），再用該生 token 查 `GET /api/students/{studentKey}/report`。只算登入時填的那一天。
 
 進度來自 `shared/api.js` 的 `dayProgress`（與 `Teacher_platform/` 共用）：成績裡的關卡 `stage` 在 3 以內是 50%，超過是 100%。沒有 `stage` 的紀錄當成 100%。畫面只顯示 0、50、100 三格。查不到或連不上時，該生進度顯示 0，不阻擋選遊戲。
 
@@ -38,7 +38,7 @@
 | `app.js` | 進度、選遊戲、雙人對選、煙火 |
 | `style.css` | 版面；背景用 `Home/` 那張 |
 
-標題下顯示登入帳號與第幾天（`student{n}_account`、`student{n}_day`）。舊的登入沒有存帳號時，改顯示個案編號。
+標題下顯示登入帳號與第幾天。
 
 按登出會先跳確認框（`shared/leave-confirm.js`），雙人會提醒兩位學生都會一起登出。按「登出」才登出 token 並回到 `Home/`。
 

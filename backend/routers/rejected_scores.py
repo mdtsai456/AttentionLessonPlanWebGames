@@ -27,10 +27,9 @@ import queries
 import writes
 from converters import INT_MAX, INT_MIN, format_datetime
 from games import (
-    KNOWN_GAME_NAMES,
+    DB_TYPE_BY_ID,
     InvalidTimestampError,
     ms_to_datetime,
-    normalize_game_type_for_db,
     normalize_game_type_from_db,
     normalize_submission_id,
     parse_game_name,
@@ -76,14 +75,20 @@ def _int_in(value: Any, low: int, high: int) -> int | None:
     return None
 
 
+def _printable(value: Any, max_length: int) -> str | None:
+    """會顯示在老師平台的文字。換行、控制字元與資料庫存不下的半個代理字元換成空白，再截短；空的回傳 None。"""
+    if not isinstance(value, str):
+        return None
+    cleaned = "".join(ch if ch.isprintable() else " " for ch in value).strip()
+    return cleaned[:max_length] or None
+
+
 def _game_type(lesson_id: Any) -> str:
     """lessonId 的遊戲，存法同 assessment_result.game_type。認不得的照原字串截短，老師看得到原樣。"""
     if not isinstance(lesson_id, str) or not lesson_id.strip():
         return "未知"
     game = parse_game_name(lesson_id)
-    if game in KNOWN_GAME_NAMES:
-        return normalize_game_type_for_db(game) or game
-    return game[:GAME_TYPE_MAX_LENGTH]
+    return DB_TYPE_BY_ID.get(game) or _printable(game, GAME_TYPE_MAX_LENGTH) or "未知"
 
 
 def _submission_id(value: Any) -> str | None:
@@ -103,14 +108,6 @@ def _played_at(value: Any) -> datetime | None:
         return ms_to_datetime(millis)
     except InvalidTimestampError:
         return None
-
-
-def _reason(value: Any) -> str | None:
-    if not isinstance(value, str):
-        return None
-    # 換行、tab 等控制字元換成空白：原因會顯示在老師平台，也會進日誌。
-    cleaned = "".join(ch if ch.isprintable() else " " for ch in value).strip()
-    return cleaned[:REASON_MAX_LENGTH] or None
 
 
 @router.post(
@@ -143,7 +140,7 @@ def report_rejected_score(
             stage=_int_in(payload.stage, INT_MIN, INT_MAX),
             played_at=_played_at(payload.endTime),
             status=_int_in(payload.status, 400, 499),
-            reason=_reason(payload.reason),
+            reason=_printable(payload.reason, REASON_MAX_LENGTH),
             reported_at=datetime.now(timezone.utc).replace(tzinfo=None),
         )
     except pymysql.IntegrityError as exc:

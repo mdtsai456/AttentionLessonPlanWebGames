@@ -8,8 +8,8 @@
 
 - script-src 'self'：只執行本站的 .js 檔，不執行行內 <script>、onclick 屬性、eval。
   遊戲代號原本寫在行內 <script>，改成 require-student.js 的 data-game 屬性。
-- style-src 允許 'unsafe-inline'：五支共用程式在執行時插入 <style>（audio、game-lock、image-wait、
-  leave-confirm、賽道攔截的 overlays），漂浮泡泡與老師平台的畫面另有 5 個 style 屬性。改成 CSS 檔會改變
+- style-src 允許 'unsafe-inline'：四支共用程式在執行時插入 <style>（audio、game-lock、image-wait、
+  leave-confirm），指令出擊與老師平台的畫面另有 5 個 style 屬性。改成 CSS 檔會改變
   樣式的套用順序，風險比好處大。CSS 不能執行程式；能把頁面資料帶出去的是 url() 之類的載入，
   它們受 img-src、font-src 限制，只能連到本站、Google Fonts 與素材平台，所以放行行內樣式不會讓偷 token 變可能。
 - font-src、style-src 的 Google Fonts：各頁的 Nunito 字型。

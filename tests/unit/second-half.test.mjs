@@ -17,7 +17,7 @@ const firstHalf = (overrides = {}) => ({
  * 陣列當成 records；物件可指定 { status }、{ body }（原樣字串）或 { hang: true }（永遠不回）。
  * timers 收集注入的原生計時器（WebGameTimers.setTimeout），測試自己決定何時觸發逾時。
  */
-function load({ players = SINGLE, reports = {}, outbox = null } = {}) {
+function load({ players = SINGLE, reports = {}, outbox = { settled: async () => {} } } = {}) {
   const calls = [];
   const timers = [];
   const window = {
@@ -25,7 +25,7 @@ function load({ players = SINGLE, reports = {}, outbox = null } = {}) {
     WebGameAuth: { players: () => players },
   };
   window.WebGameTimers = { setTimeout: (fn, delay) => { timers.push({ fn, delay }); return timers.length; } };
-  if (outbox) window.WebGameOutbox = outbox;
+  window.WebGameOutbox = outbox;
   const fetch = async (url, opts) => {
     calls.push({ url, headers: opts && opts.headers });
     const key = decodeURIComponent(new URL(url).pathname.split('/')[3]);
@@ -130,48 +130,21 @@ test('超過 5 秒沒回應 → 從第 1 關開始，用不受暫停影響的計
 
 function deferred() {
   let resolve;
-  let reject;
-  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
-  return { promise, resolve, reject };
+  const promise = new Promise((res) => { resolve = res; });
+  return { promise, resolve };
 }
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
-test('頁面有 WebGameOutbox：等補送結束才查報表', async () => {
-  const flushing = deferred();
+test('等補送結束才查報表', async () => {
+  const resent = deferred();
   const { SecondHalf, calls } = load({
     reports: { G9_S99: [firstHalf()] },
-    outbox: { flush: () => flushing.promise },
+    outbox: { settled: () => resent.promise },
   });
   const result = SecondHalf.startStage('EFT', single);
   await tick();
   assert.equal(calls.length, 0);
-  flushing.resolve({ attempted: 1, sent: 1, failed: 0, rejected: 0 });
+  resent.resolve();
   assert.equal(await result, 4);
   assert.equal(calls.length, 1);
-});
-
-test('補送失敗（reject）也照常查報表', async () => {
-  const { SecondHalf, calls } = load({
-    reports: { G9_S99: [firstHalf()] },
-    outbox: { flush: () => Promise.reject(new Error('offline')) },
-  });
-  assert.equal(await SecondHalf.startStage('EFT', single), 4);
-  assert.equal(calls.length, 1);
-});
-
-test('補送超過 3 秒就不等了，照常查報表；查報表的 5 秒從這時才算', async () => {
-  const { SecondHalf, calls, timers } = load({
-    reports: { G9_S99: { hang: true } },
-    outbox: { flush: () => new Promise(() => {}) },
-  });
-  const result = SecondHalf.startStage('EFT', single);
-  await tick();
-  assert.deepEqual(timers.map((timer) => timer.delay), [3000]);
-  assert.equal(calls.length, 0);
-  timers[0].fn();
-  await tick();
-  assert.equal(calls.length, 1);
-  assert.deepEqual(timers.map((timer) => timer.delay), [3000, 5000]);
-  timers[1].fn();
-  assert.equal(await result, 1);
 });

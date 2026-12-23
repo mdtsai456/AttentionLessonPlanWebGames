@@ -18,8 +18,6 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 - 帳密登入為什麼長這樣（決策脈絡）：
   [`docs/adr/0004-teacher-student-password-login.md`](../../docs/adr/0004-teacher-student-password-login.md)
 
-最後更新：2026-12-20。
-
 ---
 
 ## 1. API 端點總覽
@@ -91,7 +89,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 
 ### 1.3 老師看自己場域（`routers/directory.py`、`routers/rejected_scores.py`）
 
-欄位：[`frontend-integration-guide.md`](frontend-integration-guide.md) §2.3；解除登入鎖定見 §2.8，被退回的成績見 §2.9。
+欄位：[`frontend-integration-guide.md`](frontend-integration-guide.md) §2.3；整個場域的成績見 §2.4，解除登入鎖定見 §2.8，被退回的成績見 §2.9。
 
 | 方法 | 路徑 | 驗證 | 說明 |
 |---|---|---|---|

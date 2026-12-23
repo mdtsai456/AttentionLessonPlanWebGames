@@ -24,10 +24,10 @@ test.describe('動物追擊令成績統計', () => {
         // 三關共 18 題全部正確作答：題目正確立刻按鍵，不正確就等滿 10 秒
         for (let i = 0; i < 18; i++) await session.driver.playQuestion('correct', 'correct');
         await waitPage(session, () => {
-          const panel = document.querySelector('#mid-break, #stage-clear-modal');
+          const panel = document.querySelector('#mid-break');
           return panel && !panel.hidden;
         }, '第 3 關中場');
-        await session.page.locator(game === 'single' ? '#btn-lobby' : '#mid-lobby').click();
+        await session.page.locator('#mid-lobby').click();
         await session.page.waitForURL('**/Select/index.html');
         // 中場「返回遊戲大廳」是明確選擇：不再確認，也不可跳出瀏覽器的離開詢問
         assert.deepEqual(session.dialogs, []);
@@ -50,7 +50,7 @@ test.describe('動物追擊令成績統計', () => {
         // 第 19 題起進入第 4 關（driver 會自動按中場「繼續」），故意答錯兩題
         await session.driver.playQuestion('miss', 'miss');
         await session.driver.playQuestion('miss', 'miss');
-        const round = await session.page.locator(game === 'single' ? '#round' : '.player-1 [data-ui="round"]').textContent();
+        const round = await session.page.locator('.player [data-ui="round"] >> nth=0').textContent();
         assert.match(round, /第 4 \/ 6 關/);
         // 假時鐘停住，確認框開著時頁面時間不變；離開時刻即為此刻
         const leaveAt = await session.page.evaluate(() => Date.now());

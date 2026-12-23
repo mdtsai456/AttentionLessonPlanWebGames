@@ -33,10 +33,6 @@ export class Valve {
     return this.direction * (this._settledSteps + this._progress);
   }
 
-  get isMoving() {
-    return this._pendingSteps > 0;
-  }
-
   get pendingSteps() {
     return this._pendingSteps;
   }

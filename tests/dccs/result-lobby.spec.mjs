@@ -6,8 +6,8 @@ import { setup, LEVEL_TIMEOUT, expect, test } from './helpers.mjs';
 test('結算送出中禁止返回，回應完成後可一次點擊回大廳', async ({ page }) => {
   const { posts, pageErrors } = await setup(page, 'single', { delayMs: 3000 });
   await page.goto('/DCCS/single.html?sessionSeconds=5');
-  await page.locator('.dccs-level-continue:not([data-break])').click();
-  const lobby = page.locator('[data-result="lobby"]');
+  await page.locator('.dccs-level-continue').click();
+  const lobby = page.locator('.dccs-result-lobby');
   await expect(lobby).toBeVisible({ timeout: LEVEL_TIMEOUT });
   await expect(lobby).toBeDisabled();
   await lobby.evaluate((button) => button.click());

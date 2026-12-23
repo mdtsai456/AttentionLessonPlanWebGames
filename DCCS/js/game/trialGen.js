@@ -135,11 +135,10 @@ function pickIndex(rng, length) {
 }
 
 /**
- * @param {object} manifest 保留於公開 API；素材由 deck 提供
  * @param {() => number} rng
  * @returns {{ next(level: object, deck: object|null): object|null }}
  */
-export function createTrialGenerator(manifest, rng) {
+export function createTrialGenerator(rng) {
   // 每個 deck 使用獨立的洗牌袋，不共用跨實例狀態。
   const categoryTargetBags = new WeakMap();
 
@@ -154,8 +153,7 @@ export function createTrialGenerator(manifest, rng) {
 
   /**
    * 洗牌兩道閥的選項，並選取目標。category 目標在同一輪內不重複。
-   * @param {{levelNo: number, shapeCount: number, objectCount: number,
-   *          objectRule: 'model'|'category'}} level manifest.levels 中的完整項目
+   * @param {{levelNo: number, objectRule: 'model'|'category'}} level manifest.levels 中的完整項目
    * @param {{shapes: Array<object>, objects: Array<object>, targetObjects: Array<object>}|null} deck
    *   buildLevelDeck() 的回傳值。關卡不可行時為 null。
    * @returns {object|null} Trial：這一題的目標（frame、content）與兩道閥這一題的排列，欄位見下方的 return。
@@ -183,14 +181,9 @@ export function createTrialGenerator(manifest, rng) {
       if (optionIndex !== -1) objectItems[optionIndex] = content;
     }
 
-    const target = { frame, content };
-
     return {
-      type: 'compound',
       levelNo: level.levelNo,
-      shapeCount: level.shapeCount,
-      objectCount: level.objectCount,
-      target,
+      target: { frame, content },
       shapeItems,
       objectItems,
       objectRule: level.objectRule,

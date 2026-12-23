@@ -1,6 +1,6 @@
 // 登入驗證須允許正常流程：學生從 Select 進入教學與遊戲，再返回 Select。
 import { test, expect } from "@playwright/test";
-import { DOUBLE, STUDENT, loginAs } from "../support/helpers.mjs";
+import { DOUBLE, STUDENT, leaveDialog, loginAs } from "../support/helpers.mjs";
 
 // doubleTutorial、double：雙人的說明頁與遊戲頁（指令出擊沒有雙人版）。
 const GAMES = [
@@ -29,11 +29,9 @@ for (const game of GAMES) {
     await page.waitForTimeout(1000);
     expect(new URL(page.url()).pathname).toBe(game.game);
 
-    const canReturn = await page.evaluate(() => typeof window.returnToLobby === "function");
-    if (canReturn) {
-      await page.evaluate(() => window.returnToLobby());
-      await expect(page).toHaveURL(/\/Select\/index\.html$/);
-    }
+    await page.click('#leave-btn');
+    await leaveDialog(page).getByRole('button', { name: '離開' }).click();
+    await expect(page).toHaveURL(/\/Select\/index\.html$/);
   });
 }
 

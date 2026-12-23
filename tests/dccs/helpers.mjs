@@ -100,14 +100,27 @@ export function stat(payload, name) {
   return entry ? entry.value : undefined;
 }
 
+/** 目前顯示的提示畫面（DCCS/js/ui/screens.js）：level、saving、result…。 */
+export const gameScreen = (page, name) => page.locator(`[data-screen="${name}"]`);
+
+/** 提示畫面都收起來了，賽道在進行。 */
+export async function expectNoScreen(page) {
+  await expect(page.locator('[data-screen]:visible, .stage-prompt:visible')).toHaveCount(0, { timeout: 2000 });
+}
+
+/** 按中場的「繼續遊玩」，等回到賽道。 */
+export async function continueAfterBreak(page) {
+  await page.locator('#mid-continue').click();
+  await expectNoScreen(page);
+}
+
 /**
- * 處理關卡提示與關間畫面，直到 stopWhen 成立。
+ * 處理關卡提示與關間畫面，直到 stopWhen 成立。單人、雙人的提示畫面相同。
  * @param {import('@playwright/test').Page} page
- * @param {'single' | 'double'} mode
- * @param {string} stopWhen 'break' | 'level4-clear' | 'session-end'
+ * @param {string} stopWhen 'break' | 'level4-clear' | 'result' | 'session-end'
  * @param {number} timeoutMs
  */
-export async function drive(page, mode, stopWhen, timeoutMs) {
+export async function drive(page, stopWhen, timeoutMs) {
   const deadline = Date.now() + timeoutMs;
 
   while (Date.now() < deadline) {
@@ -116,42 +129,20 @@ export async function drive(page, mode, stopWhen, timeoutMs) {
     }
 
     const step = await page
-      .evaluate(({ mode, stopWhen }) => {
-        const visible = (el) => !!el && el.checkVisibility();
-        const stageClear = document.querySelector('.shared-stage-clear');
-
-        if (stageClear && !stageClear.hidden) {
-          const text = stageClear.textContent;
-          if (stopWhen === 'level4-clear' && text.includes('第 4 關結束')) {
-            return 'level4-clear';
-          }
-          document.querySelector('.shared-stage-clear-btn').click();
+      .evaluate((stopWhen) => {
+        if (!document.getElementById('mid-break').hidden) return 'break';
+        const stageClear = document.getElementById('stage-clear');
+        if (!stageClear.hidden) {
+          if (stopWhen === 'level4-clear' && stageClear.textContent.includes('第 4 關結束')) return 'level4-clear';
+          document.querySelector('#stage-continue').click();
           return 'stage-clear';
         }
 
-        if (mode === 'double') {
-          if (visible(document.getElementById('shared-break'))) return 'break';
-          if (visible(document.getElementById('shared-level'))) {
-            document.getElementById('shared-continue').click();
-            return 'level-prompt';
-          }
-          return 'running';
-        }
-
-        if ([...document.querySelectorAll('[data-break="continue"]')].some(visible)) return 'break';
-        const resultLobby = [...document.querySelectorAll('[data-result="lobby"]')].find(visible);
-        if (resultLobby) {
-          if (stopWhen === 'session-end') resultLobby.click();
-          return 'result';
-        }
-        const levelButton = [...document.querySelectorAll('.dccs-level-continue:not([data-break])')]
-          .find(visible);
-        if (levelButton) {
-          levelButton.click();
-          return 'level-prompt';
-        }
-        return 'running';
-      }, { mode, stopWhen })
+        const shown = document.querySelector('[data-screen]:not([hidden])')?.dataset.screen;
+        if (shown === 'level') document.querySelector('.dccs-level-continue').click();
+        if (shown === 'result' && stopWhen === 'session-end') document.querySelector('.dccs-result-lobby').click();
+        return shown ?? 'running';
+      }, stopWhen)
       // 導頁途中 evaluate 可能失敗，下一輪再看。
       .catch(() => 'navigating');
 
@@ -168,7 +159,7 @@ export async function drive(page, mode, stopWhen, timeoutMs) {
 
 export async function reachBreak(page, mode) {
   await page.goto(`${mode === 'double' ? '/DCCS/double.html' : '/DCCS/single.html'}${QUERY}`);
-  await drive(page, mode, 'break', 3 * LEVEL_TIMEOUT + 15_000);
+  await drive(page, 'break', 3 * LEVEL_TIMEOUT + 15_000);
 }
 
 /** 確認框裡的按鈕：'stay' 是「繼續遊戲」，'leave' 是「離開」。 */
@@ -205,17 +196,8 @@ export function recordLobbyNavigations(page) {
   return navigations;
 }
 
-/** 模擬離頁：beforeunload 被 preventDefault 代表離開保護有作用。 */
-export function unloadGuardActive(page) {
-  return page.evaluate(() => {
-    const event = new Event('beforeunload', { cancelable: true });
-    window.dispatchEvent(event);
-    return event.defaultPrevented;
-  });
-}
-
 /**
- * 頁面上 dccs.js 載入的 track.js 網址（單人、雙人同一份）。要和 dccs.js 的 import 完全一致，
+ * 頁面上 dccs.js 載入的 track.js 網址。要和 dccs.js 的 import 完全一致，
  * 不然瀏覽器會載入另一份模組，改它的 prototype 觀察不到遊戲裡的 Track。
  */
 export const TRACK_MODULE_URL = '/DCCS/js/game/track.js';

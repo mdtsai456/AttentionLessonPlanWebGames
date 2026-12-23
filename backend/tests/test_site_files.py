@@ -21,10 +21,6 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
         "DCCS/SPEC.md",
         "DCCS/README.md",
         "DCCS/levels.json",
-        "DCCS/tests/package.json",
-        "DCCS/tests/package-lock.json",
-        "DCCS/tests/helpers.mjs",
-        "DCCS/tests/.gitignore",
         "shared/README.md",
         "Teacher_platform/README.md",
     ],
@@ -73,12 +69,6 @@ def test_missing_site_directories_still_start(tmp_path):
 def test_game_files_are_still_served(path):
     with TestClient(main.app) as client:
         assert client.get("/app/" + path).status_code == 200
-
-
-def test_tests_directory_is_not_listed_or_redirected():
-    with TestClient(main.app) as client:
-        assert client.get("/app/DCCS/tests/").status_code == 404
-        assert client.get("/app/DCCS/tests", follow_redirects=False).status_code == 404
 
 
 @pytest.mark.parametrize(

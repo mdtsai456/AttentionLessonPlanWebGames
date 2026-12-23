@@ -99,8 +99,8 @@ test.describe('DAT_double 雙人版', () => {
       }
 
       for (const t of types) {
-        assert.match(t[0], /^【練習 1\/2】顏色判斷/);
-        assert.match(t[1], /^【練習 2\/2】數學判斷/);
+        assert.match(t[0], /^顏色判斷/);
+        assert.match(t[1], /^數學判斷/);
       }
       await session.driver.waitFor(
         () => window.__qa.feedback.every((list) => list.some((t) => t.startsWith('練習結束'))),

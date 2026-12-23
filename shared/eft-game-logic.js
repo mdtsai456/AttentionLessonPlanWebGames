@@ -1,32 +1,21 @@
-export const EFT_ARROW_STYLES = Object.freeze([
-  Object.freeze({ normal: 6122, opposite: 6118 }),
-  Object.freeze({ normal: 6130, opposite: 6126 }),
-  Object.freeze({ normal: 6138, opposite: 6134 }),
-  Object.freeze({ normal: 6146, opposite: 6142 })
-]);
+// 漂浮泡泡的出題、方向判定與成績欄位；不碰畫面。
 
-export function shuffleCopy(items, random = Math.random) {
+export function shuffleCopy(items) {
   const shuffled = [...items];
   for (let index = shuffled.length - 1; index > 0; index--) {
-    const otherIndex = Math.floor(random() * (index + 1));
+    const otherIndex = Math.floor(Math.random() * (index + 1));
     [shuffled[index], shuffled[otherIndex]] = [shuffled[otherIndex], shuffled[index]];
   }
   return shuffled;
 }
 
-export function createQuestion(random = Math.random, styleCount = EFT_ARROW_STYLES.length) {
-  const availableStyles = Math.max(1, Math.floor(styleCount));
-  return {
-    direction: random() < 0.5 ? 'right' : 'left',
-    opposite: random() < 0.5,
-    style: Math.floor(random() * availableStyles),
-  };
+export function randomDirection() {
+  return Math.random() < 0.5 ? 'right' : 'left';
 }
 
-export function getArrowAssetPath(style, direction, opposite) {
-  const number = EFT_ARROW_STYLES[style][opposite ? 'opposite' : 'normal']
-    + (direction === 'left' ? 2 : 3);
-  return `assets/${opposite ? 'opposite_arrow' : 'arrow'}/IMG_${number}.PNG`;
+/** 一題：目標泡泡的箭頭方向，與有沒有「反向」虛線。 */
+export function createQuestion() {
+  return { direction: randomDirection(), opposite: Math.random() < 0.5 };
 }
 
 export function getExpectedDirection(question) {

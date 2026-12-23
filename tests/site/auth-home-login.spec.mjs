@@ -36,7 +36,7 @@ test("切換模式或身分後，帳號密碼欄位會清空，不殘留前一�
   await openSingleStudentForm(page);
   await expect(page.locator('[name="username-0"]')).toHaveValue("S0001");
 
-  await page.locator('[data-mode="dual"]').click();
+  await page.locator('[data-mode="double"]').click();
   await expect(page.locator('[name="username-0"]')).toHaveValue("");
   await expect(page.locator('[name="username-1"]')).toHaveValue("");
   await expect(page.locator('[name="password-0"]')).toHaveValue("");
@@ -94,7 +94,7 @@ test("新登入成功後，才登出這台瀏覽器已存的舊 token", async ({
 });
 
 for (const [label, change] of [
-  ["改選雙人", () => selectMode("dual")],
+  ["改選雙人", () => selectMode("double")],
   ["改選老師", () => selectRole("teacher")],
 ]) {
   test(`單人登入中${label}，仍以單人登入並進入 Select`, async ({ page }) => {
@@ -126,12 +126,12 @@ test("登入中身份與模式按鈕停用，失敗後恢復", async ({ page }) 
   await page.locator('#login-form [type="submit"]').click();
 
   await expect(page.locator("#error-msg")).toHaveText("登入中…");
-  for (const selector of ['[data-role="student"]', '[data-role="teacher"]', '[data-mode="single"]', '[data-mode="dual"]']) {
+  for (const selector of ['[data-role="student"]', '[data-role="teacher"]', '[data-mode="single"]', '[data-mode="double"]']) {
     await expect(page.locator(selector)).toBeDisabled();
   }
 
   await expect(page.locator("#error-msg")).toHaveText("帳號或密碼錯誤");
-  for (const selector of ['[data-role="student"]', '[data-role="teacher"]', '[data-mode="single"]', '[data-mode="dual"]']) {
+  for (const selector of ['[data-role="student"]', '[data-role="teacher"]', '[data-mode="single"]', '[data-mode="double"]']) {
     await expect(page.locator(selector)).toBeEnabled();
   }
 });

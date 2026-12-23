@@ -27,7 +27,7 @@ test('後端位址只在 api-base.js 判斷，其他檔案不再各寫一份', (
 });
 
 test('學生素材向自己的後端要，動物追擊令與漂浮泡泡不寫死素材服務網址（#116）', () => {
-  for (const file of ['shared/dat-assets.js', 'shared/eft-assets.js', 'DAT/single.js', 'DAT/double.js', 'EFT/single.js', 'EFT/double.js']) {
+  for (const file of ['shared/dat-assets.js', 'shared/eft-assets.js', 'DAT/dat.js', 'DAT/player.js', 'EFT/eft.js']) {
     const text = fs.readFileSync(`${SITE_ROOT}/${file}`, 'utf8');
     assert.doesNotMatch(text, /https?:\/\//, file);
   }

@@ -1,63 +1,14 @@
-// 獨立執行的入口。學生資料來自 Home 登入，此處不顯示選單。
+// 單人頁的入口：一位玩家，兩組按鍵都能用。
 
-import { mountDCCS } from './dccs.js';
-import { readLobbySession, returnToLobby } from './lobby.js';
-import { readSessionSecondsOverride, readSeedOverride, markDebugSession } from './debugParams.js';
+import { startGame } from './dccs.js';
 
-function goHome() {
-  window.location.href = '../Home/index.html';
-}
+const root = document.getElementById('game-root');
 
-function studentFromHome() {
-  const session = readLobbySession();
-  if (!session || !session.players[0]) return null;
-
-  const player = session.players[0];
-  if (!player.grade || !player.caseId || !player.school || !player.currentDay) {
-    return null;
-  }
-
-  return {
-    grade: player.grade,
-    caseId: player.caseId,
-    school: player.school,
-    currentDay: player.currentDay,
-  };
-}
-
-async function main() {
-  const student = studentFromHome();
-  if (!student) {
-    goHome();
-    return;
-  }
-
-  const sessionSeconds = readSessionSecondsOverride();
-  if (sessionSeconds !== null) markDebugSession(sessionSeconds);
-
-  // 同一個課次已完成前半（後端有這個課次的 stage 3）就從第 4 關開始；不會 reject。
-  // 先等這台電腦的待送成績補送完（最多 3 秒；補送是 shared/score-outbox.js 載入時做的那一次），再查報表（最多 5 秒）。
-  // 不在這裡等：先掛上遊戲顯示載入畫面、綁好離開，查詢和載入關卡資料、圖片同時進行。
-  const startLevel = window.WebGameSecondHalf.startStage('DCCS', { mode: 'single', slots: [1] });
-
-  const handle = mountDCCS({
-    container: document.getElementById('game-root'),
-    student,
-    startLevel,
-    // ?seed=、?sessionSeconds= 只在本機開發時生效（debugParams.js）。
-    seed: readSeedOverride(),
-    viewportAspect: null,
-    ...(sessionSeconds !== null ? { sessionSeconds } : {}),
-  });
-
-  document.getElementById('leave-btn').addEventListener('click', () => {
-    handle.leave();
-  });
-
-  await handle.done;
-  returnToLobby();
-}
-
-main().catch((err) => {
-  console.error(err);
+startGame({
+  mode: 'single',
+  root,
+  sides: [{
+    container: root,
+    bindings: { rotateShape: ['ArrowLeft', 'KeyA'], rotateObject: ['ArrowRight', 'KeyD'] },
+  }],
 });

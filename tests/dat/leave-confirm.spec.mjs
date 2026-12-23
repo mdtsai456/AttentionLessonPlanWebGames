@@ -1,10 +1,8 @@
 // 按「離開」先在頁面內確認，確定後才存檔並離開（#41）。
 // 以前先存第 3 關檢查點再跳出瀏覽器的離開詢問；按取消後繼續玩完，同一局會多一筆中場成績。
 import assert from 'node:assert/strict';
-import { test, leaveDialog } from './helpers.mjs';
+import { test, leaveDialog, stageOf } from './helpers.mjs';
 import { expectNoErrors } from './animal-model.mjs';
-
-const stageOf = (post) => post.data.stats.find((stat) => stat.apiname === 'DAT_stage').value;
 
 async function waitUntil(session, predicate, label) {
   for (let i = 0; i < 100; i++) {
@@ -23,7 +21,7 @@ test.describe('動物追擊令離開確認', () => {
       session.page.setDefaultTimeout(5000);
       try {
         for (let i = 0; i < 19; i++) await session.driver.playQuestion('correct', 'correct');
-        const round = await session.page.locator(game === 'single' ? '#round' : '.player-1 [data-ui="round"]').textContent();
+        const round = await session.page.locator('.player [data-ui="round"] >> nth=0').textContent();
         assert.match(round, /第 4 \/ 6 關/);
         // 到中場時每位玩家已先送一筆第 3 關。
         assert.equal(session.sessionPosts.length, players, '中場先送第 3 關');

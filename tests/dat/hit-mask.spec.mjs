@@ -1,7 +1,6 @@
 // 命中判定遮罩要符合目前顯示的動物圖，不可永遠用兔子形狀（#23）
 // 測試自行用 canvas 讀 bird.png 透明度，找出「兔子遮罩有、鳥是透明」與「鳥不透明、兔子遮罩沒有」的點，
 // 且兩點都在中央圓形判定區之外，只取決於遮罩。
-/* global aim, isOnAnimal -- DAT/single.js 的頂層變數與函式，在 page.evaluate 裡讀 */
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test, ASSET_HOST } from './helpers.mjs';
@@ -82,29 +81,24 @@ test.describe('命中遮罩跟著目前的動物圖', () => {
   for (const game of ['single', 'double']) {
     test(`${game}：鳥圖的透明處不算命中、不透明處算命中；本機兔子維持原遮罩；跨來源有 CORS 的上傳圖用遮罩；讀不到透明度時只用中央圓`, async ({ openGame }) => {
       const session = await openGame({ game, realAim: true, routeOverride });
-      const imageSelector = game === 'single' ? '#animal-image' : '.player-1 [data-ui="animal-image"]';
+      const imageSelector = '.player [data-ui="animal-image"]';
       try {
         const points = await findPoints(session.page, '/DAT/assets/animals/bird.webp');
         assert.ok(points.rabbitOnly, '找得到兔子遮罩有、鳥透明的檢查點');
         assert.ok(points.birdOnly, '找得到鳥不透明、兔子遮罩沒有的檢查點');
 
         // 把準心放到 128×128 格座標 (x, y) 的中心，回傳是否命中
-        const hitAt = (point) => session.page.evaluate(({ game, point }) => {
-          const root = game === 'single' ? document : document.querySelector('.player-1');
-          const q = (id) => root.querySelector(`[data-ui="${id}"], #${id}`);
+        const hitAt = (point) => session.page.evaluate((point) => {
+          const root = document.querySelector('.player');
+          const q = (id) => root.querySelector(`[data-ui="${id}"]`);
           const field = q('field').getBoundingClientRect();
           const rect = q('animal-image').getBoundingClientRect();
           const size = Math.min(rect.width, rect.height);
           const clientX = rect.left + (rect.width - size) / 2 + (point.x + 0.5) / 128 * size;
           const clientY = rect.top + (rect.height - size) / 2 + (point.y + 0.5) / 128 * size;
           const target = { x: (clientX - field.left) / field.width * 100, y: (clientY - field.top) / field.height * 100 };
-          if (game === 'single') {
-            aim.x = target.x;
-            aim.y = target.y;
-            return isOnAnimal();
-          }
           return window.DatAssets.isOnAnimal(q('field'), q('animal'), q('animal-image'), target);
-        }, { game, point });
+        }, point);
         const center = { x: 64, y: 64 };
 
         // 本機兔子：行為不變，兔腳（遮罩內）算命中

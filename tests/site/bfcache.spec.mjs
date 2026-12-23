@@ -2,7 +2,7 @@
 /* global authProbe -- 測試自己掛在頁面 window 上的計數器，在 page.evaluate 裡讀 */
 import { test, expect } from "@playwright/test";
 import { DCCS_PAGE } from "../support/site.mjs";
-import { DOUBLE, HOME_URL, STUDENT, TEACHER, loginAs, waitForPageScripts, storedTokens, storedIdentity } from "../support/helpers.mjs";
+import { DOUBLE, HOME_URL, STUDENT, TEACHER, loginAs, waitForPageScripts, storedTokens, storedIdentity, gamePlayers, leaveDialog } from "../support/helpers.mjs";
 
 // Playwright 預設使用 --disable-back-forward-cache。舊版 headless 也不支援 bfcache。
 test.use({
@@ -86,6 +86,24 @@ for (const loggedOut of [true, false]) {
   });
 }
 
+// 確定離開時停用「離開」、停住遊戲時鐘；從上一頁回來要恢復，不能卡住。
+test('DCCS 確定離開後按上一頁回來：遊戲繼續，「離開」還能再用', async ({ page }) => {
+  const shows = await trackPageshow(page);
+  await loginAs(page, STUDENT);
+  await page.goto(DCCS_PAGE);
+  await expect(page.locator('.dccs-level-continue')).toBeVisible();
+  const leave = async () => {
+    await page.locator('#leave-btn').click();
+    await leaveDialog(page).getByRole('button', { name: '離開' }).click();
+    await expect(page).toHaveURL(/\/Select\/index\.html$/);
+  };
+  await leave();
+  await page.goBack({ waitUntil: 'commit' });
+  await expect.poll(() => shows).toContainEqual({ path: `/${DCCS_PAGE}`, persisted: true });
+  await expect.poll(() => page.evaluate(() => window.WebGameRuntime.paused)).toBe(false);
+  await leave();
+});
+
 for (const path of ['Select/index.html', DCCS_PAGE, 'DAT/double.html', 'Teacher_platform/index.html']) {
   test(`${path} bfcache 後端撤銷 token 時回 Home`, async ({ page, request }) => {
     const shows = await trackPageshow(page);
@@ -168,7 +186,7 @@ test('功能腳本還沒載完就離開、從 bfcache 回來：重新驗證完�
   await loginAs(page, STUDENT);
   // 攔著的腳本會延後 load 事件，只等 DOM。
   await page.goto('TGame/single.html', { waitUntil: 'domcontentloaded' });
-  // 最後一支 app.js 已經插入，被攔著還沒載完。
+  // 最後一支 single.js 已經插入，被攔著還沒載完。
   await expect.poll(() => page.evaluate(() => !!window.WebGameRuntime
     && !document.querySelector('script[type="application/x-webgame-script"]'))).toBe(true);
 
@@ -179,7 +197,7 @@ test('功能腳本還沒載完就離開、從 bfcache 回來：重新驗證完�
   });
   await expect.poll(() => auth.held.length).toBe(1);
   releaseScript();
-  await expect.poll(() => page.evaluate(() => typeof state !== 'undefined')).toBe(true);
+  await gamePlayers(page);
   expect(await page.evaluate(() => window.WebGameRuntime.paused)).toBe(true);
 
   auth.hold = false;

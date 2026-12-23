@@ -2,12 +2,8 @@
 // 看後端這個課次的成績（/report）決定；第 4、5 關離開什麼都不送，打完第 6 關只送一筆 stage 6。
 /* global passStage, state, timeOut -- IM/app.js 的頂層變數與函式，在 page.evaluate 裡讀 */
 import { test, expect } from '@playwright/test';
-import { STUDENT, PLAYER1, loginAs, recordWrites, mockReport, firstHalfRecord } from '../support/helpers.mjs';
+import { STUDENT, PLAYER1, loginAs, recordWrites, mockReport, firstHalfRecord, leaveDialog, sessionsOf, UUID_V4 } from '../support/helpers.mjs';
 
-const V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-
-const leaveDialog = (page) => page.getByRole('dialog', { name: '確定要離開嗎？' });
-const sessionsOf = (writes) => writes.filter((request) => /\/api\/sessions$/.test(request.url));
 const stat = (body, name) => body.data.stats.find((item) => item.apiname === `IM_${name}`)?.value;
 const stages = (writes) => sessionsOf(writes).map((request) => stat(request.body, 'stage'));
 
@@ -33,7 +29,7 @@ const taskId = (page) => page.evaluate(() => state.task.id);
 async function finishStage(page, kind, { clear = true } = {}) {
   await beginStage(page);
   await page.evaluate((how) => (how === 'pass' ? passStage() : timeOut()), kind);
-  if (clear) await page.locator('.shared-stage-clear-btn').click();
+  if (clear) await page.locator('#stage-continue').click();
 }
 
 async function confirmLeave(page) {
@@ -56,7 +52,7 @@ test('IM 後半：這個課次只完成前半，一進場就是第 4 關（P004�
   await finishStage(page, 'pass', { clear: false });
 
   await expect(page.locator('#result')).toBeVisible();
-  await expect(page.locator('#midway-panel')).toBeHidden();
+  await expect(page.locator('#mid-break')).toBeHidden();
   expect(stages(writes)).toEqual([6]);
 });
 
@@ -71,7 +67,7 @@ test('IM 後半：打完第 6 關只送一筆 stage 6，成績只算第 4～6 �
 
   const body = sessionsOf(writes)[0].body;
   expect(stat(body, 'stage')).toBe(6);
-  expect(body.data.submissionId).toMatch(V4);
+  expect(body.data.submissionId).toMatch(UUID_V4);
   expect(stat(body, 'levelAccuracy')).toBe('1,0,1');
   expect(stat(body, 'correct')).toBe(2);
   expect(stat(body, 'wrong')).toBe(1);
@@ -117,7 +113,7 @@ test('IM 後半：報表是空的，照舊從第 1 關開始，第 3 關後有�
   await finishStage(page, 'pass');
   await finishStage(page, 'pass');
   await finishStage(page, 'pass', { clear: false });
-  await expect(page.locator('#midway-panel')).toBeVisible();
+  await expect(page.locator('#mid-break')).toBeVisible();
   await expect.poll(() => stages(writes)).toEqual([3]);
 });
 
@@ -152,7 +148,7 @@ test('IM 後半：結算畫面「再玩一次」是新的一局，從第 1 關�
   await finishStage(page, 'pass');
   await finishStage(page, 'pass');
   await finishStage(page, 'pass', { clear: false });
-  await expect(page.locator('#midway-panel')).toBeVisible();
+  await expect(page.locator('#mid-break')).toBeVisible();
   await expect.poll(() => stages(writes)).toEqual([6, 3]);
   expect(sessionsOf(writes)[1].body.data.submissionId).not.toBe(firstId);
 });

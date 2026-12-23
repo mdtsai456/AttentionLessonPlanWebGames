@@ -22,7 +22,7 @@ async function holdRequests(page, pattern) {
 const overlay = (page) => page.locator('.webgame-image-wait');
 
 for (const game of [
-  { name: 'EFT_single', session: STUDENT, path: 'EFT/single.html', field: '#bubble-field .bubble', round: '#round' },
+  { name: 'EFT_single', session: STUDENT, path: 'EFT/single.html', field: '[data-ui="bubble-field"] .bubble', round: '[data-ui="round"]' },
   { name: 'EFT_double', session: DOUBLE, path: 'EFT/double.html', field: '.player-1 [data-ui="bubble-field"] .bubble', round: '.player-1 [data-ui="round"]' },
 ]) {
   test(`${game.name}：泡泡圖還沒載完不開局，載完才出第一題`, async ({ page }) => {
@@ -55,7 +55,7 @@ test('EFT_single：圖片載入失敗，重試後顯示錯誤與「重新載入�
   await expect(overlay(page)).toContainText('圖片載入失敗', { timeout: 10000 });
   await expect(overlay(page).getByRole('button', { name: '重新載入' })).toBeVisible();
   await expect(overlay(page).getByRole('button', { name: '返回選遊戲' })).toBeVisible();
-  await expect(page.locator('#bubble-field .bubble')).toHaveCount(0);
+  await expect(page.locator('[data-ui="bubble-field"] .bubble')).toHaveCount(0);
 });
 
 test('IM_single：房間圖還沒載完不開局，載完才出題目卡', async ({ page }) => {

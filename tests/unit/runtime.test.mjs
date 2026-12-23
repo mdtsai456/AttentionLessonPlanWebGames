@@ -24,7 +24,6 @@ test('凍結排程、保存剩餘 delay，恢復時排除離頁時間並維持 U
   assert.equal(native.size, 0);
   now = 5000;
   assert.equal(runtime.now(), 1010);
-  assert.equal(runtime.performanceNow(), 1010);
   assert.equal(count, 0);
   runtime.resume();
   assert.equal(runtime.now(), 1010);

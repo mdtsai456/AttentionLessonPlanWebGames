@@ -1,14 +1,13 @@
 // 成績開局票（#147）：別人在這台電腦埋的待送成績送不進去；同一位學生改天在這台電腦登入，補送照常。
 // 假後端（server.mjs、recordWrites）只收本人這一局的票（tests/support/ticket.mjs）。
 import { test, expect } from '@playwright/test';
-import { STUDENT, loginAs, recordWrites, saveFailedDialog, waitForPageScripts } from '../support/helpers.mjs';
+import { STUDENT, loginAs, recordWrites, saveFailedDialog, waitForPageScripts, sessionsOf } from '../support/helpers.mjs';
 import { fakeTicket } from '../support/ticket.mjs';
 
 const MINE = { grade: 'G9', caseId: 'S99', school: 'TEST' };
 // 另一位學生（server.mjs 的 alternate-token：G8／S77／T2）。
 const ALTERNATE = { role: 'student', mode: 'single', logins: [{ token: 'alternate-token', account: 'S0077', currentDay: 2 }] };
 
-const sessionsOf = (writes) => writes.filter((request) => /\/api\/sessions$/.test(request.url));
 const stored = (page, prefix) => page.evaluate((keyPrefix) => Object.keys(localStorage)
   .filter((key) => key.startsWith(keyPrefix)).sort().map((key) => JSON.parse(localStorage.getItem(key))), prefix);
 
@@ -67,7 +66,7 @@ async function playEftToMidBreak(page, { afterStart } = {}) {
   await page.clock.install();
   await page.goto('EFT/single.html');
   await waitForPageScripts(page);
-  await expect(page.locator('#bubble-field .bubble')).toHaveCount(3);
+  await expect(page.locator('[data-ui="bubble-field"] .bubble')).toHaveCount(3);
   if (afterStart) await afterStart();
   await runEftToMidBreak(page);
 }
@@ -76,11 +75,11 @@ async function playEftToMidBreak(page, { afterStart } = {}) {
 async function runEftToMidBreak(page) {
   for (let stage = 1; stage <= 2; stage++) {
     await page.clock.runFor(65_000);
-    await page.click('.shared-stage-clear-btn');
+    await page.click('#stage-continue');
   }
   // 第 3 關（60 秒）一結束就存檔，存檔等票（3 秒）用的也是這個假時鐘：一次快轉過頭，
   // 票還沒從網路回來就被判成逾時。快轉到快結束，再每次 1 秒，看到中場畫面就停，之後時間照真實速度走。
-  const midBreak = page.locator('#mid-break-modal');
+  const midBreak = page.locator('#mid-break');
   await page.clock.runFor(55_000);
   for (let step = 0; step < 15 && !(await midBreak.isVisible()); step++) await page.clock.runFor(1_000);
   await expect(midBreak).toBeVisible();
@@ -105,7 +104,7 @@ test('漂浮泡泡：存檔時網路斷掉，別人登入不送，本人再登�
   expect(kept.ticket).toBe(fakeTicket(MINE, 'EFT', submissionId));
   expect(attempts[0].ticket).toBe(kept.ticket);
 
-  await page.click('#btn-lobby');
+  await page.click('#mid-lobby');
   await saveFailedDialog(page).getByRole('button', { name: '先離開，之後補送', exact: true }).click();
   await page.waitForURL('**/Select/index.html');
   expect(sessionsOf(writes)).toHaveLength(0);
@@ -182,12 +181,12 @@ test('斷線後才開的局（再玩一次）：用頁面載入時預拿的票�
   await loginAs(page, STUDENT);
   await page.evaluate(() => localStorage.clear());
   await playEftToMidBreak(page);
-  await page.click('#btn-continue');
+  await page.click('#mid-continue');
   for (let stage = 4; stage <= 6; stage++) {
     await page.clock.runFor(65_000);
-    if (stage !== 6) await page.click('.shared-stage-clear-btn');
+    if (stage !== 6) await page.click('#stage-continue');
   }
-  await expect(page.locator('#results')).toBeVisible();
+  await expect(page.locator('[data-ui="results"]')).toBeVisible();
   await expect.poll(() => sessionsOf(writes).length).toBe(2);
   const firstPlay = sessionsOf(writes)[0].body.data.submissionId;
   // 頁面載入時先預拿兩局（最先的兩次拿票）；網路通時開的第一局不用它們。
@@ -196,9 +195,9 @@ test('斷線後才開的局（再玩一次）：用頁面載入時預拿的票�
 
   network.offline = true;
   await reportOffline(page);
-  await page.click('#restart');
-  await expect(page.locator('#results')).toBeHidden();
-  await expect(page.locator('#bubble-field .bubble')).toHaveCount(3);
+  await page.click('[data-action="restart"]');
+  await expect(page.locator('[data-ui="results"]')).toBeHidden();
+  await expect(page.locator('[data-ui="bubble-field"] .bubble')).toHaveCount(3);
   await runEftToMidBreak(page);
   await expect.poll(async () => (await stored(page, 'webgame_pending_')).length).toBe(1);
   const [kept] = await stored(page, 'webgame_pending_');
@@ -207,7 +206,7 @@ test('斷線後才開的局（再玩一次）：用頁面載入時預拿的票�
   expect(prefetched).toContain(submissionId);
   expect(kept.ticket).toBe(fakeTicket(MINE, 'EFT', submissionId));
 
-  await page.click('#btn-lobby');
+  await page.click('#mid-lobby');
   await saveFailedDialog(page).getByRole('button', { name: '先離開，之後補送', exact: true }).click();
   await page.waitForURL('**/Select/index.html');
 
@@ -235,7 +234,7 @@ test('拿不到票時：離開詢問不說之後補送；網路回來後背景�
   const [kept] = await stored(page, 'webgame_pending_');
   expect(kept.ticket).toBeUndefined();
 
-  await page.click('#btn-lobby');
+  await page.click('#mid-lobby');
   const dialog = saveFailedDialog(page);
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('button', { name: '先離開，之後補送', exact: true })).toHaveCount(0);

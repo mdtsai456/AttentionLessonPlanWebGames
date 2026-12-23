@@ -24,6 +24,8 @@ import re
 import sys
 from typing import NamedTuple
 
+import db
+
 SCHEMA_PATH = pathlib.Path(__file__).parent / "schema.sql"
 
 
@@ -276,12 +278,7 @@ def check(cursor, database: str) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
-    from dotenv import load_dotenv
-
-    load_dotenv()
-    from db import get_connection
-
-    with get_connection() as connection:
+    with db.get_connection() as connection:
         with connection.cursor() as cursor:
             # 就算 DB_USER 是有寫入權限的帳號，這個交易裡也寫不進任何東西。
             cursor.execute("START TRANSACTION READ ONLY")

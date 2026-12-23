@@ -1,18 +1,15 @@
 // 桌面 Chrome 的實際位置測試。使用真實準心與動物位置，透過鍵盤與滑鼠操作。
 import assert from 'node:assert/strict';
-import { test, RESULT_RE } from './helpers.mjs';
+import { test, RESULT_RE, selector } from './helpers.mjs';
 import { expectNoErrors } from './animal-model.mjs';
 
-const selector = (game, id, p = 0) => game === 'single' ? `#${id}` : `.player-${p + 1} [data-ui="${id}"]`;
-
-async function positions(page, game) {
-  return page.evaluate((game) => {
-    const roots = game === 'double' ? [...document.querySelectorAll('.player')] : [document];
-    return roots.map((root) => {
-      const cross = root.querySelector('#crosshair, [data-ui="crosshair"]');
+async function positions(page) {
+  return page.evaluate(() => {
+    return [...document.querySelectorAll('.player')].map((root) => {
+      const cross = root.querySelector('[data-ui="crosshair"]');
       return { x: parseFloat(cross.style.left), y: parseFloat(cross.style.top) };
     });
-  }, game);
+  });
 }
 
 async function holdMouseDirection(session, game, player, direction, duration) {
@@ -35,7 +32,7 @@ test.describe('動物追擊令桌面鍵盤滑鼠', () => {
         await session.page.evaluate(() => { Math.random = () => 0.25; });
         // 雙人模式開始正式場次時，已產生第一題。先固定亂數，再點擊畫面按鈕開始遊戲。
         if (game === 'double') {
-          await session.page.locator('#enter-formal-btn').click({ timeout: 5000 });
+          await session.page.locator('[data-action="start-game"]').click({ timeout: 5000 });
           // 按下後要先查這個課次的報表，查完才真的開始正式場次並把準心放回起點。
           // 不等它的話，開局可能剛好落在下面按住方向鈕的途中，準心被重設，看起來像沒有移動。
           await session.driver.waitFor(
@@ -43,15 +40,15 @@ test.describe('動物追擊令桌面鍵盤滑鼠', () => {
             '進入正式模式',
           );
         }
-        assert.deepEqual(await positions(session.page, game), players.map(() => ({ x: 25, y: 50 })));
+        assert.deepEqual(await positions(session.page), players.map(() => ({ x: 25, y: 50 })));
         for (const p of players) {
-          const before = await positions(session.page, game);
+          const before = await positions(session.page);
           await holdMouseDirection(session, game, p, 'left', 300);
-          const after = await positions(session.page, game);
+          const after = await positions(session.page);
           assert.ok(after[p].x < before[p].x, `P${p + 1} 按住滑鼠方向鈕必須移動`);
           for (const other of players.filter((i) => i !== p)) assert.deepEqual(after[other], before[other], '玩家方向操作互不影響');
           await session.page.clock.runFor(300);
-          assert.deepEqual(await positions(session.page, game), after, '滑鼠放開後準心停止');
+          assert.deepEqual(await positions(session.page), after, '滑鼠放開後準心停止');
         }
         assert.ok((await session.page.locator(selector(game, 'question-type')).textContent()).includes('等待瞄準'));
         for (const key of movementKeys) await session.page.keyboard.down(key);
@@ -62,7 +59,7 @@ test.describe('動物追擊令桌面鍵盤滑鼠', () => {
         // 進入命中邊界後，持續移動一幀，使兩位玩家的準心皆進入動物範圍。
         await session.page.clock.runFor(100);
         for (const key of movementKeys) await session.page.keyboard.up(key);
-        const aimed = await positions(session.page, game);
+        const aimed = await positions(session.page);
         assert.ok(aimed.every((position) => position.x > 40), '須實際移到動物附近，不能靠假命中');
 
         for (const key of game === 'double' ? ['Space', 'Enter'] : ['Space']) {
@@ -77,9 +74,9 @@ test.describe('動物追擊令桌面鍵盤滑鼠', () => {
         for (const key of game === 'double' ? ['KeyA', 'ArrowLeft'] : ['ArrowLeft']) await session.page.keyboard.down(key);
         await session.page.clock.runFor(200);
         await session.page.evaluate(() => window.dispatchEvent(new Event('blur')));
-        const afterBlur = await positions(session.page, game);
+        const afterBlur = await positions(session.page);
         await session.page.clock.runFor(300);
-        assert.deepEqual(await positions(session.page, game), afterBlur, '失焦後不得持續移動');
+        assert.deepEqual(await positions(session.page), afterBlur, '失焦後不得持續移動');
         expectNoErrors(session);
         assert.deepEqual(session.sessionPosts, [], '操控測試未完成六關，不寫入成績');
       } finally { await session.context.close(); }
@@ -95,8 +92,8 @@ test.describe('動物追擊令桌面鍵盤滑鼠', () => {
       await session.page.keyboard.up('ArrowRight');
       await session.page.keyboard.press('Space');
       await session.page.keyboard.press('Space');
-      assert.equal(await session.page.locator('#score').textContent(), '1 分');
-      const started = await session.page.evaluate(() => ({ question: document.querySelector('#question-type').textContent, timer: document.querySelector('#time-text').textContent }));
+      assert.equal(await session.page.locator('[data-ui="score"]').textContent(), '1 分');
+      const started = await session.page.evaluate(() => ({ question: document.querySelector('[data-ui="question-type"]').textContent, timer: document.querySelector('[data-ui="time-text"]').textContent }));
       assert.match(started.question, /判斷/);
       assert.doesNotMatch(started.timer, /尚未開始/);
       expectNoErrors(session);

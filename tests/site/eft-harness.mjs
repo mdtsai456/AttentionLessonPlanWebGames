@@ -17,8 +17,7 @@ const HARNESS = `<!doctype html><html><body>
   window.ended = [];
   window.player = createEftPlayer({
     root,
-    getUi: (id) => root.querySelector('[data-ui="' + id + '"]'),
-    onStageEnd: ({ stage }) => { window.ended.push({ stage, state: window.player.getState() }); },
+    onStageEnd: (stage) => { window.ended.push({ stage, state: window.player.getState() }); },
   });
 </script>
 </body></html>`;

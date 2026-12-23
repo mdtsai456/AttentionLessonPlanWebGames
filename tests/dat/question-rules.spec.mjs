@@ -6,7 +6,6 @@ import { test } from './helpers.mjs';
 import { expectNoErrors } from './animal-model.mjs';
 
 // 頁面上依序出現的前 count 題：每題是 [玩家 1, 玩家 2?] 的題型、題目與字色。
-// 雙人練習的題型多一個「【練習 1/2】」前綴，只是標示，比對時拿掉。
 async function shownQuestions(openGame, { game, mode, randomValue, count }) {
   const session = await openGame({ game, mode, randomValue });
   try {
@@ -20,7 +19,7 @@ async function shownQuestions(openGame, { game, mode, randomValue, count }) {
       );
       const snaps = await driver.snapshot();
       shown.push(snaps.map((s) => ({
-        type: s.questionType.replace(/^【練習 \d+\/\d+】/, ''),
+        type: s.questionType,
         text: s.questionText,
         color: s.questionColor,
       })));

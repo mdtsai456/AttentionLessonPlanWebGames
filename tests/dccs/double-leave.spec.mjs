@@ -7,7 +7,9 @@ import {
   LEVEL_TIMEOUT,
   QUERY,
   answerLeave,
+  continueAfterBreak,
   drive,
+  expectNoScreen,
   leaveDialog,
   reachBreak,
   recordNativeDialogs,
@@ -16,11 +18,11 @@ import {
   stat,
   takeQueuedPresses,
   trackStates,
-  unloadGuardActive,
   watchTracks,
   expect,
   test,
 } from './helpers.mjs';
+import { unloadBlocked } from '../support/helpers.mjs';
 
 /** 每位玩家各送了哪些 stage，例如 { S99: [3, 6], S88: [3, 6] }。 */
 function stagesByCase(posts) {
@@ -30,11 +32,6 @@ function stagesByCase(posts) {
   }
   for (const stages of Object.values(result)) stages.sort((a, b) => a - b);
   return result;
-}
-
-async function continueAfterBreak(page) {
-  await page.locator('#shared-break-continue').click();
-  await expect(page.locator('#shared-overlay')).toBeHidden({ timeout: 2000 });
 }
 
 async function doubleClick(page, locator) {
@@ -59,7 +56,7 @@ test.describe('雙人版 離開：先確認，確定後才存檔', () => {
     await page.waitForTimeout(1500);
     expect(posts).toHaveLength(2);
     expect(new URL(page.url()).pathname).toBe('/DCCS/double.html');
-    expect(await unloadGuardActive(page)).toBe(true);
+    expect(await unloadBlocked(page)).toBe(true);
     await expect(leave).toBeEnabled();
 
     await leave.click();
@@ -67,7 +64,7 @@ test.describe('雙人版 離開：先確認，確定後才存檔', () => {
     await page.waitForTimeout(1500);
     expect(posts).toHaveLength(2);
 
-    await drive(page, 'double', 'session-end', 3 * LEVEL_TIMEOUT + 15_000);
+    await drive(page, 'session-end', 3 * LEVEL_TIMEOUT + 15_000);
     await page.waitForURL(/\/Select\/index\.html/);
 
     expect(stagesByCase(posts)).toEqual({
@@ -115,9 +112,9 @@ test.describe('雙人版 離開：先確認，確定後才存檔', () => {
   test('第 1 關就確定離開：不送成績，直接回大廳，不跳瀏覽器離開詢問', async ({ page }) => {
     const { posts, pageErrors } = await setup(page, 'double');
     await page.goto(`/DCCS/double.html${QUERY}`);
-    await page.locator('#shared-continue').click({ timeout: 30_000 });
-    await expect(page.locator('#shared-overlay')).toBeHidden({ timeout: 2000 });
-    expect(await unloadGuardActive(page)).toBe(true);
+    await page.locator('.dccs-level-continue').click({ timeout: 30_000 });
+    await expectNoScreen(page);
+    expect(await unloadBlocked(page)).toBe(true);
     const dialogs = recordNativeDialogs(page);
 
     await page.locator('#leave-btn').click();
@@ -160,7 +157,7 @@ test.describe('雙人版 離開：先確認，確定後才存檔', () => {
       expect(await leaveDialog(page).count()).toBe(0);
     })();
 
-    await drive(page, 'double', 'session-end', 3 * LEVEL_TIMEOUT + 15_000);
+    await drive(page, 'session-end', 3 * LEVEL_TIMEOUT + 15_000);
     await clickLeaveWhileSending;
     await page.waitForURL(/\/Select\/index\.html/);
 
@@ -182,8 +179,8 @@ test.describe('雙人版 離開：先確認，確定後才存檔', () => {
 test('雙人版遊戲開始後，兩側面板各自顯示該玩家的個案編號', async ({ page }) => {
   const { pageErrors } = await setup(page, 'double');
   await page.goto(`/DCCS/double.html${QUERY}`);
-  await page.locator('#shared-continue').click({ timeout: 30_000 });
-  await expect(page.locator('#shared-overlay')).toBeHidden({ timeout: 2000 });
+  await page.locator('.dccs-level-continue').click({ timeout: 30_000 });
+  await expectNoScreen(page);
 
   const player1 = page.locator('#player1-case');
   const player2 = page.locator('#player2-case');

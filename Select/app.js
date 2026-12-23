@@ -6,7 +6,7 @@
 // =============================================================================
 
 const GAMES = WebGameGames;
-const { emptyProgress, dayProgress, normalizeProgress } = WebGameApi;
+const { emptyProgress, dayProgress } = WebGameApi;
 
 /** 雙人模式只列有雙人版的遊戲（沒有指令出擊）。 */
 const DUO_GAMES = GAMES.filter((game) => game.double);
@@ -56,17 +56,11 @@ async function init() {
   if (isDouble) {
     singleStage.hidden = true;
     dualStage.hidden = false;
-    players[1].progressByGame = emptyProgress(DUO_GAMES);
-    players[2].progressByGame = emptyProgress(DUO_GAMES);
-    renderPlayerGames(1);
-    renderPlayerGames(2);
-    resentScores().then(() => fetchStudentProgress(1)).then((progress) => {
-      players[1].progressByGame = progress;
-      renderPlayerGames(1);
-    });
-    resentScores().then(() => fetchStudentProgress(2)).then((progress) => {
-      players[2].progressByGame = progress;
-      renderPlayerGames(2);
+    [1, 2].forEach(async (slot) => {
+      players[slot].progressByGame = emptyProgress(DUO_GAMES);
+      renderPlayerGames(slot);
+      players[slot].progressByGame = await fetchStudentProgress(slot);
+      renderPlayerGames(slot);
     });
     return;
   }
@@ -74,21 +68,8 @@ async function init() {
   dualStage.hidden = true;
   state.progressByGame = emptyProgress(GAMES);
   renderGames();
-  await resentScores();
   state.progressByGame = await fetchStudentProgress(1);
   renderGames();
-}
-
-/**
- * 等載入時的補送結束（最多 3 秒）再查進度。留在這台電腦的第 3 關成績剛補送時，
- * 如果同時去查報表，會查到補送前的結果：進度顯示 0%，進遊戲也會從第 1 關而不是第 4 關開始。
- * 沒有待送成績時立刻結束。
- */
-function resentScores() {
-  return Promise.race([
-    WebGameOutbox.flush().catch(() => {}),
-    new Promise((resolve) => setTimeout(resolve, 3000)),
-  ]);
 }
 
 /** 在標題下顯示登入帳號與第幾天（登入時填的），讓學生確認沒有登錯。 */
@@ -107,13 +88,17 @@ function renderPlayerGames(slot) {
   const list = dualStage.querySelector(`[data-game-list="${slot}"]`);
   const player = players[slot];
   list.innerHTML = DUO_GAMES.map((game) => gameCard(game, player.progressByGame)).join("");
+  markSelectedGame(list, player.selectedGameId);
+}
+
+function markSelectedGame(list, gameId) {
   list.querySelectorAll("[data-select-game]").forEach((button) => {
-    button.classList.toggle("is-selected", button.dataset.selectGame === player.selectedGameId);
+    button.classList.toggle("is-selected", button.dataset.selectGame === gameId);
   });
 }
 
 function gameCard(game, progressByGame) {
-  const percent = normalizeProgress(progressByGame[game.id]);
+  const percent = progressByGame[game.id];
   return `
     <article class="game-item" data-game-id="${game.id}">
       <button type="button" class="btn btn-game" data-select-game="${game.id}">
@@ -168,32 +153,19 @@ logoutBtn.addEventListener("click", async () => {
   const message = isDouble ? "兩位學生都會一起登出，回到登入頁。" : "登出後會回到登入頁。";
   const labels = { title: "確定要登出嗎？", stayText: "取消", leaveText: "登出" };
   if (!(await window.confirmLeave(message, labels))) return;
-  logoutBtn.disabled = true;
-  try {
-    await WebGameApi.logoutAll();
-  } finally {
-    // 刪掉共用的登入副本，其他分頁也一起回登入頁。
-    window.WebGameLogin?.forget();
-    sessionStorage.clear();
-    location.href = "../Home/index.html";
-  }
+  WebGameLogin.signOut();
 });
 
 function selectGame(gameId) {
   state.selectedGameId = gameId;
   errorMsg.textContent = "";
-  gameList.querySelectorAll("[data-select-game]").forEach((button) => {
-    button.classList.toggle("is-selected", button.dataset.selectGame === gameId);
-  });
+  markSelectedGame(gameList, gameId);
 }
 
 function selectPlayerGame(slot, gameId) {
   players[slot].selectedGameId = gameId;
   playerError(slot).textContent = "";
-  const list = dualStage.querySelector(`[data-game-list="${slot}"]`);
-  list.querySelectorAll("[data-select-game]").forEach((button) => {
-    button.classList.toggle("is-selected", button.dataset.selectGame === gameId);
-  });
+  markSelectedGame(dualStage.querySelector(`[data-game-list="${slot}"]`), gameId);
 }
 
 function confirmPlayer(slot) {
@@ -264,10 +236,10 @@ function goToGame(gameId) {
   location.href = `../${gameId}/tutorial.html`;
 }
 
-/** 讀取第 slot 位學生（1 或 2）當日的進度。 */
+/** 等這台電腦的待送成績補送完，再讀取第 slot 位學生（1 或 2）當日的進度。 */
 async function fetchStudentProgress(slot) {
+  await WebGameOutbox.settled();
   const games = isDouble ? DUO_GAMES : GAMES;
-  const progress = dayProgress([], 0, games); // 讀不到成績時，各遊戲都是 0
   const { token, studentKey, school, currentDay: day } = loggedIn[slot - 1];
 
   try {
@@ -283,7 +255,7 @@ async function fetchStudentProgress(slot) {
     const stage = isDouble ? dualStage : singleStage;
     stage.querySelector(`[data-progress-error="${slot}"]`).textContent =
       "進度讀取失敗，請檢查網路後重新整理頁面。";
-    return progress;
+    return emptyProgress(games);
   }
 }
 
@@ -315,17 +287,12 @@ async function celebrateAttention() {
 // 還沒送出、但沒有成績票的（玩的當下拿不到票，#175）不說會補送：補送時一定被退回。
 // ---------------------------------------------------------------------------
 
-/** 目前登入的學生自己被退回的成績。 */
-function ownRejectedScores() {
-  return WebGameOutbox.listOwnRejected();
-}
-
 /**
  * [{ key, status: "rejected" | "pending" | "noTicket", payload }]，被退回的在前。正在送的不列（WebGameOutbox.listAllPending，
  * 含遊戲頁正在背景補拿票的）。
  */
 function unsentScores() {
-  const rejected = ownRejectedScores().map(({ key, payload }) => ({ key, status: "rejected", payload }));
+  const rejected = WebGameOutbox.listOwnRejected().map(({ key, payload }) => ({ key, status: "rejected", payload }));
   const pending = pendingChecked
     ? WebGameOutbox.listAllPending().map(({ key, payload }) => ({ key, status: payload.ticket ? "pending" : "noTicket", payload }))
     : [];
@@ -362,7 +329,7 @@ function renderUnsentScores() {
  * 先用和登出同一個頁內確認框（shared/leave-confirm.js）問過。
  */
 async function clearRejectedScores() {
-  const count = ownRejectedScores().length;
+  const count = WebGameOutbox.listOwnRejected().length;
   if (count === 0) return;
   const message = `會從這台電腦刪掉 ${count} 筆被退回的成績，刪掉之後就找不回來。請確定已經下載檔案或處理好了。`;
   const labels = { title: "確定要清除嗎？", stayText: "取消", leaveText: "清除" };

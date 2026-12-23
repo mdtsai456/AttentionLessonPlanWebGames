@@ -21,11 +21,8 @@ DB_CREDENTIAL_VARIABLES = (
 )
 
 
-def _missing_variables(names: tuple[str, ...]) -> list[str]:
-    return [name for name in names if not (os.getenv(name) or "").strip()]
-
-
-def _raise_for_missing_variables(missing: list[str]) -> None:
+def _require_variables(*names: str) -> None:
+    missing = [name for name in names if not (os.getenv(name) or "").strip()]
     if missing:
         raise DatabaseConfigurationError(
             f"Missing database environment variables: {', '.join(missing)}"
@@ -33,7 +30,7 @@ def _raise_for_missing_variables(missing: list[str]) -> None:
 
 
 def validate_db_settings() -> None:
-    _raise_for_missing_variables(_missing_variables(DB_CREDENTIAL_VARIABLES))
+    _require_variables(*DB_CREDENTIAL_VARIABLES)
 
 
 def get_db_config(*, write: bool = False) -> dict:
@@ -52,7 +49,7 @@ def get_admin_db_config() -> dict:
 
 
 def _config(user_variable: str, password_variable: str) -> dict:
-    _raise_for_missing_variables(_missing_variables((user_variable, password_variable)))
+    _require_variables(user_variable, password_variable)
     return {
         "host": os.getenv("DB_HOST", "127.0.0.1"),
         "port": int(os.getenv("DB_PORT", "3306")),

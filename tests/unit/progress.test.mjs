@@ -10,7 +10,7 @@ vm.runInNewContext(fs.readFileSync(`${SITE_ROOT}/shared/games.js`, 'utf8'), { wi
 vm.runInNewContext(fs.readFileSync(`${SITE_ROOT}/shared/api.js`, 'utf8'), { window });
 // vm 裡建立的物件原型不同，deepEqual 前先複製成本地物件。
 const GAMES = window.WebGameGames;
-const { dayProgress, normalizeProgress } = window.WebGameApi;
+const { dayProgress } = window.WebGameApi;
 
 test('遊戲清單是五款遊戲，順序固定', () => {
   assert.deepEqual(Array.from(GAMES, (game) => game.id), ['DCCS', 'DAT', 'EFT', 'TGame', 'IM']);
@@ -41,13 +41,15 @@ test('指定遊戲清單時，只回傳那幾款（雙人沒有指令出擊）',
   assert.deepEqual(Object.keys(progress), ['DCCS', 'DAT', 'EFT', 'TGame']);
 });
 
-test('進度轉成最接近的 0、50、100', () => {
-  assert.deepEqual([undefined, 20, 30, 74, 76, 'x'].map(normalizeProgress), [0, 0, 50, 50, 100, 0]);
+test('沒有 stage 的舊紀錄當成打完，是 100', () => {
+  const progress = dayProgress([{ gameType: 'EFT', currentDay: 1, stats: {} }, { gameType: 'DAT', currentDay: 1 }], 1, GAMES);
+  assert.equal(progress.EFT, 100);
+  assert.equal(progress.DAT, 100);
 });
 
 test('Select 與 Teacher_platform 不再各寫一份遊戲清單與進度計算', () => {
   for (const file of ['Select/app.js', 'Teacher_platform/app.js']) {
     const text = fs.readFileSync(`${SITE_ROOT}/${file}`, 'utf8');
-    assert.doesNotMatch(text, /PROGRESS_STEPS|function emptyProgress|name: "賽道攔截"/, file);
+    assert.doesNotMatch(text, /function emptyProgress|name: "賽道攔截"/, file);
   }
 });

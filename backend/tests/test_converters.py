@@ -99,7 +99,7 @@ def test_to_int_and_to_float_reject_bool(value):
 
 
 def test_to_int_and_to_float_still_accept_db_numeric_types():
-    """students.py 讀 DB 欄位也用這兩個函式：Decimal、負數照常轉換。"""
+    """games.py 讀 DB 欄位也用這兩個函式：Decimal、負數照常轉換。"""
     assert to_int(Decimal("5")) == 5
     assert to_float(Decimal("0.83")) == 0.83
     assert to_float(-1) == -1.0

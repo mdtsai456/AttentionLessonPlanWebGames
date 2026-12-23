@@ -37,12 +37,12 @@ import sys
 import unicodedata
 from dataclasses import dataclass, field
 
-from dotenv import load_dotenv
+import pymysql
 
+import db
+from auth import generate_password, hash_password, student_account, teacher_account
 from cli_db import select_database
 from converters import split_student_key
-
-load_dotenv()
 
 COLUMNS = {
     "schools": ("school", "display_name", "sort_order"),
@@ -239,10 +239,6 @@ def plan_rows(cursor, kind: str, rows: list[dict]) -> Plan:
 
 def _insert(cursor, kind: str, rows: list[dict]) -> list[dict]:
     """寫入新列，回傳新帳號的帳密。帳號用插入後才知道的編號產生，所以先 INSERT 再 UPDATE。"""
-    import pymysql
-
-    from auth import generate_password, hash_password, student_account, teacher_account
-
     credentials = []
     for row in rows:
         try:
@@ -342,9 +338,7 @@ def main(argv: list[str] | None = None) -> None:
     target_db = select_database(args, allow_prod=True)
     rows = _read_input(kind, positional[1] if len(positional) == 2 else "-")
 
-    from db import get_admin_connection
-
-    with get_admin_connection() as connection:
+    with db.get_admin_connection() as connection:
         try:
             plan, credentials = import_rows(connection, kind, rows, dry_run=dry_run)
         except RosterError as exc:

@@ -81,13 +81,6 @@ test('讀取失敗時說明並可重新整理', async ({ page }) => {
   await expect(page.locator('#rejected-tbody tr')).toHaveCount(1);
 });
 
-test('舊後端沒有這個端點（404）時不顯示', async ({ page }) => {
-  await routeRejected(page, [{ status: 404, body: { detail: 'Not Found' } }]);
-  await openTeacher(page);
-  await expect(page.locator('#student-select option')).toHaveCount(2);
-  await expect(panel(page)).toBeHidden();
-});
-
 test('標記失敗時說明，按鈕可以再按', async ({ page }) => {
   await routeRejected(page, [{ school: 'TEST', total: 1, rejected: [ITEM] }], { status: 500, body: { detail: 'x' } });
   await openTeacher(page);

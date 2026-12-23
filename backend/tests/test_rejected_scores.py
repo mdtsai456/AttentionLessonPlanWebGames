@@ -87,6 +87,7 @@ def test_student_report_is_recorded_under_the_token_identity(api, recorded):
 @pytest.mark.parametrize(
     ("lesson_id", "game_type"),
     [("1140908_TGame", "TGAME"), ("DCCS", "DCCS"), ("1140908_IM", "IM"), ("x_Unknown", "Unknown"),
+     ("x_迷\n宮", "迷 宮"), ("x_", "未知"),
      ("", "未知"), (None, "未知"), (123, "未知")],
 )
 def test_game_type_is_stored_like_assessment_result(api, recorded, lesson_id, game_type):
@@ -261,6 +262,20 @@ def test_resolve_results(api, monkeypatch, result, status, body):
 # ---------------------------------------------------------------------------
 # 實際寫入測試資料庫（需設定 TEST_DB_NAME）。
 # ---------------------------------------------------------------------------
+
+
+def test_text_the_database_cannot_encode_is_still_recorded(client, db, login_as_student):
+    """半個代理字元存不進 utf8mb4：換成空白照收，不能回 500（那台電腦會一直重報）。"""
+    _, student = login_as_student(grade="G1", case_id="S03", school="A")
+
+    response = client.post(
+        "/api/sessions/rejections",
+        content='{"lessonId": "x_\\ud800迷宮", "reason": "原因\\ud800"}',
+        headers={**student, "Content-Type": "application/json"},
+    )
+
+    assert response.status_code == 201
+    assert db.query("SELECT game_type, reason FROM rejected_score") == [{"game_type": "迷宮", "reason": "原因"}]
 
 
 def test_report_list_and_resolve_round_trip(client, db, login_as_student, login_as_teacher):

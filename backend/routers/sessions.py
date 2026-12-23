@@ -19,11 +19,11 @@ from assets_used import normalize_assets_used
 from converters import to_float, to_int
 from games import (
     ASSET_GAMES,
+    DB_TYPE_BY_ID,
     DOUBLE_CAPABLE_GAMES,
     KNOWN_GAME_NAMES,
     InvalidTimestampError,
     ms_to_datetime,
-    normalize_game_type_for_db,
     normalize_submission_id,
     parse_game_name,
 )
@@ -289,10 +289,7 @@ def persist_unity_session(
 ) -> SessionAcceptResponse:
     """寫入一筆成績。雙人局要帶 partner（create_session 驗過的搭檔），用來推導 pair_id。"""
     game_name = parse_game_name(payload.lessonId)
-    if game_name not in KNOWN_GAME_NAMES:
-        raise ValueError(f"不支援的遊戲：{game_name}")
-
-    db_game_type = normalize_game_type_for_db(game_name)
+    db_game_type = DB_TYPE_BY_ID.get(game_name)
     if db_game_type is None:
         raise ValueError(f"不支援的遊戲：{game_name}")
 
@@ -322,7 +319,7 @@ def persist_unity_session(
         stats.update(dccs_detail_stats(data.stats))
     if game_name in ASSET_GAMES:
         stats["assets_used"] = normalize_assets_used(game_name, data.assets)
-    derived_session_id = submission_session_id(data)
+    session_id = submission_session_id(data)
     # 格式都檢查過之後、查場次數與寫入之前驗票：沒有這位學生開局拿的票就不收（#147）。
     # 身分已在 create_session 確認等於登入的學生。回傳的簽發時間是開局時的伺服器時間（#140）。
     ticket_issued_at = score_ticket.verify(
@@ -346,12 +343,12 @@ def persist_unity_session(
         logger.warning(
             "裝置時鐘%s %d 秒，起訖時間已校正：sessionId=%s school=%s grade=%s caseId=%s",
             "慢" if correction > timedelta(0) else "快", abs(correction).total_seconds(),
-            derived_session_id, data.school, data.grade, data.caseId,
+            session_id, data.school, data.grade, data.caseId,
         )
     try:
         # 場次上限在寫入的同一個交易裡檢查（#192）；已寫入的那一場重送或由第 3 關更新為第 6 關，不算新的一場。
-        session_id = writes.insert_session_with_stats(
-            session_id=derived_session_id,
+        writes.insert_session_with_stats(
+            session_id=session_id,
             grade=data.grade,
             case_id=data.caseId,
             school=data.school,
@@ -373,7 +370,7 @@ def persist_unity_session(
         # UUID 不含遊戲：那一列是另一款遊戲時，upgrade_session_stats 丟 SubmissionGameMismatch（#192）。
         # 要更新時票不是那一局開局時的，丟 UpgradeTicketMismatch（#235）。
         upgraded = writes.upgrade_session_stats(
-            session_id=derived_session_id,
+            session_id=session_id,
             grade=data.grade,
             case_id=data.caseId,
             school=data.school,
@@ -385,9 +382,8 @@ def persist_unity_session(
         logger.info(
             "同一場已存在，%s：sessionId=%s",
             "更新為較高關卡的成績" if upgraded else "視為已接收",
-            derived_session_id,
+            session_id,
         )
-        return SessionAcceptResponse(sessionId=derived_session_id)
     return SessionAcceptResponse(sessionId=session_id)
 
 
@@ -415,8 +411,6 @@ def create_session(
             raise HTTPException(status_code=400, detail="搭檔必須是同一個場域的學生")
     try:
         response = persist_unity_session(payload, partner)
-    except InvalidTimestampError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except OutOfRangeError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except score_ticket.TicketError as exc:

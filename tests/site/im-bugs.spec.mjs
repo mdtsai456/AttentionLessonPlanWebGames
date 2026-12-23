@@ -1,7 +1,7 @@
 // 指令出擊（IM/）回歸測試：點門、側門自動走路、門的開關、存檔次數、前往題計時、背包滿提示、長按空白鍵、中場存檔統計。
 /* global averageReaction, leaveGame, passStage, renderBackpack, renderRoom, startGame, startStage, state, timeOut, useDoor -- IM/app.js 的頂層變數與函式，在 page.evaluate 裡讀 */
 import { test, expect } from "@playwright/test";
-import { STUDENT, loginAs, recordWrites, waitForPageScripts } from "../support/helpers.mjs";
+import { STUDENT, loginAs, recordWrites, waitForPageScripts, leaveDialog, watchNativeDialogs } from "../support/helpers.mjs";
 
 const GAME = "IM/single.html";
 
@@ -202,17 +202,8 @@ test("#18 前往題最後一秒抵達目標房，等待期間倒數歸零仍算�
 });
 
 // 按「離開」先在頁面內確認（第 41 項）：取消什麼都不送，確定才存檔並回大廳。
-const leaveDialog = (page) => page.getByRole("dialog", { name: "確定要離開嗎？" });
 
 /** 記下瀏覽器原生的對話框；確定離開時不可再跳出「離開網站？」。 */
-function watchNativeDialogs(page) {
-  const seen = [];
-  page.on("dialog", (dialog) => {
-    seen.push(dialog.type());
-    dialog.dismiss().catch(() => {});
-  });
-  return seen;
-}
 
 /** 頁面一發出就記下（不等回應），用來確認存檔還在路上時沒有多送。 */
 function watchSessionPosts(page) {
@@ -277,9 +268,9 @@ test("#10 第 5 關按離開並確定，stage 3 存檔只算前 3 關的成績",
     await beginStage(page);
     await page.evaluate((kind) => (kind === "pass" ? passStage() : timeOut()), outcomes[stage]);
     if (stage === 3) {
-      await page.locator("#continue-btn").click();
+      await page.locator("#mid-continue").click();
     } else {
-      await page.locator(".shared-stage-clear-btn").click();
+      await page.locator("#stage-continue").click();
     }
   }
   await expect(page.locator("#problem-title")).toHaveText("第 5 關");
@@ -327,9 +318,9 @@ async function playToMidway(page, { clock = false, holdSaves = false } = {}) {
     await beginStage(page);
     await page.evaluate(() => passStage());
     if (clock) await page.clock.runFor(800);
-    if (stage < 3) await page.locator(".shared-stage-clear-btn").click();
+    if (stage < 3) await page.locator("#stage-continue").click();
   }
-  await expect(page.locator("#midway-panel")).toBeVisible();
+  await expect(page.locator("#mid-break")).toBeVisible();
   return writes;
 }
 
@@ -355,7 +346,7 @@ test("R9 中場停留 2 分鐘才按「返回遊戲大廳」：時長不含中�
   const writes = await playToMidway(page, { clock: true });
   const expectedDuration = await page.evaluate(() => state.stageResults[2].elapsedMs);
   await page.clock.fastForward(120_000);
-  await page.locator("#midway-back-btn").click();
+  await page.locator("#mid-lobby").click();
   await page.waitForURL("**/Select/index.html");
   expect(sessionPosts(writes)).toHaveLength(1);
   const save = sessionPosts(writes)[0];
@@ -365,13 +356,13 @@ test("R9 中場停留 2 分鐘才按「返回遊戲大廳」：時長不含中�
 
 test("R9 第 6 關結束：時長算到第 6 關結束，不含結束後的等待", async ({ page }) => {
   const writes = await playToMidway(page, { clock: true });
-  await page.locator("#continue-btn").click();
+  await page.locator("#mid-continue").click();
   for (let stage = 4; stage <= 5; stage++) {
     await expect(page.locator("#problem-title")).toHaveText(`第 ${stage} 關`);
     await beginStage(page);
     await page.evaluate(() => passStage());
     await page.clock.runFor(800);
-    await page.locator(".shared-stage-clear-btn").click();
+    await page.locator("#stage-continue").click();
   }
   await expect(page.locator("#problem-title")).toHaveText("第 6 關");
   await beginStage(page);
@@ -395,13 +386,13 @@ test("R3 第 6 關剩 1 秒時確定離開、中場的第 3 關還沒送完：�
   const issued = watchSessionPosts(page);
   const writes = await playToMidway(page, { holdSaves: true });
   const stageOf = (body) => body.data.stats.find((item) => item.apiname === "IM_stage")?.value;
-  await page.locator("#continue-btn").click();
+  await page.locator("#mid-continue").click();
   for (let stage = 4; stage <= 6; stage++) {
     await expect(page.locator("#problem-title")).toHaveText(`第 ${stage} 關`);
     await beginStage(page);
     if (stage < 6) {
       await page.evaluate(() => passStage());
-      await page.locator(".shared-stage-clear-btn").click();
+      await page.locator("#stage-continue").click();
     }
   }
   await page.evaluate(() => { state.remaining = 1; });
@@ -421,7 +412,7 @@ test("R3 第 6 關剩 1 秒時確定離開、中場的第 3 關還沒送完：�
 test("R3 確定離開後存檔還在路上：空白鍵、方向鍵、點門／放置點都不動遊戲狀態", async ({ page }) => {
   // 中場先送的第 3 關一直卡著，離開時要等它送完。
   const writes = await playToMidway(page, { holdSaves: true });
-  await page.locator("#continue-btn").click();
+  await page.locator("#mid-continue").click();
   await expect(page.locator("#problem-title")).toHaveText("第 4 關");
   await beginStage(page);
   // 起點房間放好本題的目標物品，玩家站在旁邊：按空白鍵本來會撿起、點門本來會走過去。
@@ -458,3 +449,31 @@ test("R3 確定離開後存檔還在路上：空白鍵、方向鍵、點門／�
   expect(sessionPosts(writes)).toHaveLength(1);
   expect(stat(sessionPosts(writes)[0], "IM_stage")).toBe(3);
 });
+
+test("第 3 關打完時還按著 Enter：連發不會把中場按掉，放開再按才繼續", async ({ page }) => {
+  await openGame(page);
+  await beginStage(page);
+  await page.keyboard.down("Enter");
+  await page.evaluate(() => { state.stage = 3; timeOut(); });
+  await expect(page.locator("#mid-continue")).toBeFocused();
+  await page.keyboard.down("Enter"); // 同一個鍵再 down 一次就是連發（event.repeat）
+  await expect(page.locator("#mid-break")).toBeVisible();
+  await page.keyboard.up("Enter");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#mid-break")).toBeHidden();
+});
+
+for (const key of ["Space", "Enter"]) {
+  test(`${key} 可以按指令卡與中場的按鈕，不會被遊戲的操作鍵吃掉`, async ({ page }) => {
+    await openGame(page);
+    await page.locator("#start-stage-btn").focus();
+    await page.keyboard.press(key);
+    await page.waitForFunction(() => state.stageLive);
+
+    await page.evaluate(() => { state.stage = 3; timeOut(); });
+    await expect(page.locator("#mid-continue")).toBeFocused();
+    await page.keyboard.press(key);
+    await expect(page.locator("#mid-break")).toBeHidden();
+    await expect(page.locator("#problem-panel")).toBeVisible();
+  });
+}

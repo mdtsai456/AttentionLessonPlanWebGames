@@ -5,7 +5,7 @@
 // =============================================================================
 
 const GAMES = WebGameGames;
-const { dayProgress, normalizeProgress } = WebGameApi;
+const { dayProgress } = WebGameApi;
 const { finiteOrNull, isSecondHalf, compareStart, playDetail } = WebGameOverviewStats;
 const { escapeHtml, taipeiTime } = WebGameTeacherFormat;
 
@@ -47,12 +47,12 @@ init();
 
 /** 進入頁面後讀取學生名單。require-student.js 已驗證過老師登入。 */
 async function init() {
-  const { token, teacherName, school } = WebGameAuth.teacher();
+  const { teacherName, school } = WebGameAuth.teacher();
   document.getElementById("view-teacher-name").textContent = `${teacherName} 老師`;
   document.getElementById("view-teacher-school").textContent = school;
 
   // 被退回的成績（#139，rejected.js）和學生名單各自讀，誰慢都不拖住誰。
-  window.WebGameRejected?.init(token);
+  WebGameRejected.load();
   const students = await fetchTeacherStudents();
   state.students = students || [];
   renderStudents();
@@ -87,17 +87,7 @@ studentSearch.addEventListener("input", () => {
   renderStudents();
 });
 
-logoutBtn.addEventListener("click", async () => {
-  logoutBtn.disabled = true;
-  try {
-    await WebGameApi.logoutAll();
-  } finally {
-    // 刪掉共用的登入副本，其他分頁也一起回登入頁。
-    window.WebGameLogin?.forget();
-    sessionStorage.clear();
-    location.href = "../Home/index.html";
-  }
-});
+logoutBtn.addEventListener("click", () => WebGameLogin.signOut());
 
 dayRow.addEventListener("click", (event) => {
   const button = event.target.closest("[data-day]");
@@ -237,10 +227,9 @@ const TRAINING_DAYS = Array.from({ length: 24 }, (_, index) => index + 1);
  */
 function renderDays() {
   const hasStudent = Boolean(state.selectedStudentId) && state.reportStatus === "ready";
-  const days = TRAINING_DAYS;
   const daysWithData = new Set(state.sessions.map((session) => Number(session.currentDay)));
 
-  dayRow.innerHTML = days
+  dayRow.innerHTML = TRAINING_DAYS
     .map((day) => {
       const selected = state.selectedDay === day ? " is-selected" : "";
       const hasData = daysWithData.has(day) ? " has-data" : "";
@@ -285,7 +274,7 @@ function renderProgress() {
 
   dayTitle.textContent = `第 ${state.selectedDay} 天的遊戲`;
   gameList.innerHTML = GAMES.map((game) => {
-    const percent = normalizeProgress(state.progressByGame[game.id]);
+    const percent = state.progressByGame[game.id];
     const detail = state.detailByGame[game.id] || { reached: null, accuracy: null };
     return `
       <article class="game-card">
@@ -326,11 +315,11 @@ function renderRecords() {
 
   recordsBody.innerHTML = rows.map((session) => {
     const stats = session.stats || {};
-    const mode = sessionMode(session);
+    const double = session.mode === "double";
     return `
       <tr>
         <td><strong>${escapeHtml(gameLabel(session.gameType))}</strong></td>
-        <td><span class="mode-tag ${mode === "double" ? "double" : "single"}">${mode === "double" ? "雙人" : "單人"}</span></td>
+        <td><span class="mode-tag ${double ? "double" : "single"}">${double ? "雙人" : "單人"}</span></td>
         <td><strong>${formatAccuracy(stats.accuracy)}</strong></td>
         <td>${escapeHtml(stats.correctCount ?? "—")} / ${escapeHtml(stats.wrongCount ?? "—")}</td>
         <td>${formatDuration(stats.duration)}</td>
@@ -339,10 +328,6 @@ function renderRecords() {
       </tr>
     `;
   }).join("");
-}
-
-function sessionMode(session) {
-  return String(session.mode || "single").toLowerCase();
 }
 
 function gameLabel(gameType) {
@@ -427,13 +412,9 @@ function teacherSchool() {
 }
 
 async function fetchStudentReport(studentKey) {
-  const token = teacherToken();
-  const school = teacherSchool();
-  if (!token || !studentKey || !school) return [];
-
   const res = await WebGameApi.authGet(
-    `/students/${encodeURIComponent(studentKey)}/report?school=${encodeURIComponent(school)}`,
-    token
+    `/students/${encodeURIComponent(studentKey)}/report?school=${encodeURIComponent(teacherSchool())}`,
+    teacherToken()
   );
   if (!res.ok) throw new Error(`讀取成績失敗（HTTP ${res.status}）`);
   const body = await res.json();
@@ -450,11 +431,8 @@ async function fetchSchoolRecords() {
 
 /** 讀取登入老師的學生名單。讀取失敗回傳 null，和「沒有學生」分開。 */
 async function fetchTeacherStudents() {
-  const token = teacherToken();
-  if (!token) return [];
-
   try {
-    const res = await WebGameApi.authGet("/me/students", token);
+    const res = await WebGameApi.authGet("/me/students", teacherToken());
     if (!res.ok) return null;
     const body = await res.json();
     return (body.students || []).map((student) => ({

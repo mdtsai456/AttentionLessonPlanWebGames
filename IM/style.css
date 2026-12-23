@@ -85,23 +85,6 @@ body {
   filter: drop-shadow(0 0 12px rgba(255, 210, 80, 0.85));
 }
 
-.door-badge {
-  position: absolute;
-  top: 18%;
-  right: 6%;
-  width: 1.7rem;
-  height: 1.7rem;
-  border-radius: 50%;
-  background: #6fcf6a;
-  color: #fff;
-  font-size: 0.95rem;
-  font-weight: 800;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.85);
-}
-
 .zone {
   appearance: none;
   position: absolute;
@@ -512,76 +495,6 @@ body {
 .btn-sky:active {
   background: linear-gradient(var(--btn-sky-pressed-top), var(--btn-sky-pressed-bottom));
   box-shadow: none;
-}
-
-.modal-overlay {
-  position: absolute;
-  inset: 0;
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: clamp(10px, 2.2vw, 30px);
-  background:
-    linear-gradient(rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0.38)),
-    url("../Home/img/HomeBack.webp") center / cover no-repeat;
-}
-
-.stage-clear-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  width: min(86%, 640px);
-  min-height: min(52%, 360px);
-  padding: clamp(56px, 9vh, 88px) clamp(24px, 5vw, 56px) clamp(24px, 4vh, 40px);
-  text-align: center;
-  border: 3px solid rgba(255, 255, 255, 0.95);
-  border-radius: 32px;
-  background: rgba(255, 255, 255, 0.78);
-  box-shadow:
-    0 10px 0 var(--panel-shadow-sky),
-    0 22px 36px var(--panel-shadow-green);
-  backdrop-filter: blur(6px);
-}
-
-.stage-title-badge {
-  position: absolute;
-  top: 0;
-  left: 50%;
-  transform: translate(-50%, -38%);
-  min-width: clamp(160px, 42%, 240px);
-  padding: clamp(10px, 1.8vh, 16px) clamp(22px, 4vw, 36px);
-  border-radius: 999px;
-  background: linear-gradient(var(--btn-sky-top), var(--btn-sky-bottom));
-  box-shadow: 0 6px 0 var(--btn-sky-edge), 0 10px 14px var(--btn-sky-shadow);
-  color: #fff;
-  font-size: clamp(1.15rem, 2.6vw, 1.7rem);
-  font-weight: 800;
-  text-align: center;
-  white-space: nowrap;
-}
-
-.stage-clear-text {
-  margin: auto 0 1rem;
-  color: var(--text-title);
-  font-size: clamp(1.45rem, 3vw, 2.15rem);
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  text-shadow: 0 2px 0 rgba(255, 255, 255, 0.8);
-}
-
-.stage-clear-actions {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.75rem;
-  width: min(80%, 280px);
-}
-
-.stage-clear-actions .btn {
-  width: 100%;
 }
 
 .is-hidden {

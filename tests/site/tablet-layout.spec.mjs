@@ -47,7 +47,7 @@ for (const [label, [width, height]] of Object.entries(SIZES)) {
       await loginAs(page, identity);
       await page.goto(url);
       await expect(page.locator('html')).not.toHaveCSS('visibility', 'hidden');
-      await expect(page.locator('button, a[href]').first()).toBeVisible();
+      await expect(page.locator('button:visible, a[href]:visible').first()).toBeVisible();
       await page.waitForLoadState('networkidle');
       await expect.poll(() => page.evaluate(problems)).toEqual([]);
     });

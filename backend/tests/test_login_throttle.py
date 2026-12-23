@@ -17,6 +17,12 @@ import queries
 from auth import hash_password
 
 
+LOGIN_ROUTES = [
+    ("/api/auth/teacher/login", "fetch_teacher_by_account"),
+    ("/api/auth/student/login", "fetch_student_by_account"),
+]
+
+
 def test_locks_after_max_failures_and_unlocks_after_window():
     for i in range(login_throttle.MAX_FAILURES - 1):
         login_throttle.record_failure("student", "S001", now=100.0 + i)
@@ -47,13 +53,7 @@ def test_success_clears_failures():
     assert login_throttle.retry_after_seconds("student", "S001", now=20.0) == 0
 
 
-@pytest.mark.parametrize(
-    ("path", "fetch_name"),
-    [
-        ("/api/auth/teacher/login", "fetch_teacher_by_account"),
-        ("/api/auth/student/login", "fetch_student_by_account"),
-    ],
-)
+@pytest.mark.parametrize(("path", "fetch_name"), LOGIN_ROUTES)
 def test_login_endpoint_returns_429_without_hashing_once_locked(monkeypatch, path, fetch_name):
     stored = hash_password("right-password")
     row = {
@@ -88,12 +88,6 @@ def test_login_endpoint_returns_429_without_hashing_once_locked(monkeypatch, pat
     assert hashed == []
 
 
-LOGIN_ROUTES = [
-    ("/api/auth/teacher/login", "fetch_teacher_by_account"),
-    ("/api/auth/student/login", "fetch_student_by_account"),
-]
-
-
 @pytest.mark.parametrize(("path", "fetch_name"), LOGIN_ROUTES)
 @pytest.mark.parametrize("account", ["Ś001", "S001\x01", "S\x7f001", "S 001", "S001_"])
 def test_lookalike_account_never_reaches_database(monkeypatch, path, fetch_name, account):
@@ -123,20 +117,9 @@ def test_oversized_login_field_is_rejected_before_lookup(monkeypatch, path, fetc
     assert fetched == []
 
 
-@pytest.mark.parametrize(
-    ("path", "fetch_name"),
-    [
-        ("/api/auth/teacher/login", "fetch_teacher_by_account"),
-        ("/api/auth/student/login", "fetch_student_by_account"),
-    ],
-)
+@pytest.mark.parametrize(("path", "fetch_name"), LOGIN_ROUTES)
 def test_concurrent_wrong_passwords_cannot_exceed_the_failure_limit(monkeypatch, path, fetch_name):
     """同時送出的錯誤密碼不能全部先通過鎖定檢查：真正驗證密碼的次數不超過 MAX_FAILURES。"""
-    import threading
-    import time
-    from concurrent.futures import ThreadPoolExecutor
-
-    login_throttle.reset()
     row = {
         "teacher_id": 1, "name": "王老師", "school": "A",
         "grade": "G1", "case_id": "S01", "password_hash": hash_password("right-password"),
@@ -166,7 +149,6 @@ def test_concurrent_wrong_passwords_cannot_exceed_the_failure_limit(monkeypatch,
     assert statuses.count(401) == login_throttle.MAX_FAILURES
     # 其餘的不是被鎖（429），就是同時處理中的登入已達上限、沒排隊（503，見 issue #148）。
     assert statuses.count(429) + statuses.count(503) == attempts - login_throttle.MAX_FAILURES
-    login_throttle.reset()
 
 
 # issue #148：沒登入的用戶端不能用登入請求拖住整個 API。

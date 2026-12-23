@@ -5,17 +5,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
+import { SITE_ROOT } from '../support/site.mjs';
 
-// SITE_ROOT 可指定其他版本的程式碼，用於回歸比對。
-const siteRoot = process.env.SITE_ROOT
-  ? path.resolve(process.env.SITE_ROOT)
-  : path.resolve(import.meta.dirname, '../..');
-const scriptPath = path.join(siteRoot, 'shared/dat-questions.js');
+const scriptPath = path.join(SITE_ROOT, 'shared/dat-questions.js');
 
 const context = vm.createContext({ window: {} });
-// 缺少正式程式碼時，測試應因缺少 API 而失敗，不因檔案讀取錯誤而失敗。
-vm.runInContext(fs.existsSync(scriptPath) ? fs.readFileSync(scriptPath, 'utf8') : '', context, { filename: scriptPath });
-const api = context.window.DatQuestions ?? {};
+vm.runInContext(fs.readFileSync(scriptPath, 'utf8'), context, { filename: scriptPath });
+const api = context.window.DatQuestions;
 // 腳本在 vm 裡跑，用的是那邊的 Math；固定亂數要改那一個。
 const vmMath = vm.runInContext('Math', context);
 const realRandom = vmMath.random;

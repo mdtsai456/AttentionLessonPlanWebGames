@@ -10,6 +10,7 @@ import {
   SUBMIT_PATH,
   answerLeave,
   drive,
+  gameScreen,
   pendingResults,
   recordNativeDialogs,
   setup,
@@ -52,9 +53,9 @@ async function mockReports(page, recordsBySlot, { gate } = {}) {
   return requests;
 }
 
-/** 單人版畫面上的關卡提示文字。 */
-function singleLevelMessage(page) {
-  return page.locator('.dccs-overlay-level:not(.dccs-overlay-break) .dccs-level-message:visible');
+/** 畫面上的關卡提示文字。 */
+function levelMessage(page) {
+  return page.locator('[data-screen="level"]:visible .dccs-level-message');
 }
 
 /** 後半那一局的成績：stage 6、只含第 4～6 關、題數只算後半。 */
@@ -85,10 +86,10 @@ test.describe('單人版 同一個課次已完成前半：從第 4 關開始', (
     const reports = await mockReports(page, { 1: [firstHalf('single')] });
     await page.goto(`/DCCS/single.html${QUERY}`);
 
-    await expect(singleLevelMessage(page)).toHaveText('準備開始第 4 關！', { timeout: 30_000 });
+    await expect(levelMessage(page)).toHaveText('準備開始第 4 關！', { timeout: 30_000 });
     // 選遊戲頁之後也會讀報表，所以在這裡就先核對。
     expect(reports).toEqual([{ key: PLAYER1.key, token: PLAYER1.token, school: PLAYER1.school }]);
-    await page.locator('.dccs-level-continue:not([data-break])').click();
+    await page.locator('.dccs-level-continue').click();
     await watchTracks(page, 'single');
     // 賽道時間從第 3 關結束接著算，進度條從一半開始。
     const [state] = await trackStates(page);
@@ -97,7 +98,7 @@ test.describe('單人版 同一個課次已完成前半：從第 4 關開始', (
     expect(state.elapsed).toBeLessThan(3 * LEVEL_SECONDS + 5);
 
     // drive 遇到中場休息畫面會丟錯。
-    await drive(page, 'single', 'session-end', 3 * LEVEL_TIMEOUT + 15_000);
+    await drive(page, 'session-end', 3 * LEVEL_TIMEOUT + 15_000);
     await page.waitForURL(/\/Select\/index\.html/);
 
     expect(posts).toHaveLength(1);
@@ -110,8 +111,8 @@ test.describe('單人版 同一個課次已完成前半：從第 4 關開始', (
     const { posts, pageErrors } = await setup(page, 'single');
     await mockReports(page, { 1: [firstHalf('single')] });
     await page.goto(`/DCCS/single.html${QUERY}`);
-    await expect(singleLevelMessage(page)).toHaveText('準備開始第 4 關！', { timeout: 30_000 });
-    await page.locator('.dccs-level-continue:not([data-break])').click();
+    await expect(levelMessage(page)).toHaveText('準備開始第 4 關！', { timeout: 30_000 });
+    await page.locator('.dccs-level-continue').click();
     await page.waitForTimeout(1000);
     const dialogs = recordNativeDialogs(page);
 
@@ -129,8 +130,8 @@ test.describe('單人版 同一個課次已完成前半：從第 4 關開始', (
     const { posts, pageErrors } = await setup(page, 'single');
     await mockReports(page, { 1: [firstHalf('single')] });
     await page.goto(`/DCCS/single.html${QUERY}`);
-    await drive(page, 'single', 'level4-clear', 2 * LEVEL_TIMEOUT);
-    await page.locator('.shared-stage-clear-btn').click();
+    await drive(page, 'level4-clear', 2 * LEVEL_TIMEOUT);
+    await page.locator('#stage-continue').click();
     await watchTracks(page, 'single');
     await expect.poll(async () => (await trackStates(page))[0].level).toBe(5);
     const dialogs = recordNativeDialogs(page);
@@ -149,9 +150,9 @@ test.describe('單人版 同一個課次已完成前半：從第 4 關開始', (
     const { posts, pageErrors } = await setup(page, 'single', { delayMs: 3000 });
     await mockReports(page, { 1: [firstHalf('single')] });
     await page.goto(`/DCCS/single.html${QUERY}`);
-    await drive(page, 'single', 'result', 4 * LEVEL_TIMEOUT);
+    await drive(page, 'result', 4 * LEVEL_TIMEOUT);
     await expect.poll(() => posts.length).toBe(1);
-    await expect(page.locator('[data-result="lobby"]')).toBeDisabled();
+    await expect(page.locator('.dccs-result-lobby')).toBeDisabled();
     const dialogs = recordNativeDialogs(page);
 
     await page.locator('#leave-btn').click();
@@ -176,7 +177,7 @@ test.describe('單人版 同一個課次已完成前半：從第 4 關開始', (
     await page.goto(`/DCCS/single.html${QUERY}`);
     await expect.poll(() => reports.length).toBe(1);
     await expect(page.locator('.dccs-loading-detail:visible')).toHaveCount(1);
-    await expect(singleLevelMessage(page)).toHaveCount(0);
+    await expect(levelMessage(page)).toHaveCount(0);
     const dialogs = recordNativeDialogs(page);
 
     await page.locator('#leave-btn').click();
@@ -195,7 +196,7 @@ test.describe('單人版 同一個課次已完成前半：從第 4 關開始', (
       gate: new Promise((resolve) => setTimeout(resolve, 2000)),
     });
     await page.goto(`/DCCS/single.html${QUERY}`);
-    await expect(singleLevelMessage(page)).toHaveText('準備開始第 4 關！', { timeout: 30_000 });
+    await expect(levelMessage(page)).toHaveText('準備開始第 4 關！', { timeout: 30_000 });
     expect(pageErrors).toEqual([]);
   });
 
@@ -210,7 +211,7 @@ test.describe('單人版 同一個課次已完成前半：從第 4 關開始', (
       const { pageErrors } = await setup(page, 'single');
       const reports = await mockReports(page, { 1: records });
       await page.goto(`/DCCS/single.html${QUERY}`);
-      await expect(singleLevelMessage(page)).toHaveText('準備開始第 1 關！', { timeout: 30_000 });
+      await expect(levelMessage(page)).toHaveText('準備開始第 1 關！', { timeout: 30_000 });
       expect(reports).toHaveLength(1);
       expect(pageErrors).toEqual([]);
     });
@@ -223,18 +224,18 @@ test.describe('雙人版 同一個課次已完成前半：兩人都符合才從�
     const reports = await mockReports(page, { 1: [firstHalf('double')], 2: [firstHalf('double')] });
     await page.goto(`/DCCS/double.html${QUERY}`);
 
-    await expect(page.locator('#shared-level-message')).toHaveText('準備開始第 4 關！', { timeout: 30_000 });
+    await expect(levelMessage(page)).toHaveText('準備開始第 4 關！', { timeout: 30_000 });
     // 第 2 位用自己的 token 讀自己的報表。選遊戲頁之後也會讀報表，所以在這裡就先核對。
     expect(reports.map(({ key, token }) => `${key}:${token}`).sort())
       .toEqual([`${PLAYER1.key}:${PLAYER1.token}`, `${PLAYER2.key}:${PLAYER2.token}`].sort());
-    await page.locator('#shared-continue').click();
+    await page.locator('.dccs-level-continue').click();
     await watchTracks(page, 'double');
     for (const state of await trackStates(page)) {
       expect(state.level).toBe(4);
       expect(state.elapsed).toBeGreaterThanOrEqual(3 * LEVEL_SECONDS);
     }
 
-    await drive(page, 'double', 'session-end', 3 * LEVEL_TIMEOUT + 15_000);
+    await drive(page, 'session-end', 3 * LEVEL_TIMEOUT + 15_000);
     await page.waitForURL(/\/Select\/index\.html/);
 
     expect(posts).toHaveLength(2);
@@ -251,11 +252,10 @@ test.describe('雙人版 同一個課次已完成前半：兩人都符合才從�
     const { pageErrors } = await setup(page, 'double');
     await mockReports(page, { 1: [firstHalf('double')], 2: [firstHalf('single')] });
     await page.goto(`/DCCS/double.html${QUERY}`);
-    await expect(page.locator('#shared-level-message')).toHaveText('準備開始第 1 關！', { timeout: 30_000 });
+    await expect(levelMessage(page)).toHaveText('準備開始第 1 關！', { timeout: 30_000 });
     expect(pageErrors).toEqual([]);
   });
 
-  // 雙人版載入與關卡提示時，共用遮罩本來就蓋住「離開」，這裡只看不再是空白畫面。
   test('報表還沒回來：先顯示載入畫面，回來後從第 4 關開始', async ({ page }) => {
     const { pageErrors } = await setup(page, 'double');
     let release;
@@ -263,11 +263,11 @@ test.describe('雙人版 同一個課次已完成前半：兩人都符合才從�
     const reports = await mockReports(page, { 1: [firstHalf('double')], 2: [firstHalf('double')] }, { gate });
     await page.goto(`/DCCS/double.html${QUERY}`);
     await expect.poll(() => reports.length).toBe(2);
-    await expect(page.locator('#shared-loading')).toBeVisible();
-    await expect(page.locator('#shared-level-message')).not.toBeVisible();
+    await expect(gameScreen(page, 'loading')).toBeVisible();
+    await expect(levelMessage(page)).toHaveCount(0);
 
     release();
-    await expect(page.locator('#shared-level-message')).toHaveText('準備開始第 4 關！', { timeout: 30_000 });
+    await expect(levelMessage(page)).toHaveText('準備開始第 4 關！', { timeout: 30_000 });
     expect(pageErrors).toEqual([]);
   });
 
@@ -277,7 +277,7 @@ test.describe('雙人版 同一個課次已完成前半：兩人都符合才從�
       gate: new Promise((resolve) => setTimeout(resolve, 2000)),
     });
     await page.goto(`/DCCS/double.html${QUERY}`);
-    await expect(page.locator('#shared-level-message')).toHaveText('準備開始第 4 關！', { timeout: 30_000 });
+    await expect(levelMessage(page)).toHaveText('準備開始第 4 關！', { timeout: 30_000 });
     expect(pageErrors).toEqual([]);
   });
 
@@ -285,8 +285,8 @@ test.describe('雙人版 同一個課次已完成前半：兩人都符合才從�
     const { posts, pageErrors } = await setup(page, 'double');
     await mockReports(page, { 1: [firstHalf('double')], 2: [firstHalf('double')] });
     await page.goto(`/DCCS/double.html${QUERY}`);
-    await drive(page, 'double', 'level4-clear', 2 * LEVEL_TIMEOUT);
-    await page.locator('.shared-stage-clear-btn').click();
+    await drive(page, 'level4-clear', 2 * LEVEL_TIMEOUT);
+    await page.locator('#stage-continue').click();
     await watchTracks(page, 'double');
     await expect.poll(async () => (await trackStates(page)).map((state) => state.level)).toEqual([5, 5]);
     const dialogs = recordNativeDialogs(page);
@@ -333,7 +333,7 @@ test('單人版 第 3 關成績還在這台電腦：先補送完才查報表，�
   }));
   await page.goto(`/DCCS/single.html${QUERY}`);
 
-  await expect(singleLevelMessage(page)).toHaveText('準備開始第 4 關！', { timeout: 30_000 });
+  await expect(levelMessage(page)).toHaveText('準備開始第 4 關！', { timeout: 30_000 });
   expect(resent.map((payload) => payload.data.submissionId)).toEqual(['midway-play']);
   expect(await pendingResults(page)).toEqual([]);
 });

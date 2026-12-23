@@ -1,9 +1,8 @@
 // 勇闖迷宮：題目圖片解碼逾時、預載逾時、換題逾時都改用文字卡。
 // 測試名稱開頭的 round／images／viewport／flow／leave／second-half 可用 -g 篩選，例如 npx playwright test --project=tgame -g viewport。
-/* global stageRules -- TGame 頁面的頂層變數與函式，在 page.evaluate 裡讀 */
 import assert from 'node:assert/strict';
 import { expect } from '@playwright/test';
-import { test } from './helpers.mjs';
+import { test, setFirstRule } from './helpers.mjs';
 for(const game of ['single','double']){
   test(`images ${game} 下載完成但解碼逾時仍須轉文字卡`, async ({ gamePage }) => {
     const t=await gamePage(game);try{
@@ -30,9 +29,9 @@ for(const game of ['single','double']){
     }finally{await t.close();}
   });
   test(`images ${game} 換題逾時不能顯示空白或接受準備中的按鍵`, async ({ gamePage }) => {
-    const t=await gamePage(game);const held=[];try{
+    const t=await gamePage(game,{noCsv:true});const held=[];try{
       await t.ready();await t.context.route('**/img/items/late_*.webp',async route=>{await new Promise(r=>held.push(r));await route.abort().catch(()=>{});});
-      await t.page.evaluate(()=>{stageRules[0]={prompt:'測試題目',correct:['late_correct'],wrong:['late_wrong']};});
+      await setFirstRule(t,{prompt:'測試題目',correct:['late_correct'],wrong:['late_wrong']});
       await t.answer();await t.advance(1800);await t.answer();assert.ok((await t.snapshot()).players.every(p=>p.answers.length===1));await t.advance(650);
       assert.ok(await t.page.evaluate(()=>[...document.querySelectorAll('.item')].every(i=>i.getAttribute('src').startsWith('data:image/svg+xml')&&i.complete&&i.naturalWidth>0)));
       await t.answer();assert.ok((await t.snapshot()).players.every(p=>p.answers.length===2));

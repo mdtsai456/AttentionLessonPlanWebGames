@@ -42,10 +42,6 @@ function outbox({ stored = {}, storage = fakeStorage(stored), bodies = [ME], mod
     WebGameTimers: { setTimeout, clearTimeout },
     WebGameApi: {
       SAVE_TIMEOUT_MS: 10000,
-      checkLogin(res) {
-        if (res.status === 401) window.WebGameAuth.invalidate();
-        return res;
-      },
       sessionPlayer(payload) {
         const data = payload && payload.data;
         if (!data) return -1;
@@ -697,6 +693,27 @@ test('補送不拿票：送出的是暫存原本的內容', async () => {
 // #139：被退回的成績記下原因、只給本人看、可以清除，並回報後端讓老師平台看得到。
 // ---------------------------------------------------------------------------
 
+// #150：選遊戲頁的進度與遊戲的起始關都要等補送結束才查報表，但補送卡住時不能一直等。
+test('settled：補送結束就結束；連不上也不 reject；卡住時最多等 3 秒', async () => {
+  const stored = { webgame_pending_1: JSON.stringify(score(ME, 3)) };
+  const sent = outbox({ stored });
+  await sent.instance.settled();
+  assert.deepEqual(sent.pending(), []);
+
+  await outbox({ stored, respond: () => { throw new TypeError('Failed to fetch'); } }).instance.settled();
+
+  const timers = [];
+  const stuck = outbox({
+    stored,
+    respond: () => new Promise(() => {}),
+    extra: { WebGameTimers: { setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimeout() {} } },
+  });
+  const waiting = stuck.instance.settled();
+  assert.deepEqual(timers.map(({ ms }) => ms), [3000]);
+  timers[0].fn();
+  await waiting;
+});
+
 /** 有 clone().json() 的假回應，像 fetch 的 Response。 */
 function response(status, body) {
   return { status, ok: status >= 200 && status < 300, clone: () => ({ json: async () => body }), json: async () => body };
@@ -771,19 +788,19 @@ test('沒有學生登入時 listOwnRejected 是空的', () => {
   assert.equal(instance.clearOwnRejected(), 0);
 });
 
-/** 可設定回應的假 fetch；記下每次的網址、標頭與本文。 */
-function fakeFetch(respond = () => response(201, { recorded: true })) {
+/** 可設定回應的假 WebGameApi.authPost；記下每次的路徑、token 與本文。 */
+function fakePost(respond = () => response(201, { recorded: true })) {
   const requests = [];
-  const fetch = async (url, init) => {
-    requests.push({ url, headers: init.headers, body: JSON.parse(init.body) });
+  const authPost = async (path, token, body) => {
+    requests.push({ path, token, body: JSON.parse(JSON.stringify(body)) });
     return respond(requests.length);
   };
-  return { fetch, requests };
+  return { authPost, requests };
 }
 
 function reporting(options = {}, respond) {
-  const net = fakeFetch(respond);
-  const box = outbox({ ...options, extra: { resolveApiBase: () => 'https://api.test/api', fetch: net.fetch } });
+  const net = fakePost(respond);
+  const box = outbox({ ...options, api: { authPost: net.authPost } });
   const entry = (key) => JSON.parse(box.storage.getItem(key));
   return { ...box, ...net, entry };
 }
@@ -804,9 +821,9 @@ test('回報：本人被退回的成績用本人的 token 回報摘要，成功�
   });
 
   assert.equal(await instance.reportRejected(), 2);
-  assert.deepEqual(requests.map(({ url, headers }) => [url, headers.Authorization]), [
-    ['https://api.test/api/sessions/rejections', 'Bearer token-0'],
-    ['https://api.test/api/sessions/rejections', 'Bearer token-1'],
+  assert.deepEqual(requests.map(({ path, token }) => [path, token]), [
+    ['/sessions/rejections', 'token-0'],
+    ['/sessions/rejections', 'token-1'],
   ]);
   assert.deepEqual(requests[0].body, {
     lessonId: '1140908_EFT', submissionId: 'play-a', mode: 'single', currentDay: 4, stage: 3,
@@ -864,11 +881,10 @@ test('回報途中被清掉的不會被寫回來', async () => {
 });
 
 test('補送完在背景回報：剛被退回的那筆帶著原因回報', async () => {
-  const net = fakeFetch();
+  const net = fakePost();
   const { instance, rejected } = outbox({
     stored: { webgame_pending_1: JSON.stringify(score(ME, 3, { submissionId: 'z' })) },
-    api: { submitSession: async () => response(400, { detail: '缺少成績票' }) },
-    extra: { resolveApiBase: () => '/api', fetch: net.fetch },
+    api: { submitSession: async () => response(400, { detail: '缺少成績票' }), authPost: net.authPost },
   });
   await instance.flush();
   await instance.reportRejected();

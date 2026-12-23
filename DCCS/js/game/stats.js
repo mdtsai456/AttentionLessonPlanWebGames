@@ -1,41 +1,19 @@
 // 統計彙整。level 是關卡序號；同一題兩列共用 trialIndex。
-// correct_count／accuracy 以題為單位。兩道閥皆答對才算答對。分項計數以閥為單位。
-// 送到平台的各欄位是什麼意思，見 DCCS/README.md 的「成績」。
-// duration 僅使用 dccs.js 以 setDuration() 設定的值：遊戲時鐘（WebGameRuntime）
-// 算出的遊玩時間，已扣掉暫停。本模組不自行讀時鐘。
+// correct／wrong／accuracy 以題為單位，兩道閥皆答對才算答對。分項計數以閥為單位。
+// 送到平台的各欄位是什麼意思，見 DCCS/README.md 的「成績」。遊玩時間由 dccs.js 計算，這裡不讀時鐘。
 
 export function createStats() {
   const rows = [];
   const trials = [];
-  let durationMs = 0;
 
-  function record({
-    trialIndex,
-    level,
-    optionCount,
-    valveKind,
-    rule,
-    targetId,
-    answerId,
-    correct,
-    firstInputMs,
-  }) {
-    rows.push({
-      trialIndex,
-      level,
-      optionCount,
-      valveKind,
-      rule,
-      targetId,
-      answerId,
-      correct: !!correct,
-      firstInputMs,
-    });
+  /** 每道閥判定一次。firstInputMs：目標出現到第一次轉這道閥的毫秒數，沒轉過是 null。 */
+  function record({ trialIndex, level, valveKind, rule, answerId, correct, firstInputMs }) {
+    rows.push({ trialIndex, level, valveKind, rule, answerId, correct, firstInputMs });
   }
 
   /** 每題的兩道閥皆判定完成後，呼叫一次。correct 表示整題答對。 */
   function recordTrial({ trialIndex, level, correct }) {
-    trials.push({ trialIndex, level, correct: !!correct });
+    trials.push({ trialIndex, level, correct });
   }
 
   /**
@@ -67,10 +45,8 @@ export function createStats() {
       }
     }
 
-    const correct_count = countedTrials.filter((trial) => trial.correct).length;
-    const wrong_count = countedTrials.length - correct_count;
-    const denom = countedTrials.length;
-    const accuracy = denom === 0 ? 0 : correct_count / denom;
+    const questionCount = countedTrials.length;
+    const correct = countedTrials.filter((trial) => trial.correct).length;
     const levels = Array.from(levelsSeen).sort((a, b) => a - b);
     const byLevel = new Map();
     for (const trial of countedTrials) {
@@ -91,33 +67,27 @@ export function createStats() {
     const levelsPlayed = levels.join(',');
     const reactionSamples = countedRows
       .map((row) => row.firstInputMs)
-      .filter((value) => Number.isFinite(value));
+      .filter((value) => value !== null);
     const avgReactionMs = reactionSamples.length
       ? reactionSamples.reduce((sum, value) => sum + value, 0) / reactionSamples.length
       : null;
 
     return {
+      correct,
+      wrong: questionCount - correct,
+      accuracy: questionCount === 0 ? 0 : correct / questionCount,
       frameCorrectCount,
       frameWrongCount,
       categoryCorrectCount,
       categoryWrongCount,
       modelCorrectCount,
       modelWrongCount,
-      correct_count,
-      wrong_count,
-      accuracy,
-      duration: durationMs,
       stage,
       levelsPlayed,
       levelAccuracy,
       avgReactionMs,
-      questionCount: denom,
+      questionCount,
     };
-  }
-
-  /** 設定遊玩時間（毫秒）；未呼叫時 duration 為 0。 */
-  function setDuration(ms) {
-    durationMs = Math.round(ms);
   }
 
   return {
@@ -126,6 +96,5 @@ export function createStats() {
     rows: () => rows.slice(),
     trials: () => trials.slice(),
     summary,
-    setDuration,
   };
 }

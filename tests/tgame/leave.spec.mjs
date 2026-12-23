@@ -1,19 +1,18 @@
 // 勇闖迷宮：離開先在頁面內確認、存檔失敗與逾時的提示、重送用該關結束當下的快照、讀不到 CSV 的預設題目。
 // 測試名稱開頭的 round／images／viewport／flow／leave／second-half 可用 -g 篩選，例如 npx playwright test --project=tgame -g viewport。
-/* global DEFAULT_STAGE_RULES, levelItemIds, makeQuestion, session, stageRules, state -- TGame 頁面的頂層變數與函式，在 page.evaluate 裡讀 */
 import assert from 'node:assert/strict';
 import { test, until } from './helpers.mjs';
 import { saveFailedDialog } from '../support/helpers.mjs';
 for(const game of ['single','double']){
-  const lobby=game==='single'?'#btn-lobby':'#mid-lobby';
-  const next=game==='single'?'#btn-next-stage':'#mid-continue';
+  const lobby='#mid-lobby';
+  const next='#mid-continue';
   const saveCount=game==='single'?1:2;
   // 離開先在頁面內確認（shared/leave-confirm.js），不再跳瀏覽器的離開詢問。
   const confirmBox=t=>t.page.getByRole('dialog',{name:'確定要離開嗎？'});
   const stay=t=>confirmBox(t).getByRole('button',{name:'繼續遊戲',exact:true});
   const go=t=>confirmBox(t).getByRole('button',{name:'離開',exact:true});
   const stages=t=>t.saves.map(s=>s.data.stats.find(x=>x.apiname==='TGame_stage').value);
-  const playToEnd=async t=>{for(let level=4;level<=6;level++){await t.answer();await t.advance(60100);if(level<6){await t.page.click('.shared-stage-clear-btn');await t.ready();}}};
+  const playToEnd=async t=>{for(let level=4;level<=6;level++){await t.answer();await t.advance(60100);if(level<6){await t.page.click('#stage-continue');await t.ready();}}};
   test(`leave ${game} 第 4 關按離開再取消不多存，打完六關只多存第 6 關`, async ({ gamePage }) => {
     const t=await gamePage(game);try{
       await t.toMidBreak();await t.page.click(next);await t.ready();await t.advance(200);assert.deepEqual(stages(t),Array(saveCount).fill(3),'到中場應先送第 3 關');
@@ -85,10 +84,10 @@ for(const game of ['single','double']){
         await route.fulfill({status:201,contentType:'application/json',body:'{}'}).catch(()=>{});
       });
       await t.toMidBreak();await t.page.click(next);await t.ready();
-      for(let level=4;level<=5;level++){await t.answer();await t.advance(60100);await t.page.click('.shared-stage-clear-btn');await t.ready();}
+      for(let level=4;level<=5;level++){await t.answer();await t.advance(60100);await t.page.click('#stage-continue');await t.ready();}
       await t.answer();await t.advance(2600);
       const base=sent.length;assert.equal(base,saveCount,'中場應已自動送過第 3 關（卡住後逾時）');
-      const clock=()=>t.page.evaluate(g=>{const s=g==='single'?state:session;return {level:s.level,playing:s.playing,leftMs:s.levelDeadline-window.WebGameRuntime.now()};},game);
+      const clock=t.snapshot;
       const before=await clock();const scores=(await t.snapshot()).players.map(p=>p.score);
       await t.page.click('#leave-btn');await confirmBox(t).waitFor({state:'visible',timeout:2000});await go(t).click();
       await until(t,()=>sent.length===base+saveCount,'離開時應重送第 3 關檢查點');
@@ -96,7 +95,7 @@ for(const game of ['single','double']){
       // 加上後面作答的 2.6 秒仍在 10 秒逾時內，確認的是「還在等後端」的這段時間。
       await t.advance(5000);
       const during=await clock();
-      assert.equal(during.level,6);assert.equal(during.playing,true,'存檔期間第 6 關不得因倒數結束');assert.equal(during.leftMs,before.leftMs,'存檔期間倒數應凍結');
+      assert.equal(during.level,6);assert.equal(during.playing,true,'存檔期間第 6 關不得因倒數結束');assert.equal(during.seconds,before.seconds,'存檔期間倒數應凍結');
       assert.equal(await t.page.locator('#result').isVisible(),false,'存檔期間不得進入結算');
       await t.answer();await t.advance(2600);assert.deepEqual((await t.snapshot()).players.map(p=>p.score),scores,'存檔期間按鍵不得作答');
       assert.equal(sent.length,base+saveCount,'存檔期間不得多送成績');
@@ -141,7 +140,7 @@ for(const game of ['single','double']){
       });
       await t.toMidBreak();await until(t,()=>failed.length===saveCount,'中場應自動送第 3 關');
       await t.page.click(next);await t.ready();await t.answer();await t.advance(60100);
-      await t.page.click('.shared-stage-clear-btn');await t.ready();await t.answer();await t.advance(2600);
+      await t.page.click('#stage-continue');await t.ready();await t.answer();await t.advance(2600);
       assert.ok((await t.snapshot()).players.every(p=>p.answers.length===5),'第 4、5 關已有作答');
       await t.page.click('#leave-btn');await confirmBox(t).waitFor({state:'visible',timeout:2000});
       await Promise.all([t.page.waitForURL('**/Select/index.html',{timeout:5000}),go(t).click()]);
@@ -172,7 +171,7 @@ for(const game of ['single','double']){
       await t.page.locator('#result').waitFor({state:'visible',timeout:5000});
       await until(t,()=>failed.length===saveCount,'打完應自動送第 6 關');
       await t.advance(300000);allow=true;
-      await Promise.all([t.page.waitForURL('**/Select/index.html',{timeout:5000}),t.page.click('#back-btn')]);
+      await Promise.all([t.page.waitForURL('**/Select/index.html',{timeout:5000}),t.page.click('[data-action="lobby"]')]);
       const sixes=t.saves.filter(s=>stat(s,'TGame_stage')===6);
       assert.equal(sixes.length,saveCount);
       for(const save of sixes){
@@ -245,10 +244,10 @@ for(const game of ['single','double']){
       });
       await t.toMidBreak();await t.page.click(next);await t.ready();
       allow=false;
-      for(let level=4;level<=6;level++){await t.answer();await t.advance(60100);if(level<6){await t.page.click('.shared-stage-clear-btn');await t.ready();}}
+      for(let level=4;level<=6;level++){await t.answer();await t.advance(60100);if(level<6){await t.page.click('#stage-continue');await t.ready();}}
       await t.page.locator('#result').waitFor({state:'visible',timeout:5000});
       await until(t,()=>failed.length===saveCount,'打完應自動送第 6 關');
-      await t.page.click('#replay-btn');
+      await t.page.click('[data-action="restart"]');
       const box=saveFailedDialog(t.page);
       await box.waitFor({state:'visible',timeout:5000});
       assert.equal(await t.page.locator('#result').isVisible(),true,'還沒存好不得開新局');
@@ -258,34 +257,6 @@ for(const game of ['single','double']){
       await until(t,async()=>!(await t.page.locator('#result').isVisible()),'存好後應開新局');
       assert.deepEqual(stages(t).slice(-saveCount),Array(saveCount).fill(6),'第 6 關成績已存');
       assert.deepEqual(t.dialogs,[],'不得出現瀏覽器原生對話框');
-    }finally{await t.close();}
-  });
-  test(`leave ${game} 確定離開後流程出錯留在頁面時遊戲恢復`, async ({ gamePage }) => {
-    const t=await gamePage(game);try{
-      await t.toMidBreak();await t.page.click(next);await t.ready();
-      await t.page.evaluate(()=>{window.leaveTo=()=>{throw new Error('導頁失敗');};});
-      await t.page.click('#leave-btn');await confirmBox(t).waitFor({state:'visible',timeout:2000});await go(t).click();
-      await until(t,()=>t.saves.length===saveCount,'確定離開應送出第 3 關檢查點');await t.advance(200);
-      assert.equal(await t.page.evaluate(()=>window.WebGameRuntime.paused),false,'沒有導頁時遊戲應恢復');
-      assert.equal(await t.page.locator('#leave-btn').isEnabled(),true);
-      await t.answer();assert.ok((await t.snapshot()).players.every(p=>p.score===4),'恢復後應可繼續作答');
-    }finally{await t.close();}
-  });
-  test(`images ${game} 讀不到 CSV 時預設第 1 關不會出現魚`, async ({ gamePage }) => {
-    const t=await gamePage(game,{noCsv:true});try{
-      await t.ready();
-      const r=await t.page.evaluate(()=>{const seen=new Set();for(let i=0;i<500;i++){const q=makeQuestion(1,i);seen.add(q.leftItem);seen.add(q.rightItem);}return {usingDefault:stageRules===DEFAULT_STAGE_RULES,seen:[...seen],preload:levelItemIds(1)};});
-      assert.ok(r.usingDefault,'應使用預設題目');
-      assert.ok(!r.seen.includes('fish'),`「可以吃的食物」不得以魚當錯誤選項：${r.seen}`);assert.ok(!r.preload.includes('fish'));
-    }finally{await t.close();}
-  });
-  test(`images ${game} 讀不到 CSV 時預設第 4 關「下雨時用的」不會出現雨靴`, async ({ gamePage }) => {
-    const t=await gamePage(game,{noCsv:true});try{
-      await t.ready();
-      const r=await t.page.evaluate(()=>{const seen=new Set();for(let i=0;i<500;i++){const q=makeQuestion(4,i);seen.add(q.leftItem);seen.add(q.rightItem);}return {usingDefault:stageRules===DEFAULT_STAGE_RULES,prompt:stageRules[3].prompt,seen:[...seen],preload:levelItemIds(4)};});
-      assert.ok(r.usingDefault,'應使用預設題目');assert.match(r.prompt,/下雨時用的/);
-      assert.ok(r.seen.includes('umbrella'),`正確選項應是雨傘：${r.seen}`);
-      assert.ok(!r.seen.includes('boot'),`「下雨時用的」不得以雨靴當錯誤選項：${r.seen}`);assert.ok(!r.preload.includes('boot'));
     }finally{await t.close();}
   });
 }

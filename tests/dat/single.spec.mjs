@@ -1,8 +1,9 @@
 // 動物追擊令 單人版 E2E
-/* global consecutiveCorrect, currentAssetIndex, index, phase, score, timedOut -- DAT/single.js 的頂層變數，在 page.evaluate 裡讀 */
 import assert from 'node:assert/strict';
-import { test } from './helpers.mjs';
+import { test, gamePlayers } from './helpers.mjs';
 import { AnimalModel, expectNoErrors } from './animal-model.mjs';
+
+const playerState = async (session) => (await gamePlayers(session.page)).evaluate(([player]) => player.getState());
 
 const DEFAULT_POOL = ['rabbit.webp', 'cat.webp', 'dog.webp', 'bird.webp'];
 
@@ -13,8 +14,8 @@ test.describe('DAT_single 單人版', () => {
       // 載入前固定亂數，產生不成立的算式。等待逾時且不按鍵才算答對。
       const [result] = await session.driver.playQuestion('correct');
       assert.equal(result.visibleFeedback, '上一題：正確等待且保持瞄準！＋1 分（再連續答對 4 題變身）');
-      const state = await session.page.evaluate(() => ({ index, score, phase }));
-      assert.deepEqual(state, { index: 1, score: 1, phase: 'answer' }, '下一題應已開始，上一題只計分一次');
+      const { questionCount, score, phase } = await playerState(session);
+      assert.deepEqual({ questionCount, score, phase }, { questionCount: 1, score: 1, phase: 'answer' }, '下一題應已開始，上一題只計分一次');
       expectNoErrors(session);
     } finally {
       await session.context.close();
@@ -28,8 +29,8 @@ test.describe('DAT_single 單人版', () => {
       await session.driver.playQuestion('correct');
       const [result] = await session.driver.playQuestion('miss');
       assert.equal(result.visibleFeedback, '上一題：漏答：正確的題目要按 空白鍵（連擊歸零）');
-      const state = await session.page.evaluate(() => ({ index, score, timedOut, consecutiveCorrect, phase }));
-      assert.deepEqual(state, { index: 2, score: 1, timedOut: 1, consecutiveCorrect: 0, phase: 'answer' });
+      const { questionCount, score, missed, streak, phase } = await playerState(session);
+      assert.deepEqual({ questionCount, score, missed, streak, phase }, { questionCount: 2, score: 1, missed: 1, streak: 0, phase: 'answer' });
       expectNoErrors(session);
     } finally {
       await session.context.close();
@@ -56,15 +57,11 @@ test.describe('DAT_single 單人版', () => {
 
       assert.equal(model.image, 'dog.webp', '最後應升到第 3 級（狗）');
       // 內部狀態須與畫面一致。
-      const internal = await session.page.evaluate(() => ({
-        currentAssetIndex,
-        consecutiveCorrect,
-        hasPrev: typeof switchToPrevAnimal !== 'undefined',
-      }));
-      assert.deepEqual(internal, { currentAssetIndex: 2, consecutiveCorrect: 5, hasPrev: false });
+      const { animalIndex, streak } = await playerState(session);
+      assert.deepEqual({ animalIndex, streak }, { animalIndex: 2, streak: 5 });
       // 14 題會跨越第 1、2 關，以驗證換關後保留動物等級。
       const nextStage = await session.page.evaluate(
-        () => window.__qa.feedback[0].filter((t) => t === '將準心移到動物身上，開始下一關').length,
+        () => window.__qa.feedback[0].filter((t) => t.startsWith('恭喜通過第')).length,
       );
       assert.ok(nextStage >= 2, `應至少跨過 2 個關卡，實際 ${nextStage}`);
       assert.deepEqual(session.sessionPosts, [], '遊戲尚未結束，不應送出成績');
@@ -114,11 +111,11 @@ test.describe('DAT_single 單人版', () => {
         const [r] = await session.driver.playQuestion('miss');
         messages.push(r.message);
       }
-      await session.driver.waitFor(() => !document.querySelector('#results').hidden, '練習結束');
+      await session.driver.waitFor(() => !document.querySelector('[data-ui="results"]').hidden, '練習結束');
       const timedOut = messages.filter((m) => m.startsWith('漏答')).length;
       const pressed = messages.filter((m) => m.startsWith('誤按')).length;
       assert.equal(timedOut + pressed, 2, `兩題都答錯：${messages}`);
-      const summary = await session.page.locator('#summary').textContent();
+      const summary = await session.page.locator('[data-ui="summary"]').textContent();
       assert.equal(summary, `誤按 ${pressed} 題・判斷正確但未瞄準 0 題・漏答 ${timedOut} 題`);
       expectNoErrors(session);
     } finally {
@@ -138,7 +135,7 @@ test.describe('DAT_single 單人版', () => {
         }
         assert.match(types[0], /^顏色判斷/);
         assert.match(types[1], /^數學判斷/);
-        await session.driver.waitFor(() => !document.querySelector('#results').hidden, '練習結束');
+        await session.driver.waitFor(() => !document.querySelector('[data-ui="results"]').hidden, '練習結束');
         expectNoErrors(session);
       } finally {
         await session.context.close();

@@ -24,7 +24,7 @@ class GameStats(BaseModel):
     wrongCount: int
     accuracy: float
     duration: float  # 毫秒
-    stage: int  # 本場實際作答題數／關卡數
+    stage: int  # 這一筆成績算到第幾關
     levelAccuracy: list[float] | None = None  # 第 1 關起，每一關的正確率（0–1）
     avgReactionMs: float | None = None
     questionCount: int | None = None  # 指令出擊不送出此欄位。

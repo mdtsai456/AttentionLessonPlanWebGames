@@ -1,29 +1,28 @@
+// 動物追擊令的動物圖：這位學生的升級清單、換圖，與準心有沒有對到畫面上這張圖。
 (function () {
   'use strict';
 
-  const pendingImageLoads = new WeakMap();
+  // 沒有素材時依序變身的內建動物。
+  const DEFAULT_ANIMALS = [
+    'assets/animals/rabbit.webp',
+    'assets/animals/cat.webp',
+    'assets/animals/dog.webp',
+    'assets/animals/bird.webp',
+  ];
+  const TIMEOUT_MS = 5000;
+
+  // 每個 <img> 正在載入的那一次；新的指派取消舊的。
   const elementLoads = new WeakMap();
   // 每個 <img> 對應的素材紀錄器（shared/assets-used.js，#154）。
   const elementTrackers = new WeakMap();
 
   // 這位玩家（1 或雙人的 2）的動物升級清單。素材由 WebGameApi.fetchAssets（shared/api.js）
-  // 用玩家的登入帳號向後端要；沒有素材時用預設清單，只有一張時補上預設清單。
-  // tracker：這位玩家的素材紀錄器；查不到素材的原因（逾時、素材服務出錯）記在上面。
-  async function fetchAssetList(player, defaults, timeoutMs = 5000, tracker = null) {
-    const fallback = [...defaults];
-    let assets = [];
-    try {
-      const result = await window.WebGameApi.fetchAssets('DAT', { player, timeoutMs });
-      assets = result.files;
-      tracker?.setFallback(result.fallback);
-    } catch {
-      tracker?.setFallback('asset-unavailable');
-      return fallback;
-    }
-    if (!assets.length) return fallback;
-    return assets.length === 1
-      ? [...assets, ...fallback.filter((file) => file !== assets[0])]
-      : [...assets];
+  // 用玩家的登入帳號向後端要；沒有素材時用內建動物，只有一張時後面補上內建動物。
+  // 查不到素材的原因（逾時、素材服務出錯）記在這位玩家的紀錄器 tracker 上。
+  async function fetchAnimals(player, tracker) {
+    const { files, fallback } = await window.WebGameApi.fetchAssets('DAT', { player });
+    tracker.setFallback(fallback);
+    return files.length > 1 ? files : [...files, ...DEFAULT_ANIMALS];
   }
 
   // 跨來源圖片（素材伺服器的上傳圖）以 CORS 載入，命中遮罩才能用 canvas 讀透明度；
@@ -45,7 +44,8 @@
     return isCrossOrigin(src) && !noCorsSources.has(src) ? 'anonymous' : null;
   }
 
-  function loadImage(src, fallback = 'assets/animals/rabbit.webp', timeoutMs = 5000) {
+  /** 預載一張圖。promise 載好回 src，載不到、逾時或 cancel() 回 fallback。 */
+  function startLoad(src, fallback) {
     let cancel;
     const promise = new Promise((resolve) => {
       let image = null;
@@ -79,26 +79,27 @@
           finish(fallback);
         }
       };
-      const timer = setTimeout(() => finish(fallback), timeoutMs);
+      const timer = setTimeout(() => finish(fallback), TIMEOUT_MS);
       cancel = () => finish(fallback);
       attempt(corsMode(src));
     });
-    pendingImageLoads.set(promise, cancel);
-    promise.then(() => pendingImageLoads.delete(promise));
-    return promise;
+    return { promise, cancel };
   }
+
+  /** 開局前先載好背景、準心這類圖。載不到也照樣開局。 */
+  const preload = (src) => startLoad(src, src).promise;
 
   // 之後這個 <img> 真的換上的圖都記進 tracker；載不到而換成備援圖時，原本那張記成載不到。
   function trackImage(img, tracker) {
     elementTrackers.set(img, tracker);
   }
 
-  async function setImage(img, src, fallback = 'assets/animals/rabbit.webp', timeoutMs = 5000) {
+  /** 載好才換上 src；載不到時換成 fallback。回傳換上的那張。 */
+  async function setImage(img, src, fallback = DEFAULT_ANIMALS[0]) {
     elementLoads.get(img)?.cancel();
-    const promise = loadImage(src, fallback, timeoutMs);
-    const load = { cancel: pendingImageLoads.get(promise) };
+    const load = startLoad(src, fallback);
     elementLoads.set(img, load);
-    const result = await promise;
+    const result = await load.promise;
     if (elementLoads.get(img) === load) {
       // 畫面上的 <img> 用與預載相同的 CORS 模式，命中遮罩讀的就是畫面上這張圖。
       const crossOrigin = corsMode(result);
@@ -120,7 +121,7 @@
   const imageMasks = new Map();
 
   function isBundledRabbit(img) {
-    return img.src === new URL('assets/animals/rabbit.webp', document.baseURI).href;
+    return img.src === new URL(DEFAULT_ANIMALS[0], document.baseURI).href;
   }
 
   // 由目前顯示的圖片透明度建立遮罩；跨來源未授權（canvas 被汙染）或尚未載入時回傳 null。
@@ -161,7 +162,6 @@
       const centerY = animalRect.top + animalRect.height / 2;
       if (Math.hypot(aimX - centerX, aimY - centerY) <= radius) return true;
     }
-    if (!image) return false;
     const rect = image.getBoundingClientRect();
     const size = Math.min(rect.width, rect.height);
     if (!size) return false;
@@ -177,5 +177,5 @@
     return Boolean(mask && mask[y * MASK_SIZE + x]);
   }
 
-  window.DatAssets = { fetchAssetList, loadImage, setImage, trackImage, isOnAnimal };
+  window.DatAssets = { fetchAnimals, preload, setImage, trackImage, isOnAnimal };
 })();
