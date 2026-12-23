@@ -186,7 +186,7 @@ async function openGame(browser, origin, { game, mode = 'game', assetFiles = nul
     if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
   });
 
-  const placeholderPng = await readFile(path.join(SITE_ROOT, 'DAT/assets/animals/rabbit.png'));
+  const placeholderImage = await readFile(path.join(SITE_ROOT, 'DAT/assets/animals/rabbit.webp'));
   // 假時鐘起點。登入到期時間以假後端回的 expiresIn（剩餘秒數）計算，不受這個日期影響。
   const start = new Date('2026-10-04T09:00:00+08:00').getTime();
   await context.route('**/*', async (route) => {
@@ -201,7 +201,7 @@ async function openGame(browser, origin, { game, mode = 'game', assetFiles = nul
     }
     if (routeOverride) {
       const watched = watchAnswer(route);
-      if (await routeOverride({ route: watched.route, request: req, url, origin, sessionPosts, placeholderPng })) {
+      if (await routeOverride({ route: watched.route, request: req, url, origin, sessionPosts, placeholderImage })) {
         // 處理了卻沒回應：測試故意讓它懸置，等頁面自己逾時。
         if (!watched.answered()) network.hang(req);
         return;
@@ -222,7 +222,7 @@ async function openGame(browser, origin, { game, mode = 'game', assetFiles = nul
     // 靜態檔、登入、成績票、成績、報表：假後端。
     if (url.startsWith(`${origin}/`)) return route.continue();
     if (url.startsWith(`${ASSET_HOST}/`)) {
-      return route.fulfill({ status: 200, contentType: 'image/png', body: placeholderPng });
+      return route.fulfill({ status: 200, contentType: 'image/webp', body: placeholderImage });
     }
     // 其他外部資源，例如 Google Fonts，回傳空內容，不連線至外部服務。
     blocked.push(url);

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from './helpers.mjs';
 import { AnimalModel, expectNoErrors } from './animal-model.mjs';
 
-const DEFAULT_POOL = ['rabbit.png', 'cat.png', 'dog.png', 'bird.png'];
+const DEFAULT_POOL = ['rabbit.webp', 'cat.webp', 'dog.webp', 'bird.webp'];
 
 test.describe('DAT_single 單人版', () => {
   test('正式模式：正確等待後，下一題仍顯示上一題的連擊提示', async ({ openGame }) => {
@@ -54,7 +54,7 @@ test.describe('DAT_single 單人版', () => {
         model.check(action, r, `第 ${i + 1} 題（${action}）`);
       }
 
-      assert.equal(model.image, 'dog.png', '最後應升到第 3 級（狗）');
+      assert.equal(model.image, 'dog.webp', '最後應升到第 3 級（狗）');
       // 內部狀態須與畫面一致。
       const internal = await session.page.evaluate(() => ({
         currentAssetIndex,

@@ -68,7 +68,7 @@
 
 `DAT_avgReactionMs` 只平均有按鍵的題目（從出題到按下的時間）；「不要按」而等滿 10 秒或漏答的題目沒有反應時間。
 
-每筆成績另帶 `data.assets`，記這一局畫面上真的換上過的動物圖（`shared/assets-used.js`，#154）：`shown` 依出現順序列檔名，上傳圖是網址最後一段，內建圖片是 `builtin:rabbit.png` 這種；`fallback` 是改用內建圖片的原因（`asset-timeout`、`asset-unavailable`、`image-failed`，老師沒上傳是 `null`）；`failed` 是載不到的上傳圖。後端存進 `dat_result.assets_used`，只供分析，格式不對存 NULL，成績照收。
+每筆成績另帶 `data.assets`，記這一局畫面上真的換上過的動物圖（`shared/assets-used.js`，#154）：`shown` 依出現順序列檔名，上傳圖是網址最後一段，內建圖片是 `builtin:rabbit.webp` 這種；`fallback` 是改用內建圖片的原因（`asset-timeout`、`asset-unavailable`、`image-failed`，老師沒上傳是 `null`）；`failed` 是載不到的上傳圖。後端存進 `dat_result.assets_used`，只供分析，格式不對存 NULL，成績照收。
 
 ## 檔案
 
@@ -79,8 +79,8 @@
 | `double.js` | 雙人：兩位玩家的開局、等待、素材網址 |
 | `double-player.js` | 雙人：一位玩家的遊玩、彩蛋與成績 |
 | `tutorial.html` | 說明頁，兩種模式共用 |
-| `assets/background.png`、`assets/background-double.png` | 單人、雙人的背景：同一張圖，雙人版底部中間改過 |
+| `assets/background.webp`、`assets/background-double.webp` | 單人、雙人的背景：同一張圖，雙人版底部中間改過 |
 | `assets/animals/` | 預設動物圖與瞄準遮罩 |
-| `assets/crosshair.png` | 準心 |
+| `assets/crosshair.webp` | 準心 |
 
 素材抓取的共用部分在 `shared/dat-assets.js`。素材平台的上傳圖以 CORS 載入，命中判定讀得到圖片透明度；伺服器不給 CORS 時仍照常顯示，命中只算中央圓。

@@ -88,6 +88,7 @@ def test_tests_directory_is_not_listed_or_redirected():
         ("js/game.js", True),
         ("css/style.css", True),
         ("assets/cat.png", True),
+        ("assets/cat.webp", True),
         ("asset/題目.csv", True),
         ("fonts/a.woff2", True),
         ("manifest.json", True),
@@ -154,7 +155,7 @@ def test_every_tracked_game_file_is_served():
         "Home/index.html",
         "shared/api.js",
         "Home/style.css",
-        "Home/img/HomeBack.png",
+        "Home/img/HomeBack.webp",
         "DCCS/manifest.json",
     ],
 )

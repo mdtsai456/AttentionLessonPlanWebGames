@@ -61,20 +61,20 @@ body {
 }
 
 .bg[data-bg="back"] {
-  background-image: url("img/TGameBack.png");
+  background-image: url("img/TGameBack.webp");
   opacity: 1;
 }
 
 .bg[data-bg="near"] {
-  background-image: url("img/TGameNear.png");
+  background-image: url("img/TGameNear.webp");
 }
 
 .bg[data-bg="turn-left"] {
-  background-image: url("img/TGameTurnLeft.png");
+  background-image: url("img/TGameTurnLeft.webp");
 }
 
 .bg[data-bg="turn-right"] {
-  background-image: url("img/TGameTurnRight.png");
+  background-image: url("img/TGameTurnRight.webp");
 }
 
 .item {
@@ -498,7 +498,7 @@ body {
   padding: clamp(10px, 2.2vw, 30px);
   background:
     linear-gradient(rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0.38)),
-    url("../Home/img/HomeBack.png") center / cover no-repeat;
+    url("../Home/img/HomeBack.webp") center / cover no-repeat;
 }
 
 .stage-clear-card {

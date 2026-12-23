@@ -39,7 +39,7 @@ button:focus-visible {
   height: 100%;
   overflow: hidden;
   container-type: inline-size;
-  background: #ffd39d url("assets/background.png") center / cover no-repeat;
+  background: #ffd39d url("assets/background.webp") center / cover no-repeat;
 }
 
 /* 左側進度條 */
@@ -409,7 +409,7 @@ button:disabled {
   color: var(--text);
   background:
     linear-gradient(rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0.38)),
-    url("../Home/img/HomeBack.png") center / cover no-repeat;
+    url("../Home/img/HomeBack.webp") center / cover no-repeat;
 }
 
 .stage-clear-card {

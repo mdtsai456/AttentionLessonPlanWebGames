@@ -19,16 +19,16 @@ const plain = (value) => JSON.parse(JSON.stringify(value));
 
 const UPLOAD_CAT = 'https://assets.example/uploads/S001/DAT/%E8%B2%93-20261218.png';
 const UPLOAD_DOG = 'https://assets.example/uploads/S001/DAT/dog-20261218.png';
-const BUILTIN_RABBIT = 'assets/animals/rabbit.png';
+const BUILTIN_RABBIT = 'assets/animals/rabbit.webp';
 
 test('上傳的圖記網址最後一段（解碼），內建圖片記 builtin: 加檔名', () => {
   const { assetName } = load();
 
   assert.equal(assetName(UPLOAD_CAT), '貓-20261218.png');
   assert.equal(assetName('http://assets.example/a/b.png?x=1#y'), 'b.png');
-  assert.equal(assetName(BUILTIN_RABBIT), 'builtin:rabbit.png');
-  assert.equal(assetName('../shared/assets/arrow/箭頭00.png?v=2'), 'builtin:箭頭00.png');
-  assert.equal(assetName('assets/arrow/%E7%AE%AD%E9%A0%AD01.png'), 'builtin:箭頭01.png');
+  assert.equal(assetName(BUILTIN_RABBIT), 'builtin:rabbit.webp');
+  assert.equal(assetName('../shared/assets/arrow/箭頭00.webp?v=2'), 'builtin:箭頭00.webp');
+  assert.equal(assetName('assets/arrow/%E7%AE%AD%E9%A0%AD01.webp'), 'builtin:箭頭01.webp');
 });
 
 test('編碼壞掉的檔名保留原字串，不丟例外', () => {
@@ -58,7 +58,7 @@ test('依出現順序記下看到的圖，不重複；沒有載不到的圖就�
   tracker.markShown(BUILTIN_RABBIT);
   tracker.markShown(UPLOAD_CAT);
 
-  assert.deepEqual(plain(tracker.snapshot()), { shown: ['貓-20261218.png', 'builtin:rabbit.png'], fallback: null });
+  assert.deepEqual(plain(tracker.snapshot()), { shown: ['貓-20261218.png', 'builtin:rabbit.webp'], fallback: null });
 });
 
 test('沒有可記的 src 就略過', () => {
@@ -74,7 +74,7 @@ test('上傳的圖載不到：記進 failed，fallback 是 image-failed', () => 
 
   tracker.markFailed(UPLOAD_DOG);
   tracker.markFailed(UPLOAD_DOG);
-  tracker.markFailed('assets/animals/cat.png');
+  tracker.markFailed('assets/animals/cat.webp');
 
   assert.deepEqual(plain(tracker.snapshot()), { shown: [], fallback: 'image-failed', failed: ['dog-20261218.png'] });
 });
@@ -102,7 +102,7 @@ test('新的一局清空看過的圖，保留 fallback 與 failed', () => {
   tracker.markShown(BUILTIN_RABBIT);
 
   assert.deepEqual(plain(tracker.snapshot()), {
-    shown: ['builtin:rabbit.png'], fallback: 'asset-unavailable', failed: ['dog-20261218.png'],
+    shown: ['builtin:rabbit.webp'], fallback: 'asset-unavailable', failed: ['dog-20261218.png'],
   });
 });
 

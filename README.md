@@ -34,7 +34,7 @@
 ├── IM/                        指令出擊（只有單人）
 ├── backend/                   FastAPI，讀寫 MariaDB
 ├── docs/                      ADR（為什麼這樣設計）、審查截圖
-├── tools/                     產生 DCCS 關卡清單（manifest.json）
+├── tools/                     產生 DCCS 關卡清單（manifest.json）與字型切片
 └── tests/                     前端單元測試與瀏覽器測試
 ```
 
@@ -54,7 +54,7 @@
 | `TGame/` | 勇闖迷宮 | 單人 `single.html`、雙人 `double.html`、兩種模式共用的說明頁 `tutorial.html`。說明見 `TGame/README.md`。 |
 | `IM/` | 指令出擊 | 只有單人版 `single.html` 與說明頁 `tutorial.html`。說明見 `IM/README.md` |
 | `backend/` | — | 登入、成績、學生報告 API。說明見 `backend/README.md`。 |
-| `tools/` | — | `build_manifest.py` 依 `DCCS/` 的關卡表與素材產生 `manifest.json`。 |
+| `tools/` | — | `build_manifest.py` 依 `DCCS/` 的關卡表與素材產生 `manifest.json`；`build_fonts.py` 把 `tools/fonts/` 的完整字型切成 `shared/fonts/` 的小檔（說明見 [`shared/README.md`](shared/README.md)）。 |
 | `tests/` | — | 前端的自動化測試：單元測試、全站流程與各遊戲的瀏覽器測試，共用一個假後端。說明見 `tests/README.md`。 |
 
 選單代號、資料夾和成績代號一致：動物追擊令送 `DAT`，漂浮泡泡送 `EFT`，指令出擊送 `IM`。前端的遊戲清單只有 `shared/games.js` 一份。

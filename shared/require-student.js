@@ -123,6 +123,20 @@
     heartbeat(authenticated);
   }
 
+  /**
+   * 功能腳本要等驗證通過才執行，但檔案先抓：驗證和下載同時進行，驗證完不必再一支一支等。
+   * 只下載不執行，執行順序照舊由 loadScripts 決定。
+   */
+  function preloadScripts() {
+    for (const placeholder of document.querySelectorAll('script[type="application/x-webgame-script"]')) {
+      const link = document.createElement('link');
+      link.rel = placeholder.dataset.type === 'module' ? 'modulepreload' : 'preload';
+      if (link.rel === 'preload') link.as = 'script';
+      link.href = placeholder.dataset.src;
+      document.head.append(link);
+    }
+  }
+
   async function loadScripts() {
     for (const placeholder of document.querySelectorAll('script[type="application/x-webgame-script"]')) {
       const script = document.createElement('script');
@@ -174,6 +188,7 @@
       const tokens = login.logins.map((item) => item && item.token);
       if (tokens.some((token) => !token)) { home(null, false); return; }
       loginTokens = tokens;
+      if (!authenticated) preloadScripts();
       const bodies = await Promise.race([
         Promise.all(tokens.map((token) => identity(token, controller.signal))),
         new Promise((_, reject) => { timeout = nativeTimeout(() => { controller.abort(); reject(new Error('驗證連線逾時')); }, 5000); }),

@@ -96,7 +96,7 @@ export function createPlayer(element, bindings, answerCodes, answerLabel, player
       imgElem.style.transform = 'scale(0.6)';
 
       // 升級素材載入失敗時，保留目前圖片，避免貓圖片被預設兔子圖片取代。
-      const currentImage = imgElem.getAttribute('src') || 'assets/animals/rabbit.png';
+      const currentImage = imgElem.getAttribute('src') || 'assets/animals/rabbit.webp';
       window.DatAssets.setImage(imgElem, nextAssetUrl, currentImage).then(() => {
         if (imageGeneration !== animalImageGeneration) return;
         imgElem.style.opacity = '1';

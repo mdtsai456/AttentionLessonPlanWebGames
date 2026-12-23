@@ -1,7 +1,7 @@
 // 遊戲開局前等圖片全部載完，期間蓋一層「圖片載入中」畫面，計時要等這裡結束才開始。
 // 圖片慢不會中斷：一直等下去，超過 slowAfterMs 才多顯示「重新載入」讓老師可以手動重來。
 // 圖片載入失敗（onerror）會自動重試，重試完還是失敗才顯示錯誤與「重新載入」。
-// 用法：await window.WebGameImageWait.waitFor(['a.png', 'b.png'], { zIndex: 205 })
+// 用法：await window.WebGameImageWait.waitFor(['a.webp', 'b.webp'], { zIndex: 205 })
 (function (global) {
   // game-runtime.js 會換掉 setTimeout，暫停遊戲時計時器也跟著停；這裡要用原生的。
   const later = (fn, ms) => global.WebGameTimers.setTimeout(fn, ms);

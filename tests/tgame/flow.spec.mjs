@@ -16,7 +16,7 @@ for(const game of ['single','double']){
   });
   test(`images ${game} PNG 404 仍顯示同物品名稱文字卡`, async ({ gamePage }) => {
     const t=await gamePage(game);try{
-      await t.ready();await t.context.route('**/img/items/missing_*.png',r=>r.fulfill({status:404,body:''}));
+      await t.ready();await t.context.route('**/img/items/missing_*.webp',r=>r.fulfill({status:404,body:''}));
       await t.page.evaluate(()=>{stageRules[0]={prompt:'遺失圖片',correct:['missing_correct'],wrong:['missing_wrong']};});await t.answer();await t.advance(2600);
       const cards=await t.page.evaluate(()=>[...document.querySelectorAll('.item')].map(i=>({src:i.getAttribute('src'),alt:i.alt,width:i.naturalWidth})));
       assert.ok(cards.every(i=>i.src.startsWith('data:image/svg+xml')&&i.width>0&&['missing_correct','missing_wrong'].includes(i.alt)));await t.answer();assert.ok((await t.snapshot()).players.every(p=>p.score===2));

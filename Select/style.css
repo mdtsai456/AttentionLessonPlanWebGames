@@ -24,7 +24,7 @@ body {
   padding: 2vh 1.2rem;
   overflow: hidden;
   background:
-    url("img/SelectBack.png") center / cover no-repeat,
+    url("../Home/img/HomeBack.webp") center / cover no-repeat,
     var(--sky);
 }
 

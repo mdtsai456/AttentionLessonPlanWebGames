@@ -75,7 +75,7 @@ async function assertReset(session, game) {
   await session.driver.waitFor(
     (selectors) => selectors.every((s) => {
       const image = document.querySelector(s);
-      return image?.getAttribute('src')?.endsWith('rabbit.png') && image.naturalWidth > 0;
+      return image?.getAttribute('src')?.endsWith('rabbit.webp') && image.naturalWidth > 0;
     }),
     '新局初始動物圖片預載完成',
     { arg: (game === 'double' ? [0, 1] : [0]).map((p) => selector(game, 'animal-image', p)), maxMs: 3000, stepMs: 100 },
@@ -92,7 +92,7 @@ async function assertReset(session, game) {
     assert.equal(player.resultsHidden, true, '雙方結算畫面都關閉');
     assert.equal(player.score, '0 分');
     assert.match(player.round, /第 1 \/ 6 關/);
-    assert.match(player.image, /rabbit\.png$/);
+    assert.match(player.image, /rabbit\.webp$/);
   }
 }
 

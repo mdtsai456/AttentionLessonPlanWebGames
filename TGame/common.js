@@ -77,7 +77,7 @@ function recordStageSnapshot(stage) {
 }
 
 function itemSrc(id) {
-  return `img/items/${encodeURIComponent(id)}.png`; // 設定編碼，避免中文檔名錯誤。
+  return `img/items/${encodeURIComponent(id)}.webp`; // 設定編碼，避免中文檔名錯誤。
 }
 
 // 保留已預載的 Image 物件，避免 GC 回收後重新下載與解碼。
@@ -327,7 +327,7 @@ function showToast(message, isError) {
   toastTimer = setTimeout(() => toastEl.classList.remove("is-show"), 4500);
 }
 
-// 項目圖片：找不到 img/items/名稱.png 時，改用文字卡（SVG）
+// 項目圖片：找不到 img/items/名稱.webp 時，改用文字卡（SVG）
 function setItemImage(el, id) {
   el.alt = id;
   el.onerror = () => {
@@ -377,7 +377,7 @@ function wait(ms) {
 // CSV 匯入題目
 // 欄位：主題, 主題描述, 類型, 項目1 ~ 項目N（可再加一欄「年級」）
 // 「類型」填 正確 / 錯誤；同一個主題可以分成多列。
-// 項目名稱若有對應的 img/items/名稱.png 就顯示圖片，沒有就自動產生文字卡。
+// 項目名稱若有對應的 img/items/名稱.webp 就顯示圖片，沒有就自動產生文字卡。
 // =============================================================================
 
 // 讀到並解析成功時回 true，題目放進 customThemes；失敗回 false，沿用預設題目。
