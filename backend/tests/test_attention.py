@@ -8,6 +8,7 @@ from __future__ import annotations
 import io
 import logging
 import urllib.error
+import urllib.request
 
 import pytest
 from fastapi.testclient import TestClient
@@ -172,6 +173,19 @@ def test_request_goes_to_configured_base_with_api_key(monkeypatch):
 
     assert request.full_url == "https://watch.test/remote/predict/S001"
     assert request.get_header("X-api-key") == "secret-key"
+
+
+def test_key_does_not_follow_a_redirect(monkeypatch):
+    """手錶平台回 30x 時，urllib 會把一般標頭照抄到新網址；金鑰不能跟著送到別的主機。"""
+    monkeypatch.setenv("WATCH_API_KEY", "secret-key")
+    request = attention._watch_request("S001")
+
+    redirected = urllib.request.HTTPRedirectHandler().redirect_request(
+        request, io.BytesIO(b""), 302, "Found", {}, "https://elsewhere.example/predict"
+    )
+
+    assert redirected.full_url == "https://elsewhere.example/predict"
+    assert redirected.get_header("X-api-key") is None
 
 
 def test_request_without_key_sends_no_key_header():

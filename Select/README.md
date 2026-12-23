@@ -36,8 +36,7 @@
 | --- | --- |
 | `index.html` | 選遊戲畫面 |
 | `app.js` | 進度、選遊戲、雙人對選、煙火 |
-| `style.css` | 版面 |
-| `img/` | 圖 |
+| `style.css` | 版面；背景用 `Home/` 那張 |
 
 標題下顯示登入帳號與第幾天（`student{n}_account`、`student{n}_day`）。舊的登入沒有存帳號時，改顯示個案編號。
 
