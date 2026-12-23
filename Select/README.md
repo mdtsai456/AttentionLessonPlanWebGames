@@ -14,6 +14,8 @@
 
 模式看 `WebGameAuth.mode`（`single` 或 `double`），只在 `app.js` 開頭讀一次。
 
+手機大小的畫面（直拿或橫拿）在頁面上方提示改用電腦或平板；遊戲沒有手機版面。
+
 ## 當天進度
 
 進頁時先等留在這台電腦的成績補送完（`WebGameOutbox.flush()`，最多等 3 秒），再用該生 token 查 `GET /api/students/{studentKey}/report`。只算登入時填的那一天。

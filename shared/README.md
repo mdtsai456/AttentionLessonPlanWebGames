@@ -25,7 +25,7 @@
 | `score-outbox.js` | 選遊戲頁與五款遊戲 | 送不出去的成績留在 localStorage，之後補送。`WebGameOutbox.submit(payload, opts)` 送成績，回 `true`（後端收下了）或 `false`（沒存好），不丟錯誤；參數同 `WebGameApi.submitSession`（雙人傳 `player`），沒給 `timeoutMs` 時用 `SAVE_TIMEOUT_MS`。同一局送過的關卡不再送，遊戲不必自己記（見下方「同一局只送一次」）。載入時自動補送一次：`api.js` 已經載入就馬上送，還沒的話等它載完發出的 `webgame:api-ready` 事件（#187），兩支的先後不影響。規則見下方「成績怎麼送」。 |
 | `stage-clear.js`、`stage-clear.css` | 過關畫面 | 共用的關卡結束面板。 |
 | `tutorial.css` | 各遊戲的說明頁 | 說明頁共用的版面。標 `data-only="single"`／`data-only="double"` 的元素只在那個模式顯示（看 `require-student.js` 設的 `data-game-mode`），一個 `tutorial.html` 給兩種模式用。 |
-| `theme.css` | 學生端所有頁面（登入、選遊戲、說明頁、各遊戲；老師平台不用） | 全站共用的字型與顏色。`@font-face` 只在這裡宣告一次；顏色變數只收三個以上資料夾共用、用途也一樣的值（文字、天空、面板陰影、綠／藍／金按鈕）。各頁在自己的樣式表前面載入，`fireworks.css`、`stage-clear.css` 由腳本插入，也靠這份的變數。新頁面的樣式用到這些變數就要載入它，`tests/unit/theme.test.mjs` 會檢查。 |
+| `theme.css` | 學生端所有頁面（登入、選遊戲、說明頁、各遊戲；老師平台不用） | 全站共用的字型與顏色。`@font-face` 只在這裡宣告一次；`--tap`（44px）是按鈕最小的邊長，`tests/site/tablet-layout.spec.mjs` 在平板與電腦尺寸檢查按鈕夠大、不重疊、字不小於 12px；改漸層顏色時中段對白字至少要 3:1。顏色變數只收三個以上資料夾共用、用途也一樣的值（文字、天空、面板陰影、綠／藍／金按鈕）。各頁在自己的樣式表前面載入，`fireworks.css`、`stage-clear.css` 由腳本插入，也靠這份的變數。新頁面的樣式用到這些變數就要載入它，`tests/unit/theme.test.mjs` 會檢查。 |
 | `fonts/MaokenAssortedSans-TC.*.woff2` | 所有頁面 | 全站唯一一份字型（SIL OFL），切成 9 段：`core` 是程式與文件裡用到的字（約 270 KB），`rare-1`～`rare-8` 是其餘的字，畫面真的出現那些字時瀏覽器才下載那一段，所以字數不變。完整字型在 `tools/fonts/`，不對外提供。加了新的文字後執行 `python tools/build_fonts.py` 重切（`tests/unit/fonts.test.mjs` 會檢查畫面用到的字都在 `core`）；它也會改寫 `theme.css` 裡的 `@font-face`，那一段不要手改，也不要在各資料夾另寫一份。 |
 | `itri-mark.png` | 所有頁面 | 分頁圖示（工研院院徽，#105）。各頁的 `<link rel="icon">` 都指到這裡。 |
 | `fireworks.js`、`fireworks.css` | `Select/` | 手錶判定專心時的煙火。 |

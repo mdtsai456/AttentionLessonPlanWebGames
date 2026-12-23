@@ -82,7 +82,7 @@ button:focus-visible {
 
 .progress-label {
   writing-mode: vertical-rl;
-  font-size: 2.1cqw;
+  font-size: max(2.1cqw, 12px);
   font-weight: 800;
   letter-spacing: .12em;
 }
@@ -119,7 +119,7 @@ button:focus-visible {
   border-radius: .7cqw;
   background: #f4fffd;
   box-shadow: 0 .15cqw .3cqw #16647333;
-  font-size: 2.2cqw;
+  font-size: max(2.2cqw, 14px);
 }
 
 .score span {
@@ -129,9 +129,8 @@ button:focus-visible {
   width: 34%;
   background: linear-gradient(#ffce44,#e9a719);
   border-radius: .5cqw;
-  color: white;
+  color: var(--on-gold);
   font-weight: 900;
-  text-shadow: 0 .1cqw #996723;
 }
 
 .score strong {
@@ -157,6 +156,7 @@ button:focus-visible {
   cursor: pointer;
   background: linear-gradient(var(--btn-sky-top), var(--btn-sky-bottom));
   box-shadow: 0 6px 0 var(--btn-sky-edge), 0 10px 14px var(--btn-sky-shadow);
+  min-height: var(--tap);
 }
 
 .btn-leave:active {
@@ -171,7 +171,7 @@ button:focus-visible {
   top: 10%;
   right: auto;
   width: max-content;
-  font-size: 1.85cqw;
+  font-size: max(1.85cqw, 13px);
   font-weight: bold;
   background: #ffffffd9;
   padding: .35em .8em;
@@ -233,13 +233,13 @@ button:focus-visible {
 }
 
 [data-ui="feedback"] {
-  font-size: 2.4cqw;
+  font-size: max(2.4cqw, 14px);
   font-weight: bold;
   margin: .2em 0;
 }
 
 .keyboard-hint {
-  font-size: 1.75cqw;
+  font-size: max(1.75cqw, 12px);
   margin: .15em 0;
 }
 
@@ -255,7 +255,7 @@ button:focus-visible {
   box-shadow: 0 .2cqw .2cqw #24788c33;
   display: grid;
   place-items: center;
-  color: #933acf;
+  color: #4a1277;
 }
 
 .direction span {
@@ -415,4 +415,11 @@ button:focus-visible {
     transition: none !important;
   }
 
+}
+
+/* 音效鈕放在「離開」左邊，不蓋住玩家二的向右鍵與進度條。 */
+body .webgame-audio-toggle {
+  top: 2%;
+  right: calc(2% + 7.4rem);
+  bottom: auto;
 }
