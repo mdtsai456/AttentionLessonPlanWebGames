@@ -1,6 +1,7 @@
 """老師看自己場域學生的 API。
 
-兩支端點都需要老師的登入 token，場域只取自 token：GET /api/me/students 回傳場域的全部學生，
+三支端點都需要老師的登入 token，場域只取自 token：GET /api/me/students 回傳場域的全部學生，
+GET /api/me/students/records 一次回傳他們的成績（場域總覽用），
 POST /api/me/students/{studentKey}/unlock-login 讓老師解除自己場域學生的登入鎖定。
 見 ../docs/adr/0004-teacher-student-password-login.md。
 """
@@ -13,8 +14,13 @@ from fastapi import APIRouter, Depends, HTTPException
 
 import login_throttle
 import queries
-from models import TeacherStudentsResponse, UnlockLoginResponse
-from games import build_student_list_items, parse_student_key
+from models import (
+    SchoolRecordsResponse,
+    StudentRecords,
+    TeacherStudentsResponse,
+    UnlockLoginResponse,
+)
+from games import build_play_records, build_student_list_items, parse_student_key
 from deps import Identity, require_teacher
 
 router = APIRouter(tags=["directory"])
@@ -39,6 +45,37 @@ def list_my_students(
         school=identity.school,
         studentCount=len(students),
         students=students,
+    )
+
+
+@router.get("/api/me/students/records", response_model=SchoolRecordsResponse)
+def list_my_students_records(
+    identity: Identity = Depends(require_teacher),
+) -> SchoolRecordsResponse:
+    """老師所屬場域每位學生的場次，含沒有場次的學生；同一位學生內新到舊。
+
+    場域總覽一次讀完全場域，不必每位學生各送一個 /report。
+    名冊、場次與統計在同一個快照裡讀，是同一個時間點的資料。
+    """
+    with queries.read_snapshot() as snapshot:
+        roster = queries.fetch_students(identity.school, connection=snapshot)
+        rows = queries.fetch_school_session_rows(identity.school, connection=snapshot)
+        stats_by_uuid = queries.fetch_stats_for_rows(rows, connection=snapshot)
+
+    rows_by_student: dict[tuple[str, str], list[dict]] = {}
+    for row in rows:
+        rows_by_student.setdefault((row["grade"], row["case_id"]), []).append(row)
+    return SchoolRecordsResponse(
+        school=identity.school,
+        students=[
+            StudentRecords(
+                studentKey=item.studentKey,
+                records=build_play_records(
+                    rows_by_student.get((item.grade, item.caseId), []), stats_by_uuid
+                ),
+            )
+            for item in build_student_list_items(roster)
+        ],
     )
 
 

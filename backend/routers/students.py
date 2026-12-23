@@ -39,14 +39,20 @@ def get_student_report(
     grade, case_id = parse_student_key(student_key)
     require_own_student_or_same_school_teacher(identity, grade, case_id, school)
 
-    rows = queries.fetch_assessment_rows(
-        grade,
-        case_id,
-        school,
-        normalize_game_type_for_db(game_type),
-        normalize_mode_for_db(mode),
-    )
-    records = build_play_records(rows, queries.fetch_stats_for_rows(rows))
+    # 場次與五張結果表共用一條連線：開連線比查詢本身慢得多。
+    with queries.read_snapshot() as snapshot:
+        rows = queries.fetch_assessment_rows(
+            grade,
+            case_id,
+            school,
+            normalize_game_type_for_db(game_type),
+            normalize_mode_for_db(mode),
+            connection=snapshot,
+        )
+        stats_by_uuid = queries.fetch_stats_for_rows(
+            rows, connection=snapshot, student=(grade, case_id, school)
+        )
+    records = build_play_records(rows, stats_by_uuid)
     return StudentReportResponse(
         studentKey=student_key,
         grade=grade,

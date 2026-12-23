@@ -29,21 +29,30 @@ function deferred() {
   return { promise, resolve };
 }
 
-/** handlers[studentKey] 回 "abort" 讓請求斷線，或在 await 期間卡住模擬慢回應。 */
-async function openTeacher(page, { students = STUDENTS, records = RECORDS, handlers = {} } = {}) {
+/** beforeRecords 回 "abort" 讓全場域成績的請求斷線，或在 await 期間卡住模擬慢回應；missing 是回應裡沒有的學生。 */
+async function openTeacher(page, { students = STUDENTS, records = RECORDS, beforeRecords = null, missing = [] } = {}) {
+  const requests = [];
+  page.on("request", (request) => {
+    if (/\/records$|\/report\?/.test(request.url())) requests.push(new URL(request.url()).pathname);
+  });
   await page.route("**/api/me/students", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ students }) })
   );
+  await page.route("**/api/me/students/records", async (route) => {
+    if (beforeRecords && await beforeRecords() === "abort") return route.abort("failed");
+    const body = { school: "TEST", students: students.filter(({ studentKey }) => !missing.includes(studentKey))
+      .map(({ studentKey }) => ({ studentKey, records: records[studentKey] || [] })) };
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  });
   await page.route("**/api/students/*/report*", async (route) => {
     const key = decodeURIComponent(new URL(route.request().url()).pathname.split("/")[3]);
-    const result = handlers[key] ? await handlers[key]() : null;
-    if (result === "abort") return route.abort("failed");
     return route.fulfill({
       status: 200, contentType: "application/json", body: JSON.stringify({ records: records[key] || [] }),
     });
   });
   await loginAs(page, TEACHER);
   await page.goto(TEACHER_PAGE);
+  return requests;
 }
 
 const overview = (page) => page.locator("#school-overview");
@@ -147,42 +156,62 @@ test("五款遊戲各自比較，沒有成績的那款不畫成 0", async ({ pag
   await expect(gameRow(page, "漂浮泡泡").locator(".ov-dot")).toHaveCount(0);
 });
 
-test("載入中顯示進度；較慢的學生回來後數字才更新", async ({ page }) => {
+test("全場域的成績只送一個請求；回來前顯示載入中", async ({ page }) => {
   const gate = deferred();
-  await openTeacher(page, { handlers: { G9_A01: () => gate.promise } });
+  const requests = await openTeacher(page, { beforeRecords: () => gate.promise });
 
-  await expect(page.locator("#overview-status")).toContainText("成績載入中…（2／3）");
+  await expect(page.locator("#overview-status")).toContainText("成績載入中…");
   await expect(page.locator("#overview-refresh")).toBeDisabled();
-  // 這時只有乙的成績：50% → 50%。
-  await expect(page.locator("#overview-headline")).toContainText("第一個月 50.0%");
+  await expect(page.locator("#overview-body")).toBeHidden();
 
   gate.resolve();
   await expect(page.locator("#overview-status")).toBeHidden();
   await expect(page.locator("#overview-headline")).toContainText("第一個月 55.0%");
   await expect(page.locator("#overview-refresh")).toBeEnabled();
+  expect(requests).toEqual(["/api/me/students/records"]);
 });
 
-test("部分學生讀取失敗時說明缺了誰，重試後補上", async ({ page }) => {
+test("載入期間先點進學生：那邊讀到的比較新，不會被總覽較舊的回應蓋掉", async ({ page }) => {
+  const gate = deferred();
+  const stale = structuredClone(RECORDS);
+  const records = { ...RECORDS, G9_B02: [...RECORDS.G9_B02, play("DCCS", 14, 0.9)] };
+  await openTeacher(page, { records });
+  await expect(page.locator("#overview-headline")).toContainText("第二個月 75.0%");
+  await page.route("**/api/me/students/records", async (route) => {
+    await gate.promise;
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
+      school: "TEST", students: Object.entries(stale).map(([studentKey, list]) => ({ studentKey, records: list })),
+    }) });
+  });
+  await page.locator("#overview-refresh").click();
+  await page.selectOption("#student-select", "G9_B02");
+  await expect(page.locator('#day-row [data-day="14"]')).toHaveClass(/has-data/);
+  gate.resolve();
+  await page.selectOption("#student-select", "");
+  await expect(page.locator("#overview-status")).toBeHidden();
+  await expect(page.locator("#overview-headline")).toContainText("第二個月 75.0%");
+});
+
+test("回應裡缺了某位學生時說明缺了誰，不當成 0 分", async ({ page }) => {
+  await openTeacher(page, { missing: ["G9_A01"] });
+
+  await expect(page.locator("#overview-status")).toContainText("3 位學生中有 1 位的成績讀取失敗，以下數字不含這 1 位：G9_A01");
+  await expect(studentCard(page, "G9_A01")).toContainText("成績讀取失敗");
+  await expect(page.locator("#overview-headline")).toContainText("第一個月 50.0%");
+});
+
+test("讀取失敗時只顯示錯誤與重試，不畫空的圖；重試後補上", async ({ page }) => {
   let fail = true;
-  await openTeacher(page, { handlers: { G9_A01: () => (fail ? "abort" : null) } });
+  await openTeacher(page, { beforeRecords: () => (fail ? "abort" : null) });
 
   const status = page.locator("#overview-status");
-  await expect(status).toContainText("3 位學生中有 1 位的成績讀取失敗，以下數字不含這 1 位：G9_A01");
-  await expect(studentCard(page, "G9_A01")).toContainText("成績讀取失敗");
-  // 缺的那位不能被當成 0 分：只剩乙的 50%。
-  await expect(page.locator("#overview-headline")).toContainText("第一個月 50.0%");
+  await expect(status).toContainText("成績讀取失敗，請檢查網路後重試。");
+  await expect(page.locator("#overview-body")).toBeHidden();
 
   fail = false;
   await status.getByRole("button", { name: "重試" }).click();
   await expect(status).toBeHidden();
   await expect(page.locator("#overview-headline")).toContainText("第一個月 55.0%");
-});
-
-test("全部讀取失敗時只顯示錯誤與重試，不畫空的圖", async ({ page }) => {
-  await openTeacher(page, { handlers: Object.fromEntries(STUDENTS.map((s) => [s.studentKey, () => "abort"])) });
-
-  await expect(page.locator("#overview-status")).toContainText("成績讀取失敗，請檢查網路後重試。");
-  await expect(page.locator("#overview-body")).toBeHidden();
 });
 
 test("場域還沒有任何成績時說明原因", async ({ page }) => {

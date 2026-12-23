@@ -90,6 +90,18 @@ class TeacherStudentsResponse(BaseModel):
     students: list[StudentListItem] = Field(default_factory=list)
 
 
+class StudentRecords(BaseModel):
+    studentKey: str
+    records: list[PlayRecord] = Field(default_factory=list)
+
+
+class SchoolRecordsResponse(BaseModel):
+    """GET /api/me/students/records：場域每位學生的場次。"""
+
+    school: str
+    students: list[StudentRecords] = Field(default_factory=list)
+
+
 class UnlockLoginResponse(BaseModel):
     # 解除前這個帳號是否正被鎖定。沒被鎖也回 200，畫面據此顯示不同訊息。
     wasLocked: bool

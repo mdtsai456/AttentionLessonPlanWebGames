@@ -306,6 +306,29 @@ fetch(url, { headers: { Authorization: `Bearer ${token}` } })
 
 ---
 
+### 2.4 `GET /api/me/students/records`（老師，整個場域的成績）
+
+老師所屬場域**每位**學生的場次，一次回完，給場域總覽用；不必每位學生各發一次 `/report`。
+**身份完全來自 `token`**，無其他參數。名冊、場次與統計是同一個時間點的資料。
+
+**Response 200**
+```json
+{
+  "school": "KMU",
+  "students": [
+    { "studentKey": "G1_S01", "records": [ { "sessionId": "…", "gameType": "DCCS", "…": "…" } ] },
+    { "studentKey": "G1_S02", "records": [] }
+  ]
+}
+```
+
+- `students` 的人與順序同 `GET /api/me/students`（§2.3），還沒有成績的學生 `records` 是空陣列。
+- `records` 的欄位與順序同 `/report` 的 `records`（§2.6），單人與雙人都有；不含 `summaryByGame` 與 `trends`。
+
+學生 token 呼叫回 `403`，未登入回 `401`。
+
+---
+
 ### 2.6 `GET /api/students/{studentKey}/report?school={school}` ★ 主要端點
 
 單一學生的**完整進度報告**：場次明細 + 各遊戲彙總 + 趨勢序列。老師檢視頁靠這支。
@@ -747,7 +770,7 @@ fetch(url, { headers: { Authorization: `Bearer ${token}` } })
             → sessionStorage：登入身分（token）
   進 Teacher_platform/ → GET /api/auth/me（只收老師）
             → GET /api/me/students 與 GET /api/me/rejected-scores（各自讀，誰慢都不拖住誰）
-            → 場域總覽：對名冊上每位學生各發一次 GET /report（同時最多 6 個）
+            → 場域總覽：一次 GET /api/me/students/records（§2.4）讀完全場域
             → 選學生 → 再發一次該生的 GET /report；被鎖的學生可解除鎖定（§2.8）
 學生（單人）：
   選模式=單人

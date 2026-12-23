@@ -5,8 +5,6 @@
   const { escapeHtml } = global.WebGameTeacherFormat;
   const { ALL_GAMES, WEEKS, WEEKS_PER_CYCLE, TOTAL_DAYS } = Stats;
 
-  /** 同時最多抓幾位學生的成績。名冊很長時不要一次全部送出。 */
-  const CONCURRENCY = 6;
   /** 進步或退步不到這個幅度就當持平，避免把一兩題的差距說成趨勢。 */
   const FLAT_POINTS = 2;
   const INK = "#1e3a8a";
@@ -76,37 +74,7 @@
   // ---------------------------------------------------------------------------
   // 讀取
 
-  async function loadOne(student, loadId) {
-    let records = null;
-    try {
-      records = await options.fetchReport(student.id);
-    } catch {
-      records = null;
-    }
-    if (loadId !== state.loadId) return;
-    // 讀取期間老師可能已經點進這位學生，那邊拿到的比較新，不要蓋掉。
-    if (state.reports.get(student.id).status !== "loading") return;
-    state.reports.set(student.id, records
-      ? { status: "ready", summary: Stats.summarizeStudent(records) }
-      : { status: "error", summary: null });
-    scheduleRender();
-  }
-
-  let renderQueued = false;
-
-  /**
-   * 成績一位一位回來時，一個畫格最多重畫一次。
-   * 名冊很長時若每回來一位就重畫，卡片不斷被換掉，點擊與鍵盤焦點會落空。
-   */
-  function scheduleRender() {
-    if (renderQueued) return;
-    renderQueued = true;
-    requestAnimationFrame(() => {
-      renderQueued = false;
-      render();
-    });
-  }
-
+  /** 一次讀完全場域的成績。整批失敗時每位都標成讀取失敗，畫面顯示重試。 */
   async function load(students) {
     const loadId = ++state.loadId;
     state.students = students.slice();
@@ -114,12 +82,21 @@
     state.loadedAt = null;
     render();
 
-    const queue = students.slice();
-    const worker = async () => {
-      while (queue.length && loadId === state.loadId) await loadOne(queue.shift(), loadId);
-    };
-    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, queue.length) }, worker));
+    let recordsById = new Map();
+    try {
+      recordsById = await options.fetchSchoolRecords();
+    } catch {
+      // 留空：下面每位都會標成讀取失敗。
+    }
     if (loadId !== state.loadId) return;
+    for (const student of state.students) {
+      // 讀取期間老師可能已經點進這位學生，那邊拿到的比較新，不要蓋掉。
+      if (state.reports.get(student.id).status !== "loading") continue;
+      const records = recordsById.get(student.id);
+      state.reports.set(student.id, records
+        ? { status: "ready", summary: Stats.summarizeStudent(records) }
+        : { status: "error", summary: null });
+    }
     state.loadedAt = new Date();
     render();
   }
@@ -153,7 +130,6 @@
     const total = state.students.length;
     const loading = countByStatus("loading");
     const failed = state.students.filter((student) => state.reports.get(student.id).status === "error");
-    const ready = total - loading - failed.length;
 
     const time = state.loadedAt
       ? `，${String(state.loadedAt.getHours()).padStart(2, "0")}:${String(state.loadedAt.getMinutes()).padStart(2, "0")} 讀取`
@@ -162,7 +138,7 @@
 
     let html = "";
     if (loading) {
-      html = `<p class="ov-loading">成績載入中…（${ready + failed.length}／${total}）</p>`;
+      html = '<p class="ov-loading">成績載入中…</p>';
     } else if (failed.length === total) {
       html = '<p class="ov-error">成績讀取失敗，請檢查網路後重試。</p>'
         + '<button type="button" class="btn-text" data-action="retry">重試</button>';
@@ -444,7 +420,7 @@
 
   /**
    * @param {{ games: {id: string, name: string}[], school: string,
-   *           fetchReport: (studentId: string) => Promise<object[]>,
+   *           fetchSchoolRecords: () => Promise<Map<string, object[]>>,
    *           onPickStudent: (studentId: string) => void }} config
    */
   function init(config) {
