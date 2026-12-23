@@ -93,7 +93,7 @@ button:focus-visible {
   border: .5cqw solid white;
   border-radius: 1cqw;
   background: #fff8e9;
-  font-size: 2.2cqw;
+  font-size: max(2.2cqw, 16px);
 }
 
 .score span {
@@ -103,7 +103,7 @@ button:focus-visible {
   height: 125%;
   border-radius: .8cqw;
   background: #efac2f;
-  color: white;
+  color: var(--on-gold);
   font-weight: bold;
 }
 
@@ -115,12 +115,12 @@ button:focus-visible {
 .round {
   position: absolute;
   top: 4%;
-  right: 16%;
+  right: max(16%, calc(2% + 8.2rem));
   padding: .5em 1em;
   border: 0;
   border-radius: 2em;
   background: #fff9e9;
-  font-size: 1.5cqw;
+  font-size: max(1.5cqw, 14px);
   color: #65462f;
 }
 
@@ -174,7 +174,7 @@ button:focus-visible {
 }
 
 .caption {
-  font-size: 1.2cqw;
+  font-size: max(1.2cqw, 14px);
   color: #7f6953;
 }
 
@@ -190,7 +190,7 @@ button:focus-visible {
   display: flex;
   align-items: center;
   gap: 1cqw;
-  font-size: 1.1cqw;
+  font-size: max(1.1cqw, 13px);
 }
 
 .time-track {
@@ -276,14 +276,14 @@ button:focus-visible {
 
 .rule {
   margin: 0;
-  font-size: 1.55cqw;
+  font-size: max(1.55cqw, 15px);
   font-weight: bold;
 }
 
 #feedback {
   min-height: 1.4em;
   margin: .4em 0 .7em;
-  font-size: 1.55cqw;
+  font-size: max(1.55cqw, 15px);
 }
 
 .capture {
@@ -291,7 +291,7 @@ button:focus-visible {
   padding: .25em 1.4em;
   border: .55cqw solid #fffaf2;
   border-radius: 2cqw;
-  background: #a253d5;
+  background: #9747cc;
   box-shadow: 0 .3cqw .4cqw #8d623733;
   color: #fff;
   font-size: 2.7cqw;
@@ -301,7 +301,7 @@ button:focus-visible {
 
 .capture span {
   display: block;
-  font-size: 1cqw;
+  font-size: max(1cqw, 13px);
   font-weight: normal;
 }
 
@@ -368,7 +368,7 @@ button:disabled {
   left: 7%;
   bottom: 4%;
   display: grid;
-  grid-template-columns: repeat(3, 3.5cqw);
+  grid-template-columns: repeat(3, max(3.5cqw, var(--tap)));
   gap: .35cqw;
 }
 
@@ -378,7 +378,7 @@ button:disabled {
   border-radius: .7cqw;
   background: #fff5e6;
   color: #65462f;
-  font-size: 2cqw;
+  font-size: max(2cqw, 16px);
   touch-action: none;
 }
 
@@ -496,7 +496,6 @@ button:disabled {
 .btn-lobby:hover,
 .btn-lobby:focus-visible {
   filter: brightness(1.04);
-  outline: none;
 }
 
 .btn-continue:active {

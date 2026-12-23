@@ -202,11 +202,11 @@ body {
 
 .hud-chip-gold {
   background: linear-gradient(#ffd56a, #f0b430);
-  text-shadow: 0 1px 0 rgba(160, 90, 0, 0.25);
+  color: var(--on-gold);
 }
 
 .hud-chip-sky {
-  background: linear-gradient(#7ed4f6, #4aaedc);
+  background: linear-gradient(var(--btn-sky-top), var(--btn-sky-bottom));
 }
 
 .hud-box {

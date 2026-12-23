@@ -56,7 +56,7 @@ body {
 
 .badge-muted {
   background: #f1f5f9;
-  color: #64748b;
+  color: #475569;
   padding: 2px 8px;
   border-radius: 4px;
   font-size: 0.75rem;
@@ -76,7 +76,7 @@ body {
   background: #ffffff;
   font-size: 0.875rem;
   color: #334155;
-  outline: none;
+  min-height: 44px;
 }
 
 .select-group input {
@@ -91,10 +91,12 @@ body {
 .btn-text {
   border: none;
   background: transparent;
-  color: #64748b;
+  color: #475569;
   font-size: 0.875rem;
   cursor: pointer;
   text-decoration: underline;
+  min-height: 44px;
+  padding: 0 0.6rem;
 }
 
 .content-area {
@@ -196,6 +198,7 @@ body {
   font-size: 0.85rem;
   font-weight: 700;
   cursor: pointer;
+  min-height: 44px;
 }
 
 .day-btn:hover {
@@ -444,6 +447,7 @@ body {
   font-size: 0.875rem;
   font-weight: 600;
   cursor: pointer;
+  min-height: 44px;
 }
 
 .ov-btn:hover:not(:disabled) {
@@ -514,6 +518,7 @@ body {
   background: #ffffff;
   font-size: 0.875rem;
   color: #334155;
+  min-height: 44px;
 }
 
 .ov-seg {
@@ -695,7 +700,6 @@ body {
 .ov-student:focus-visible {
   border-color: #2563eb;
   background: #ffffff;
-  outline: none;
 }
 
 .ov-student-name {
@@ -830,4 +834,10 @@ body {
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+/* 鍵盤焦點 */
+:where(button, input, select, a, summary):focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 2px;
 }

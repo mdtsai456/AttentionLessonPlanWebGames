@@ -19,13 +19,13 @@ body {
 .stage {
   height: 100vh;
   display: flex;
-  align-items: center;
+  align-items: safe center;
   justify-content: center;
   padding: 2vh 1.2rem;
-  overflow: hidden;
   background:
     url("../Home/img/HomeBack.webp") center / cover no-repeat,
     var(--sky);
+  overflow-y: auto;
 }
 
 .stage[hidden] {
@@ -92,6 +92,7 @@ body {
   color: #fff;
   cursor: pointer;
   transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease, background 0.12s ease;
+  min-height: var(--tap);
 }
 
 .btn:hover {
@@ -361,4 +362,24 @@ body {
   flex-wrap: wrap;
   gap: 1rem;
   justify-content: center;
+}
+
+/* 遊戲是為電腦與平板設計的；手機大小的畫面（直拿或橫拿）只提示換大螢幕。 */
+.small-screen {
+  display: none;
+}
+
+@media (max-width: 600px), (max-height: 430px) {
+  .small-screen {
+    display: block;
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 9;
+    margin: 0;
+    padding: 0.7rem 7rem 0.7rem 1rem;
+    background: #fff4d6;
+    color: #6b4300;
+    font-size: 0.95rem;
+    font-weight: 800;
+  }
 }

@@ -19,13 +19,13 @@ body {
 .stage {
   height: 100vh;
   display: flex;
-  align-items: center;
+  align-items: safe center;
   justify-content: center;
   padding: 1.5vh 1rem;
-  overflow: hidden;
   background:
     url("img/HomeBack.webp") center / cover no-repeat,
     var(--sky);
+  overflow-y: auto;
 }
 
 .panel {
@@ -105,12 +105,13 @@ body {
   color: #fff;
   cursor: pointer;
   transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease, background 0.12s ease;
+  min-height: var(--tap);
 }
 
 .panel.is-dual .btn {
   padding: 0.55rem 1.2rem;
   min-width: 6.4rem;
-  font-size: 1rem;
+  font-size: 1.05rem;
 }
 
 .btn:hover {
@@ -148,13 +149,13 @@ body {
 }
 
 .btn-leaf {
-  background: linear-gradient(#7ed89a, #4cba72);
-  box-shadow: 0 6px 0 #2f9a55, 0 10px 14px rgba(50, 130, 80, 0.28);
+  background: linear-gradient(#4fae6c, #2a8a4c);
+  box-shadow: 0 6px 0 #1f6e3a, 0 10px 14px rgba(50, 130, 80, 0.28);
 }
 
 .btn-leaf:active,
 .btn-leaf.is-selected {
-  background: linear-gradient(#38a85e, #2a8a4c);
+  background: linear-gradient(#25793f, #1b5e30);
   box-shadow: none;
 }
 
@@ -213,7 +214,7 @@ body {
 
 .panel.is-single .title {
   margin-bottom: 0.4rem;
-  font-size: 1.4rem;
+  font-size: 1.6rem;
 }
 
 .panel.is-single .step {
@@ -222,18 +223,18 @@ body {
 
 .panel.is-single .label {
   margin-bottom: 0.35rem;
-  font-size: 0.88rem;
+  font-size: 1rem;
 }
 
 .panel.is-single .btn {
   padding: 0.4rem 1.1rem;
   min-width: 5.6rem;
-  font-size: 0.9rem;
+  font-size: 1.05rem;
 }
 
 .panel.is-single .btn-enter {
   padding: 0.42rem 1rem;
-  font-size: 0.95rem;
+  font-size: 1.05rem;
   margin-top: 0.15rem;
 }
 
@@ -244,7 +245,7 @@ body {
 
 .panel.is-single .slot-title,
 .panel.is-single .field-label {
-  font-size: 0.75rem;
+  font-size: 0.9rem;
 }
 
 .panel.is-single .field-label {
@@ -252,15 +253,15 @@ body {
 }
 
 .panel.is-single .field input {
-  padding: 0.36rem 0.7rem;
-  font-size: 0.84rem;
+  padding: 0.55rem 0.8rem;
+  font-size: 1rem;
   border-radius: 12px;
 }
 
 .panel.is-single .error {
   min-height: 0.9rem;
   margin: 0 0 0.25rem;
-  font-size: 0.75rem;
+  font-size: 0.9rem;
 }
 
 .panel.is-dual .title {
@@ -275,7 +276,7 @@ body {
 }
 
 .panel.is-dual .field-label {
-  font-size: 0.74rem;
+  font-size: 0.9rem;
   margin-bottom: 0.12rem;
 }
 
@@ -305,18 +306,17 @@ body {
 
 .panel.is-dual .field input {
   padding: 0.5rem 0.75rem;
-  font-size: 0.92rem;
+  font-size: 1rem;
 }
 
 .field input::placeholder {
-  color: #8fb896;
+  color: #5f8566;
   font-weight: 700;
 }
 
 .field input:focus {
-  outline: none;
-  border-color: #7ed36a;
-  box-shadow: 0 0 0 3px rgba(126, 211, 106, 0.35);
+  border-color: #2f7a3e;
+  box-shadow: 0 0 0 3px rgba(47, 122, 62, 0.45);
 }
 
 .error {
@@ -330,7 +330,7 @@ body {
 .panel.is-dual .error {
   min-height: 0;
   margin: 0.2rem 0 0.15rem;
-  font-size: 0.82rem;
+  font-size: 0.9rem;
 }
 
 .panel.is-dual .error:empty {

@@ -692,7 +692,8 @@ function renderZones(room) {
       const body = zone.item
         ? `<img src="${objectSrc(zone.item)}" alt="${OBJECT_LABEL[zone.item]}" />`
         : `<div class="zone-slot" aria-hidden="true"></div>`;
-      return `<button class="zone" data-zone="${zone.id}" style="left:${zone.x}%" type="button">${body}</button>`;
+      const name = zone.item ? "" : ' aria-label="可以放東西的位置"';
+      return `<button class="zone" data-zone="${zone.id}" style="left:${zone.x}%" type="button"${name}>${body}</button>`;
     })
     .join("");
 }

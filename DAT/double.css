@@ -50,6 +50,7 @@ button:focus-visible {
   min-width: 0;
   overflow: hidden;
   container-type: inline-size;
+  --key: max(4cqw, var(--tap));
 }
 
 /* 玩家二的進度條靠右對齊，保留背景中央的分隔線。 */
@@ -78,7 +79,7 @@ button:focus-visible {
 
 .progress-label {
   writing-mode: vertical-rl;
-  font-size: 2.6cqw;
+  font-size: max(2.6cqw, 12px);
   font-weight: bold;
   letter-spacing: .15em;
 }
@@ -113,7 +114,7 @@ button:focus-visible {
   border: .28cqw solid white;
   border-radius: .7cqw;
   background: #fff8e9;
-  font-size: 1.8cqw;
+  font-size: max(1.8cqw, 14px);
 }
 
 .score span {
@@ -123,7 +124,7 @@ button:focus-visible {
   height: 100%;
   border-radius: .55cqw;
   background: #efac2f;
-  color: white;
+  color: var(--on-gold);
   font-weight: bold;
 }
 
@@ -140,7 +141,7 @@ button:focus-visible {
   border: 0;
   border-radius: 2em;
   background: #fff9e9;
-  font-size: 1.45cqw;
+  font-size: max(1.45cqw, 12px);
   color: #65462f;
   white-space: nowrap;
 }
@@ -151,7 +152,7 @@ button:focus-visible {
 
 .btn-leave {
   position: fixed;
-  right: 2%;
+  right: 3.4%;
   bottom: 3%;
   z-index: 201;
   appearance: none;
@@ -166,6 +167,7 @@ button:focus-visible {
   cursor: pointer;
   background: linear-gradient(var(--btn-sky-top), var(--btn-sky-bottom));
   box-shadow: 0 6px 0 var(--btn-sky-edge), 0 10px 14px var(--btn-sky-shadow);
+  min-height: var(--tap);
 }
 
 .btn-leave:active {
@@ -176,6 +178,9 @@ button:focus-visible {
 
 .pause {
   right: 3%;
+  min-height: var(--tap);
+  min-width: var(--tap);
+  top: 1.2%;
 }
 
 /* 題目卡：並排顯示色名、字色與算式。 */
@@ -203,7 +208,7 @@ button:focus-visible {
 }
 
 .caption {
-  font-size: 2cqw;
+  font-size: max(2cqw, 13px);
   color: #7f6953;
 }
 
@@ -219,7 +224,7 @@ button:focus-visible {
   display: flex;
   align-items: center;
   gap: 1cqw;
-  font-size: 1.8cqw;
+  font-size: max(1.8cqw, 12px);
 }
 
 .time-track {
@@ -297,8 +302,8 @@ button:focus-visible {
 /* 正確時按下作答按鈕，不正確則等待。 */
 .answer-panel {
   position: absolute;
-  left: 22%;
-  right: 4%;
+  left: 7%;
+  right: 7%;
   bottom: 2%;
   width: auto;
   text-align: center;
@@ -306,14 +311,16 @@ button:focus-visible {
 
 .rule {
   margin: 0;
-  font-size: 1.7cqw;
+  font-size: max(1.7cqw, 13px);
+  text-wrap: balance;
   font-weight: bold;
 }
 
 [data-ui="feedback"] {
   min-height: 1.2em;
   margin: .15em 0 .35em;
-  font-size: 1.7cqw;
+  font-size: max(1.7cqw, 13px);
+  text-wrap: balance;
 }
 
 .capture {
@@ -321,17 +328,17 @@ button:focus-visible {
   padding: .2em 1.1em;
   border: .55cqw solid #fffaf2;
   border-radius: 2cqw;
-  background: #a253d5;
+  background: #9747cc;
   box-shadow: 0 .3cqw .4cqw #8d623733;
   color: #fff;
-  font-size: 2.6cqw;
+  font-size: max(2.6cqw, 16px);
   font-weight: bold;
 }
 
 
 .capture span {
   display: block;
-  font-size: 1.8cqw;
+  font-size: max(1.8cqw, 12px);
   font-weight: normal;
 }
 
@@ -487,8 +494,8 @@ button:disabled {
 /* 觸控方向鍵：按住時持續移動。可同時按作答按鈕。 */
 .enter-formal {
   position: absolute;
-  right: 2%;
-  bottom: calc(3% + 3.4rem);
+  right: 3.4%;
+  bottom: calc(3% + 3.6rem);
   z-index: 6;
   width: max-content;
   padding: 0.55em 1.15em;
@@ -497,11 +504,12 @@ button:disabled {
   background: linear-gradient(var(--btn-green-top), var(--btn-green-bottom));
   box-shadow: 0 0.28cqw 0 var(--btn-green-edge), 0 0.45cqw 0.7cqw var(--btn-green-shadow);
   color: #fff;
-  font-size: 1.15cqw;
+  font-size: max(1.15cqw, 15px);
   font-weight: 800;
   letter-spacing: 0.04em;
   line-height: 1.2;
   white-space: nowrap;
+  min-height: var(--tap);
 }
 
 .enter-formal:hover {
@@ -519,7 +527,7 @@ button:disabled {
   left: 7%;
   bottom: 3%;
   display: grid;
-  grid-template-columns: repeat(3, 4cqw);
+  grid-template-columns: repeat(3, var(--key));
   gap: .3cqw;
 }
 
@@ -529,7 +537,7 @@ button:disabled {
   border-radius: .7cqw;
   background: #fff5e6;
   color: #65462f;
-  font-size: 2cqw;
+  font-size: max(2cqw, 16px);
   touch-action: none;
 }
 
@@ -545,6 +553,9 @@ button:disabled {
   display: flex;
   justify-content: center;
   gap: 1cqw;
+  align-items: flex-end;
+  /* 說明文字留在方向鍵與「進入正式遊戲」上方 */
+  min-height: calc(max(2 * var(--key), 88px) + 1.25rem);
 }
 
 
@@ -555,9 +566,9 @@ button:disabled {
   top: 4%;
   left: 50%;
   transform: translateX(-50%);
-  font-size: 1.8cqw;
+  font-size: max(1.8cqw, 13px);
   font-weight: bold;
-  color: #d9534f;
+  color: #a3211c;
   pointer-events: none;
 }
 
@@ -586,4 +597,48 @@ button.secondary:hover { background: #65462f; }
 .result-card button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* 音效鈕放在兩位玩家中間的空位，不蓋住玩家二的進度條與「離開」。 */
+body .webgame-audio-toggle {
+  right: calc(50% + 12px);
+}
+
+/* 平板：每人的半邊較窄，分數框讓出位置給題數與暫停。 */
+@container (max-width: 640px) {
+  .player .score {
+    width: 28%;
+  }
+
+  .player .score span {
+    width: 46%;
+    white-space: nowrap;
+  }
+
+  .player .round {
+    right: calc(3% + 50px);
+  }
+
+  .player-2 .round {
+    right: calc(6% + 50px);
+  }
+
+  .player-2 .pause {
+    right: 6%;
+  }
+}
+
+/* 平板直放：半邊放不下方向鍵和作答鈕並排，作答鈕移到方向鍵上方。 */
+@container (max-width: 480px) {
+  .player .answer-buttons {
+    min-height: 0;
+    margin-bottom: calc(2 * var(--key) + 1.75rem);
+  }
+
+  /* 題數與剩餘秒數放到分數下面一行。 */
+  .player .round {
+    top: 7.7%;
+    left: 8%;
+    right: auto;
+  }
 }

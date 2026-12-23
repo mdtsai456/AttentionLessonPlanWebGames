@@ -91,7 +91,7 @@
 :root {
   /* 文字與天空色的底 */
   --text: #2f5d3a;
-  --text-title: #3f8f4e;
+  --text-title: #2f7a3e;
   --text-label: #4a7c52;
   --sky: #8ecff0;
 
@@ -99,21 +99,21 @@
   --panel-shadow-sky: rgba(90, 170, 210, 0.22);
   --panel-shadow-green: rgba(80, 140, 90, 0.18);
 
-  /* 綠色按鈕：上下漸層、底邊、陰影；按下或選中時的漸層 */
-  --btn-green-top: #9ee36a;
-  --btn-green-bottom: #6ec94a;
-  --btn-green-edge: #4aa43a;
+  /* 綠色按鈕：上下漸層、底邊、陰影；按下或選中時的漸層。漸層中段對白字至少 3:1 */
+  --btn-green-top: #62b43c;
+  --btn-green-bottom: #37882a;
+  --btn-green-edge: #2a6b20;
   --btn-green-shadow: rgba(70, 140, 60, 0.28);
-  --btn-green-pressed-top: #4fbe3c;
-  --btn-green-pressed-bottom: #3a9a2c;
+  --btn-green-pressed-top: #2f7f22;
+  --btn-green-pressed-bottom: #256a1b;
 
   /* 藍色按鈕 */
-  --btn-sky-top: #8ed8f6;
-  --btn-sky-bottom: #57b8e8;
-  --btn-sky-edge: #3494c4;
+  --btn-sky-top: #4fb0dc;
+  --btn-sky-bottom: #2480b4;
+  --btn-sky-edge: #1d6690;
   --btn-sky-shadow: rgba(60, 140, 180, 0.28);
-  --btn-sky-pressed-top: #3aa3d0;
-  --btn-sky-pressed-bottom: #2b86b4;
+  --btn-sky-pressed-top: #1f7aa6;
+  --btn-sky-pressed-bottom: #175f84;
 
   /* 黃色的「進入」按鈕 */
   --btn-gold-top: #ffe27a;
@@ -121,4 +121,16 @@
   --btn-gold-edge: #d4a017;
   --btn-gold-shadow: rgba(180, 140, 30, 0.28);
   --btn-gold-text: #3d6b2e;
+
+  /* 金底上的字（得分、玩家標籤） */
+  --on-gold: #4f3300;
+
+  /* 可點的東西最小的邊長，平板手指按得準 */
+  --tap: 44px;
+}
+
+/* 鍵盤焦點。:where 的優先度是 0，各頁自己的焦點樣式照舊。 */
+:where(a, button, input, select, [tabindex]):focus-visible {
+  outline: 3px solid #215cc1;
+  outline-offset: 3px;
 }
