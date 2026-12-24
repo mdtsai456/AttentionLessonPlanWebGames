@@ -3,18 +3,25 @@
 import { CONFIG } from '../config.js';
 import { project } from '../render/projection.js';
 
-// 兩排選項之間那條線在畫布高度的幾成：上排（形狀閥）選項的下緣與下排（物件閥）選項的上緣正中間。
+// 兩排選項各佔畫布高度的哪一段（0 是最上面，1 是最下面）。只有點在這兩段裡才算，賽道、計分列等其他地方不算。
 // 選項以 project() 的位置為中心畫（render/road.js），所以用同一個投影算，畫面怎麼調都對得上。
-const ROW_SPLIT = (() => {
+// 每一段是選項的高度，上下各放寬兩排間隙的一半：兩排在間隙正中間相接，中間沒有點了沒反應的縫，外側也有一樣的餘裕。
+const ROWS = (() => {
   const unit = { x: 0, y: 0, w: 1, h: 1 };
   const upper = project(CONFIG.Z_VALVE_SHAPE, 0, unit);
   const lower = project(CONFIG.Z_VALVE_OBJECT, 0, unit);
-  return (upper.y + upper.size / 2 + lower.y - lower.size / 2) / 2;
+  const upperBottom = upper.y + upper.size / 2;
+  const lowerTop = lower.y - lower.size / 2;
+  const slack = (lowerTop - upperBottom) / 2;
+  return [
+    { action: 'rotateShape', top: upper.y - upper.size / 2 - slack, bottom: upperBottom + slack },
+    { action: 'rotateObject', top: lowerTop - slack, bottom: lower.y + lower.size / 2 + slack },
+  ];
 })();
 
 /**
  * @param {Record<string, string[]>} bindings action → 按鍵（KeyboardEvent.code）
- * @param {HTMLElement} surface 這位玩家的畫布：點（或用滑鼠按）哪一排選項就轉哪一道閥，那條線以上都算上排
+ * @param {HTMLElement} surface 這位玩家的畫布：點（或用滑鼠按）哪一排選項就轉哪一道閥，點在兩排以外不算
  */
 export function createInput(bindings, surface) {
   const actionOf = new Map(
@@ -42,7 +49,9 @@ export function createInput(bindings, surface) {
   surface.addEventListener('pointerdown', (event) => {
     if (event.button !== 0) return; // 滑鼠只認左鍵；觸控與筆的 button 也是 0
     const { top, height } = surface.getBoundingClientRect();
-    press(event.clientY < top + height * ROW_SPLIT ? 'rotateShape' : 'rotateObject');
+    const down = (event.clientY - top) / height;
+    const row = ROWS.find((candidate) => down >= candidate.top && down < candidate.bottom);
+    if (row) press(row.action);
   });
 
   function clear() {

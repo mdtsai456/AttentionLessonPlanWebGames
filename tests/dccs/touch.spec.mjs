@@ -67,6 +67,25 @@ test('單人：點在選項的邊緣也算那一排', async ({ page }) => {
   expect(pageErrors).toEqual([]);
 });
 
+test('單人：點在兩排選項以外的地方不算', async ({ page }) => {
+  const { pageErrors } = await setup(page, 'single');
+  await startTrial(page, 'single');
+
+  const box = await page.locator('.dccs-canvas').boundingBox();
+  // 從上到下：計分列、目標物飛來的賽道、上排的正上方、畫布最下緣。
+  for (const down of [0.05, 0.45, 0.58, 0.99]) {
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height * down);
+  }
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.45);
+  await page.waitForTimeout(200);
+  expect(await turns(page)).toEqual([[0, 0]]);
+
+  // 畫布還收得到點擊：接著點上排，照樣轉一格。
+  await page.touchscreen.tap(...await slotOn(page, 0, 'SHAPE', 0));
+  await expect.poll(() => turns(page)).toEqual([[1, 0]]);
+  expect(pageErrors).toEqual([]);
+});
+
 test('雙人：各點各的畫布，不會轉到對方的閥', async ({ page }) => {
   const { pageErrors } = await setup(page, 'double');
   await startTrial(page, 'double');
