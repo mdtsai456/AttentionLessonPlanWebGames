@@ -17,6 +17,9 @@
   const RETRY_DELAY_MS = 1000;
   const SLOW_AFTER_MS = 15000;
   const STALL_AFTER_MS = 15000;
+  // 過關、中場與賽道攔截提示畫面的背景（stage-clear.css 等）。不是開局要用的圖，不擋開局。
+  const BACKDROP = '../Home/img/HomeBack.webp';
+  let backdrop = null;
 
   const STYLE_ID = 'webgame-image-wait-style';
   const CSS = `
@@ -135,6 +138,7 @@
     let listed = false; // 晚一點才知道的圖也列進來了，總張數才準
     let loaded = 0;
     let failed = false;
+    let imageFailed = false;
     let slow = false;
     const render = () => overlay.setText(
       (listed ? `正在載入圖片…（${loaded}／${loaders.size}）` : '正在準備遊戲圖片…')
@@ -171,7 +175,7 @@
         if (failed) return;
         watchStall();
         render();
-      }, () => {});
+      }, () => { imageFailed = true; });
     };
     const all = () => Promise.all([...loaders.values()].map(({ done }) => done));
 
@@ -193,10 +197,16 @@
       failed = true;
       cancel(slowTimer);
       cancel(stallTimer);
-      overlay.showError('圖片載入失敗，請確認網路連線後按「重新載入」。');
+      // 不是圖片的問題（例如關卡資料讀不到、內容不對）就不叫學生檢查網路。
+      overlay.showError(imageFailed
+        ? '圖片載入失敗，請確認網路連線後按「重新載入」。'
+        : '遊戲資料載入失敗，請按「重新載入」。\n還是不行就先返回選遊戲，並告訴老師。');
       throw error;
     }
     cancel(slowTimer);
+    // 開局的圖都好了才抓過關畫面的背景，不和它們搶頻寬；第一次過關時才不會只看到底色。
+    // 失敗照樣重試，還是抓不到就算了（畫面只剩底色）。留著這張圖，瀏覽器才不會把它丟掉。
+    backdrop ??= loadOne(BACKDROP).done.catch(() => null);
     document.documentElement.classList.add('webgame-images-ready');
     overlay.remove();
     return new Map([...loaders.keys()].map((src, index) => [src, images[index]]));

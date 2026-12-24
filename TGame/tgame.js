@@ -235,8 +235,11 @@ export function createGame({ mode, viewport, sides }) {
     startGame(from);
   }
 
-  /** 這一關的物品圖都有結果才 resolve：慢就一直等，確定載不到的那幾張用文字卡（images.js）。 */
-  const preloadStage = (stage) => preloadItems(stageItems(stageRules[stage - 1]));
+  /**
+   * 開局那一關的物品圖都有結果才 resolve：慢就一直等，載不到先重試兩次（和共用等待畫面的次數一樣），
+   * 還是載不到的那幾張用文字卡（images.js）。
+   */
+  const preloadStage = (stage) => preloadItems(stageItems(stageRules[stage - 1]), 2);
 
   /**
    * 開局前等圖（共用的等待畫面）：sources 是場景圖的網址，加上開局前還要等的事（查主題、第一關的物品圖）。慢就一直等，

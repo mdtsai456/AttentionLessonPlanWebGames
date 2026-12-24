@@ -31,6 +31,14 @@ for(const game of ['single','double']){
       await t.answer();assert.ok((await t.snapshot()).players.every(p=>p.answers.length===1));
     }finally{await t.close();}
   });
+  test(`images ${game} 第一關物品圖第一次載不到（網路一時不穩）會再試，首題是圖不是文字卡`, async ({ gamePage }) => {
+    const t=await gamePage(game,{flakyItems:true});try{
+      await t.ready();
+      const images=await t.page.evaluate(()=>[...document.querySelectorAll('.item')].map(i=>({src:i.getAttribute('src'),width:i.naturalWidth})));
+      assert.ok(images.every(i=>i.src.startsWith('img/items/')&&i.width>0),JSON.stringify(images));
+      await t.answer();assert.ok((await t.snapshot()).players.every(p=>p.answers.length===1));
+    }finally{await t.close();}
+  });
   test(`images ${game} 第一關物品圖確定載不到（404）照常開局，首題以可見文字卡作答`, async ({ gamePage }) => {
     const t=await gamePage(game,{noItems:true});try{
       await t.ready();
