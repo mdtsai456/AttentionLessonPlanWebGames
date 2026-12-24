@@ -28,7 +28,7 @@ from fastapi.staticfiles import StaticFiles
 
 import csp
 import score_ticket
-from db import validate_db_settings
+from db import get_connection, validate_db_settings
 from routers import (
     analysis,
     asset_service,
@@ -248,6 +248,15 @@ def root() -> RedirectResponse:
 
 @app.get("/health")
 def health() -> dict[str, str]:
+    """存活檢查，讀取、寫入兩個資料庫帳號都連得上才回 ok。
+
+    Railway 等它回 200 才把新版換上去（#198）。只回固定的 ok 時，資料庫位址或帳密設錯的版本照樣上線，
+    之後每一支 API 都失敗；只壞寫入帳號時頁面看起來正常，成績卻存不進去。
+    連不上時交給 database_error 回通用的 500。
+    """
+    for write in (False, True):
+        with get_connection(write=write) as connection, connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
     return {"status": "ok"}
 
 

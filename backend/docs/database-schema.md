@@ -6,6 +6,8 @@ MariaDB。12 張表：3 張「參照 / 名冊」+ 1 張「登入憑證」+ 1 張
 - 精確 DDL：[`schema.sql`](../schema.sql)，結構的唯一定義。正式庫不是照它重建，是執行
   [`migrations/`](../migrations/) 的 SQL 改的；兩邊是否一致用 [`schema_diff.py`](../schema_diff.py) 查。
   見下方「改資料表結構」。
+- 2026-12-24：`login_session`、`game_lock` 的三條外鍵補上 `ON UPDATE CASCADE`，12 條外鍵現在都有。
+  上線順序見下方「2026-12-24：三條外鍵補 `ON UPDATE CASCADE`」。
 - 2026-11-13：新增 `game_lock`（同帳號兩個分頁不能同時玩同一款遊戲），**已在測試庫與正式庫建立**。
   見下方「2026-11-13：新增 `game_lock`」；決策脈絡見 [`adr/0006`](../../docs/adr/0006-game-lock.md)。
 - API 層的濃縮總覽（含端點）：[`backend-reference.md`](backend-reference.md)
@@ -285,8 +287,8 @@ JSON 字串，例如 `{"shown":["貓-20261218.png","builtin:dog.webp"],"fallback
 | `student` → `assessment_result` | 一位學生有多場遊玩紀錄。學生唯一鍵是 `(grade, case_id, school)` 三欄複合 —— **不同場域的 `G1_S03` 是不同的學生** |
 | `assessment_result` → 五張 `*_result` | 一場 = 一列 `assessment_result`（索引 + 共同欄位）+ 一列對應遊戲的細部表。`game_type` 決定掛哪張。刪 `assessment_result` 會連帶刪細部列（`ON DELETE CASCADE`） |
 | `student` → `rejected_score` | 被後端退回的成績的回報（#139）：誰、哪一款、為什麼，不含成績內容。學生被刪會連帶刪掉（`ON DELETE CASCADE`） |
-| `student` → `game_lock` | 同一位學生每款遊戲最多一列，記下正在玩的分頁（2026-11-13，見 [`adr/0006`](../../docs/adr/0006-game-lock.md)）。學生被刪會連帶刪掉（`ON DELETE CASCADE`） |
-| `teacher`／`student` → `login_session` | 帳密登入後發的 token（2026-09）。一筆 `login_session` 只填其中一組外鍵（`teacher_id` 或 `grade`+`case_id`+`school`），另一組全 NULL——MySQL/MariaDB 的複合外鍵只要有一欄 NULL 就不檢查該筆，所以兩種登入共用一張表不用拆開。登出時刪掉那一筆；帳號被刪會連帶清掉 token（`ON DELETE CASCADE`） |
+| `student` → `game_lock` | 同一位學生每款遊戲最多一列，記下正在玩的分頁（2026-11-13，見 [`adr/0006`](../../docs/adr/0006-game-lock.md)）。學生被刪會連帶刪掉（`ON DELETE CASCADE`），學生的主鍵改了會跟著改（`ON UPDATE CASCADE`） |
+| `teacher`／`student` → `login_session` | 帳密登入後發的 token（2026-09）。一筆 `login_session` 只填其中一組外鍵（`teacher_id` 或 `grade`+`case_id`+`school`），另一組全 NULL——MySQL/MariaDB 的複合外鍵只要有一欄 NULL 就不檢查該筆，所以兩種登入共用一張表不用拆開。登出時刪掉那一筆；帳號被刪會連帶清掉 token（`ON DELETE CASCADE`），老師編號或學生的主鍵改了會跟著改（`ON UPDATE CASCADE`） |
 
 > `school → teacher → student` 是「大到小」的階層，三者靠 `school` 字串（`KMU`、`NTHU-01`…`07`）串起來。
 > 「某老師的學生」= 該老師 `teacher.school` 所對應的全部 `student`（同場域兩位老師看同一批）。
@@ -305,9 +307,11 @@ JSON 字串，例如 `{"shown":["貓-20261218.png","builtin:dog.webp"],"fallback
 2. 在 [`migrations/`](../migrations/) 新增一個 SQL 檔，檔名以日期開頭（例如
    `20261219_received_at_rejected_score.sql`），把已上線的庫改成新的樣子。要可以重複執行
    （`ADD COLUMN IF NOT EXISTS`、`DROP COLUMN IF EXISTS`、`CREATE TABLE IF NOT EXISTS`）。
+   - 改外鍵的規則：同一句 `ALTER TABLE` 先 `DROP FOREIGN KEY IF EXISTS` 再 `ADD CONSTRAINT` 同一條
+     （例子是 `20261224_login_session_game_lock_on_update_cascade.sql`）。
    - PR 改了 `schema.sql` 的語句卻沒有新增遷移時，CI 的「改了 schema.sql 就要附遷移」會失敗；
      只改註解或空白不算。
-   - `tests/test_migrations.py` 檢查遷移加的欄位與表和 `schema.sql` 寫的相同，刪的欄位不在 `schema.sql`。
+   - `tests/test_migrations.py` 檢查遷移加的欄位、表與外鍵和 `schema.sql` 寫的相同，刪的欄位不在 `schema.sql`。
    - 新表有外鍵指向既有的表時，兩邊欄位的排序規則要相同。兩個庫的預設排序規則是 `utf8mb4_unicode_ci`，
      既有的表是 `utf8mb4_uca1400_ai_ci`；2026-11-13 建 `game_lock` 時因此明確寫了
      `COLLATE=utf8mb4_uca1400_ai_ci`。
@@ -351,6 +355,27 @@ railway ssh --project 4dd5ada5-d73e-4e52-ad1c-02b04945a52a --environment product
 狀態碼 1 結束。
 
 ---
+
+## 2026-12-24：三條外鍵補 `ON UPDATE CASCADE`
+
+`login_session` 的 `fk_login_session_teacher`、`fk_login_session_student` 與 `game_lock` 的
+`fk_game_lock_student` 原本只有 `ON DELETE CASCADE`，其他 9 條外鍵都有 `ON UPDATE CASCADE`。
+少了它，學生登入中或佔著遊戲鎖的期間改他的年級、編號或所屬場域會被擋下（錯誤 1451）。場域改名
+（`UPDATE school`）會經 `fk_student_school` 連帶改學生的主鍵，所以只要那個場域有一位學生還登入著，整句就失敗。
+老師的編號 `teacher_id` 同理。補上後這些修改會連帶改到登入與遊戲鎖，登入中的人不會被登出。
+
+只改外鍵的規則，欄位與資料都不變。遷移檔是
+[`migrations/20261224_login_session_game_lock_on_update_cascade.sql`](../migrations/20261224_login_session_game_lock_on_update_cascade.sql)，
+每張表一句 `ALTER TABLE`，先刪再加寫在同一句，中間沒有少了外鍵的空檔。
+
+上線順序（程式不靠這個規則，先合併或先改資料庫都可以；改完之前 `schema_diff.py` 會列出這三條不同）：
+
+1. 在 Railway 的 mariadb 服務手動建一份磁碟區備份（見 `README.md`「備份與還原」）。
+2. 用 `root` 對 `AttentionLessonPlan` 與 `AttentionLessonPlan_test` 各執行一次遷移檔（可以重複執行），
+   指令見上方「改資料表結構」。兩張表都很小，執行的那一瞬間登入與搶遊戲鎖會等一下。
+3. 用 `schema_diff.py` 確認兩個庫都和 `schema.sql` 一致。
+
+退回：把遷移檔裡的 ` ON UPDATE CASCADE` 拿掉再執行一次，就回到原本的規則；不需要還原備份。
 
 ## 2026-12-20：存 DCCS 細項、刪掉沒在用的欄位（#195）
 

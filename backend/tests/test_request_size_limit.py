@@ -126,4 +126,4 @@ def test_declared_length_over_the_limit_is_413_without_reading_the_body(declared
 
 def test_get_requests_pass_through():
     with TestClient(main.app) as client:
-        assert client.get("/health").status_code == 200
+        assert client.get("/", follow_redirects=False).status_code == 307

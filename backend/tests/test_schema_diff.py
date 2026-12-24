@@ -27,8 +27,12 @@ def test_schema_sql_is_read_into_tables_columns_indexes_and_foreign_keys():
     assert tables["assessment_result"].columns["current_day"].type == "int"  # int(11) 和 int 相同
     assert student.indexes["PRIMARY"] == Index(True, ("grade", "case_id", "school"))
     assert tables["rejected_score"].indexes["idx_rejected_open"] == Index(False, ("school", "resolved_at"))
+    # 沒寫的規則是 RESTRICT：fk_student_school 只寫了 ON UPDATE CASCADE。
+    assert student.foreign_keys["fk_student_school"] == ForeignKey(
+        ("school",), "school", ("school",), "CASCADE", "RESTRICT"
+    )
     assert tables["login_session"].foreign_keys["fk_login_session_teacher"] == ForeignKey(
-        ("teacher_id",), "teacher", ("teacher_id",), "RESTRICT", "CASCADE"
+        ("teacher_id",), "teacher", ("teacher_id",), "CASCADE", "CASCADE"
     )
 
 

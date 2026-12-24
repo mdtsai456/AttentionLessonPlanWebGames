@@ -22,6 +22,11 @@ CREATE_TABLE = re.compile(r"^CREATE TABLE IF NOT EXISTS `(\w+)` \(", re.IGNORECA
 ALTER_TABLE = re.compile(r"^ALTER TABLE `?(\w+)`?\s", re.IGNORECASE)
 ADD_COLUMN = re.compile(r"ADD COLUMN IF NOT EXISTS (`\w+` [^,]+)", re.IGNORECASE)
 DROP_COLUMN = re.compile(r"DROP COLUMN IF EXISTS `(\w+)`", re.IGNORECASE)
+# 改外鍵的規則：同一句先刪再加回來（MariaDB 沒有直接改規則的語法）。
+DROP_FOREIGN_KEY = re.compile(r"DROP FOREIGN KEY IF EXISTS `(\w+)`", re.IGNORECASE)
+ADD_FOREIGN_KEY = re.compile(
+    r"ADD (CONSTRAINT `(\w+)` FOREIGN KEY \([^)]*\) REFERENCES `\w+` \([^)]*\)[^,]*)", re.IGNORECASE
+)
 
 
 def _statements(path: pathlib.Path) -> list[str]:
@@ -60,11 +65,19 @@ def test_migration_matches_schema_sql(path):
         assert alter, f"{path.name} 只該有 CREATE TABLE IF NOT EXISTS 與 ALTER TABLE：{statement[:60]}"
         added = ADD_COLUMN.findall(statement)
         dropped = DROP_COLUMN.findall(statement)
-        assert added or dropped, (
-            f"{path.name} 的 ALTER TABLE 只該加欄位（ADD COLUMN IF NOT EXISTS）"
-            f"或刪欄位（DROP COLUMN IF EXISTS）：{statement[:60]}"
+        foreign_keys = dict((name, definition) for definition, name in ADD_FOREIGN_KEY.findall(statement))
+        assert added or dropped or foreign_keys, (
+            f"{path.name} 的 ALTER TABLE 只該加欄位（ADD COLUMN IF NOT EXISTS）、"
+            f"刪欄位（DROP COLUMN IF EXISTS）或換外鍵（DROP FOREIGN KEY IF EXISTS 加 ADD CONSTRAINT）：{statement[:60]}"
         )
         table_sql = schema_tables[alter.group(1)]
+        # 重複執行時外鍵已經在，要先刪才加得回去；刪了沒加回來的也不行。
+        assert set(DROP_FOREIGN_KEY.findall(statement)) == set(foreign_keys), (
+            f"{path.name} 換外鍵要在同一句先刪再加同一條：{statement[:60]}"
+        )
+        for definition in foreign_keys.values():
+            assert definition.strip() in table_sql, f"{path.name} 加的外鍵和 schema.sql 不同：{definition}"
+            checked += 1
         for column in added:
             assert column.strip() in table_sql, f"{path.name} 加的欄位和 schema.sql 不同：{column}"
             checked += 1
@@ -162,3 +175,72 @@ def test_20261220_migration_drops_the_unused_columns_and_can_run_twice(db):
             db.execute(statement)
 
     assert {table: _column_names(db, table) for table in dropped} == expected
+
+
+MIGRATION_20261224 = BACKEND / "migrations" / "20261224_login_session_game_lock_on_update_cascade.sql"
+
+
+def _insert_student_login_and_lock(db, school: str) -> None:
+    db.insert_student("G1", "S03", school)
+    db.execute(
+        "INSERT INTO login_session (token, subject_type, grade, case_id, school, created_at, expires_at) "
+        "VALUES ('student-token', 'student', 'G1', 'S03', %s, NOW(), NOW() + INTERVAL 1 HOUR)",
+        [school],
+    )
+    db.execute(
+        "INSERT INTO game_lock (grade, case_id, school, game_id, lock_id, acquired_at, heartbeat_at) "
+        "VALUES ('G1', 'S03', %s, 'DCCS', 'lock-1', NOW(), NOW())",
+        [school],
+    )
+
+
+def test_renaming_a_school_carries_student_logins_and_game_locks_along(db):
+    """場域改名會連帶改學生的主鍵；學生登入中或佔著遊戲鎖時，原本整句會被外鍵擋下。"""
+    _insert_student_login_and_lock(db, "舊場域")
+
+    db.execute("UPDATE school SET school = '新場域' WHERE school = '舊場域'")
+
+    assert db.query("SELECT school FROM student") == [{"school": "新場域"}]
+    assert db.query("SELECT school FROM login_session") == [{"school": "新場域"}]
+    assert db.query("SELECT school FROM game_lock") == [{"school": "新場域"}]
+
+
+def test_changing_a_teacher_id_carries_the_login_along(db):
+    db.ensure_school("測試場域")
+    teacher_id = db.insert_teacher("王老師", "測試場域")
+    db.execute(
+        "INSERT INTO login_session (token, subject_type, teacher_id, created_at, expires_at) "
+        "VALUES ('teacher-token', 'teacher', %s, NOW(), NOW() + INTERVAL 1 HOUR)",
+        [teacher_id],
+    )
+
+    db.execute("UPDATE teacher SET teacher_id = %s WHERE teacher_id = %s", [teacher_id + 1000, teacher_id])
+
+    assert db.query("SELECT teacher_id FROM login_session") == [{"teacher_id": teacher_id + 1000}]
+
+
+def test_20261224_migration_adds_on_update_cascade_keeps_rows_and_can_run_twice(db):
+    tables = ("login_session", "game_lock")
+    expected = {table: _create_table(db, table) for table in tables}
+    statements = _statements(MIGRATION_20261224)
+    assert sum(len(ADD_FOREIGN_KEY.findall(statement)) for statement in statements) == 3
+
+    try:
+        # 退回上線前的樣子：三條外鍵只有 ON DELETE CASCADE。
+        for statement in statements:
+            db.execute(statement.replace(" ON UPDATE CASCADE", ""))
+        assert all("ON UPDATE CASCADE" not in _create_table(db, table) for table in tables)
+        _insert_student_login_and_lock(db, "測試場域")
+
+        for _ in range(2):
+            for statement in statements:
+                db.execute(statement)
+
+        assert {table: _create_table(db, table) for table in tables} == expected
+        # 遷移不動資料：登入中的學生不會被登出，遊戲鎖還在。
+        assert db.query("SELECT token FROM login_session") == [{"token": "student-token"}]
+        assert db.query("SELECT lock_id FROM game_lock") == [{"lock_id": "lock-1"}]
+    finally:
+        # 失敗時也要把測試庫補回來，後面的測試才不會因為外鍵不同而一起失敗。
+        for statement in statements:
+            db.execute(statement)

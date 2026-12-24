@@ -133,7 +133,7 @@ python tools/build_manifest.py
 
 正式環境在 Railway（原本的 Zeabur 部署已停用）。專案 `WebGames` 的 `webgames` 服務跟著 `main` 分支，由後端同時提供前端頁面與 API，資料庫是同專案的 `mariadb` 服務：
 
-- 建置：根目錄的 [`Dockerfile`](Dockerfile)。Railway 看到它就用它建置，照 `backend/uv.lock` 裝相依套件（`uv sync --locked --no-dev`），再用 uvicorn 在 8080 埠啟動。Railway 後台只留 healthcheck 路徑 `/health`：新版通過檢查才換上去，沒通過就繼續跑舊版（#198）。
+- 建置：根目錄的 [`Dockerfile`](Dockerfile)。Railway 看到它就用它建置，照 `backend/uv.lock` 裝相依套件（`uv sync --locked --no-dev`），再用 uvicorn 在 8080 埠啟動。Railway 後台只留 healthcheck 路徑 `/health`：新版通過檢查才換上去，沒通過就繼續跑舊版（#198）。`/health` 會實際連資料庫的讀取、寫入兩個帳號，所以資料庫位址或帳密設錯的版本不會換上去。
   容器用 `app` 帳號跑，不用 root：`/app` 底下的檔案屬於 root，`app` 只能讀。兩個基底映像都釘了 digest，怎麼換寫在 `Dockerfile` 開頭（#236）。
 - `main` 一有新 commit 就部署，不等 CI。新版有問題時，在 Railway 的 `webgames` 服務 → Deployments，對上一個成功的部署按 **Rollback**。
 - 登入頁：<https://webgames-production-a67122fc.up.railway.app/app/Home/index.html>

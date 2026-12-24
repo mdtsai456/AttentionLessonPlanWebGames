@@ -232,10 +232,10 @@ def test_too_many_logins_in_progress_is_503_without_waiting(monkeypatch, path, f
 
 
 def test_login_flood_leaves_worker_threads_for_other_requests(monkeypatch):
-    """大量同時登入時，其他 API（這裡用 /health）不必排在登入後面。
+    """大量同時登入時，其他同步端點（這裡用不碰資料庫的 /）不必排在登入後面。
 
     同步端點共用 AnyIO 的 40 條執行緒。修正前，60 個慢的登入會占滿全部執行緒，
-    /health 要等前面的登入一個個做完；修正後登入最多占 MAX_CONCURRENT_LOGINS 條，其餘立刻回 503。
+    / 要等前面的登入一個個做完；修正後登入最多占 MAX_CONCURRENT_LOGINS 條，其餘立刻回 503。
     """
     monkeypatch.setattr(queries, "fetch_student_by_account", lambda account: ROW)
     hashing_now = 0
@@ -268,12 +268,12 @@ def test_login_flood_leaves_worker_threads_for_other_requests(monkeypatch):
         ]
         assert first_hash.wait(5)
         started = time.monotonic()
-        health = client.get("/health")
-        health_elapsed = time.monotonic() - started
+        other = client.get("/", follow_redirects=False)
+        other_elapsed = time.monotonic() - started
         statuses = [f.result() for f in futures]
 
-    assert health.status_code == 200
-    assert health_elapsed < 1.0
+    assert other.status_code == 307
+    assert other_elapsed < 1.0
     assert peak <= login_throttle.HASHING_SLOTS
     assert set(statuses) <= {401, 503}
     assert statuses.count(503) > 0
