@@ -41,7 +41,7 @@ async function gamePage(browser, origin, game, { stall = false, width = 1440, he
     if (url.origin !== origin) return route.abort();
     if (noCsv && url.pathname.endsWith('.csv')) return route.fulfill({ status: 404, body: '' });
     if (stall && url.pathname.includes('/img/items/')) {
-      await new Promise(resolve => held.push(resolve));return route.abort().catch(() => {});
+      await new Promise(resolve => held.push(resolve));return route.continue().catch(() => {});
     }
     return route.continue();
   });
@@ -84,7 +84,9 @@ async function gamePage(browser, origin, game, { stall = false, width = 1440, he
   const toMidBreak = async () => {
     await ready();for(let level=1;level<=3;level++){await answer();await advance(60100);if(level<3){await page.click('#stage-continue');await ready();}}
   };
-  return { page,context,players,saves,errors,dialogs,badTickets,ready,answer,snapshot,advance,resize,close,toMidBreak };
+  // stall 攔住的物品圖放行。
+  const release = () => { stall = false; held.splice(0).forEach(resolve => resolve()); };
+  return { page,context,players,saves,errors,dialogs,badTickets,ready,answer,snapshot,advance,resize,close,toMidBreak,release };
 }
 
 // 換掉第 1 關的題目，下一題起生效。要先用 noCsv 開局：那時遊戲用的就是 DEFAULT_STAGE_RULES。

@@ -3,7 +3,7 @@
 // 起始關、存檔點與離開五款遊戲共用（shared/game-session.js）。
 
 import { CONFIG } from './config.js';
-import { AssetLoadError, loadManifest, preloadImages } from './core/assets.js';
+import { loadAssets } from './core/assets.js';
 import { createInput } from './core/input.js';
 import { startLoop } from './core/loop.js';
 import { markDebugSession, readSeedOverride, readSessionSecondsOverride } from './debugParams.js';
@@ -92,20 +92,27 @@ export async function startGame({ mode, root, sides }) {
   // 先問再存檔：取消時什麼都不送，遊戲照常繼續。確定後遊戲維持暫停到導頁。
   leaveButton.addEventListener('click', session.leave);
 
+  /** 開局後出了預期外的錯。 */
   function fail(error) {
-    console.error(error.detail ?? error);
+    console.error(error);
     unsaved = false;
-    // 素材載入失敗多半是網路問題，給學生重新載入的按鈕；詳細檔名只記在主控台。
-    screens.showError(error.message, { retry: error instanceof AssetLoadError });
+    screens.showError(error.message);
   }
 
+  let assets;
   try {
-    screens.showLoading('正在讀取關卡資料…');
-    const manifest = await loadManifest(new URL('manifest.json', BASE_URL).href);
-    const images = await preloadImages(manifest, BASE_URL, {
-      onProgress: (loaded, total) => screens.showLoading(`正在載入圖片…（${loaded}／${total}）`),
-    });
+    // 蓋在提示畫面（10）上、離開鈕（40）下面，載入時仍按得到離開。
+    assets = await loadAssets(BASE_URL, { zIndex: 30 });
+  } catch (error) {
+    // 等待畫面已改成錯誤訊息與「重新載入」，這裡不開局；是哪個檔案記在主控台。
+    console.error(error);
+    return;
+  }
+  const { manifest, images } = assets;
 
+  try {
+    // 圖都好了、進度還沒查回來（最多再等幾秒）：畫面上要有東西。已經查到時不會閃一下。
+    screens.showLoading();
     const startLevel = await startLevelReady;
     // 圖片載好才算開局：這時產生 submissionId，並在背景替每位學生拿成績票（#147）。
     session.begin(startLevel);

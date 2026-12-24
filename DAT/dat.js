@@ -75,11 +75,16 @@ export function createGame({ mode, background, startHint, sides }) {
   }
 
   async function load() {
+    // 每位玩家的第一張動物：老師上傳的圖 5 秒內載不到就換成內建兔子（player.loadAnimals）。
+    const animalsReady = Promise.all(players.map((player, index) => player.loadAnimals(index + 1)));
     const [startStage] = await Promise.all([
       practice ? 1 : session.startStage(),
-      window.DatAssets.preload(background),
-      window.DatAssets.preload('assets/crosshair.webp'),
-      ...players.map((player, index) => player.loadAnimals(index + 1)),
+      // 背景、準心與內建兔子載完才開局，慢也一直等（共用的等待畫面）。
+      // 蓋在場景上、離開鈕（201）下面，載入時仍按得到離開。
+      window.WebGameImageWait.waitFor(
+        animalsReady.then(() => [background, 'assets/crosshair.webp', window.DatAssets.FALLBACK_ANIMAL]),
+        { zIndex: 200 }
+      ),
     ]);
     startSession(startStage);
     delete document.querySelector('.game').dataset.loading;
@@ -109,7 +114,10 @@ export function createGame({ mode, background, startHint, sides }) {
   // 還沒打完就關掉頁面時，先跳瀏覽器的離開詢問。
   window.guardUnload(() => players.some((player) => !['loading', 'finished'].includes(player.getState().phase)));
 
-  void load();
+  load().catch((error) => {
+    // 等待畫面已改成錯誤訊息與「重新載入」，這裡不開局。
+    console.error('動物追擊令沒有開局：', error);
+  });
   requestAnimationFrame(function frame(time) {
     players.forEach((player) => player.tick(time));
     // 任一位對到動物，兩位同時開始這一關的第一題。

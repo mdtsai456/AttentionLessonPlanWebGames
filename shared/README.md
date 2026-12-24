@@ -36,7 +36,7 @@
 | `eft-game-logic.js` | 漂浮泡泡 | 出題、方向判定、`EFT_*` 成績欄位。 |
 | `eft-player.js` | 漂浮泡泡 | 一位玩家的記憶、作答、計時與計分；畫面按鈕與鍵盤都是按下的當下算作答。單人一個，雙人兩個；換關、存檔與離開在 `EFT/eft.js`。每關結束留一份成績快照，送檢查點時只算到那一關。答題畫面出現過的箭頭記進 `assets-used.js` 的紀錄器，`assetsSnapshot()` 給成績用。 |
 | `eft-assets.js` | 漂浮泡泡 | 內建的泡泡與箭頭，以及 `loadArrows(player)`：經 `api.js` 的 `fetchAssets` 拿這位玩家的 `EFT.assets.files`，API 或上傳的箭頭超過 5 秒沒回應就改用本機箭頭，另回傳查不到素材的原因與載不到的上傳箭頭，記進成績。`preloadEftAssets(players)` 用 `image-wait.js` 等全部玩家的圖載完才開局。 |
-| `image-wait.js` | 漂浮泡泡、指令出擊 | `WebGameImageWait.waitFor(sources, { zIndex })` 等圖片全部載完才 resolve，期間蓋一層載入畫面並顯示進度。慢不會中斷，超過 15 秒多顯示「重新載入」「返回選遊戲」；載入失敗自動重試兩次（加 `retry` 參數），仍失敗就顯示錯誤並 reject。計時用原生計時器 `WebGameTimers`。 |
+| `image-wait.js` | 五款遊戲 | 開局前等圖，五款遊戲同一套：`WebGameImageWait.waitFor(sources, { zIndex })` 等圖片全部載完才 resolve（回傳網址 → 載好的圖，賽道攔截拿來畫到 canvas），期間蓋一層載入畫面並顯示進度；圖載完才開局、才開始計時。`sources` 可以是還在準備的 Promise，載入畫面先出現。只等開局要用的內建圖；老師上傳的圖（動物追擊令、漂浮泡泡，5 秒內載不到換內建圖）與遊戲進行中才換的圖（動物升級、勇闖迷宮之後幾關的物品）不在這裡等，各遊戲另有備援，見各自的 README。慢不會中斷，超過 15 秒多顯示「重新載入」「返回選遊戲」；載入失敗自動重試兩次（加 `retry` 參數），仍失敗就顯示錯誤並 reject。計時用原生計時器 `WebGameTimers`。 |
 
 ## API 位址
 

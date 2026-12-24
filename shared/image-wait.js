@@ -2,6 +2,7 @@
 // 圖片慢不會中斷：一直等下去，超過 SLOW_AFTER_MS 才多顯示「重新載入」讓老師可以手動重來。
 // 圖片載入失敗（onerror）會自動重試，重試完還是失敗才顯示錯誤與「重新載入」。
 // 用法：await window.WebGameImageWait.waitFor(['a.webp', 'b.webp'], { zIndex: 205 })
+// 五款遊戲開局都走這裡；老師上傳的圖與遊戲進行中才換的圖各遊戲另有備援，不在這裡等。
 (function (global) {
   // game-runtime.js 會換掉 setTimeout，暫停遊戲時計時器也跟著停；這裡要用原生的。
   const later = (fn, ms) => global.WebGameTimers.setTimeout(fn, ms);
@@ -104,11 +105,12 @@
    * sources 可以是還在查的 Promise（例如要先問素材 API 用哪些箭頭），載入畫面會先出現。
    * @param {string[] | Promise<string[]>} sources
    * @param {{ zIndex?: number }} [options]
-   * @returns {Promise<void>}
+   * @returns {Promise<Map<string, HTMLImageElement>>} 網址 → 載好的圖（要畫到 canvas 的遊戲直接拿來用）。
    */
   async function waitFor(sources, { zIndex = 205 } = {}) {
     const overlay = createOverlay(zIndex);
     let list = null;
+    let images = [];
     let loaded = 0;
     let failed = false;
     let slow = false;
@@ -129,10 +131,11 @@
     try {
       list = [...new Set((await sources).filter(Boolean))];
       render();
-      await Promise.all(list.map((src) => loadOne(src).then(() => {
+      images = await Promise.all(list.map((src) => loadOne(src).then((image) => {
         loaded += 1;
         // 有一張已確定失敗時不再更新進度，免得蓋掉錯誤訊息。
         if (!failed) render();
+        return image;
       })));
     } catch (error) {
       failed = true;
@@ -144,6 +147,7 @@
     }
     cancel(slowTimer);
     overlay.remove();
+    return new Map(list.map((src, index) => [src, images[index]]));
   }
 
   global.WebGameImageWait = Object.freeze({ waitFor });

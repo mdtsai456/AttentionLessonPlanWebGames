@@ -86,7 +86,7 @@
     return { promise, cancel };
   }
 
-  /** 開局前先載好背景、準心這類圖。載不到也照樣開局。 */
+  /** 先把下一張要換的圖載進快取。載不到也沒關係，換圖時 setImage 會再判斷一次。 */
   const preload = (src) => startLoad(src, src).promise;
 
   // 之後這個 <img> 真的換上的圖都記進 tracker；載不到而換成備援圖時，原本那張記成載不到。
@@ -169,5 +169,5 @@
     return Boolean(mask && mask[y * MASK_SIZE + x]);
   }
 
-  window.DatAssets = { fetchAnimals, preload, setImage, trackImage, isOnAnimal };
+  window.DatAssets = { FALLBACK_ANIMAL: DEFAULT_ANIMALS[0], fetchAnimals, preload, setImage, trackImage, isOnAnimal };
 })();

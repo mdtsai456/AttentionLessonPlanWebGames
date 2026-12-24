@@ -200,9 +200,7 @@ html, body {
   text-shadow: 0 2px 0 rgba(255, 255, 255, 0.8);
 }
 
-/* 錯誤畫面的「重新載入」與「繼續」同樣式，但用自己的 class，免得被當成關卡的「繼續」。 */
-.dccs-level-continue,
-.dccs-error-retry {
+.dccs-level-continue {
   width: clamp(160px, 42%, 240px);
   margin: 0;
   padding: clamp(10px, 1.8vh, 14px) 28px;
@@ -219,14 +217,11 @@ html, body {
 }
 
 .dccs-level-continue:hover,
-.dccs-level-continue:focus-visible,
-.dccs-error-retry:hover,
-.dccs-error-retry:focus-visible {
+.dccs-level-continue:focus-visible {
   filter: brightness(1.04);
 }
 
-.dccs-level-continue:active,
-.dccs-error-retry:active {
+.dccs-level-continue:active {
   transform: translateY(4px);
   background: linear-gradient(var(--btn-green-pressed-top), var(--btn-green-pressed-bottom));
   box-shadow: none;

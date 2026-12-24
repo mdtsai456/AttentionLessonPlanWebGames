@@ -10,9 +10,7 @@ import { createViewportGuard } from "./viewport-guard.js";
 const { MID_STAGE } = window.WebGameSession;
 const LEVEL_MS = 60_000;
 const TICK_MS = 200;
-const PRELOAD_TIMEOUT_MS = 8000;
 
-const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 /**
  * 載入圖片與題目後開局。學生是登入的那幾位（WebGameAuth.players()），順序和 sides 相同。
@@ -216,8 +214,8 @@ export function createGame({ mode, viewport, sides }) {
     currentTarget.disabled = true;
     await session.saveBeforeReplay();
     stageRules = pickStageRules(themes);
-    // 新的一局換了主題：第一關的圖先載好，不然第一題會先出現文字卡。
-    await preloadStage(1);
+    // 新的一局換了主題：第一關的圖載好才開始。
+    await waitForImages(preloadStage(1).then(() => []));
     currentTarget.disabled = false;
     startGame();
   });
@@ -225,19 +223,28 @@ export function createGame({ mode, viewport, sides }) {
   window.guardUnload(() => level > 0 && completedLevel() < STAGE_COUNT);
 
   async function load() {
-    const scenes = preloadImages([...SCENE_IMAGES, ...lanes.flatMap((lane) => lane.sprites)]);
-    const [loadedThemes, from] = await Promise.all([loadThemes(), session.startStage()]);
-    themes = loadedThemes;
-    if (!themes) showToast("讀取不到 主題資料.csv，改用預設題目");
-    stageRules = pickStageRules(themes);
-    await Promise.all([Promise.race([scenes, wait(PRELOAD_TIMEOUT_MS)]), preloadStage(from)]);
+    const scenes = [...SCENE_IMAGES, ...lanes.flatMap((lane) => lane.sprites)];
+    // 場景與角色現在就開始下載並解碼，不必等主題和起始關查回來。
+    void preloadImages(scenes);
+    let from = 1;
+    await waitForImages((async () => {
+      [themes, from] = await Promise.all([loadThemes(), session.startStage()]);
+      if (!themes) showToast("讀取不到 主題資料.csv，改用預設題目");
+      stageRules = pickStageRules(themes);
+      await preloadStage(from);
+      return scenes;
+    })());
     startGame(from);
   }
 
-  /** 等這一關的物品圖載好，最多等 PRELOAD_TIMEOUT_MS；來不及的那幾張先用文字卡。 */
-  function preloadStage(stage) {
-    return Promise.race([preloadItems(stageItems(stageRules[stage - 1])), wait(PRELOAD_TIMEOUT_MS)]);
-  }
+  /** 這一關的物品圖都有結果才 resolve：慢就一直等，確定載不到的那幾張用文字卡（images.js）。 */
+  const preloadStage = (stage) => preloadItems(stageItems(stageRules[stage - 1]));
+
+  /**
+   * 開局前等圖（共用的等待畫面）：sources 是場景圖的清單，還在準備時畫面先出現。慢就一直等，
+   * 場景圖載入失敗才顯示錯誤與「重新載入」。蓋在結果畫面（12）上、離開鈕下面，載入時仍按得到離開。
+   */
+  const waitForImages = (sources) => window.WebGameImageWait.waitFor(sources, { zIndex: 15 });
 
   function showToast(message) {
     const toast = document.getElementById("toast");
@@ -246,7 +253,10 @@ export function createGame({ mode, viewport, sides }) {
     setTimeout(() => toast.classList.remove("is-show"), 4500);
   }
 
-  void load();
+  load().catch((error) => {
+    // 等待畫面已改成錯誤訊息與「重新載入」，這裡不開局。
+    console.error("勇闖迷宮沒有開局：", error);
+  });
   runClock();
 
   return lanes.map((lane, index) => ({
