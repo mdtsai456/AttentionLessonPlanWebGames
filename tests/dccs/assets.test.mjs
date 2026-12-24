@@ -10,7 +10,7 @@ import { test, afterEach } from 'node:test';
 // 測試用的短逾時，讓「卡住」的情況幾十毫秒就結束。
 const FAST = { timeoutMs: 30 };
 
-async function loadAssets() {
+async function importAssets() {
   return import(new URL('../../DCCS/js/core/assets.js', import.meta.url).href);
 }
 
@@ -40,13 +40,13 @@ afterEach(() => {
 });
 
 test('manifest 等 10 秒，失敗重試 1 次', async () => {
-  const assets = await loadAssets();
+  const assets = await importAssets();
   assert.equal(assets.MANIFEST_TIMEOUT_MS, 10000);
   assert.equal(assets.RETRIES, 1);
 });
 
 test('listImages：背景、shapes 與各類別的圖都要預載', async () => {
-  const { listImages } = await loadAssets();
+  const { listImages } = await importAssets();
 
   assert.deepEqual(listImages(MANIFEST), [
     { id: 'bg', src: 'assets/bg.png' },
@@ -58,14 +58,14 @@ test('listImages：背景、shapes 與各類別的圖都要預載', async () => 
 });
 
 test('loadManifest 成功回傳 JSON', async () => {
-  const { loadManifest } = await loadAssets();
+  const { loadManifest } = await importAssets();
   fakeFetch(() => ({ shapes: [] }));
 
   assert.deepEqual(await loadManifest('manifest.json', FAST), { shapes: [] });
 });
 
 test('loadManifest 第一次失敗會重試', async () => {
-  const { loadManifest } = await loadAssets();
+  const { loadManifest } = await importAssets();
   const calls = fakeFetch((index) => (index === 0 ? 'error' : { ok: 1 }));
 
   assert.deepEqual(await loadManifest('manifest.json', FAST), { ok: 1 });
@@ -73,7 +73,7 @@ test('loadManifest 第一次失敗會重試', async () => {
 });
 
 test('loadManifest 卡住時逾時並重試，仍卡住就 reject，訊息記下是逾時', async () => {
-  const { loadManifest } = await loadAssets();
+  const { loadManifest } = await importAssets();
   const calls = fakeFetch(() => 'hang');
 
   await assert.rejects(loadManifest('manifest.json', FAST), /manifest\.json \(timed out\)/);
@@ -81,7 +81,7 @@ test('loadManifest 卡住時逾時並重試，仍卡住就 reject，訊息記下
 });
 
 test('loadManifest 遇到 HTTP 錯誤，訊息帶檔名與狀態碼', async () => {
-  const { loadManifest } = await loadAssets();
+  const { loadManifest } = await importAssets();
   fakeFetch(() => 404);
 
   await assert.rejects(loadManifest('manifest.json', FAST), /manifest\.json \(404\)/);

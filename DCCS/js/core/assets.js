@@ -52,7 +52,7 @@ export async function loadAssets(assetBase, { zIndex }) {
   const manifestReady = loadManifest(new URL('manifest.json', assetBase).href);
   const entries = manifestReady.then((manifest) => listImages(manifest)
     .map(({ id, src }) => [id, new URL(src, assetBase).href]));
-  const loaded = await window.WebGameImageWait.waitFor(entries.then((list) => list.map(([, url]) => url)), { zIndex });
+  const loaded = await window.WebGameImageWait.waitFor([entries.then((list) => list.map(([, url]) => url))], { zIndex });
   const images = new Map((await entries).map(([id, url]) => [id, loaded.get(url)]));
   // 先解碼，第一次畫到賽道上時不卡。不等它：分頁不可見時 decode() 可能一直不結束。
   for (const image of images.values()) image.decode().catch(() => {});

@@ -12,7 +12,12 @@ body {
   min-width: 0;
   overflow: hidden;
   container-type: inline-size;
-  background: #2cbfd3 url("assets/background.webp") center / cover no-repeat;
+  background: #2cbfd3 center / cover no-repeat;
+}
+
+/* 開局的圖由 shared/image-wait.js 載完才引用，頁面不自己另外發請求。 */
+.webgame-images-ready .player {
+  background-image: url("assets/background.webp");
 }
 
 .player-2 {

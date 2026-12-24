@@ -13,6 +13,8 @@ const { MID_STAGE } = window.WebGameSession;
  *   sides：每位玩家的畫面與按鍵（createPlayer 的 root、moveKeys、answerKeys、answerLabel）。
  * @returns 每位玩家：player.js 的操作，加上 save(關卡)。
  */
+const CROSSHAIR = 'assets/crosshair.webp';
+
 export function createGame({ mode, background, startHint, sides }) {
   let practice = new URLSearchParams(window.location.search).get('mode') === 'practice';
 
@@ -75,17 +77,17 @@ export function createGame({ mode, background, startHint, sides }) {
   }
 
   async function load() {
-    // 每位玩家的第一張動物：老師上傳的圖 5 秒內載不到就換成內建兔子（player.loadAnimals）。
-    const animalsReady = Promise.all(players.map((player, index) => player.loadAnimals(index + 1)));
     const [startStage] = await Promise.all([
       practice ? 1 : session.startStage(),
       // 背景、準心與內建兔子載完才開局，慢也一直等（共用的等待畫面）。
       // 蓋在場景上、離開鈕（201）下面，載入時仍按得到離開。
-      window.WebGameImageWait.waitFor(
-        animalsReady.then(() => [background, 'assets/crosshair.webp', window.DatAssets.FALLBACK_ANIMAL]),
-        { zIndex: 200 }
-      ),
+      window.WebGameImageWait.waitFor([background, CROSSHAIR, window.DatAssets.FALLBACK_ANIMAL], {
+        zIndex: 200,
+        // 內建的圖好了才換上每位玩家的第一張動物：老師上傳的圖 5 秒內載不到就換成內建兔子（player.loadAnimals）。
+        afterLoad: () => Promise.all(players.map((player, index) => player.loadAnimals(index + 1))),
+      }),
     ]);
+    document.querySelectorAll('[data-ui="crosshair"]').forEach((image) => { image.src = CROSSHAIR; });
     startSession(startStage);
     delete document.querySelector('.game').dataset.loading;
   }

@@ -215,7 +215,7 @@ export function createGame({ mode, viewport, sides }) {
     await session.saveBeforeReplay();
     stageRules = pickStageRules(themes);
     // 新的一局換了主題：第一關的圖載好才開始。
-    await waitForImages(preloadStage(1).then(() => []));
+    await waitForImages([preloadStage(1).then(() => [])]);
     currentTarget.disabled = false;
     startGame();
   });
@@ -223,17 +223,15 @@ export function createGame({ mode, viewport, sides }) {
   window.guardUnload(() => level > 0 && completedLevel() < STAGE_COUNT);
 
   async function load() {
-    const scenes = [...SCENE_IMAGES, ...lanes.flatMap((lane) => lane.sprites)];
-    // 場景與角色現在就開始下載並解碼，不必等主題和起始關查回來。
-    void preloadImages(scenes);
     let from = 1;
-    await waitForImages((async () => {
+    // 場景與角色現在就開始下載，不必等主題和起始關查回來。
+    await waitForImages([...scenes, (async () => {
       [themes, from] = await Promise.all([loadThemes(), session.startStage()]);
       if (!themes) showToast("讀取不到 主題資料.csv，改用預設題目");
       stageRules = pickStageRules(themes);
       await preloadStage(from);
-      return scenes;
-    })());
+      return [];
+    })()]);
     startGame(from);
   }
 
@@ -241,10 +239,15 @@ export function createGame({ mode, viewport, sides }) {
   const preloadStage = (stage) => preloadItems(stageItems(stageRules[stage - 1]));
 
   /**
-   * 開局前等圖（共用的等待畫面）：sources 是場景圖的清單，還在準備時畫面先出現。慢就一直等，
+   * 開局前等圖（共用的等待畫面）：sources 是場景圖的網址，加上開局前還要等的事（查主題、第一關的物品圖）。慢就一直等，
    * 場景圖載入失敗才顯示錯誤與「重新載入」。蓋在結果畫面（12）上、離開鈕下面，載入時仍按得到離開。
+   * 收起等待畫面前把場景與角色的每一格解碼好：開局後才解碼會和第一題的物品圖搶，物品圖趕不上 0.3 秒就變文字卡。
    */
-  const waitForImages = (sources) => window.WebGameImageWait.waitFor(sources, { zIndex: 15 });
+  const scenes = [...SCENE_IMAGES, ...lanes.flatMap((lane) => lane.sprites)];
+  const waitForImages = (sources) => window.WebGameImageWait.waitFor(sources, {
+    zIndex: 15,
+    afterLoad: () => preloadImages(scenes),
+  });
 
   function showToast(message) {
     const toast = document.getElementById("toast");

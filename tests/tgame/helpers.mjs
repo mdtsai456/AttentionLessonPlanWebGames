@@ -24,7 +24,7 @@ export const test = base.extend({
 
 // report：{ [studentKey]: records }。有給才模擬 /report（後半功能用）；沒給就從第 1 關開始。
 // 雙人時第 2 位玩家是 DOUBLE 的 student2；saves 只記假後端收下的成績（帶本人這一局的票）。
-async function gamePage(browser, origin, game, { stall = false, width = 1440, height = 810, noCsv = false, report = null } = {}) {
+async function gamePage(browser, origin, game, { stall = false, noItems = false, width = 1440, height = 810, noCsv = false, report = null } = {}) {
   const context = await browser.newContext({ viewport: { width, height } });
   const page = await context.newPage();const saves = [], errors = [], held = [], dialogs = [], badTickets = [];
   page.on('pageerror', e => errors.push(String(e)));
@@ -40,6 +40,7 @@ async function gamePage(browser, origin, game, { stall = false, width = 1440, he
     }
     if (url.origin !== origin) return route.abort();
     if (noCsv && url.pathname.endsWith('.csv')) return route.fulfill({ status: 404, body: '' });
+    if (noItems && url.pathname.includes('/img/items/')) return route.fulfill({ status: 404, body: '' });
     if (stall && url.pathname.includes('/img/items/')) {
       await new Promise(resolve => held.push(resolve));return route.continue().catch(() => {});
     }

@@ -3,7 +3,12 @@ body {
 }
 
 .game {
-  background: #ffd39d url("assets/background.webp") center / cover no-repeat;
+  background: #ffd39d center / cover no-repeat;
+}
+
+/* 開局的圖由 shared/image-wait.js 載完才引用，頁面不自己另外發請求。 */
+.webgame-images-ready .game {
+  background-image: url("assets/background.webp");
 }
 
 .progress-label {

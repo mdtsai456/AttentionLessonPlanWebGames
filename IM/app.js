@@ -105,6 +105,7 @@ const ZONE_LAYOUT = [
 const DOOR_X = { left: 8, right: 92, up: 44, down: 56 };
 const DOOR_CLOSED_SRC = "img/item/closedoor.webp";
 const DOOR_OPEN_SRC = "img/item/opendoor.webp";
+const BACKPACK_SRC = "img/backbag.webp";
 /** 所有房間連通後，再隨機多開幾次門（可能開到已有的門），讓路線不只一條。 */
 const EXTRA_CONNECTIONS = 2;
 /** 沒放目標物品的放置點，有這個機率放一件干擾物。 */
@@ -263,6 +264,8 @@ async function init() {
     console.error(error);
     return;
   }
+  // 背包的圖載好才放上去（HTML 不直接引用開局的圖，見 shared/image-wait.js）。
+  document.querySelector(".backpack-art").src = BACKPACK_SRC;
   bindEvents();
   startGame(await startStageReady);
 }
@@ -1069,6 +1072,7 @@ function preloadImages() {
     ...OBJECTS.map(objectSrc),
     DOOR_CLOSED_SRC,
     DOOR_OPEN_SRC,
+    BACKPACK_SRC,
     ...PLAYER_IDLE,
     ...PLAYER_WALK,
   ];

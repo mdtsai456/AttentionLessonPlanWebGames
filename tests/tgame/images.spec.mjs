@@ -31,6 +31,18 @@ for(const game of ['single','double']){
       await t.answer();assert.ok((await t.snapshot()).players.every(p=>p.answers.length===1));
     }finally{await t.close();}
   });
+  test(`images ${game} 第一關物品圖確定載不到（404）照常開局，首題以可見文字卡作答`, async ({ gamePage }) => {
+    const t=await gamePage(game,{noItems:true});try{
+      await t.ready();
+      await expect(t.page.locator('.webgame-image-wait')).toHaveCount(0);
+      const images=await t.page.evaluate(()=>[...document.querySelectorAll('.item')].map(i=>({src:i.getAttribute('src'),width:i.naturalWidth})));
+      assert.ok(images.every(i=>i.src.startsWith('data:image/svg+xml')&&i.width>0));
+      // 文字卡拿掉 is-fading 後用 0.22 秒的 CSS transition 淡入，走真實時間、不受假時鐘控制：ready() 剛回來時可能還沒畫下一格，
+      // opacity 仍是 0（CI 上遇過）。等它開始淡入；一直是 0（卡片被藏住）才算失敗。
+      await expect.poll(()=>t.page.evaluate(()=>[...document.querySelectorAll('.item')].every(i=>getComputedStyle(i).opacity!=='0'))).toBe(true);
+      await t.answer();assert.ok((await t.snapshot()).players.every(p=>p.answers.length===1));
+    }finally{await t.close();}
+  });
   test(`images ${game} 換題逾時不能顯示空白或接受準備中的按鍵`, async ({ gamePage }) => {
     const t=await gamePage(game,{noCsv:true});const held=[];try{
       await t.ready();await t.context.route('**/img/items/late_*.webp',async route=>{await new Promise(r=>held.push(r));await route.abort().catch(()=>{});});
