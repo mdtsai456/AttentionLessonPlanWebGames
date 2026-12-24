@@ -72,6 +72,20 @@ test('R3 遊戲暫停時（例如確定離開、存檔中）按鈕與 answer() �
   expect(state.index).toBe(1);
 });
 
+test('畫面按鈕按下去就作答，不必等放開（和鍵盤的 keydown 同一個時機）；放開不會再算一次', async ({ page }) => {
+  await openHarness(page);
+  await page.clock.runFor(1_100);
+  const box = await page.locator('[data-direction="left"]').boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  expect(await page.evaluate(() => window.player.getState().index)).toBe(1);
+  // 按住到下一題的作答階段（回饋 1100 + 記憶 1000）才放開：放開產生的 click 不是作答。
+  await page.clock.runFor(2_200);
+  expect(await page.evaluate(() => window.player.getState().phase)).toBe('answer');
+  await page.mouse.up();
+  expect(await page.evaluate(() => window.player.getState().index)).toBe(1);
+});
+
 // 素材紀錄（#154）：畫上去的箭頭依序記下，隨成績送出（assetsSnapshot）。
 async function untilPhase(page, phase) {
   for (let i = 0; i < 60; i++) {

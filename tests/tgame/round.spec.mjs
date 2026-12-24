@@ -1,5 +1,5 @@
 // 勇闖迷宮：作答與關卡時間（舊動畫、到期、裝置時鐘、長按、每關一開始就倒數、反應時間從題目出現起算）。
-// 測試名稱開頭的 round／images／viewport／flow／leave／second-half 可用 -g 篩選，例如 npx playwright test --project=tgame -g viewport。
+// 測試名稱開頭的 round／images／viewport／flow／leave／second-half／touch 可用 -g 篩選，例如 npx playwright test --project=tgame -g viewport。
 import assert from 'node:assert/strict';
 import { test } from './helpers.mjs';
 for(const game of ['single','double']) {

@@ -22,6 +22,11 @@ body {
   position: relative;
   height: 100%;
   overflow: hidden;
+  /* 整個畫面是觸控的作答區：連點不放大，不選到字，長按不跳出選單。 */
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .world {

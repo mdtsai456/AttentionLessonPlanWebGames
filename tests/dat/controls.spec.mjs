@@ -83,6 +83,23 @@ test.describe('動物追擊令桌面鍵盤滑鼠', () => {
     });
   }
 
+  test('single：「正確」按鈕按下去就作答，不必等放開（和鍵盤同一個時機）；放開不會再算一次', async ({ openGame }) => {
+    const session = await openGame({ game: 'single' });
+    try {
+      await session.driver.waitFor(() => window.__qa.questions[0].length === 1, '第一題出現');
+      const judged = () => session.page.evaluate(
+        (re) => window.__qa.feedback[0].filter((text) => new RegExp(re).test(text)).length, RESULT_RE.source,
+      );
+      const box = await session.page.locator('[data-ui="answer-true"]').boundingBox();
+      await session.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await session.page.mouse.down();
+      assert.equal(await judged(), 1, '按下的當下就判定');
+      await session.page.mouse.up();
+      assert.equal(await judged(), 1, '放開不會再判定一次');
+      expectNoErrors(session);
+    } finally { await session.context.close(); }
+  });
+
   test('single：真實 requestAnimationFrame 與時鐘可用鍵盤開始及作答', async ({ openGame }) => {
     const session = await openGame({ game: 'single', realAim: true, realClock: true });
     try {

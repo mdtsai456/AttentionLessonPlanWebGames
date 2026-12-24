@@ -213,15 +213,28 @@ export function createGame({ mode, viewport, sides }) {
 
   // --- 操作 ---
 
+  // 遊戲時鐘暫停時（例如確定離開、存檔中）不作答。
+  const canChoose = () => playing && !paused && !window.WebGameRuntime.paused;
+
+  function choose(index, side) {
+    tick(); // 時間剛到、畫面還沒更新時，先結束這一關，不算這次作答
+    if (playing) void lanes[index].choose(side, level);
+  }
+
   document.addEventListener("keydown", (event) => {
     // 用 event.code 判斷實體按鍵：開著注音等輸入法時，按 A 的 event.key 不是 "a"（例如「ㄇ」），用 key 會收不到。
     const index = sides.findIndex(({ keys }) => event.code in keys);
-    // 遊戲時鐘暫停時（例如確定離開、存檔中）不作答。
-    if (index < 0 || event.repeat || !playing || paused || window.WebGameRuntime.paused) return;
+    if (index < 0 || event.repeat || !canChoose()) return;
     event.preventDefault();
-    tick(); // 時間剛到、畫面還沒更新時，先結束這一關，不算這次作答
-    if (playing) void lanes[index].choose(sides[index].keys[event.code], level);
+    choose(index, sides[index].keys[event.code]);
   });
+  // 觸控與滑鼠：點自己畫面的左半邊選左、右半邊選右，按下的當下就算（和 keydown 同一個時機）。
+  // 每根手指各算一次，兩位玩家可以同時點；畫面上的按鈕（離開、結算）照常是按鈕。
+  sides.forEach(({ root }, index) => root.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 || event.target.closest("button") || !canChoose()) return;
+    const { left, width } = root.getBoundingClientRect();
+    choose(index, event.clientX < left + width / 2 ? "left" : "right");
+  }));
   document.getElementById("leave-btn").addEventListener("click", leave);
   // 結果畫面的「返回」不必再問。
   document.querySelector('[data-action="lobby"]').addEventListener("click", exit);
