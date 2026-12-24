@@ -44,6 +44,20 @@ def test_health_returns_ok(client):
     assert response.json() == {"status": "ok"}
 
 
+@pytest.mark.parametrize("password_variable", ["DB_PASSWORD", "DB_WRITE_PASSWORD"])
+def test_health_fails_when_a_database_account_cannot_connect(
+    client, monkeypatch, password_variable
+):
+    """Railway 等 /health 回 200 才把新版換上去（#198）：讀取或寫入帳號連不上的版本不能上線。"""
+    monkeypatch.setenv(password_variable, "wrong-password")
+
+    response = client.get("/health")
+
+    assert response.status_code == 500
+    # 回應不帶資料庫的錯誤內容（主機、帳號）。
+    assert response.json() == {"detail": "資料庫查詢失敗"}
+
+
 def test_report_record_carries_session_fields(client, db, login_as_teacher):
     _, headers = login_as_teacher(school="測試場域")
     db.insert_student("G1", "S03", "測試場域")
