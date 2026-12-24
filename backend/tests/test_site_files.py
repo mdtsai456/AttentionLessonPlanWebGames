@@ -167,7 +167,9 @@ def test_revalidation_returns_304_only_when_file_unchanged(etag_matches, status)
     assert again.headers["cache-control"] == "no-cache"
 
 
-def test_api_cache_headers_are_unchanged():
+def test_api_responses_are_never_cached():
+    # 身分、成績、名單不留在瀏覽器快取（共用的電腦）；沒登入的 401、查無路徑的 404 也一樣。
     with TestClient(main.app) as client:
         assert "cache-control" not in client.get("/health").headers
-        assert client.get("/api/auth/me").headers["cache-control"] == "no-store"
+        for path in ("/api/auth/me", "/api/me/students", "/api/no-such-endpoint"):
+            assert client.get(path).headers["cache-control"] == "no-store", path

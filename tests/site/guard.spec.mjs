@@ -61,11 +61,11 @@ test("DCCS：學生單人登入看得到遊戲畫面", async ({ page }) => {
   expect(new URL(page.url()).pathname).toBe(`/${DCCS_PAGE}`);
 });
 
-test("DCCS：學生雙人登入仍轉到雙人遊戲頁", async ({ page }) => {
+test("DCCS：學生雙人登入開單人頁，和其他遊戲一樣回選遊戲頁", async ({ page }) => {
   await recordWrites(page);
   await loginAs(page, DOUBLE);
   await page.goto(DCCS_PAGE);
-  await expect(page).toHaveURL(/\/DCCS\/double\.html$/);
+  await expect(page).toHaveURL(/\/Select\/index\.html$/);
 });
 
 // 功能腳本還沒載完時又重新驗證登入（例如登入剛好到期，#55）。重新驗證會把頁面藏起來並暫停遊戲時鐘，

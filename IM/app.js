@@ -195,7 +195,10 @@ const backBtn = document.getElementById("back-btn");
 
 /** 左右鍵的按住狀態。點擊互動時，改用 walkTarget 自動移動至目標。 */
 const keys = { left: false, right: false };
-window.addEventListener("webgame:pause", () => { keys.left = keys.right = false; });
+const releaseKeys = () => { keys.left = keys.right = false; };
+window.addEventListener("webgame:pause", releaseKeys);
+// 按著方向鍵切到別的視窗時收不到 keyup：不放開的話，回來後角色會自己一直走。
+window.addEventListener("blur", releaseKeys);
 
 /** 這一局的 submissionId：中場先送的第 3 關與打完的第 6 關共用，後端用較高關卡更新同一列。 */
 let playId = "";
@@ -286,7 +289,9 @@ function bindEvents() {
       keys.right = true;
       state.walkTarget = null;
       event.preventDefault();
-    } else if (event.key === " " || event.key === "Enter") {
+    } else if (event.code === "Space" || event.code === "Enter" || event.code === "NumpadEnter") {
+      // 焦點在「離開」或靜音鈕上時，空白鍵與 Enter 是按那顆鈕，不是互動。
+      if (event.target.closest("#leave-btn, .webgame-audio-toggle")) return;
       event.preventDefault();
       // 按住不放的自動重複不算，免得同一格反覆撿起又放回。
       if (event.repeat) return;
@@ -483,7 +488,7 @@ function connect(a, b, dir) {
 /**
  * 為每個網格指定房間類型。
  * GoTo 題的起點 (0,0) 不可是目標房間。其他題型隨機指定起點類型。
- * 優先將目標房間與物品的預設房間類型指定至其他網格。
+ * 優先將目標房間指定至其他網格。
  * 其餘網格優先使用未出現的類型。五種房間皆使用後，才允許重複。
  */
 function assignRoomTypes(rooms, problem) {
@@ -492,11 +497,6 @@ function assignRoomTypes(rooms, problem) {
   if (problem.targetRoom && problem.targetRoom !== "None") {
     required.push(problem.targetRoom);
   }
-  problem.targetItems.forEach((item) => {
-    const prefer = itemHome(item);
-    if (prefer && !required.includes(prefer)) required.push(prefer);
-  });
-
   const startForbidden =
     problem.problemType === "GoTo" ? problem.targetRoom : null;
   const startPool = ROOM_TYPES.filter((type) => type !== startForbidden);
@@ -545,20 +545,17 @@ function placeItems(rooms, problem) {
   const used = new Set(problem.targetItems);
   const deco = OBJECTS.filter((item) => !used.has(item));
   allRooms.forEach((room) => {
+    // Place 題要放的房間留夠空位：四格都被干擾物佔滿的話，得先撿走一個才放得下。
+    const placeHere = problem.problemType === "Place" && room.type === problem.targetRoom;
+    let decoysLeft = placeHere ? room.zones.length - problem.targetItems.length : room.zones.length;
     room.zones.forEach((zone) => {
-      if (zone.item) return;
-      if (Math.random() < DECOY_CHANCE && deco.length) zone.item = pick(deco);
+      if (zone.item || decoysLeft <= 0) return;
+      if (Math.random() < DECOY_CHANCE && deco.length) {
+        zone.item = pick(deco);
+        decoysLeft -= 1;
+      }
     });
   });
-}
-
-/** 物品的預設房間類型，用於分配位置，不是必要條件。 */
-function itemHome(item) {
-  if (["apple", "banana", "carrot", "fish"].includes(item)) return "Kitchen";
-  if (["book", "key", "hammer"].includes(item)) return "Study";
-  if (["hat", "boot", "chair"].includes(item)) return "Bedroom";
-  if (["soccer", "umbrella"].includes(item)) return "LivingRoom";
-  return "LivingRoom";
 }
 
 // -----------------------------------------------------------------------------

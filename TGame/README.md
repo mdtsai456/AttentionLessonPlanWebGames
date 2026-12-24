@@ -42,7 +42,7 @@ CSV 每一列是一個主題，分成正確項目與錯誤項目。畫面上的�
 | `tgame.js` | 一局的流程：載入、倒數、換關、中場、存檔、離開 |
 | `lane.js` | 一位玩家的路：出題、走路、作答與計分 |
 | `questions.js` | 規則與預設題目、讀 CSV、抽主題、出題 |
-| `images.js` | 圖片預載，載不到時改用文字卡 |
+| `images.js` | 圖片預載，載不到時改用文字卡；載不到的圖下次預載會再試。「再玩一次」換了主題，先等第一關的圖載好才開始 |
 | `viewport-guard.js`、`viewport-guard.css` | 視窗太小時暫停 |
 | `style.css`、`single.css`、`double.css` | 共用的樣式，與兩種版面的差異 |
 | `tutorial.html` | 說明頁，兩種模式共用 |

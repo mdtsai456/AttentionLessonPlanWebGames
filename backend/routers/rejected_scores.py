@@ -58,7 +58,8 @@ GAME_TYPE_MAX_LENGTH = 20
 rejection_log = logging.getLogger("rejected_scores")
 
 
-_INT_TEXT = re.compile(r"-?[0-9]+")
+# 最多 18 位：再長一定超出任何欄位的範圍，而且超過 4300 位時 int() 會丟 ValueError 變成 500。
+_INT_TEXT = re.compile(r"-?[0-9]{1,18}")
 
 
 def _int_in(value: Any, low: int, high: int) -> int | None:

@@ -9,8 +9,8 @@
 .webgame-leave-confirm__title{margin:0 0 .5rem;font-size:1.5rem}
 .webgame-leave-confirm__text{margin:0 0 1.2rem;font-size:1.05rem;line-height:1.5}
 .webgame-leave-confirm__actions{display:flex;gap:1rem;justify-content:center}
-.webgame-leave-confirm__actions button{min-width:7rem;padding:.6rem 1.2rem;border:0;border-radius:999px;font:inherit;font-size:1.1rem;cursor:pointer}
-.webgame-leave-confirm__stay{background:#f2a541;color:#fff}
+.webgame-leave-confirm__actions button{min-width:7rem;min-height:var(--tap,44px);padding:.6rem 1.2rem;border:0;border-radius:999px;font:inherit;font-size:1.1rem;cursor:pointer}
+.webgame-leave-confirm__stay{background:#f2a541;color:#4a3420;font-weight:800}
 .webgame-leave-confirm__leave{background:#e3d6c4;color:#4a3420}
 .webgame-leave-confirm__actions button:focus-visible{outline:3px solid #2b6cb0;outline-offset:3px}`;
 

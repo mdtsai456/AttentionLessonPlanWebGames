@@ -11,8 +11,8 @@
 - style-src 允許 'unsafe-inline'：四支共用程式在執行時插入 <style>（audio、game-lock、image-wait、
   leave-confirm），指令出擊與老師平台的畫面另有 5 個 style 屬性。改成 CSS 檔會改變
   樣式的套用順序，風險比好處大。CSS 不能執行程式；能把頁面資料帶出去的是 url() 之類的載入，
-  它們受 img-src、font-src 限制，只能連到本站、Google Fonts 與素材平台，所以放行行內樣式不會讓偷 token 變可能。
-- font-src、style-src 的 Google Fonts：各頁的 Nunito 字型。
+  它們受 img-src、font-src 限制，只能連到本站與素材平台，所以放行行內樣式不會讓偷 token 變可能。
+- font-src 'self'：字型（貓啃什錦黑、Nunito）都放在本站的 shared/fonts/，不連別的網域。
 - img-src 的 data:：勇闖迷宮沒有圖片的項目用程式產生的 SVG 文字卡。
 - img-src 的 ASSET_API_BASE：動物追擊令、漂浮泡泡的學生素材由瀏覽器直接向素材平台載入。
   csp.json 裡寫 "ASSET_API_BASE" 的位置換成環境變數 ASSET_API_BASE 的來源（scheme://主機[:port]），

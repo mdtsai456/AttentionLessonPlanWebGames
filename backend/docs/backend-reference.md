@@ -55,7 +55,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 | POST | `/api/auth/student/login` | 公開 | 學生用帳號＋密碼登入，回 `token` |
 | POST | `/api/auth/student/pair-login` | 公開 | 雙人登入：兩位都核對通過，才在同一個交易裡一起接手登入；任一位失敗，兩位都不動（[ADR-0005](../../docs/adr/0005-block-duplicate-login.md)） |
 | POST | `/api/auth/logout` | 公開（帶 token 才有作用） | 登出當前 token；找不到 token 也回 `204` |
-| GET | `/api/auth/me` | 老師或學生 | 由 token 查身分，帶 `Cache-Control: no-store` |
+| GET | `/api/auth/me` | 老師或學生 | 由 token 查身分 |
 | POST | `/api/auth/heartbeat` | 老師或學生 | 使用者仍在操作時延長登入：閒置 30 分鐘過期，最多到登入後 8 小時 |
 
 帳號不存在，或帳號存在但 `password_hash` 是空的／NULL／格式錯誤／演算法不符／迭代次數不合法時，
@@ -164,7 +164,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 
 | 檔案 | 職責 |
 |---|---|
-| `main.py` | 建立 app、掛載所有 router；安全標頭（含 HSTS 與 `csp.py` 的 CSP；`API_DOCS=1` 的文件頁只帶 `frame-ancestors`）、採用 `X-Forwarded-Proto` 的協定；所有請求的本文最多 64 KiB，超過回 `413`（`RequestSizeLimitMiddleware`，見 §1.9）；啟動時檢查四個 DB 帳密變數與 `SCORE_TICKET_KEY`，缺了不啟動；`/`（轉到登入頁）、`/health`。依白名單把專案根目錄的 9 個資料夾掛在 `/app/<資料夾>/`（本機沒有的資料夾略過），只送 `.html`、`.js`、`.css`、`.png`、`.webp`、`.csv`、`.woff2` 與 `manifest.json`，其餘回 `404`；`/app/*` 一律帶 `Cache-Control: no-cache`，瀏覽器每次帶 ETag 問伺服器，沒變回 `304`，前端改版不必再加 `?v=`（#174）。日誌格式只在這裡設定一次；任何 `pymysql.MySQLError` 都由這裡唯一的例外處理器記下完整錯誤、回不洩漏細節的 `500`（`資料庫查詢失敗`），router 不再各自包 `try/except` |
+| `main.py` | 建立 app、掛載所有 router；安全標頭（含 HSTS 與 `csp.py` 的 CSP；`API_DOCS=1` 的文件頁只帶 `frame-ancestors`）、採用 `X-Forwarded-Proto` 的協定；所有請求的本文最多 64 KiB，超過回 `413`（`RequestSizeLimitMiddleware`，見 §1.9）；啟動時檢查四個 DB 帳密變數與 `SCORE_TICKET_KEY`，缺了不啟動；`/`（轉到登入頁）、`/health`。依白名單把專案根目錄的 9 個資料夾掛在 `/app/<資料夾>/`（本機沒有的資料夾略過），只送 `.html`、`.js`、`.css`、`.png`、`.webp`、`.csv`、`.woff2` 與 `manifest.json`，其餘回 `404`；`/app/*` 一律帶 `Cache-Control: no-cache`，瀏覽器每次帶 ETag 問伺服器，沒變回 `304`，前端改版不必再加 `?v=`（#174）；`/api/*` 的回應（含錯誤）一律帶 `Cache-Control: no-store`，身分、成績與名單不留在瀏覽器快取。日誌格式只在這裡設定一次；任何 `pymysql.MySQLError` 都由這裡唯一的例外處理器記下完整錯誤、回不洩漏細節的 `500`（`資料庫查詢失敗`），router 不再各自包 `try/except` |
 | `csp.py`、`csp.json` | Content-Security-Policy：規則只寫在 `csp.json`，`csp.py` 把裡面的 `ASSET_API_BASE` 換成那個環境變數的來源（`scheme://主機[:port]`，沒設或格式不對就拿掉），組成標頭，並寫下每一條的理由。瀏覽器測試的假後端（`tests/support/csp.mjs`）讀同一份 `csp.json`（#236） |
 | `db.py` | MariaDB 連線：`get_connection()` 用讀取帳號 `DB_USER`，`get_connection(write=True)` 用寫入帳號 `DB_WRITE_USER`，`get_admin_connection()` 用管理帳號 `DB_ADMIN_USER`（只給名錄與密碼腳本） |
 | `auth.py` | 密碼雜湊（`hash_password`/`verify_password`）、帳號格式（`S001`／`T001`）、隨機密碼與 token、token 的 SHA-256（`token_digest`），純函式 |

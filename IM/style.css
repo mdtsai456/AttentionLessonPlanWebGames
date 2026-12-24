@@ -12,14 +12,14 @@ body {
 }
 
 body {
-  font-family: "Nunito", "MaokenAssortedSans", "Microsoft JhengHei", sans-serif;
+  font-family: var(--font);
   color: var(--text);
   background: #f3ead8;
 }
 
 .stage {
   position: relative;
-  height: 100vh;
+  height: 100%;
   overflow: hidden;
 }
 
@@ -362,12 +362,13 @@ body {
   opacity: 1;
 }
 
+/* 白字在這兩個底色上至少 4.5:1。 */
 .feedback.is-correct {
-  background: rgba(76, 175, 80, 0.92);
+  background: var(--btn-green-bottom);
 }
 
 .feedback.is-wrong {
-  background: rgba(211, 90, 74, 0.92);
+  background: #b3261e;
 }
 
 .fade {

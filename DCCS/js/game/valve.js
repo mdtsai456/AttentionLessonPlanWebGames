@@ -60,22 +60,13 @@ export class Valve {
     }
   }
 
+  /**
+   * 判定用的中央選項：轉過半格才換成下一個。剛好在中點時維持原本的選項，
+   * 仍在中央的正確答案不會因為轉動方向不同而提早被判成錯。
+   */
   centerIndex() {
-    const n = this.items.length;
-    // 先使用已完成轉動的選項。轉動至中點且兩側距離相同時，維持原選項，
-    // 避免 Math.round 在負向閥門提早切換，將仍在中央的正確答案判為錯誤。
-    let best = wrapUnsigned(this.direction * this._settledSteps, n);
-    let bestAbs = Infinity;
-    const theta = this.theta;
-    for (let i = 0; i < n; i++) {
-      const off = wrapUnsigned(this.direction * (i - theta) + 0.5, n) - 0.5;
-      const abs = Math.abs(off);
-      if (abs < bestAbs - 1e-6) {
-        bestAbs = abs;
-        best = i;
-      }
-    }
-    return best;
+    const steps = this._settledSteps + (this._progress > 0.5 ? 1 : 0);
+    return wrapUnsigned(this.direction * steps, this.items.length);
   }
 
   answer() {

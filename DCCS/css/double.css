@@ -12,7 +12,6 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: url("../assets/Single.webp") center / 100% 100% no-repeat;
 }
 
 .player-one {

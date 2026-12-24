@@ -172,7 +172,9 @@ function selectDay(day) {
 
 function markSelectedDay(day) {
   dayRow.querySelectorAll("[data-day]").forEach((button) => {
-    button.classList.toggle("is-selected", Number(button.dataset.day) === day);
+    const selected = Number(button.dataset.day) === day;
+    button.classList.toggle("is-selected", selected);
+    button.setAttribute("aria-pressed", String(selected));
   });
 }
 
@@ -231,14 +233,15 @@ function renderDays() {
 
   dayRow.innerHTML = TRAINING_DAYS
     .map((day) => {
-      const selected = state.selectedDay === day ? " is-selected" : "";
+      const selected = state.selectedDay === day;
       const hasData = daysWithData.has(day) ? " has-data" : "";
       const disabled = hasStudent ? "" : " disabled";
       return `
         <button
           type="button"
-          class="day-btn${selected}${hasData}"
+          class="day-btn${selected ? " is-selected" : ""}${hasData}"
           data-day="${day}"
+          aria-pressed="${selected}"
           ${disabled}
         >
           第 ${day} 天
@@ -282,7 +285,7 @@ function renderProgress() {
           <span>${game.name}</span>
           <span class="card-percent">${percent}%</span>
         </div>
-        <div class="progress-track" data-progress="${percent}" aria-label="${game.name}進度 ${percent}%">
+        <div class="progress-track" data-progress="${percent}" role="img" aria-label="${game.name}進度 ${percent}%">
           <div class="progress-fill"></div>
         </div>
         ${renderLevelDetail(detail, game.id)}

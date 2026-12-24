@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 
 import queries
 from login import authenticate_teacher
@@ -52,9 +52,8 @@ def check_key(request: Request, x_asset_service_key: str | None = Header(default
     dependencies=[Depends(check_key)],
 )
 def asset_login(
-    payload: LoginRequest, request: Request, response: Response
+    payload: LoginRequest, request: Request
 ) -> AssetServiceLoginResponse:
-    response.headers["Cache-Control"] = "no-store"
     account_name = payload.account.strip()
     try:
         teacher = authenticate_teacher(account_name, payload.password)

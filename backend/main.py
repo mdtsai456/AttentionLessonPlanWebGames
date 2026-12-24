@@ -222,7 +222,8 @@ async def add_response_headers(request, call_next):
         response.headers.setdefault("Content-Security-Policy", _DOCS_CSP)
     for name, value in _SECURITY_HEADERS.items():
         response.headers.setdefault(name, value)
-    if request.url.path == "/api/auth/me":
+    # API 的回應（身分、成績、名單）一律不進瀏覽器快取，共用的電腦上不留在磁碟裡；錯誤回應也一樣。
+    if request.url.path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-store"
         response.headers["Pragma"] = "no-cache"
     return response

@@ -30,7 +30,7 @@ function createRng(seed) {
 /**
  * 開始一局。學生是登入的那幾位（WebGameAuth.players()），順序和 sides 相同。
  * @param {{mode: 'single'|'double', root: HTMLElement, sides: Array<{
- *   container: HTMLElement, bindings: object, progressSide?: 'left'|'right', backgroundKey?: string|null}>}} options
+ *   container: HTMLElement, bindings: object, progressSide?: 'left'|'right'}>}} options
  *   root：提示畫面蓋住的範圍。sides：每位玩家的畫面位置、按鍵與版面（後兩項見 Track）。
  */
 export async function startGame({ mode, root, sides }) {
@@ -134,7 +134,7 @@ export async function startGame({ mode, root, sides }) {
     await screens.promptLevel(startLevel);
 
     const inputs = sides.map(({ bindings }) => createInput(bindings));
-    const tracks = sides.map(({ progressSide, backgroundKey }, index) => new Track({
+    const tracks = sides.map(({ progressSide }, index) => new Track({
       manifest,
       images,
       input: inputs[index],
@@ -145,7 +145,6 @@ export async function startGame({ mode, root, sides }) {
       sessionSeconds,
       startLevelIdx: startLevel - 1,
       progressSide,
-      backgroundKey,
     }));
 
     function resume() {

@@ -6,7 +6,7 @@ const itemSrc = (id) => `img/items/${encodeURIComponent(id)}.webp`; // 設定編
 
 // 保留已預載的 Image 物件，避免 GC 回收後重新下載與解碼。
 const preloaded = new Map();
-// 確定沒有圖檔的物品，之後直接用文字卡。
+// 上一次預載載不到圖的物品，直接用文字卡，不讓題目等一張多半載不到的圖。
 const missingItems = new Set();
 
 /** 下載並解碼一張圖。回傳 Promise<boolean>：載不到時是 false，不會 reject。 */
@@ -14,7 +14,11 @@ function preloadImage(src) {
   if (!preloaded.has(src)) {
     const image = new Image();
     image.src = src;
-    const ready = image.decode().then(() => true, () => image.complete && image.naturalWidth > 0);
+    const ready = image.decode().then(() => true, () => image.complete && image.naturalWidth > 0).then((ok) => {
+      // 載不到的不留著：可能只是網路一時不穩，下次預載再試。
+      if (!ok) preloaded.delete(src);
+      return ok;
+    });
     preloaded.set(src, { image, ready });
   }
   return preloaded.get(src).ready;
@@ -24,7 +28,8 @@ export const preloadImages = (sources) => Promise.all(sources.map(preloadImage))
 
 export function preloadItems(ids) {
   return Promise.all(ids.map(async (id) => {
-    if (!await preloadImage(itemSrc(id))) missingItems.add(id);
+    if (await preloadImage(itemSrc(id))) missingItems.delete(id);
+    else missingItems.add(id);
   }));
 }
 

@@ -34,7 +34,7 @@
 .webgame-lock-blocked__card h2{margin:0 0 .6rem;font-size:1.4rem}
 .webgame-lock-blocked__card p{margin:0;font-size:1.05rem;line-height:1.5}
 .webgame-lock-blocked__actions{display:flex;gap:.8rem;justify-content:center;margin-top:1.2rem}
-.webgame-lock-blocked__actions button{padding:.55rem 1.2rem;border:0;border-radius:.8rem;background:#e89a3c;color:#fff;font:inherit;font-size:1rem;cursor:pointer}`;
+.webgame-lock-blocked__actions button{min-height:var(--tap,44px);padding:.55rem 1.2rem;border:0;border-radius:.8rem;background:#e89a3c;color:#4a3420;font:inherit;font-size:1rem;font-weight:800;cursor:pointer}`;
     document.head.appendChild(style);
   }
 
@@ -145,18 +145,15 @@
     });
   }
 
-  // 離開頁面時放掉鎖；若是進了上一頁快取（bfcache），之後從快取返回時要再取一次，
-  // 否則還原的遊戲畫面沒有鎖、也沒有心跳。已結算（release 過）的遊戲不再取。
-  let resumeGameId = "";
+  // 離開頁面時放掉鎖；進了上一頁快取（bfcache）又回來時再取一次，否則還原的遊戲畫面沒有鎖、也沒有心跳。
+  // 確認離開（leaveTo 已經放掉鎖）後按上一頁回來也一樣：遊戲會接著玩（leave-confirm.js），所以也要鎖。
+  // 已經顯示「無法繼續」的頁面不取：它的出口是重新載入。
   global.addEventListener("pagehide", function () {
-    resumeGameId = holders.length ? holders[0].gameId : "";
     release();
   });
   global.addEventListener("pageshow", function (event) {
-    if (!event.persisted || !resumeGameId) return;
-    const gameId = resumeGameId;
-    resumeGameId = "";
-    start(gameId);
+    if (!event.persisted || !global.WEBGAME_GAME_ID || document.getElementById("webgame-lock-blocked")) return;
+    start(global.WEBGAME_GAME_ID);
   });
 
   global.WebGameLock = { release };

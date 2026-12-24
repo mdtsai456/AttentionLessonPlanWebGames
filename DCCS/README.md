@@ -48,7 +48,7 @@
 | `js/render/` | 道路、投影、分數。 |
 | `js/net/` | 組成績本文（`buildPayload`）；送出、留底與補送交給 `shared/score-outbox.js`。 |
 | `js/core/`、`js/ui/` | 輸入、迴圈、素材載入與提示畫面。 |
-| `css/style.css`、`css/double.css` | 單人頁、雙人頁的外殼樣式。提示畫面的樣式在 `css/style.css`。 |
+| `css/style.css`、`css/double.css` | 單人頁、雙人頁的外殼樣式。提示畫面的樣式在 `css/style.css`。賽道背景 `assets/Single.webp` 是畫布（`.dccs-canvas`）的 CSS 背景，拉滿畫布，和引擎用畫布寬高比例算的投影對齊；引擎只畫選項、目標與 HUD。 |
 | `levels.json` | 人工維護的關卡表。 |
 | `manifest.json` | 由關卡表與 `assets/` 產生，遊戲實際讀這份。 |
 | `assets/` | 形狀與物件圖。產生 manifest 時只讀，不在遊戲裡改。 |
@@ -117,6 +117,6 @@ python tools/build_manifest.py
 | 玩家 1 | `A` | `D` |
 | 玩家 2 | `←` | `→` |
 
-遊戲開始後，左右兩側面板左上方各標示該側玩家的個案編號。雙人頁的背景是 `css/double.css` 的 `assets/Single.webp`，引擎不畫背景（`backgroundKey: null`）。
+遊戲開始後，左右兩側面板左上方各標示該側玩家的個案編號。
 
 兩位共用一個迴圈、提示畫面與遊戲時鐘，所以同時換關，`DCCS_duration` 也相同；題目相同，作答、分數與統計各自獨立。

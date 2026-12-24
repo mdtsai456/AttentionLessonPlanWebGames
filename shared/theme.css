@@ -5,6 +5,16 @@
  * 改這裡，所有頁面一起變。
  */
 
+/* 英數字用 Nunito（SIL OFL 1.1），放在自己的站上：頁面不必等別的網域，離線的教室網路也一樣。 */
+@font-face {
+  font-family: "Nunito";
+  src: url("fonts/Nunito-latin.woff2") format("woff2");
+  font-weight: 200 1000;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 /* 以下由 tools/build_fonts.py 產生，不要手改 */
 @font-face {
   font-family: "MaokenAssortedSans";
@@ -89,10 +99,13 @@
 /* 產生的部分到這裡 */
 
 :root {
+  /* 學生端的字：英數字用 Nunito，中文用貓啃什錦黑 */
+  --font: "Nunito", "MaokenAssortedSans", "Microsoft JhengHei", sans-serif;
+
   /* 文字與天空色的底 */
   --text: #2f5d3a;
   --text-title: #2f7a3e;
-  --text-label: #4a7c52;
+  --text-label: #3d6b45;
   --sky: #8ecff0;
 
   /* 白色面板的兩層陰影 */
@@ -120,7 +133,7 @@
   --btn-gold-bottom: #f0c84a;
   --btn-gold-edge: #d4a017;
   --btn-gold-shadow: rgba(180, 140, 30, 0.28);
-  --btn-gold-text: #3d6b2e;
+  --btn-gold-text: #2f541f;
 
   /* 金底上的字（得分、玩家標籤） */
   --on-gold: #4f3300;

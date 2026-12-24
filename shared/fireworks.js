@@ -184,7 +184,7 @@
     if (pending) return Promise.resolve();
     renderMessage(message || "聽說這裡有專心的小朋友，原來是你！");
     root.hidden = false;
-    root.focus();
+    root.focus({ preventScroll: true });
 
     const reduceMotion =
       window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;

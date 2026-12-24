@@ -115,9 +115,9 @@ def test_malformed_fields_are_stored_as_null_instead_of_422(api, recorded):
     )
 
 
-@pytest.mark.parametrize("text", ["--5", "²", "٣", "1e3", "3.0", ""])
+@pytest.mark.parametrize("text", ["--5", "²", "٣", "1e3", "3.0", "", pytest.param("9" * 5000, id="5000-digits")])
 def test_numeric_looking_strings_that_are_not_integers_are_stored_as_null(api, recorded, text):
-    # str.isdigit() 認「²」、lstrip("-") 吃掉多個負號，int() 會丟例外而回 500，
+    # str.isdigit() 認「²」、lstrip("-") 吃掉多個負號、超過 4300 位的數字字串，int() 都會丟例外而回 500，
     # 那台電腦的回報就一直卡在這一筆。
     body = report_body(currentDay=text, stage=text, status=text, endTime=text)
 

@@ -378,11 +378,16 @@
     const tip = dom.trend.querySelector(".ov-tip");
     const svg = dom.trend.querySelector("svg");
     if (!tip || !svg) return;
-    const scale = svg.getBoundingClientRect().width / TREND.w;
+    const { width } = svg.getBoundingClientRect();
+    const scale = width / TREND.w;
     tip.textContent = point.dataset.tip;
     tip.hidden = false;
-    tip.style.left = `${Number(point.dataset.x) * scale}px`;
-    tip.style.top = `${Number(point.dataset.y) * scale}px`;
+    // 提示框以資料點為中心、放在上方；靠近左右邊緣時往內推，上面放不下就改放下方，不被圖表的邊界裁掉。
+    const half = tip.offsetWidth / 2;
+    const y = Number(point.dataset.y) * scale;
+    tip.style.left = `${Math.min(Math.max(Number(point.dataset.x) * scale, half), width - half)}px`;
+    tip.style.top = `${y}px`;
+    tip.classList.toggle("is-below", y < tip.offsetHeight + 14);
   }
 
   function hideTip() {

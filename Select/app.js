@@ -82,6 +82,8 @@ function renderAccounts() {
 
 function renderGames() {
   gameList.innerHTML = GAMES.map((game) => gameCard(game, state.progressByGame)).join("");
+  // 進度回來時整份重畫：學生在那之前選好的遊戲要照樣標著。
+  markSelectedGame(gameList, state.selectedGameId);
 }
 
 function renderPlayerGames(slot) {
@@ -93,7 +95,9 @@ function renderPlayerGames(slot) {
 
 function markSelectedGame(list, gameId) {
   list.querySelectorAll("[data-select-game]").forEach((button) => {
-    button.classList.toggle("is-selected", button.dataset.selectGame === gameId);
+    const selected = button.dataset.selectGame === gameId;
+    button.classList.toggle("is-selected", selected);
+    button.setAttribute("aria-pressed", String(selected));
   });
 }
 
@@ -109,7 +113,7 @@ function gameCard(game, progressByGame) {
       <button type="button" class="btn btn-game" data-select-game="${game.id}">
         ${game.name}
       </button>
-      <div class="progress-row" aria-label="${game.name}進度 ${percent}%">
+      <div class="progress-row" role="img" aria-label="${game.name}進度 ${percent}%">
         <div class="progress-track" data-progress="${percent}">
           <div class="progress-fill"></div>
           ${progressMark("mid", percent === 50)}

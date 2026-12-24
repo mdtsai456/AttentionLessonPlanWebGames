@@ -302,7 +302,6 @@
   }
 
   global.WebGameOverviewStats = {
-    GAME_IDS,
     ALL_GAMES,
     TOTAL_DAYS,
     WEEKS,

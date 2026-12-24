@@ -38,8 +38,8 @@
     }
   }
 
-  /** 指定前綴的暫存，依 key 排序（即產生順序）。壞掉的資料直接刪掉（prune 為 false 時只略過）。 */
-  function collect(prefix, prune = true) {
+  /** 指定前綴的暫存，依 key 排序（即產生順序）。壞掉的資料直接刪掉。 */
+  function collect(prefix) {
     const store = storage();
     const found = [];
     if (!store) return found;
@@ -58,7 +58,7 @@
       }
       if (payload && typeof payload === 'object' && payload.data && typeof payload.data === 'object') {
         found.push({ key, payload });
-      } else if (prune) {
+      } else {
         try { store.removeItem(key); } catch { /* 忽略刪除失敗。 */ }
       }
     }

@@ -2,7 +2,7 @@
   position: fixed;
   inset: 0;
   z-index: 250;
-  font-family: "Nunito", "MaokenAssortedSans", "Microsoft JhengHei", sans-serif;
+  font-family: var(--font);
   background: radial-gradient(ellipse at 50% 30%, rgba(34, 56, 128, 0.82), rgba(12, 20, 58, 0.92));
 }
 
