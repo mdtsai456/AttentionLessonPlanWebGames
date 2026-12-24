@@ -1,6 +1,8 @@
-// shared/image-wait.js：漂浮泡泡、指令出擊要等圖片全部載完才開局，慢也不能先開始計時。
+// shared/image-wait.js：五款遊戲都要等開局用的圖全部載完才開局，慢也不能先開始計時；
+// 第一次請求失敗或卡住會自動重試，開局後畫面上就是載好的那張圖。
+// 賽道攔截的在 tests/dccs/asset-loading.spec.mjs，勇闖迷宮的物品圖在 tests/tgame/images.spec.mjs。
 import { test, expect } from '@playwright/test';
-import { DOUBLE, STUDENT, loginAs } from '../support/helpers.mjs';
+import { DOUBLE, STUDENT, loginAs, paintedColors } from '../support/helpers.mjs';
 
 /** 攔住符合 pattern 的請求，直到呼叫回傳的 release() 才放行。 */
 async function holdRequests(page, pattern) {
@@ -78,3 +80,101 @@ test('IM_single：房間圖還沒載完不開局，載完才出題目卡', async
   await expect(page.locator('#start-stage-btn')).toBeVisible();
   await expect(page.locator('#timer-box')).toHaveText('60 秒');
 });
+
+// 動物追擊令、勇闖迷宮原本等幾秒（5、8 秒）就先開始；現在和上面兩款一樣等到載完。
+// 用假時鐘快轉超過舊的秒數，不必真的等。
+for (const game of [
+  { name: 'DAT_single', session: STUDENT, path: 'DAT/single.html', image: '**/DAT/assets/crosshair.webp*', started: '[data-ui="field"][data-mode="game"]', count: 1 },
+  { name: 'DAT_double', session: DOUBLE, path: 'DAT/double.html', image: '**/DAT/assets/crosshair.webp*', started: '[data-ui="field"][data-mode="game"]', count: 2 },
+  { name: 'TGame_single', session: STUDENT, path: 'TGame/single.html', image: '**/TGame/img/TGameBack.webp*', started: '.item-left[src]', count: 1 },
+  { name: 'TGame_double', session: DOUBLE, path: 'TGame/double.html', image: '**/TGame/img/TGameBack.webp*', started: '.item-left[src]', count: 2 },
+]) {
+  test(`${game.name}：開局的圖還沒載完不開局，等再久也一樣；載入時按得到離開，載完才開始`, async ({ page }) => {
+    const held = await holdRequests(page, game.image);
+    await loginAs(page, game.session);
+    await page.clock.install();
+    await page.goto(game.path, { waitUntil: 'domcontentloaded' });
+
+    await expect(overlay(page)).toContainText('正在');
+    // 載入中的說明只有等待畫面那一份，底下的場景不另外寫一句。
+    await expect(page.getByText('載入中')).toHaveCount(1);
+    await expect.poll(held.count).toBeGreaterThan(0);
+    await page.clock.fastForward(12_000);
+    await expect(overlay(page)).toBeVisible();
+    await expect(page.locator(game.started)).toHaveCount(0);
+
+    await page.locator('#leave-btn').click();
+    await expect(page.locator('.webgame-leave-confirm')).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    held.release();
+    await expect(overlay(page)).toHaveCount(0);
+    await expect(page.locator(game.started)).toHaveCount(game.count);
+  });
+
+  test(`${game.name}：開局的圖載入失敗，重試後顯示錯誤與「重新載入」，不開局`, async ({ page }) => {
+    await page.route(game.image, (route) => route.fulfill({ status: 404, body: '' }));
+    await loginAs(page, game.session);
+    await page.goto(game.path, { waitUntil: 'domcontentloaded' });
+
+    await expect(overlay(page)).toContainText('圖片載入失敗', { timeout: 10000 });
+    await expect(overlay(page).getByRole('button', { name: '重新載入' })).toBeVisible();
+    await expect(page.locator(game.started)).toHaveCount(0);
+  });
+}
+
+// 重試用同一個網址，等待畫面結束時載好的就是頁面要顯示的那一張：
+// HTML、CSS 不另外引用開局的圖（不然頁面自己那次請求失敗就缺圖，卡住的請求也放不掉）。
+const shownAsImage = (selector) => async (page) => {
+  await expect.poll(() => page.locator(selector).evaluateAll(
+    (images) => images.length > 0 && images.every((image) => image.complete && image.naturalWidth > 0)
+  )).toBe(true);
+};
+const shownAsBackground = (selector) => async (page) => {
+  expect((await paintedColors(page, selector)).length).toBeGreaterThan(1);
+};
+const DAT_STARTED = '[data-ui="field"][data-mode="game"]';
+
+for (const game of [
+  { name: 'DAT_single 準心', session: STUDENT, path: 'DAT/single.html', image: '**/DAT/assets/crosshair.webp*', started: DAT_STARTED, shown: shownAsImage('.crosshair') },
+  { name: 'DAT_double 準心', session: DOUBLE, path: 'DAT/double.html', image: '**/DAT/assets/crosshair.webp*', started: DAT_STARTED, shown: shownAsImage('.crosshair') },
+  { name: 'DAT_single 內建兔子', session: STUDENT, path: 'DAT/single.html', image: '**/DAT/assets/animals/rabbit.webp*', started: DAT_STARTED, shown: shownAsImage('.animal-image') },
+  { name: 'DAT_single 背景', session: STUDENT, path: 'DAT/single.html', image: '**/DAT/assets/background.webp*', started: DAT_STARTED, shown: shownAsBackground('.game') },
+  { name: 'DAT_double 背景', session: DOUBLE, path: 'DAT/double.html', image: '**/DAT/assets/background-double.webp*', started: DAT_STARTED, shown: shownAsBackground('.game') },
+  { name: 'TGame_single 角色', session: STUDENT, path: 'TGame/single.html', image: '**/TGame/img/player1/playerBack.webp*', started: '.item-left[src]', shown: shownAsImage('.player img') },
+  { name: 'TGame_single 場景', session: STUDENT, path: 'TGame/single.html', image: '**/TGame/img/TGameBack.webp*', started: '.item-left[src]', shown: shownAsBackground('.bg[data-bg="back"]') },
+  { name: 'TGame_double 場景', session: DOUBLE, path: 'TGame/double.html', image: '**/TGame/img/TGameBack.webp*', started: '.item-left[src]', shown: shownAsBackground('.bg[data-bg="back"]') },
+  { name: 'EFT_single 泡泡', session: STUDENT, path: 'EFT/single.html', image: '**/assets/arrow/%E7%A9%BA%E6%B3%A1%E6%B3%A1.webp*', started: '[data-ui="bubble-field"] .bubble', shown: shownAsImage('[data-ui="bubble-field"] .bubble img') },
+  { name: 'EFT_single 背景', session: STUDENT, path: 'EFT/single.html', image: '**/EFT/assets/background.webp*', started: '[data-ui="bubble-field"] .bubble', shown: shownAsBackground('.game') },
+  { name: 'EFT_double 背景', session: DOUBLE, path: 'EFT/double.html', image: '**/EFT/assets/background.webp*', started: '.player-1 [data-ui="bubble-field"] .bubble', shown: shownAsBackground('.player-1') },
+  { name: 'IM_single 房間', session: STUDENT, path: 'IM/single.html', image: '**/IM/img/scene/kitchen.webp*', started: '#start-stage-btn', shown: async () => {} },
+  { name: 'IM_single 角色', session: STUDENT, path: 'IM/single.html', image: '**/IM/img/player/dog_idle_01.webp*', started: '#start-stage-btn', shown: shownAsImage('#player-img') },
+  { name: 'IM_single 背包', session: STUDENT, path: 'IM/single.html', image: '**/IM/img/backbag.webp*', started: '#start-stage-btn', shown: shownAsImage('.backpack-art') },
+]) {
+  for (const { how, label } of [{ how: 'abort', label: '失敗' }, { how: 'hang', label: '卡住沒有回應' }]) {
+    test(`${game.name}：第一次請求${label}，自動重試後開局，畫面上是載好的圖`, async ({ page }) => {
+      let requests = 0;
+      await page.route(game.image, (route) => {
+        requests += 1;
+        if (requests > 1) return route.continue();
+        // 卡住：不回應，請求一直掛著。
+        return how === 'abort' ? route.abort('connectionfailed') : undefined;
+      });
+      await loginAs(page, game.session);
+      await page.clock.install();
+      await page.goto(game.path, { waitUntil: 'domcontentloaded' });
+
+      await expect.poll(() => requests).toBeGreaterThan(0);
+      // 卡住要等 15 秒沒有任何一張載完才重試；失敗 1 秒後就重試，不必快轉。
+      if (how === 'hang') {
+        await expect(overlay(page)).toBeVisible();
+        await page.waitForTimeout(500);
+        await page.clock.fastForward(16_000);
+      }
+
+      await expect(page.locator(game.started).first()).toBeVisible({ timeout: 15_000 });
+      await expect(overlay(page)).toHaveCount(0);
+      await game.shown(page);
+    });
+  }
+}

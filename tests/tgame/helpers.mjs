@@ -24,7 +24,7 @@ export const test = base.extend({
 
 // report：{ [studentKey]: records }。有給才模擬 /report（後半功能用）；沒給就從第 1 關開始。
 // 雙人時第 2 位玩家是 DOUBLE 的 student2；saves 只記假後端收下的成績（帶本人這一局的票）。
-async function gamePage(browser, origin, game, { stall = false, width = 1440, height = 810, noCsv = false, report = null } = {}) {
+async function gamePage(browser, origin, game, { stall = false, noItems = false, width = 1440, height = 810, noCsv = false, report = null } = {}) {
   const context = await browser.newContext({ viewport: { width, height } });
   const page = await context.newPage();const saves = [], errors = [], held = [], dialogs = [], badTickets = [];
   page.on('pageerror', e => errors.push(String(e)));
@@ -40,8 +40,9 @@ async function gamePage(browser, origin, game, { stall = false, width = 1440, he
     }
     if (url.origin !== origin) return route.abort();
     if (noCsv && url.pathname.endsWith('.csv')) return route.fulfill({ status: 404, body: '' });
+    if (noItems && url.pathname.includes('/img/items/')) return route.fulfill({ status: 404, body: '' });
     if (stall && url.pathname.includes('/img/items/')) {
-      await new Promise(resolve => held.push(resolve));return route.abort().catch(() => {});
+      await new Promise(resolve => held.push(resolve));return route.continue().catch(() => {});
     }
     return route.continue();
   });
@@ -84,7 +85,16 @@ async function gamePage(browser, origin, game, { stall = false, width = 1440, he
   const toMidBreak = async () => {
     await ready();for(let level=1;level<=3;level++){await answer();await advance(60100);if(level<3){await page.click('#stage-continue');await ready();}}
   };
-  return { page,context,players,saves,errors,dialogs,badTickets,ready,answer,snapshot,advance,resize,close,toMidBreak };
+  // 暫停畫面按「繼續」，等遊戲真的恢復才回來。恢復前要等題目圖解碼（真實時間）；這時就快轉假時鐘，
+  // 機器慢時解碼會輸給 0.3 秒的換圖期限，那段時間不算進反應時間，量到的就少一截（CI 上遇過）。
+  const resume = async () => {
+    await page.getByRole('button',{name:'繼續',exact:true}).click();
+    for(let i=0;i<250&&(await snapshot()).paused;i++)await new Promise(r=>setTimeout(r,20));
+    assert.equal((await snapshot()).paused,false,'按「繼續」後遊戲要恢復');
+  };
+  // stall 攔住的物品圖放行。
+  const release = () => { stall = false; held.splice(0).forEach(resolve => resolve()); };
+  return { page,context,players,saves,errors,dialogs,badTickets,ready,answer,snapshot,advance,resize,close,toMidBreak,release,resume };
 }
 
 // 換掉第 1 關的題目，下一題起生效。要先用 noCsv 開局：那時遊戲用的就是 DEFAULT_STAGE_RULES。

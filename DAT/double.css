@@ -5,7 +5,12 @@ body {
 .game {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  background: #ffd39d url("assets/background-double.webp") center / cover no-repeat;
+  background: #ffd39d center / cover no-repeat;
+}
+
+/* 開局的圖由 shared/image-wait.js 載完才引用，頁面不自己另外發請求。 */
+.webgame-images-ready .game {
+  background-image: url("assets/background-double.webp");
 }
 
 /* 每位玩家占一半；1cqw 為各自區域寬度的 1%。 */

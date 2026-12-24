@@ -1,15 +1,22 @@
 // 遊戲開局前等圖片全部載完，期間蓋一層「圖片載入中」畫面，計時要等這裡結束才開始。
 // 圖片慢不會中斷：一直等下去，超過 SLOW_AFTER_MS 才多顯示「重新載入」讓老師可以手動重來。
-// 圖片載入失敗（onerror）會自動重試，重試完還是失敗才顯示錯誤與「重新載入」。
+// 連線卡住（STALL_AFTER_MS 內一張都沒載完）或載入失敗（onerror）會自動重試，每張圖共 RETRIES 次，
+// 都失敗才顯示錯誤與「重新載入」。重試用同一個網址，所以這裡載好的就是頁面之後要顯示的那一張。
 // 用法：await window.WebGameImageWait.waitFor(['a.webp', 'b.webp'], { zIndex: 205 })
+// 五款遊戲開局都走這裡；老師上傳的圖與遊戲進行中才換的圖各遊戲另有備援，不在這裡等。
+//
+// 開局的圖只能由這裡發請求：HTML 的 <img src> 與 CSS 的 url() 不要直接引用，否則頁面自己那次請求失敗
+// 就缺圖，卡住的請求也因為還有別人在用而放不掉。CSS 寫在 .webgame-images-ready 底下（載完才加在 <html>），
+// <img> 等 waitFor 回來再設 src。
 (function (global) {
   // game-runtime.js 會換掉 setTimeout，暫停遊戲時計時器也跟著停；這裡要用原生的。
   const later = (fn, ms) => global.WebGameTimers.setTimeout(fn, ms);
   const cancel = (id) => global.WebGameTimers.clearTimeout(id);
-  // 載入失敗（onerror）重試幾次、隔多久；等多久算慢。
+  // 每張圖自動重試幾次（失敗與卡住合計）、失敗後隔多久重試；開始等多久算慢；多久沒有任何一張載完算卡住。
   const RETRIES = 2;
   const RETRY_DELAY_MS = 1000;
   const SLOW_AFTER_MS = 15000;
+  const STALL_AFTER_MS = 15000;
 
   const STYLE_ID = 'webgame-image-wait-style';
   const CSS = `
@@ -51,7 +58,8 @@
     const title = overlay.querySelector('.webgame-image-wait-title');
     const text = overlay.querySelector('.webgame-image-wait-text');
     const actions = overlay.querySelector('.webgame-image-wait-actions');
-    overlay.querySelector('.webgame-image-wait-reload').addEventListener('click', () => {
+    const reload = overlay.querySelector('.webgame-image-wait-reload');
+    reload.addEventListener('click', () => {
       global.location.reload();
     });
     overlay.querySelector('.webgame-image-wait-back').addEventListener('click', () => {
@@ -61,59 +69,75 @@
     document.body.appendChild(overlay);
     return {
       setText(value) { text.textContent = value; },
-      setTitle(value) { title.textContent = value; },
       showActions() { actions.hidden = false; },
+      /** 錯誤畫面：只剩重來一條路，焦點放上去，只用鍵盤也能直接按 Enter。 */
+      showError(message) {
+        title.textContent = '發生錯誤';
+        text.textContent = message;
+        actions.hidden = false;
+        reload.focus();
+      },
       remove() { overlay.remove(); },
     };
   }
 
-  /** 第 n 次重試加上 retry 參數，避免瀏覽器沿用剛才失敗的請求。 */
-  function retryUrl(src, attempt) {
-    if (!attempt) return src;
-    const url = new URL(src, global.location.href);
-    url.searchParams.set('retry', String(attempt));
-    return url.href;
-  }
-
-  /** 載入一張圖。onerror 會重試 RETRIES 次，都失敗才 reject；慢則一直等。 */
+  /**
+   * 載入一張圖。回傳 { done, retry }：done 在圖載完時 resolve；
+   * 請求失敗（onerror）隔一下自動再試，試完 RETRIES 次還是失敗才 reject。
+   * retry() 給 waitFor 在連線卡住時呼叫，和失敗重試共用次數。
+   * 重試都是放掉目前的請求、用同一個網址再要一次：卡住的連線放掉才會真的中斷，瀏覽器才會另開一條。
+   */
   function loadOne(src) {
-    return new Promise((resolve, reject) => {
-      let attempt = 0;
-      const image = new Image();
-      image.onload = () => {
-        image.onload = null;
-        image.onerror = null;
-        resolve(image);
+    let retries = 0;
+    let image = null; // 目前這次請求；排定重試、還沒發出時是 null
+    let finished = false;
+    let settle;
+    const done = new Promise((resolve, reject) => { settle = { resolve, reject }; });
+    function request() {
+      const current = new Image();
+      image = current;
+      current.onload = () => {
+        finished = true;
+        settle.resolve(current);
       };
-      image.onerror = () => {
-        if (attempt >= RETRIES) {
-          image.onload = null;
-          image.onerror = null;
-          reject(new Error(`圖片載入失敗：${src}`));
-          return;
-        }
-        attempt += 1;
-        later(() => { image.src = retryUrl(src, attempt); }, RETRY_DELAY_MS);
+      current.onerror = () => {
+        if (retry(RETRY_DELAY_MS)) return;
+        finished = true;
+        settle.reject(new Error(`圖片載入失敗：${src}`));
       };
-      image.src = src;
-    });
+      current.src = src;
+    }
+    function retry(delayMs = 0) {
+      if (finished || !image || retries >= RETRIES) return false;
+      retries += 1;
+      image.onload = null;
+      image.onerror = null;
+      image.removeAttribute('src');
+      image = null;
+      later(request, delayMs);
+      return true;
+    }
+    request();
+    return { done, retry };
   }
 
   /**
    * 等 sources 全部載完才 resolve。期間顯示載入畫面與進度；載入失敗時畫面改成錯誤訊息並 reject。
-   * sources 可以是還在查的 Promise（例如要先問素材 API 用哪些箭頭），載入畫面會先出現。
-   * @param {string[] | Promise<string[]>} sources
-   * @param {{ zIndex?: number }} [options]
-   * @returns {Promise<void>}
+   * @param {Array<string | Promise<string[]>>} sources 圖片網址；Promise 是晚一點才知道的圖
+   *   （例如要先問素材 API 用哪些箭頭），或開局前還要等的別件事（回空陣列）。已經知道的先開始下載。
+   * @param {{ zIndex?: number, afterLoad?: () => Promise<unknown> }} [options]
+   *   afterLoad：圖都載完後、收起載入畫面前還要等的事（例如把老師上傳的圖換上畫面）。
+   * @returns {Promise<Map<string, HTMLImageElement>>} 網址 → 載好的圖（要畫到 canvas 的遊戲直接拿來用）。
    */
-  async function waitFor(sources, { zIndex = 205 } = {}) {
+  async function waitFor(sources, { zIndex = 205, afterLoad } = {}) {
     const overlay = createOverlay(zIndex);
-    let list = null;
+    const loaders = new Map(); // 網址 → loadOne() 的結果
+    let listed = false; // 晚一點才知道的圖也列進來了，總張數才準
     let loaded = 0;
     let failed = false;
     let slow = false;
     const render = () => overlay.setText(
-      (list ? `正在載入圖片…（${loaded}／${list.length}）` : '正在準備遊戲圖片…')
+      (listed ? `正在載入圖片…（${loaded}／${loaders.size}）` : '正在準備遊戲圖片…')
       + (slow ? '\n網路比較慢，請再稍等一下。' : '')
     );
     render();
@@ -126,24 +150,56 @@
       overlay.showActions();
     }, SLOW_AFTER_MS);
 
-    try {
-      list = [...new Set((await sources).filter(Boolean))];
-      render();
-      await Promise.all(list.map((src) => loadOne(src).then(() => {
+    // 從單張圖分不出「慢」和「卡住」，所以看整體：還有圖陸續載完就只是慢，不打斷下載到一半的圖；
+    // STALL_AFTER_MS 內一張都沒載完才當成卡住，還沒載完的圖各重試一次。每載完一張重新起算。
+    let stallTimer;
+    const watchStall = () => {
+      cancel(stallTimer);
+      stallTimer = later(() => {
+        loaders.forEach((loader) => loader.retry());
+        watchStall();
+      }, STALL_AFTER_MS);
+    };
+
+    const add = (src) => {
+      if (!src || loaders.has(src)) return;
+      const loader = loadOne(src);
+      loaders.set(src, loader);
+      loader.done.then(() => {
         loaded += 1;
-        // 有一張已確定失敗時不再更新進度，免得蓋掉錯誤訊息。
-        if (!failed) render();
-      })));
+        // 有一張已確定失敗時不再更新進度（免得蓋掉錯誤訊息），也不再重試。
+        if (failed) return;
+        watchStall();
+        render();
+      }, () => {});
+    };
+    const all = () => Promise.all([...loaders.values()].map(({ done }) => done));
+
+    let images;
+    try {
+      sources.filter((source) => typeof source === 'string').forEach(add);
+      watchStall();
+      const late = Promise.all(sources.filter((source) => typeof source !== 'string')).then((lists) => {
+        lists.flat().forEach(add);
+        listed = true;
+        render();
+      });
+      // 已經知道的圖有一張確定失敗就不必等清單。
+      await Promise.all([late, all()]);
+      images = await all();
+      cancel(stallTimer);
+      await afterLoad?.();
     } catch (error) {
       failed = true;
       cancel(slowTimer);
-      overlay.setTitle('發生錯誤');
-      overlay.setText('圖片載入失敗，請確認網路連線後按「重新載入」。');
-      overlay.showActions();
+      cancel(stallTimer);
+      overlay.showError('圖片載入失敗，請確認網路連線後按「重新載入」。');
       throw error;
     }
     cancel(slowTimer);
+    document.documentElement.classList.add('webgame-images-ready');
     overlay.remove();
+    return new Map([...loaders.keys()].map((src, index) => [src, images[index]]));
   }
 
   global.WebGameImageWait = Object.freeze({ waitFor });

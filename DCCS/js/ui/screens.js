@@ -1,4 +1,5 @@
-// 蓋在賽道上的提示畫面：載入、開局的關卡提示、儲存中、結算、錯誤。一次只顯示一個。樣式在 css/style.css。
+// 蓋在賽道上的提示畫面：查進度中、開局的關卡提示、儲存中、結算、錯誤。一次只顯示一個。樣式在 css/style.css。
+// 載入圖片的等待畫面五款遊戲共用，在 shared/image-wait.js。
 // 關卡之間的過關畫面與中場休息五款遊戲共用，在 shared/stage-clear.js。
 
 /** 在 root 裡建立提示畫面。root 要有定位（position），畫面蓋滿它。 */
@@ -16,10 +17,7 @@ export function createScreens(root) {
     return screen;
   }
 
-  const loading = build(
-    'loading', 'dccs-overlay-notice',
-    '<h1>載入中…</h1><p class="dccs-hint dccs-loading-detail"></p>'
-  );
+  const loading = build('loading', 'dccs-overlay-notice', '<h1>載入中…</h1>');
   const levelPrompt = build(
     'level', 'dccs-overlay-card',
     '<div class="dccs-level-badge"></div>' +
@@ -40,15 +38,11 @@ export function createScreens(root) {
   );
   const failure = build(
     'error', 'dccs-overlay-error',
-    '<h1>發生錯誤</h1><p class="dccs-hint dccs-error-detail"></p>' +
-      '<button class="dccs-error-retry" type="button" hidden>重新載入</button>'
+    '<h1>發生錯誤</h1><p class="dccs-hint dccs-error-detail"></p>'
   );
 
   const levelButton = levelPrompt.querySelector('button');
   const resultLobbyButton = result.querySelector('button');
-  const retryButton = failure.querySelector('button');
-  // 重新整理整頁：從頭載入素材，也重新驗證登入，不必處理載入到一半的狀態。
-  retryButton.addEventListener('click', () => window.location.reload());
 
   function show(target) {
     for (const screen of screens) screen.hidden = screen !== target;
@@ -59,8 +53,8 @@ export function createScreens(root) {
       show(null);
     },
 
-    showLoading(detail) {
-      loading.querySelector('.dccs-loading-detail').textContent = detail;
+    /** 圖片都載好了、這個課次的進度還沒查回來時顯示。 */
+    showLoading() {
       show(loading);
     },
 
@@ -95,12 +89,10 @@ export function createScreens(root) {
       resultLobbyButton.focus();
     },
 
-    /** retry 為 true 時顯示「重新載入」按鈕（素材載入失敗時使用）。 */
-    showError(message, { retry }) {
+    /** 開局後出了預期外的錯。圖片載入失敗不走這裡，等待畫面自己會顯示。 */
+    showError(message) {
       failure.querySelector('.dccs-error-detail').textContent = message;
-      retryButton.hidden = !retry;
       show(failure);
-      if (retry) retryButton.focus();
     },
   };
 }

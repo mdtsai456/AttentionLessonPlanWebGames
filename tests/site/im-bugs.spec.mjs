@@ -1,5 +1,5 @@
 // 指令出擊（IM/）回歸測試：點門、側門自動走路、門的開關、存檔次數、前往題計時、背包滿提示、長按空白鍵、中場存檔統計。
-/* global averageReaction, leaveGame, passStage, renderBackpack, renderRoom, startGame, startStage, state, timeOut, useDoor -- IM/app.js 的頂層變數與函式，在 page.evaluate 裡讀 */
+/* global averageReaction, passStage, renderBackpack, renderRoom, session, startGame, startStage, state, timeOut, useDoor -- IM/app.js 的頂層變數與函式，在 page.evaluate 裡讀 */
 import { test, expect } from "@playwright/test";
 import { STUDENT, loginAs, recordWrites, waitForPageScripts, leaveDialog, watchNativeDialogs } from "../support/helpers.mjs";
 
@@ -331,8 +331,8 @@ test("R9 中場停留 2 分鐘才按離開：第 3 關的時長和 endTime 都�
   const writes = await playToMidway(page, { clock: true });
   const expectedDuration = await page.evaluate(() => state.stageResults[2].elapsedMs);
   await page.clock.fastForward(120_000);
-  // 中場畫面蓋住「離開」，直接呼叫 leaveGame（和按鈕同一條路）。
-  await page.evaluate(() => { void leaveGame(); });
+  // 中場畫面蓋住「離開」，直接呼叫 session.leave（和按鈕同一條路）。
+  await page.evaluate(() => { void session.leave(); });
   await leaveDialog(page).getByRole("button", { name: "離開", exact: true }).click();
   await page.waitForURL("**/Select/index.html");
   expect(sessionPosts(writes)).toHaveLength(1);

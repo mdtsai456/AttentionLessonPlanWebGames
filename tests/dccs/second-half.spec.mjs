@@ -176,7 +176,7 @@ test.describe('單人版 同一個課次已完成前半：從第 4 關開始', (
     const reports = await mockReports(page, { 1: [firstHalf('single')] }, { gate });
     await page.goto(`/DCCS/single.html${QUERY}`);
     await expect.poll(() => reports.length).toBe(1);
-    await expect(page.locator('.dccs-loading-detail:visible')).toHaveCount(1);
+    await expect(gameScreen(page, 'loading')).toBeVisible({ timeout: 30_000 });
     await expect(levelMessage(page)).toHaveCount(0);
     const dialogs = recordNativeDialogs(page);
 
@@ -263,7 +263,7 @@ test.describe('雙人版 同一個課次已完成前半：兩人都符合才從�
     const reports = await mockReports(page, { 1: [firstHalf('double')], 2: [firstHalf('double')] }, { gate });
     await page.goto(`/DCCS/double.html${QUERY}`);
     await expect.poll(() => reports.length).toBe(2);
-    await expect(gameScreen(page, 'loading')).toBeVisible();
+    await expect(gameScreen(page, 'loading')).toBeVisible({ timeout: 30_000 });
     await expect(levelMessage(page)).toHaveCount(0);
 
     release();

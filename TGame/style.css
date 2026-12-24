@@ -66,19 +66,23 @@ body {
 }
 
 .bg[data-bg="back"] {
-  background-image: url("img/TGameBack.webp");
   opacity: 1;
 }
 
-.bg[data-bg="near"] {
+/* 開局的圖由 shared/image-wait.js 載完才引用，頁面不自己另外發請求。 */
+.webgame-images-ready .bg[data-bg="back"] {
+  background-image: url("img/TGameBack.webp");
+}
+
+.webgame-images-ready .bg[data-bg="near"] {
   background-image: url("img/TGameNear.webp");
 }
 
-.bg[data-bg="turn-left"] {
+.webgame-images-ready .bg[data-bg="turn-left"] {
   background-image: url("img/TGameTurnLeft.webp");
 }
 
-.bg[data-bg="turn-right"] {
+.webgame-images-ready .bg[data-bg="turn-right"] {
   background-image: url("img/TGameTurnRight.webp");
 }
 

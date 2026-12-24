@@ -335,7 +335,7 @@ fetch(url, { headers: { Authorization: `Bearer ${token}` } })
 **須登入**：老師 token 只能查自己場域的學生；學生 token 只能查自己。老師查別場域的學生、學生查別人都回 `403`。
 
 > 學生登入後的落地頁是遊戲大廳（§1.1）。大廳（`Select/`）用學生自己的 token 叫這支，
-> 算同一個課次各遊戲的進度；遊戲頁也用它判斷要不要從第 4 關開始（`shared/second-half.js`）。
+> 算同一個課次各遊戲的進度；遊戲頁也用它判斷要不要從第 4 關開始（`shared/game-session.js`）。
 
 **Request**：帶 `Authorization`。
 

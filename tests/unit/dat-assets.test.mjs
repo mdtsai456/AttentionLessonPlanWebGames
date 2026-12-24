@@ -80,10 +80,10 @@ test('換圖成功用原網址，失敗與逾時用備援，並移除 timer 和 
   }
 });
 
-test('preload 載不到或逾時也會結束，不擋開局', async () => {
+test('preload（先載下一張動物）載不到或逾時也會結束', async () => {
   for (const outcome of ['load', 'error', 'timeout']) {
     const assets = harness();
-    const done = assets.preload('assets/background.webp');
+    const done = assets.preload('assets/animals/cat.webp');
     if (outcome === 'timeout') assets.expire();
     else assets.images[0].emit(outcome);
     await done;
