@@ -184,15 +184,25 @@ test('單人：重試也一直沒有回應時一直等，不當成失敗；每�
   await expectLoaded(page);
 });
 
-test('單人：讀不到關卡資料（manifest）也顯示錯誤與「重新載入」', async ({ page }) => {
-  const { pageErrors } = await setup(page, 'single');
-  await page.route('**/DCCS/manifest.json*', (route) => route.fulfill({ status: 500, body: '' }));
+// 關卡資料（manifest）不是圖片：讀不到或內容不對時不能說是圖片載入失敗。
+// 讀不到也可能只是斷網（賽道攔截要先讀到它才會去要圖片），所以還是請學生先確認網路，再不行才找老師。
+for (const { name, response } of [
+  { name: '讀不到（伺服器錯誤）', response: { status: 500, body: '' } },
+  { name: '內容不對', response: { status: 200, contentType: 'application/json', body: '{"categories":[{}]}' } },
+]) {
+  test(`單人：關卡資料（manifest）${name}，顯示「遊戲資料載入失敗」，可以重新載入或返回選遊戲`, async ({ page }) => {
+    const { pageErrors } = await setup(page, 'single');
+    await page.route('**/DCCS/manifest.json*', (route) => route.fulfill(response));
 
-  await open(page, `${GAMES[0].path}${QUERY}`);
+    await open(page, `${GAMES[0].path}${QUERY}`);
 
-  await expect(waiting(page)).toContainText('圖片載入失敗', { timeout: 30_000 });
-  await expect(reloadButton(page)).toBeVisible();
-  await expect(gameScreen(page, 'level')).toBeHidden();
-  // 沒有漏接的 promise rejection。
-  expect(pageErrors).toEqual([]);
-});
+    await expect(waiting(page)).toContainText('遊戲資料載入失敗，請確認網路連線後按「重新載入」。', { timeout: 30_000 });
+    await expect(waiting(page)).toContainText('告訴老師');
+    await expect(waiting(page)).not.toContainText('圖片載入失敗');
+    await expect(reloadButton(page)).toBeVisible();
+    await expect(backButton(page)).toBeVisible();
+    await expect(gameScreen(page, 'level')).toBeHidden();
+    // 沒有漏接的 promise rejection。
+    expect(pageErrors).toEqual([]);
+  });
+}

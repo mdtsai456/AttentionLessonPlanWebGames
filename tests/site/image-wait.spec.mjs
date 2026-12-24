@@ -178,3 +178,50 @@ for (const game of [
     });
   }
 }
+
+// 過關、中場畫面的背景（shared/stage-clear.css 等）不是開局要用的圖：開局的圖載完後先抓好，
+// 第一次過關時才不會只看到底色；抓不到也不擋開局。
+// 登入（loginAs）會先開首頁，首頁自己也用這張圖：攔截要在登入之後才裝，數到的才是遊戲頁的請求。
+const BACKDROP = '**/Home/img/HomeBack.webp*';
+
+test('IM_single：開局的圖載完後先抓好過關畫面的背景，第一次失敗會再試', async ({ page }) => {
+  await loginAs(page, STUDENT);
+  let requests = 0;
+  await page.route(BACKDROP, (route) => {
+    requests += 1;
+    return requests === 1 ? route.abort('connectionfailed') : route.continue();
+  });
+  await page.goto('IM/single.html', { waitUntil: 'domcontentloaded' });
+
+  await expect(page.locator('#start-stage-btn')).toBeVisible();
+  await expect.poll(() => requests).toBe(2);
+});
+
+test('IM_single：開局的圖還沒載完不去抓過關畫面的背景，不和它們搶頻寬', async ({ page }) => {
+  await loginAs(page, STUDENT);
+  let requests = 0;
+  await page.route(BACKDROP, (route) => {
+    requests += 1;
+    return route.continue();
+  });
+  const scene = await holdRequests(page, '**/IM/img/scene/kitchen.webp*');
+  await page.goto('IM/single.html', { waitUntil: 'domcontentloaded' });
+
+  await expect(overlay(page)).toContainText('正在載入圖片');
+  await expect.poll(scene.count).toBeGreaterThan(0);
+  await page.waitForTimeout(1500);
+  expect(requests).toBe(0);
+
+  scene.release();
+  await expect(page.locator('#start-stage-btn')).toBeVisible();
+  await expect.poll(() => requests).toBe(1);
+});
+
+test('IM_single：過關畫面的背景抓不到不擋開局', async ({ page }) => {
+  await loginAs(page, STUDENT);
+  await page.route(BACKDROP, (route) => route.fulfill({ status: 404, body: '' }));
+  await page.goto('IM/single.html', { waitUntil: 'domcontentloaded' });
+
+  await expect(page.locator('#start-stage-btn')).toBeVisible();
+  await expect(overlay(page)).toHaveCount(0);
+});

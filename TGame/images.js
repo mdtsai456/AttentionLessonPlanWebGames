@@ -1,6 +1,7 @@
 // 勇闖迷宮的圖片：預先載入，與左右兩邊的物品圖。物品沒有圖檔、或來不及載好時，改用寫著名稱的文字卡。
 
 const ITEM_MAX_WAIT_MS = 300;
+const RETRY_DELAY_MS = 1000;
 
 const itemSrc = (id) => `img/items/${encodeURIComponent(id)}.webp`; // 設定編碼，避免中文檔名錯誤。
 
@@ -26,9 +27,19 @@ function preloadImage(src) {
 
 export const preloadImages = (sources) => Promise.all(sources.map(preloadImage));
 
-export function preloadItems(ids) {
+/**
+ * 預載這幾個物品的圖，都有結果才 resolve；載不到的記下來，出題時直接用文字卡。
+ * retries：載不到時隔 RETRY_DELAY_MS 再試幾次。開局前時鐘還沒跑，可以多等一下（網路一時不穩就不必用文字卡）；
+ * 遊戲進行中不重試。
+ */
+export function preloadItems(ids, retries = 0) {
   return Promise.all(ids.map(async (id) => {
-    if (await preloadImage(itemSrc(id))) missingItems.delete(id);
+    let loaded = await preloadImage(itemSrc(id));
+    for (let attempt = 0; !loaded && attempt < retries; attempt += 1) {
+      await new Promise((resolve) => { window.WebGameTimers.setTimeout(resolve, RETRY_DELAY_MS); });
+      loaded = await preloadImage(itemSrc(id));
+    }
+    if (loaded) missingItems.delete(id);
     else missingItems.add(id);
   }));
 }
