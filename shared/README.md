@@ -34,7 +34,7 @@
 | `dat-assets.js` | 動物追擊令 | 經 `api.js` 的 `fetchAssets` 拿這位玩家的 `DAT.assets.files`，失敗時用本機動物圖。`trackImage(img, tracker)` 之後，這個 `<img>` 真的換上的圖都記進 `assets-used.js` 的紀錄器，上傳圖載不到而換成本機圖時記成載不到；查不到素材的原因也記進去。跨來源圖片用 `crossOrigin="anonymous"` 載入（素材平台有回 CORS 標頭），失敗再不帶 CORS 重試一次。`isOnAnimal` 判斷準心是否在動物上：中央圓一律算，圓外讀目前顯示那張圖的透明度（內建與上傳的圖都一樣）；讀不到透明度時只算中央圓。 |
 | `dat-questions.js` | 動物追擊令 | 出題規則，單人、雙人共用（#188）：`randomQuestion()` 是正式模式的一題（顏色、數學各半），`practiceQuestions(count)` 是練習題（顏色、數學輪流），`COLORS` 是六色與色碼。規則見 [`DAT/README.md`](../DAT/README.md)。 |
 | `eft-game-logic.js` | 漂浮泡泡 | 出題、方向判定、`EFT_*` 成績欄位。 |
-| `eft-player.js` | 漂浮泡泡 | 一位玩家的記憶、作答、計時與計分。單人一個，雙人兩個；換關、存檔與離開在 `EFT/eft.js`。每關結束留一份成績快照，送檢查點時只算到那一關。答題畫面出現過的箭頭記進 `assets-used.js` 的紀錄器，`assetsSnapshot()` 給成績用。 |
+| `eft-player.js` | 漂浮泡泡 | 一位玩家的記憶、作答、計時與計分；畫面按鈕與鍵盤都是按下的當下算作答。單人一個，雙人兩個；換關、存檔與離開在 `EFT/eft.js`。每關結束留一份成績快照，送檢查點時只算到那一關。答題畫面出現過的箭頭記進 `assets-used.js` 的紀錄器，`assetsSnapshot()` 給成績用。 |
 | `eft-assets.js` | 漂浮泡泡 | 內建的泡泡與箭頭，以及 `loadArrows(player)`：經 `api.js` 的 `fetchAssets` 拿這位玩家的 `EFT.assets.files`，API 或上傳的箭頭超過 5 秒沒回應就改用本機箭頭，另回傳查不到素材的原因與載不到的上傳箭頭，記進成績。`preloadEftAssets(players)` 用 `image-wait.js` 等全部玩家的圖載完才開局。 |
 | `image-wait.js` | 漂浮泡泡、指令出擊 | `WebGameImageWait.waitFor(sources, { zIndex })` 等圖片全部載完才 resolve，期間蓋一層載入畫面並顯示進度。慢不會中斷，超過 15 秒多顯示「重新載入」「返回選遊戲」；載入失敗自動重試兩次（加 `retry` 參數），仍失敗就顯示錯誤並 reject。計時用原生計時器 `WebGameTimers`。 |
 

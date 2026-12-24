@@ -381,7 +381,10 @@ export function createPlayer({ root, moveKeys, answerKeys, answerLabel, startHin
     }
   });
   document.addEventListener('keyup', (event) => heldKeys.delete(event.code));
-  ui('answer-true').addEventListener('click', answer);
+  // 按下就作答，和鍵盤（keydown）同一個時機：等放開（click）才算的話，觸控與滑鼠的反應時間會多出按住的那一段，
+  // 雙人同時按時第二根手指也不會有 click。不是指標按出來的 click（輔助工具，detail 是 0）照常作答。
+  ui('answer-true').addEventListener('pointerdown', (event) => { if (event.button === 0) answer(); });
+  ui('answer-true').addEventListener('click', (event) => { if (event.detail === 0) answer(); });
   root.querySelectorAll('[data-move]').forEach((button) => {
     button.addEventListener('pointerdown', (event) => {
       if (!acceptsInput()) return;

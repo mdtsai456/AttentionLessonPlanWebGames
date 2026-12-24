@@ -201,7 +201,12 @@ export function createEftPlayer({ root, keys = {}, onStageEnd }) {
         else settle(false, `${question.opposite ? '虛線要反向！' : '再加油！'}應選${expected === 'left' ? '左 ←' : '右 →'}`);
     }
 
-    buttons.forEach((button) => button.addEventListener('click', () => answer(button.dataset.direction)));
+    // 按下就作答，和鍵盤（keydown）同一個時機：等放開（click）才算的話，觸控與滑鼠的反應時間會多出按住的那一段，
+    // 雙人同時按時第二根手指也不會有 click。不是指標按出來的 click（輔助工具，detail 是 0）照常作答。
+    buttons.forEach((button) => {
+        button.addEventListener('pointerdown', (event) => { if (event.button === 0) answer(button.dataset.direction); });
+        button.addEventListener('click', (event) => { if (event.detail === 0) answer(button.dataset.direction); });
+    });
     document.addEventListener('keydown', (event) => {
         if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
         if (!keys[event.code] || !canAnswer()) return;

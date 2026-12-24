@@ -133,7 +133,7 @@ export async function startGame({ mode, root, sides }) {
     unsaved = true;
     await screens.promptLevel(startLevel);
 
-    const inputs = sides.map(({ bindings }) => createInput(bindings));
+    const inputs = sides.map(({ bindings }, index) => createInput(bindings, canvases[index].canvas));
     const tracks = sides.map(({ progressSide }, index) => new Track({
       manifest,
       images,
