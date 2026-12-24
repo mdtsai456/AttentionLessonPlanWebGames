@@ -9,7 +9,7 @@ for(const game of ['single','double']){
       const t=await gamePage(game);try{
         await t.ready();await t.answer();await t.advance(at);await t.resize({width:320,height:400});await t.advance(2500);
         const paused=await t.snapshot();assert.ok(paused.players.every(p=>p.questionCount===1&&p.answers.length===1&&p.score===1),`暫停時點 ${at}`);
-        await t.resize({width:900,height:620});await t.page.getByRole('button',{name:'繼續',exact:true}).click();await t.advance(300);await t.answer();await t.advance(2600);
+        await t.resize({width:900,height:620});await t.resume();await t.advance(300);await t.answer();await t.advance(2600);
         assert.ok((await t.snapshot()).players.every(p=>p.questionCount===2&&p.answers.length===2&&p.score===2),`恢復時點 ${at}`);
       }finally{await t.close();}
     }

@@ -84,9 +84,16 @@ async function gamePage(browser, origin, game, { stall = false, width = 1440, he
   const toMidBreak = async () => {
     await ready();for(let level=1;level<=3;level++){await answer();await advance(60100);if(level<3){await page.click('#stage-continue');await ready();}}
   };
+  // 暫停畫面按「繼續」，等遊戲真的恢復才回來。恢復前要等題目圖解碼（真實時間）；這時就快轉假時鐘，
+  // 機器慢時解碼會輸給 0.3 秒的換圖期限，那段時間不算進反應時間，量到的就少一截（CI 上遇過）。
+  const resume = async () => {
+    await page.getByRole('button',{name:'繼續',exact:true}).click();
+    for(let i=0;i<250&&(await snapshot()).paused;i++)await new Promise(r=>setTimeout(r,20));
+    assert.equal((await snapshot()).paused,false,'按「繼續」後遊戲要恢復');
+  };
   // stall 攔住的物品圖放行。
   const release = () => { stall = false; held.splice(0).forEach(resolve => resolve()); };
-  return { page,context,players,saves,errors,dialogs,badTickets,ready,answer,snapshot,advance,resize,close,toMidBreak,release };
+  return { page,context,players,saves,errors,dialogs,badTickets,ready,answer,snapshot,advance,resize,close,toMidBreak,release,resume };
 }
 
 // 換掉第 1 關的題目，下一題起生效。要先用 noCsv 開局：那時遊戲用的就是 DEFAULT_STAGE_RULES。
