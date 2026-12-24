@@ -57,13 +57,10 @@ export async function loadArrows(player) {
  */
 export async function preloadEftAssets(players, extraPaths = []) {
     const reports = Promise.all(players.map(loadArrows));
-    const paths = reports.then((list) => [...new Set([
-        ...extraPaths,
-        ASSET_EMPTY_BUBBLE,
-        ASSET_TARGET_BUBBLE,
-        ASSET_OPPOSITE_HINT,
-        ...list.flatMap(({ arrows }) => arrows),
-    ])]);
+    // 一定用得到的內建圖現在就開始下載，不必等素材清單回來。
+    const always = [...extraPaths, ASSET_EMPTY_BUBBLE, ASSET_TARGET_BUBBLE, ASSET_OPPOSITE_HINT, DEFAULT_ARROW_STYLE[0]];
+    for (const src of always) new Image().src = src;
+    const paths = reports.then((list) => [...new Set([...always, ...list.flatMap(({ arrows }) => arrows)])]);
     // 蓋住過關畫面（200）、在離開鈕（210）下面，載入時仍按得到離開。
     await window.WebGameImageWait.waitFor(paths, { zIndex: 205 });
     return reports;

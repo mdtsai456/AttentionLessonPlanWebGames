@@ -36,15 +36,19 @@ loginForm.addEventListener("submit", (event) => {
   submitLogin();
 });
 
-// 登入成功後維持按鈕停用。按上一頁並從 bfcache 還原時，重新啟用按鈕。
+// 登入成功後維持按鈕停用。按上一頁並從 bfcache 還原時，重新啟用按鈕，
+// 並清掉欄位：共用的電腦上，還原的頁面不能留著上一位的帳號與密碼。
 window.addEventListener("pageshow", (event) => {
   if (!event.persisted) return;
   setLoginBusy(false);
   errorMsg.textContent = "";
+  loginForm.reset();
 });
 
 /** 登入中停用送出與身份／模式按鈕，避免等待回應時換了身份或模式。 */
 function setLoginBusy(busy) {
+  // 「登入中…」不是錯誤，不用錯誤的紅字。
+  errorMsg.classList.toggle("is-busy", busy);
   enterBtn.disabled = busy;
   choiceButtons.forEach((button) => {
     button.disabled = busy;
@@ -252,7 +256,9 @@ async function submitLogin() {
 /** 同一組按鈕（data-role 或 data-mode）中，只有值是 value 的按鈕加上 is-selected。 */
 function setSelected(group, value) {
   document.querySelectorAll(`[data-${group}]`).forEach((button) => {
-    button.classList.toggle("is-selected", button.dataset[group] === value);
+    const selected = button.dataset[group] === value;
+    button.classList.toggle("is-selected", selected);
+    button.setAttribute("aria-pressed", String(selected));
   });
 }
 

@@ -184,9 +184,12 @@ button:focus-visible {
   line-height: 1;
 }
 
-.direction:hover:not(:disabled) {
-  background: #df9dff;
-  transform: translateY(-.3cqw);
+/* 只在有滑鼠的裝置：觸控點過之後 hover 會留著，上一題按的方向看起來像被選中。 */
+@media (hover: hover) {
+  .direction:hover:not(:disabled) {
+    background: #df9dff;
+    transform: translateY(-.3cqw);
+  }
 }
 
 .direction:active:not(:disabled) {

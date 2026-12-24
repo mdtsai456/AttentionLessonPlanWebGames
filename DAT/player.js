@@ -2,8 +2,8 @@
 // 什麼時候換關、存檔與離開由 dat.js 決定。
 
 export const STAGE_COUNT = 6;
-const STAGE_MS = 60_000; // 正式遊戲每關 60 秒，時間內答完就繼續出題。
-const ROUND_MS = 10_000; // 單題 10 秒：不該按的題目要等滿，該按的沒按算漏答。
+const STAGE_MS = 60_000; // 正式遊戲每關 60 秒，也就是 6 題。
+const ROUND_MS = 10_000; // 每題固定 10 秒，按了也等滿才換下一題：不該按的題目要等滿，該按的沒按算漏答。
 const PRACTICE_QUESTIONS = 2;
 const STREAK_TO_EVOLVE = 5; // 連續答對（且準心在動物上）這麼多題，換下一隻動物。
 const AIM_SPEED = 45; // 準心每秒移動場地寬度的百分之幾。
@@ -118,6 +118,13 @@ export function createPlayer({ root, moveKeys, answerKeys, answerLabel, startHin
     window.DatAssets.trackImage(animalImage, assets);
     animals = await window.DatAssets.fetchAnimals(slot, assets);
     animals[0] = await window.DatAssets.setImage(animalImage, animals[0]);
+    preloadNextAnimal();
+  }
+
+  /** 先把下一級的動物圖載好，升級時馬上換得上。 */
+  function preloadNextAnimal() {
+    const next = animals[animalIndex + 1];
+    if (next) void window.DatAssets.preload(next);
   }
 
   async function evolve() {
@@ -126,6 +133,7 @@ export function createPlayer({ root, moveKeys, answerKeys, answerLabel, startHin
     // 下一張載不到時保留目前這張，不退回兔子。
     await window.DatAssets.setImage(animalImage, animals[animalIndex], animalImage.getAttribute('src'));
     animalImage.classList.remove('evolving');
+    preloadNextAnimal();
   }
 
   // --- 一局 ---
@@ -336,8 +344,7 @@ export function createPlayer({ root, moveKeys, answerKeys, answerLabel, startHin
     if (document.hidden || !inPlay()) return;
     activeMs += delta;
     if (isOnAnimal()) focusMs += delta;
-    // 分成小步移動，掉格時準心與動物也不會跳過彼此。
-    for (let left = Math.min(delta, MAX_FRAME_MS); left > 0; left -= 20) move(Math.min(left, 20));
+    move(Math.min(delta, MAX_FRAME_MS));
     if (phase === 'answer') {
       elapsed = Math.min(ROUND_MS, elapsed + delta);
       updateClock();

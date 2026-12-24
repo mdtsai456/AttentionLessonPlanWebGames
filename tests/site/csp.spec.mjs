@@ -43,7 +43,7 @@ for (const { path, login, game } of PAGES) {
     expect(response.headers()['content-security-policy']).toBe(`${contentSecurityPolicy()}; report-uri ${CSP_REPORT_PATH}`);
     await expect(page).toHaveURL((url) => url.pathname === `/${path}`);
     if (login) await waitForPageScripts(page);
-    // 字型（Google Fonts 與本站的 woff2）與頁面一開始要的圖、API 都等它們回來。
+    // 字型（本站的 woff2）與頁面一開始要的圖、API 都等它們回來。
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(500);
 

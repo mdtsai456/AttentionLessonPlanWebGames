@@ -225,9 +225,13 @@ export function createGame({ mode, viewport, sides }) {
   document.getElementById("leave-btn").addEventListener("click", leave);
   // 結果畫面的「返回」不必再問。
   document.querySelector('[data-action="lobby"]').addEventListener("click", exit);
-  document.querySelector('[data-action="restart"]').addEventListener("click", async () => {
+  document.querySelector('[data-action="restart"]').addEventListener("click", async ({ currentTarget }) => {
+    currentTarget.disabled = true;
     await window.saveBeforeReplay(saveCheckpoint);
     stageRules = pickStageRules(themes);
+    // 新的一局換了主題：第一關的圖先載好，不然第一題會先出現文字卡。
+    await preloadStage(1);
+    currentTarget.disabled = false;
     startGame();
   });
   // 已開始、還沒打完六關就關掉頁面時，先跳瀏覽器的離開詢問。
@@ -243,11 +247,13 @@ export function createGame({ mode, viewport, sides }) {
     themes = loadedThemes;
     if (!themes) showToast("讀取不到 主題資料.csv，改用預設題目");
     stageRules = pickStageRules(themes);
-    await Promise.race([
-      Promise.all([scenes, preloadItems(stageItems(stageRules[from - 1]))]),
-      wait(PRELOAD_TIMEOUT_MS),
-    ]);
+    await Promise.all([Promise.race([scenes, wait(PRELOAD_TIMEOUT_MS)]), preloadStage(from)]);
     startGame(from);
+  }
+
+  /** 等這一關的物品圖載好，最多等 PRELOAD_TIMEOUT_MS；來不及的那幾張先用文字卡。 */
+  function preloadStage(stage) {
+    return Promise.race([preloadItems(stageItems(stageRules[stage - 1])), wait(PRELOAD_TIMEOUT_MS)]);
   }
 
   function showToast(message) {

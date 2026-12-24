@@ -6,7 +6,7 @@
   align-items: center;
   justify-content: center;
   padding: clamp(10px, 2.2vw, 30px);
-  font-family: "Nunito", "MaokenAssortedSans", "Microsoft JhengHei", sans-serif;
+  font-family: var(--font);
   color: var(--text);
   background:
     linear-gradient(rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0.38)),

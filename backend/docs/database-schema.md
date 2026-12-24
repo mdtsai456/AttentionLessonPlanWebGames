@@ -227,7 +227,7 @@ erDiagram
 | `pair_id` | varchar(36) NULL | 雙人局的兩筆共用；後端由「場域＋兩位學生＋`submissionId`」推導（`routers/sessions.py` 的 `derive_pair_id`，#196），僅分析匯出會回傳 |
 | `current_day` | int | 第幾個施測日 |
 | `received_at` | datetime NULL | 伺服器收到這筆成績的時間（UTC，#140）；第 6 關覆寫時更新。僅分析匯出回傳 |
-| `clock_correction_seconds` | int NULL | 起訖時間校正了幾秒（正值往後移＝裝置時鐘慢）。和 `received_at` 一起更新；第 6 關覆寫時是第 6 關那次的校正，`start_time` 沿用第 3 關的 |
+| `clock_correction_seconds` | int NULL | 起訖時間校正了幾秒（正值往後移＝裝置時鐘慢）。裝置時鐘差到超出 INT 範圍（幾十年以上）時存上限或下限，成績照收。和 `received_at` 一起更新；第 6 關覆寫時是第 6 關那次的校正，`start_time` 沿用第 3 關的 |
 | `ticket_issued_at` | datetime NULL | 成績票的簽發時間（UTC），即開局時的伺服器時間。裝置說斷線時開的局用頁面載入時預拿的票（#175），這個時間會早於真正開局，只能當下限。寫入後不改：第 6 關覆寫第 3 關時，新成績的票不能比它晚一小時以上簽發；它是 NULL 的列不能覆寫（#235） |
 
 **`dat_result`／`dccs_result`／`eft_result`／`im_result`／`tgame_result`** — 各遊戲細部成績

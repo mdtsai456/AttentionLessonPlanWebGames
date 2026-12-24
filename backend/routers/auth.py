@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Response
+from fastapi import APIRouter, Depends, Header, HTTPException
 from fastapi.responses import JSONResponse
 
 import writes
@@ -155,7 +155,7 @@ def logout(authorization: str | None = Header(default=None)) -> None:
 def auth_me(identity: Identity = Depends(get_current_identity)) -> dict:
     """由有效登入紀錄取得身分，不接受前端宣告角色或學生欄位。
 
-    Cache-Control: no-store 由 main.py 的 add_response_headers 加，401 的回應也帶得到。
+    Cache-Control: no-store 由 main.py 的 add_response_headers 加（所有 /api/ 回應都有），401 的回應也帶得到。
     """
     # expiresIn：伺服器時鐘算出的剩餘秒數，前端以「收到回應的本機時間 + expiresIn」
     # 當到期時間，不受裝置時鐘快慢影響。
@@ -176,7 +176,7 @@ def _session_expired() -> HTTPException:
 
 
 @router.post("/api/auth/heartbeat", dependencies=[Depends(get_current_identity)])
-def heartbeat(response: Response, authorization: str | None = Header(default=None)) -> dict:
+def heartbeat(authorization: str | None = Header(default=None)) -> dict:
     """使用者還在操作時由前端定期呼叫，延長登入；閒置 30 分鐘、或登入滿 8 小時就失效。
 
     get_current_identity 先擋掉無效、過期或帳號已刪除的 token；
@@ -184,7 +184,6 @@ def heartbeat(response: Response, authorization: str | None = Header(default=Non
     延長時一併拿回新的到期時間，不再另外查一次登入（#192）。
     回傳格式同 /api/auth/me 的 expiresAt／expiresIn，前端用 expiresIn 重排自動登出。
     """
-    response.headers["Cache-Control"] = "no-store"
     token = extract_bearer_token(authorization)
     now = datetime.now(timezone.utc)
     expires_at = writes.extend_login_session(

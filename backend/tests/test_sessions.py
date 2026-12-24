@@ -465,6 +465,34 @@ def test_post_session_rejects_non_finite_or_non_numeric_core_value(write_calls, 
     assert write_calls == []
 
 
+def _post_with_optional_stat(apiname: str, value):
+    payload = dccs_payload()
+    payload["data"]["stats"].append({"apiname": apiname, "value": value})
+    with TestClient(main.app) as client:
+        return client.post("/api/sessions", json=with_ticket(payload))
+
+
+@pytest.mark.parametrize("apiname", ["DCCS_questionCount", "DCCS_avgReactionMs", "DCCS_frameCorrectCount"])
+def test_post_session_rejects_optional_stat_too_large_for_a_float(write_calls, apiname):
+    """選填統計是大到轉不成 float 的整數時是格式錯誤（400），不可變成 500。"""
+    response = _post_with_optional_stat(apiname, 10**400)
+
+    assert response.status_code == 400, response.text
+    assert write_calls == []
+
+
+@pytest.mark.parametrize("apiname", ["DCCS_questionCount", "DCCS_frameCorrectCount"])
+def test_post_session_rejects_optional_count_beyond_the_int_column(write_calls, apiname):
+    """題數之類的選填計數存在 INT 欄位，超過就擋下（422），不可等資料庫拒絕寫入才回 500。"""
+    assert _post_with_optional_stat(apiname, 2**31 - 1).status_code == 201
+    write_calls.clear()
+
+    response = _post_with_optional_stat(apiname, 2**31)
+
+    assert response.status_code == 422, response.text
+    assert write_calls == []
+
+
 # DCCS 另送的細項（#195，DCCS/js/net/payload.js）存進 dccs_result 的同名欄位。
 DCCS_DETAILS = {
     "frameCorrectCount": 8,
@@ -914,6 +942,16 @@ def test_post_session_shifts_future_end_time_back_to_receive_time(write_calls, a
     # 結束時間改成伺服器收件時間，開始時間一起平移，時長不變。
     assert before <= stored["end_time"] <= after
     assert stored["end_time"] - stored["start_time"] == timedelta(milliseconds=60_000)
+
+
+def test_post_session_clock_correction_fits_the_int_column(write_calls):
+    # endTime 在西元 9999 年：起訖照樣移回收件時間；校正秒數超過 INT 欄位就存到上限，不讓寫入失敗。
+    year_9999_ms = int(datetime(9999, 1, 1, tzinfo=timezone.utc).timestamp() * 1000)
+    response, before, after = _post_with_fast_clock(year_9999_ms - _now_ms())
+
+    assert response.status_code == 201
+    assert before <= write_calls[0]["end_time"] <= after
+    assert write_calls[0]["receipt"]["clock_correction_seconds"] == -(2**31)
 
 
 def test_post_session_keeps_times_that_are_not_in_the_future(write_calls):

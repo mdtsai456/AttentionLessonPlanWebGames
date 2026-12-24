@@ -16,7 +16,7 @@ import queries
 import score_ticket
 import writes
 from assets_used import normalize_assets_used
-from converters import to_float, to_int
+from converters import INT_MAX, INT_MIN, to_float, to_int
 from games import (
     ASSET_GAMES,
     DB_TYPE_BY_ID,
@@ -153,7 +153,8 @@ def optional_float(value: Any, name: str) -> float | None:
         return None
     try:
         number = float(value)
-    except (TypeError, ValueError) as exc:
+    except (TypeError, ValueError, OverflowError) as exc:
+        # OverflowError：大到轉不成 float 的整數（JSON 可以寫任意長的整數）。
         raise ValueError(f"{name} 必須是數字") from exc
     if not math.isfinite(number) or number < 0:
         raise ValueError(f"{name} 必須是不小於 0 的數字")
@@ -192,6 +193,9 @@ def optional_count(value: Any, name: str = "questionCount") -> int | None:
         return None
     if not number.is_integer():
         raise ValueError(f"{name} 必須是整數")
+    if number > INT_MAX:
+        # 存在 INT 欄位；不先擋，資料庫拒絕寫入會變成 500。
+        raise OutOfRangeError(f"{name} 超出範圍")
     return int(number)
 
 
@@ -336,7 +340,8 @@ def persist_unity_session(
     # 收件時間、校正秒數、開局票簽發時間都由後端填，不收前端傳來的值（#140）。
     receipt = {
         "received_at": now,
-        "clock_correction_seconds": round(correction.total_seconds()),
+        # 存在 INT 欄位：裝置時鐘差到幾十年以上（例如 endTime 是西元 9999 年）就存到上下限，成績照收。
+        "clock_correction_seconds": max(INT_MIN, min(INT_MAX, round(correction.total_seconds()))),
         "ticket_issued_at": ticket_issued_at,
     }
     if abs(correction) > CLOCK_SKEW_WARNING:
@@ -417,7 +422,7 @@ def create_session(
         # 用 400 而不是 403：前端把 403 當成可重試，補送會卡在這筆、擋住後面的成績；
         # 400 會被移到被退回清單。同一台電腦有人埋假成績時會出現在這裡。
         logger.warning(
-            "成績票不符，拒收：%s school=%s grade=%s caseId=%s submissionId=%s",
+            "成績票不符，拒收：%s school=%s grade=%s caseId=%s submissionId=%r",
             exc, data.school, data.grade, data.caseId, data.submissionId,
         )
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -427,7 +432,7 @@ def create_session(
     except writes.SubmissionGameMismatch as exc:
         # 409：前端（shared/score-outbox.js）把它當成永久拒絕，移到被退回清單，不會重送。
         logger.warning(
-            "submissionId 已用在另一款遊戲，拒收：lessonId=%s school=%s grade=%s caseId=%s submissionId=%s",
+            "submissionId 已用在另一款遊戲，拒收：lessonId=%r school=%s grade=%s caseId=%s submissionId=%r",
             payload.lessonId, data.school, data.grade, data.caseId, data.submissionId,
         )
         raise HTTPException(
@@ -437,7 +442,7 @@ def create_session(
         # 409：前端當成永久拒絕，移到被退回清單並回報老師平台，原本那一場不動（#235）。
         # 同一局留底補送的第 6 關帶的是開局那張票，不會走到這裡；走到這裡的是之後才重新拿票的那一筆。
         logger.warning(
-            "覆寫已存的那一場，票不是那一局開局時的，拒收：lessonId=%s school=%s grade=%s caseId=%s submissionId=%s",
+            "覆寫已存的那一場，票不是那一局開局時的，拒收：lessonId=%r school=%s grade=%s caseId=%s submissionId=%r",
             payload.lessonId, data.school, data.grade, data.caseId, data.submissionId,
         )
         raise HTTPException(

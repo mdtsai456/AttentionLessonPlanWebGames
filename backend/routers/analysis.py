@@ -16,7 +16,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 
 import queries
 from converters import format_datetime
@@ -76,8 +76,7 @@ def group_by_student(rows: list[dict], stats_by_uuid: dict) -> dict[tuple[str, s
     response_model=AnalysisExport,
     dependencies=[Depends(check_key)],
 )
-def export_records(probe_id: str, request: Request, response: Response) -> AnalysisExport:
-    response.headers["Cache-Control"] = "no-store"
+def export_records(probe_id: str, request: Request) -> AnalysisExport:
     try:
         account = account_from_probe(probe_id)
     except HTTPException:
@@ -91,7 +90,7 @@ def export_records(probe_id: str, request: Request, response: Response) -> Analy
     with queries.read_snapshot() as snapshot:
         teacher = queries.fetch_teacher_by_account(account, connection=snapshot)
         if teacher is None:
-            access_log.warning("拒絕：查無老師 ip=%s account=%s", _caller(request), account)
+            access_log.warning("拒絕：查無老師 ip=%s account=%r", _caller(request), account)
             raise _hidden()
         school = teacher["school"]
         roster = queries.fetch_students(school, connection=snapshot)

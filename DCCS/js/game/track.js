@@ -5,7 +5,7 @@ import { Valve } from './valve.js';
 import { createTarget, stepTarget, hasReachedZ } from './target.js';
 import { ruleForValve, isCorrect } from './rules.js';
 import { createTrialGenerator, buildLevelDeck } from './trialGen.js';
-import { drawBackground, drawSprite } from '../render/road.js';
+import { drawSprite } from '../render/road.js';
 import { targetSizeAt } from '../render/projection.js';
 import { drawHud } from '../render/hud.js';
 
@@ -15,11 +15,10 @@ export class Track {
   /**
    * @param {{manifest: object, images: Map<string, HTMLImageElement>, input: object,
    *          viewport: {x:number,y:number,w:number,h:number}, rng: () => number, stats: object,
-   *          backgroundKey?: string|null, sessionSeconds?: number,
+   *          sessionSeconds?: number,
    *          progressSide?: 'left'|'right', startLevelIdx?: number}} opts
    *   startLevelIdx：同一個課次已完成前半時從第 4 關（startLevelIdx = 3）開始，
    *   場次時間從第 3 關結束接著算；分數與題號照常從 0 開始。
-   *   backgroundKey：畫布上畫哪張背景（manifest.backgrounds）；null 不畫。
    */
   constructor({
     manifest,
@@ -28,7 +27,6 @@ export class Track {
     viewport,
     rng,
     stats,
-    backgroundKey = 'single',
     sessionSeconds = CONFIG.SESSION_SECONDS,
     progressSide = 'left',
     startLevelIdx = 0,
@@ -39,7 +37,6 @@ export class Track {
     this.viewport = viewport;
     this.rng = rng;
     this.stats = stats;
-    this.backgroundKey = backgroundKey;
     this.sessionSeconds = sessionSeconds;
     this.progressSide = progressSide;
 
@@ -327,11 +324,6 @@ export class Track {
 
   render(ctx) {
     this._ctx = ctx;
-    const bg = this.images.get(this.backgroundKey);
-    if (bg) {
-      drawBackground(ctx, bg, this.viewport);
-    }
-
     this._drawValve(this._valveShape);
     this._drawValve(this._valveObject);
     this._drawTarget();

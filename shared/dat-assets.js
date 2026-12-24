@@ -117,12 +117,8 @@
 
   // 命中遮罩：128×128，與動物框（正方形、object-fit: contain）對齊。
   const MASK_SIZE = 128;
-  const MASK_ALPHA = 128; // 與兔子遮罩取樣門檻一致：半透明以上才算動物本體
+  const MASK_ALPHA = 128; // 半透明以上才算動物本體
   const imageMasks = new Map();
-
-  function isBundledRabbit(img) {
-    return img.src === new URL(DEFAULT_ANIMALS[0], document.baseURI).href;
-  }
 
   // 由目前顯示的圖片透明度建立遮罩；跨來源未授權（canvas 被汙染）或尚未載入時回傳 null。
   function imageHitMask(img) {
@@ -149,8 +145,7 @@
     return mask;
   }
 
-  // 準心是否在動物上：中央圓一律算命中；圓外依「目前顯示的圖片」的遮罩判定。
-  // 內建兔子用預先取樣的 RABBIT_HIT_MASK；其他圖片讀不到透明度時只用中央圓，不退回兔子形狀。
+  // 準心是否在動物上：中央圓一律算命中；圓外依「目前顯示的圖片」的遮罩判定，讀不到透明度時只用中央圓。
   function isOnAnimal(field, animal, image, aim) {
     const fieldRect = field.getBoundingClientRect();
     const aimX = fieldRect.left + aim.x / 100 * fieldRect.width;
@@ -170,9 +165,6 @@
     const x = Math.floor((aimX - left) / size * MASK_SIZE);
     const y = Math.floor((aimY - top) / size * MASK_SIZE);
     if (x < 0 || y < 0 || x >= MASK_SIZE || y >= MASK_SIZE) return false;
-    if (isBundledRabbit(image)) {
-      return typeof RABBIT_HIT_MASK !== 'undefined' && RABBIT_HIT_MASK[y][x] === '1';
-    }
     const mask = imageHitMask(image);
     return Boolean(mask && mask[y * MASK_SIZE + x]);
   }

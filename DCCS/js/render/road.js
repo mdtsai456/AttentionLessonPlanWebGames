@@ -1,37 +1,6 @@
-// 背景與 sprite 繪製。
+// sprite 繪製。背景是畫布的 CSS 背景（css/style.css）。
 
 import { project } from './projection.js';
-
-const BG_NATIVE_W = 1672;
-const BG_NATIVE_H = 941;
-
-/**
- * 依寬度縮放、垂直靠上對齊（不是 cover）；寬螢幕時背景高度不足，以底色補齊。
- * @param {CanvasRenderingContext2D} ctx
- * @param {HTMLImageElement} bgImage
- * @param {{x:number,y:number,w:number,h:number}} viewport
- */
-export function drawBackground(ctx, bgImage, viewport) {
-  const { x: vx, y: vy, w, h } = viewport;
-
-  const scale = w / BG_NATIVE_W;
-  const drawW = w;
-  const drawH = BG_NATIVE_H * scale;
-
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(vx, vy, w, h);
-  ctx.clip();
-
-  // 寬螢幕可能使背景高度不足，以底色補齊。
-  if (drawH < h) {
-    ctx.fillStyle = '#3a3a3a';
-    ctx.fillRect(vx, vy, w, h);
-  }
-
-  ctx.drawImage(bgImage, 0, 0, BG_NATIVE_W, BG_NATIVE_H, vx, vy, drawW, drawH);
-  ctx.restore();
-}
 
 /**
  * 依 project() 的結果置中繪製 sprite。

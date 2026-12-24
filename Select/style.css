@@ -12,12 +12,12 @@ body {
 }
 
 body {
-  font-family: "Nunito", "MaokenAssortedSans", "Microsoft JhengHei", sans-serif;
+  font-family: var(--font);
   color: var(--text);
 }
 
 .stage {
-  height: 100vh;
+  height: 100%;
   display: flex;
   align-items: safe center;
   justify-content: center;
@@ -136,7 +136,6 @@ body {
 .btn-enter:active {
   background: linear-gradient(#e8c03a, #c9a018);
   box-shadow: none;
-  color: #2f541f;
 }
 
 .btn-logout {
@@ -227,7 +226,7 @@ body {
   margin: 0.3rem 0 0;
   font-size: 0.82rem;
   font-weight: 800;
-  color: #d35a4a;
+  color: #b3261e;
 }
 
 .error:empty {
@@ -236,13 +235,10 @@ body {
 
 .stage-dual {
   gap: 1.4rem;
-  align-items: center;
 }
 
 .stage-dual .panel {
   width: min(420px, 46vw);
-  height: auto;
-  align-self: center;
   position: relative;
 }
 
@@ -298,11 +294,12 @@ body {
 }
 
 .unsent-btn {
+  min-height: var(--tap);
   padding: 0.35rem 1rem;
   border: 0;
   border-radius: 999px;
   background: #e0a020;
-  color: #fff;
+  color: var(--on-gold);
   font: inherit;
   cursor: pointer;
   white-space: nowrap;

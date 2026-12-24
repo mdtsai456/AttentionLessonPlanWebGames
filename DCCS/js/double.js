@@ -1,4 +1,4 @@
-// 雙人頁的入口：左右各一位玩家。背景由 css/double.css 畫，引擎不畫。
+// 雙人頁的入口：左右各一位玩家。
 
 import { startGame } from './dccs.js';
 
@@ -14,12 +14,10 @@ startGame({
     {
       container: document.getElementById('player1-game'),
       bindings: { rotateShape: ['KeyA'], rotateObject: ['KeyD'] },
-      backgroundKey: null,
     },
     {
       container: document.getElementById('player2-game'),
       bindings: { rotateShape: ['ArrowLeft'], rotateObject: ['ArrowRight'] },
-      backgroundKey: null,
       // 進度條放右側，與玩家 1 左右對稱。
       progressSide: 'right',
     },

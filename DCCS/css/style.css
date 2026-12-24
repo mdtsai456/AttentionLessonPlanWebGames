@@ -11,14 +11,14 @@ html, body {
   height: 100%;
   background: #000;
   overflow: hidden;
-  font-family: "MaokenAssortedSans", "Microsoft JhengHei", sans-serif;
+  font-family: var(--font);
   color: #eee;
 }
 
 #app {
   position: relative;
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  height: 100%;
   background: #000;
 }
 
@@ -27,12 +27,14 @@ html, body {
   inset: 0;
 }
 
+/* 賽道背景拉滿畫布：引擎的投影用畫布寬高的比例（js/render/projection.js），圖跟著拉才對得上賽道。 */
 .dccs-canvas {
   position: absolute;
   inset: 0;
   display: block;
   width: 100%;
   height: 100%;
+  background: url("../assets/Single.webp") center / 100% 100% no-repeat;
 }
 
 .btn-leave {
@@ -70,7 +72,7 @@ html, body {
   justify-content: center;
   background: rgba(0, 0, 0, 0.72);
   z-index: 10;
-  font-family: "Nunito", "MaokenAssortedSans", "Microsoft JhengHei", sans-serif;
+  font-family: var(--font);
   color: #eee;
 }
 
@@ -216,7 +218,6 @@ html, body {
 .dccs-error-retry:hover,
 .dccs-error-retry:focus-visible {
   filter: brightness(1.04);
-  outline: none;
 }
 
 .dccs-level-continue:active,
@@ -244,7 +245,6 @@ html, body {
 .dccs-result-lobby:hover,
 .dccs-result-lobby:focus-visible {
   filter: brightness(1.04);
-  outline: none;
 }
 
 .dccs-result-lobby:active {

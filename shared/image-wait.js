@@ -1,11 +1,15 @@
 // 遊戲開局前等圖片全部載完，期間蓋一層「圖片載入中」畫面，計時要等這裡結束才開始。
-// 圖片慢不會中斷：一直等下去，超過 slowAfterMs 才多顯示「重新載入」讓老師可以手動重來。
+// 圖片慢不會中斷：一直等下去，超過 SLOW_AFTER_MS 才多顯示「重新載入」讓老師可以手動重來。
 // 圖片載入失敗（onerror）會自動重試，重試完還是失敗才顯示錯誤與「重新載入」。
 // 用法：await window.WebGameImageWait.waitFor(['a.webp', 'b.webp'], { zIndex: 205 })
 (function (global) {
   // game-runtime.js 會換掉 setTimeout，暫停遊戲時計時器也跟著停；這裡要用原生的。
   const later = (fn, ms) => global.WebGameTimers.setTimeout(fn, ms);
   const cancel = (id) => global.WebGameTimers.clearTimeout(id);
+  // 載入失敗（onerror）重試幾次、隔多久；等多久算慢。
+  const RETRIES = 2;
+  const RETRY_DELAY_MS = 1000;
+  const SLOW_AFTER_MS = 15000;
 
   const STYLE_ID = 'webgame-image-wait-style';
   const CSS = `
@@ -15,8 +19,8 @@
 .webgame-image-wait-text{margin:0;font-size:1rem;line-height:1.6;white-space:pre-line}
 .webgame-image-wait-actions{display:flex;gap:12px;justify-content:center;margin-top:16px}
 .webgame-image-wait-actions[hidden]{display:none}
-.webgame-image-wait-actions button{border:0;border-radius:999px;padding:10px 22px;font:inherit;font-weight:800;cursor:pointer}
-.webgame-image-wait-reload{background:#f5a33c;color:#fff}
+.webgame-image-wait-actions button{min-height:var(--tap,44px);border:0;border-radius:999px;padding:10px 22px;font:inherit;font-weight:800;cursor:pointer}
+.webgame-image-wait-reload{background:#f5a33c;color:#4a3b2a}
 .webgame-image-wait-back{background:#e6ded0;color:#4a3b2a}
 `;
 
@@ -71,8 +75,8 @@
     return url.href;
   }
 
-  /** 載入一張圖。onerror 會重試 retries 次，都失敗才 reject；慢則一直等。 */
-  function loadOne(src, retries, retryDelayMs) {
+  /** 載入一張圖。onerror 會重試 RETRIES 次，都失敗才 reject；慢則一直等。 */
+  function loadOne(src) {
     return new Promise((resolve, reject) => {
       let attempt = 0;
       const image = new Image();
@@ -82,14 +86,14 @@
         resolve(image);
       };
       image.onerror = () => {
-        if (attempt >= retries) {
+        if (attempt >= RETRIES) {
           image.onload = null;
           image.onerror = null;
           reject(new Error(`圖片載入失敗：${src}`));
           return;
         }
         attempt += 1;
-        later(() => { image.src = retryUrl(src, attempt); }, retryDelayMs);
+        later(() => { image.src = retryUrl(src, attempt); }, RETRY_DELAY_MS);
       };
       image.src = src;
     });
@@ -99,14 +103,11 @@
    * 等 sources 全部載完才 resolve。期間顯示載入畫面與進度；載入失敗時畫面改成錯誤訊息並 reject。
    * sources 可以是還在查的 Promise（例如要先問素材 API 用哪些箭頭），載入畫面會先出現。
    * @param {string[] | Promise<string[]>} sources
-   * @param {{ zIndex?: number, retries?: number, retryDelayMs?: number, slowAfterMs?: number }} [options]
+   * @param {{ zIndex?: number }} [options]
    * @returns {Promise<void>}
    */
-  async function waitFor(sources, options = {}) {
-    const retries = options.retries ?? 2;
-    const retryDelayMs = options.retryDelayMs ?? 1000;
-    const slowAfterMs = options.slowAfterMs ?? 15000;
-    const overlay = createOverlay(options.zIndex ?? 205);
+  async function waitFor(sources, { zIndex = 205 } = {}) {
+    const overlay = createOverlay(zIndex);
     let list = null;
     let loaded = 0;
     let failed = false;
@@ -123,12 +124,12 @@
       slow = true;
       render();
       overlay.showActions();
-    }, slowAfterMs);
+    }, SLOW_AFTER_MS);
 
     try {
       list = [...new Set((await sources).filter(Boolean))];
       render();
-      await Promise.all(list.map((src) => loadOne(src, retries, retryDelayMs).then(() => {
+      await Promise.all(list.map((src) => loadOne(src).then(() => {
         loaded += 1;
         // 有一張已確定失敗時不再更新進度，免得蓋掉錯誤訊息。
         if (!failed) render();

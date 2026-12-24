@@ -56,7 +56,8 @@
     });
     if (!res.ok) {
       const error = new Error('驗證失敗');
-      error.invalid = res.status === 401 || res.status === 403;
+      // 只有 401 是後端說登入失效；其他狀態（閘道的 403、5xx）當成連不上，不清掉登入。
+      error.invalid = res.status === 401;
       throw error;
     }
     const receivedAt = realNow();
@@ -89,7 +90,8 @@
   // 卡住的 heartbeat 最多等這麼久：一直等的話之後都不會再送，登入就不會再延長。
   const HEARTBEAT_TIMEOUT_MS = 15 * 1000;
   const ACTIVITY_EVENTS = ['keydown', 'pointerdown', 'pointermove', 'touchstart', 'wheel', 'scroll'];
-  let lastHeartbeat = 0;
+  // 用 performance.now()：裝置時鐘被往回調時，Date.now() 算出來的間隔是負的，會一直不送。
+  let lastHeartbeat = -Infinity;
   let heartbeatInFlight = false;
 
   async function heartbeat(session) {
@@ -118,8 +120,8 @@
   }
 
   function onActivity() {
-    if (!authenticated || checking || heartbeatInFlight || realNow() - lastHeartbeat < HEARTBEAT_INTERVAL_MS) return;
-    lastHeartbeat = realNow();
+    if (!authenticated || checking || heartbeatInFlight || performance.now() - lastHeartbeat < HEARTBEAT_INTERVAL_MS) return;
+    lastHeartbeat = performance.now();
     heartbeat(authenticated);
   }
 
@@ -196,10 +198,7 @@
       const signature = JSON.stringify({ login, bodies: bodies.map(({ expiresAt, expiresIn, ...body }) => body) });
       if (authenticated && authenticated.signature !== signature) { home(null, false); return; }
       if (expectedRole === 'student' && pageMode !== 'select' && mode !== pageMode) {
-        const target = entry.dataset.doubleRedirect && mode === 'double'
-          ? new URL(entry.dataset.doubleRedirect, global.location.href)
-          : new URL('Select/index.html', root);
-        global.location.replace(target.href); return;
+        global.location.replace(new URL('Select/index.html', root).href); return;
       }
       authenticated = { signature, mode, tokens, logins: login.logins, bodies };
       // 說明頁兩種模式共用，依這個屬性只顯示這個模式的操作說明（shared/tutorial.css）。

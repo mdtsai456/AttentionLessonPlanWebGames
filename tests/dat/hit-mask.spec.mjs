@@ -1,5 +1,5 @@
 // 命中判定遮罩要符合目前顯示的動物圖，不可永遠用兔子形狀（#23）
-// 測試自行用 canvas 讀 bird.png 透明度，找出「兔子遮罩有、鳥是透明」與「鳥不透明、兔子遮罩沒有」的點，
+// 測試自行用 canvas 讀兔子與鳥的透明度，找出「兔子不透明、鳥是透明」與「鳥不透明、兔子透明」的點，
 // 且兩點都在中央圓形判定區之外，只取決於遮罩。
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -14,21 +14,26 @@ async function showImage(page, selector, src) {
   }, { selector, src });
 }
 
-// 在頁面中：用測試自己的 canvas 讀同源 bird.png，找出兩個檢查點（128×128 格座標）
-async function findPoints(page, birdPath) {
-  return page.evaluate(async (birdPath) => {
-    const bird = new Image();
-    bird.src = birdPath;
-    await bird.decode();
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 128;
-    const ctx = canvas.getContext('2d');
-    ctx.drawImage(bird, 0, 0, 128, 128);
-    const alpha = ctx.getImageData(0, 0, 128, 128).data;
-    const a = (x, y) => (x < 0 || y < 0 || x >= 128 || y >= 128 ? 0 : alpha[(y * 128 + x) * 4 + 3]);
-    const around = (x, y, ok) => [-1, 0, 1].every((dy) => [-1, 0, 1].every((dx) => ok(a(x + dx, y + dy))));
-    const rabbit = (x, y) => RABBIT_HIT_MASK[y]?.[x] === '1';
-    const rabbitAround = (x, y, value) => [-1, 0, 1].every((dy) => [-1, 0, 1].every((dx) => rabbit(x + dx, y + dy) === value));
+// 在頁面中：用測試自己的 canvas 讀同源的兔子與鳥，找出兩個檢查點（128×128 格座標）
+async function findPoints(page, rabbitPath, birdPath) {
+  return page.evaluate(async ([rabbitPath, birdPath]) => {
+    // 回傳 (x, y, ok) => 這格與周圍 8 格的透明度都符合 ok
+    const alphaOf = async (path) => {
+      const image = new Image();
+      image.src = path;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(image, 0, 0, 128, 128);
+      const alpha = ctx.getImageData(0, 0, 128, 128).data;
+      const a = (x, y) => (x < 0 || y < 0 || x >= 128 || y >= 128 ? 0 : alpha[(y * 128 + x) * 4 + 3]);
+      return (x, y, ok) => [-1, 0, 1].every((dy) => [-1, 0, 1].every((dx) => ok(a(x + dx, y + dy))));
+    };
+    const rabbit = await alphaOf(rabbitPath);
+    const bird = await alphaOf(birdPath);
+    const clear = (value) => value === 0;
+    const solid = (value) => value >= 224;
     // 中央圓半徑為動物框的 0.36，加上 3 格緩衝
     const outside = (x, y) => Math.hypot(x + 0.5 - 64, y + 0.5 - 64) > 128 * 0.36 + 3;
     let rabbitOnly = null;
@@ -36,12 +41,12 @@ async function findPoints(page, birdPath) {
     for (let y = 1; y < 127; y++) {
       for (let x = 1; x < 127; x++) {
         if (!outside(x, y)) continue;
-        if (!rabbitOnly && rabbitAround(x, y, true) && around(x, y, (v) => v === 0)) rabbitOnly = { x, y };
-        if (!birdOnly && rabbitAround(x, y, false) && around(x, y, (v) => v >= 224)) birdOnly = { x, y };
+        if (!rabbitOnly && rabbit(x, y, solid) && bird(x, y, clear)) rabbitOnly = { x, y };
+        if (!birdOnly && rabbit(x, y, clear) && bird(x, y, solid)) birdOnly = { x, y };
       }
     }
     return { rabbitOnly, birdOnly };
-  }, birdPath);
+  }, [rabbitPath, birdPath]);
 }
 
 test.describe('命中遮罩跟著目前的動物圖', () => {
@@ -79,13 +84,13 @@ test.describe('命中遮罩跟著目前的動物圖', () => {
   }
 
   for (const game of ['single', 'double']) {
-    test(`${game}：鳥圖的透明處不算命中、不透明處算命中；本機兔子維持原遮罩；跨來源有 CORS 的上傳圖用遮罩；讀不到透明度時只用中央圓`, async ({ openGame }) => {
+    test(`${game}：鳥圖的透明處不算命中、不透明處算命中；本機兔子照牠自己的形狀；跨來源有 CORS 的上傳圖用遮罩；讀不到透明度時只用中央圓`, async ({ openGame }) => {
       const session = await openGame({ game, realAim: true, routeOverride });
       const imageSelector = '.player [data-ui="animal-image"]';
       try {
-        const points = await findPoints(session.page, '/DAT/assets/animals/bird.webp');
-        assert.ok(points.rabbitOnly, '找得到兔子遮罩有、鳥透明的檢查點');
-        assert.ok(points.birdOnly, '找得到鳥不透明、兔子遮罩沒有的檢查點');
+        const points = await findPoints(session.page, '/DAT/assets/animals/rabbit.webp', '/DAT/assets/animals/bird.webp');
+        assert.ok(points.rabbitOnly, '找得到兔子不透明、鳥透明的檢查點');
+        assert.ok(points.birdOnly, '找得到鳥不透明、兔子透明的檢查點');
 
         // 把準心放到 128×128 格座標 (x, y) 的中心，回傳是否命中
         const hitAt = (point) => session.page.evaluate((point) => {
@@ -101,12 +106,13 @@ test.describe('命中遮罩跟著目前的動物圖', () => {
         }, point);
         const center = { x: 64, y: 64 };
 
-        // 本機兔子：行為不變，兔腳（遮罩內）算命中
-        assert.equal(await hitAt(points.rabbitOnly), true, '兔子圖：兔子遮罩內算命中');
+        // 本機兔子：照牠自己的形狀，鳥的形狀不算
+        assert.equal(await hitAt(points.rabbitOnly), true, '兔子圖：兔子的不透明處算命中');
+        assert.equal(await hitAt(points.birdOnly), false, '兔子圖：兔子的透明處不算命中');
         assert.equal(await hitAt(center), true);
 
         await showImage(session.page, imageSelector, 'assets/animals/bird.webp');
-        assert.equal(await hitAt(points.rabbitOnly), false, `鳥圖：鳥的透明處 ${JSON.stringify(points.rabbitOnly)} 不可因兔子遮罩算命中`);
+        assert.equal(await hitAt(points.rabbitOnly), false, `鳥圖：鳥的透明處 ${JSON.stringify(points.rabbitOnly)} 不算命中`);
         assert.equal(await hitAt(points.birdOnly), true, `鳥圖：鳥的不透明處 ${JSON.stringify(points.birdOnly)} 要算命中`);
         assert.equal(await hitAt(center), true);
 

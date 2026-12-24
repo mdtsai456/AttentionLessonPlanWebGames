@@ -60,7 +60,10 @@ async function load({ storage = { ...SINGLE }, respond = () => null } = {}) {
     return { ok: reply.status >= 200 && reply.status < 300, status: reply.status, json: async () => reply.body };
   };
   vm.runInNewContext(API_BASE, { window });
-  vm.runInNewContext(read('shared/require-student.js'), { window, document, sessionStorage, URL, Date: DateImpl, fetch, AbortController });
+  vm.runInNewContext(read('shared/require-student.js'), {
+    // heartbeat 的間隔用 performance.now() 算（不受裝置時鐘調整影響），和 Date 走同一個假時鐘。
+    window, document, sessionStorage, URL, Date: DateImpl, performance: { now: () => clock.now }, fetch, AbortController,
+  });
   await settle();
   const pending = () => timers.filter((timer) => !timer.cleared);
   return {

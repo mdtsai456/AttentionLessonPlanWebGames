@@ -201,9 +201,16 @@ body {
   min-height: 44px;
 }
 
-.day-btn:hover {
+.day-btn:hover:not(:disabled) {
   border-color: #2563eb;
   color: #1e3a8a;
+}
+
+/* 還沒選學生：按不動，看得出來。 */
+.day-btn:disabled {
+  background: #f1f5f9;
+  color: #94a3b8;
+  cursor: not-allowed;
 }
 
 /* 有這天的評測紀錄：右上角加個綠點，不用逐天點開才知道哪天有資料。 */
@@ -391,7 +398,7 @@ body {
 
 .empty-row {
   text-align: center;
-  color: #94a3b8;
+  color: #64748b;
 }
 
 @media (max-width: 760px) {
@@ -529,6 +536,7 @@ body {
 }
 
 .ov-seg button {
+  min-height: 36px;
   padding: 5px 12px;
   border: none;
   background: #ffffff;
@@ -615,7 +623,7 @@ body {
 }
 
 .ov-rest {
-  fill: #64748b;
+  fill: #475569;
   font-size: 12px;
 }
 
@@ -645,6 +653,10 @@ body {
   font-size: 0.8rem;
   white-space: nowrap;
   pointer-events: none;
+}
+
+.ov-tip.is-below {
+  transform: translate(-50%, 14px);
 }
 
 .ov-empty {

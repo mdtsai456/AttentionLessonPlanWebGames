@@ -9,9 +9,9 @@
 網址決定模式：
 
 - `?mode=practice`：練習，1 關、2 題，顏色題與數學題各一題。
-- `?mode=game`（沒帶 `mode` 也是）：正式，6 關，每關 60 秒。時間內答完會繼續出題。
+- `?mode=game`（沒帶 `mode` 也是）：正式，6 關，每關 60 秒、6 題。
 
-每一題最多 10 秒。正式題型是顏色判斷（色名與字色是否相同）與數學判斷（算式答案是否正確），每題隨機。
+每一題固定 10 秒，按了作答鍵也等滿 10 秒才換下一題。正式題型是顏色判斷（色名與字色是否相同）與數學判斷（算式答案是否正確），每題隨機。
 
 出題規則在 `shared/dat-questions.js`，雙人用同一份（#188）：
 
@@ -72,7 +72,7 @@
 | `style.css`、`single.css`、`double.css` | 共用的樣式，與兩種版面的差異 |
 | `tutorial.html` | 說明頁，兩種模式共用 |
 | `assets/background.webp`、`assets/background-double.webp` | 單人、雙人的背景：同一張圖，雙人版底部中間改過 |
-| `assets/animals/` | 預設動物圖與瞄準遮罩 |
+| `assets/animals/` | 預設動物圖（512×512；命中遮罩在執行時從圖的透明度算，見 `shared/dat-assets.js`） |
 | `assets/crosshair.webp` | 準心 |
 
 出題在 `shared/dat-questions.js`，動物圖與命中判定在 `shared/dat-assets.js`。

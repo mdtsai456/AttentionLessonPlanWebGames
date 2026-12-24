@@ -86,9 +86,11 @@ for (const loggedOut of [true, false]) {
   });
 }
 
-// 確定離開時停用「離開」、停住遊戲時鐘；從上一頁回來要恢復，不能卡住。
-test('DCCS 確定離開後按上一頁回來：遊戲繼續，「離開」還能再用', async ({ page }) => {
+// 確定離開時停用「離開」、停住遊戲時鐘、放掉遊戲鎖；從上一頁回來要恢復，不能卡住，也要重新取鎖。
+test('DCCS 確定離開後按上一頁回來：遊戲繼續，重新取遊戲鎖，「離開」還能再用', async ({ page }) => {
   const shows = await trackPageshow(page);
+  let acquires = 0;
+  page.on('request', (request) => { if (request.url().endsWith('/api/game-lock/acquire')) acquires += 1; });
   await loginAs(page, STUDENT);
   await page.goto(DCCS_PAGE);
   await expect(page.locator('.dccs-level-continue')).toBeVisible();
@@ -101,6 +103,8 @@ test('DCCS 確定離開後按上一頁回來：遊戲繼續，「離開」還能
   await page.goBack({ waitUntil: 'commit' });
   await expect.poll(() => shows).toContainEqual({ path: `/${DCCS_PAGE}`, persisted: true });
   await expect.poll(() => page.evaluate(() => window.WebGameRuntime.paused)).toBe(false);
+  // 離開時鎖已經放掉；還原的遊戲接著玩，沒有再取鎖的話另一個分頁可以同時玩同一款。
+  await expect.poll(() => acquires).toBe(2);
   await leave();
 });
 

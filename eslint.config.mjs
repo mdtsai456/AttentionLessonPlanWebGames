@@ -54,8 +54,6 @@ const pageGlobals = {
   // shared/dat-assets.js、shared/dat-questions.js
   DatAssets: 'readonly',
   DatQuestions: 'readonly',
-  // 兔子的命中遮罩（頂層 const，不在 window 上）
-  RABBIT_HIT_MASK: 'readonly',
   // Teacher_platform/format.js、overview-stats.js、overview.js、rejected.js
   WebGameTeacherFormat: 'readonly',
   WebGameOverviewStats: 'readonly',
