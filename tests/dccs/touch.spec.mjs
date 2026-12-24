@@ -1,4 +1,4 @@
-// 觸控與滑鼠操作：點自己畫布的左半邊轉形狀閥、右半邊轉物件閥（和 ←、→ 同一邊），按下的當下就算。
+// 觸控與滑鼠操作：點哪一排選項就轉哪一道閥（上排形狀閥、下排物件閥），按下的當下就算。
 
 import { QUERY, expect, expectNoScreen, setup, test, trackStates, watchTracks } from './helpers.mjs';
 
@@ -17,22 +17,35 @@ async function startTrial(page, mode) {
 /** 每位玩家這題兩道閥各轉了幾格：[形狀閥, 物件閥]。 */
 const turns = async (page) => (await trackStates(page)).map((state) => [state.shapeTurns, state.objectTurns]);
 
-/** 第 index 位玩家畫布上的一點：across 是從左邊算起佔寬度的比例。 */
-async function pointOn(page, index, across) {
+/**
+ * 第 index 位玩家畫布上，某一排選項裡一格的位置，用引擎畫選項的同一個投影算。
+ * @param {'SHAPE' | 'OBJECT'} row 上排（形狀閥）或下排（物件閥）
+ * @param {-1 | 0 | 1} slot 中間那一格的左邊、中間、右邊
+ * @param {number} [down] 從這一格的中心往下移幾個「格高」：0.45 是快到下緣，-0.45 是快到上緣
+ */
+async function slotOn(page, index, row, slot, down = 0) {
   const box = await page.locator('.dccs-canvas').nth(index).boundingBox();
-  return [box.x + box.width * across, box.y + box.height / 2];
+  return page.evaluate(async ({ box, row, slot, down }) => {
+    const [{ CONFIG }, { project }] = await Promise.all([
+      import('/DCCS/js/config.js'),
+      import('/DCCS/js/render/projection.js'),
+    ]);
+    const viewport = { x: box.x, y: box.y, w: box.width, h: box.height };
+    const { x, y, size } = project(CONFIG[`Z_VALVE_${row}`], slot * CONFIG.SLOT_LANE_SPACING, viewport);
+    return [x, y + size * down];
+  }, { box, row, slot, down });
 }
 
-test('單人：點畫布左半邊轉形狀閥、右半邊轉物件閥；滑鼠按下還沒放開就算', async ({ page }) => {
+test('單人：點上排轉形狀閥、點下排轉物件閥，點那一排的左邊右邊都一樣；滑鼠按下還沒放開就算', async ({ page }) => {
   const { pageErrors } = await setup(page, 'single');
   await startTrial(page, 'single');
 
-  await page.touchscreen.tap(...await pointOn(page, 0, 0.25));
+  await page.touchscreen.tap(...await slotOn(page, 0, 'SHAPE', 1));
   await expect.poll(() => turns(page)).toEqual([[1, 0]]);
-  await page.touchscreen.tap(...await pointOn(page, 0, 0.75));
+  await page.touchscreen.tap(...await slotOn(page, 0, 'OBJECT', -1));
   await expect.poll(() => turns(page)).toEqual([[1, 1]]);
 
-  await page.mouse.move(...await pointOn(page, 0, 0.25));
+  await page.mouse.move(...await slotOn(page, 0, 'SHAPE', -1));
   await page.mouse.down();
   await expect.poll(() => turns(page)).toEqual([[2, 1]]);
   await page.mouse.up();
@@ -42,18 +55,30 @@ test('單人：點畫布左半邊轉形狀閥、右半邊轉物件閥；滑鼠�
   expect(pageErrors).toEqual([]);
 });
 
+test('單人：點在選項的邊緣也算那一排', async ({ page }) => {
+  const { pageErrors } = await setup(page, 'single');
+  await startTrial(page, 'single');
+
+  // 兩排最靠近的地方：上排選項的下緣、下排選項的上緣。
+  await page.touchscreen.tap(...await slotOn(page, 0, 'SHAPE', 0, 0.45));
+  await expect.poll(() => turns(page)).toEqual([[1, 0]]);
+  await page.touchscreen.tap(...await slotOn(page, 0, 'OBJECT', 0, -0.45));
+  await expect.poll(() => turns(page)).toEqual([[1, 1]]);
+  expect(pageErrors).toEqual([]);
+});
+
 test('雙人：各點各的畫布，不會轉到對方的閥', async ({ page }) => {
   const { pageErrors } = await setup(page, 'double');
   await startTrial(page, 'double');
 
-  await page.touchscreen.tap(...await pointOn(page, 1, 0.25));
+  await page.touchscreen.tap(...await slotOn(page, 1, 'SHAPE', 1));
   await expect.poll(() => turns(page)).toEqual([[0, 0], [1, 0]]);
-  await page.touchscreen.tap(...await pointOn(page, 0, 0.75));
+  await page.touchscreen.tap(...await slotOn(page, 0, 'OBJECT', -1));
   await expect.poll(() => turns(page)).toEqual([[0, 1], [1, 0]]);
 
   // 兩根手指同時點：第二根不是主要指標，瀏覽器不會替它產生 click，所以要聽 pointerdown。
   const touchPoints = await Promise.all([0, 1].map(async (index) => {
-    const [x, y] = await pointOn(page, index, 0.25);
+    const [x, y] = await slotOn(page, index, 'SHAPE', 1);
     return { x, y, id: index };
   }));
   const cdp = await page.context().newCDPSession(page);
