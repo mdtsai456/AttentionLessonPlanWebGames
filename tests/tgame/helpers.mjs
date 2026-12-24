@@ -26,7 +26,7 @@ export const test = base.extend({
 // 雙人時第 2 位玩家是 DOUBLE 的 student2；saves 只記假後端收下的成績（帶本人這一局的票）。
 async function gamePage(browser, origin, game, { stall = false, noItems = false, flakyItems = false, width = 1440, height = 810, noCsv = false, report = null } = {}) {
   const context = await browser.newContext({ viewport: { width, height } });
-  const page = await context.newPage();const saves = [], errors = [], held = [], dialogs = [], badTickets = [], seenItems = new Set();
+  const page = await context.newPage();const saves = [], errors = [], held = [], dialogs = [], badTickets = [], itemCounts = new Map();
   page.on('pageerror', e => errors.push(String(e)));
   // 離開改在頁面內確認；任何瀏覽器原生對話框都記下來，測試會檢查應為空。
   page.on('dialog', d => { dialogs.push(d.type()); void d.accept(); });
@@ -41,9 +41,11 @@ async function gamePage(browser, origin, game, { stall = false, noItems = false,
     if (url.origin !== origin) return route.abort();
     if (noCsv && url.pathname.endsWith('.csv')) return route.fulfill({ status: 404, body: '' });
     if (noItems && url.pathname.includes('/img/items/')) return route.fulfill({ status: 404, body: '' });
-    // flakyItems：每張物品圖第一次請求失敗（網路一時不穩），之後正常。
-    if (flakyItems && url.pathname.includes('/img/items/') && !seenItems.has(url.pathname)) {
-      seenItems.add(url.pathname);return route.abort('connectionfailed');
+    // 每張物品圖被要了幾次（itemRequests）。flakyItems：第一次請求失敗（網路一時不穩），之後正常。
+    if (url.pathname.includes('/img/items/')) {
+      const count = (itemCounts.get(url.pathname) ?? 0) + 1;
+      itemCounts.set(url.pathname, count);
+      if (flakyItems && count === 1) return route.abort('connectionfailed');
     }
     if (stall && url.pathname.includes('/img/items/')) {
       await new Promise(resolve => held.push(resolve));return route.continue().catch(() => {});
@@ -96,15 +98,18 @@ async function gamePage(browser, origin, game, { stall = false, noItems = false,
     for(let i=0;i<250&&(await snapshot()).paused;i++)await new Promise(r=>setTimeout(r,20));
     assert.equal((await snapshot()).paused,false,'按「繼續」後遊戲要恢復');
   };
+  /** 這個物品的圖被要了幾次。 */
+  const itemRequests = (id) => itemCounts.get(`/TGame/img/items/${encodeURIComponent(id)}.webp`) ?? 0;
   // stall 攔住的物品圖放行。
   const release = () => { stall = false; held.splice(0).forEach(resolve => resolve()); };
-  return { page,context,players,saves,errors,dialogs,badTickets,ready,answer,snapshot,advance,resize,close,toMidBreak,release,resume };
+  return { page,context,players,saves,errors,dialogs,badTickets,ready,answer,snapshot,advance,resize,close,toMidBreak,release,resume,itemRequests };
 }
 
 // 換掉第 1 關的題目，下一題起生效。要先用 noCsv 開局：那時遊戲用的就是 DEFAULT_STAGE_RULES。
-export const setFirstRule = (t, rule) => t.page.evaluate(async (rule) => {
-  Object.assign((await import(new URL('questions.js', location.href))).DEFAULT_STAGE_RULES[0], rule);
-}, rule);
+export const setRule = (t, stage, rule) => t.page.evaluate(async ({ stage, rule }) => {
+  Object.assign((await import(new URL('questions.js', location.href))).DEFAULT_STAGE_RULES[stage - 1], rule);
+}, { stage, rule });
+export const setFirstRule = (t, rule) => setRule(t, 1, rule);
 
 // 等待頁面內非同步動作（例如存檔請求）完成；假時鐘一併往前推。
 export async function until(t,check,message){for(let i=0;i<100;i++){if(await check())return;await t.advance(50);}throw new Error(message);}
