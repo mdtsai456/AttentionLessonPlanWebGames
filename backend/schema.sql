@@ -201,9 +201,9 @@ CREATE TABLE IF NOT EXISTS `login_session` (
   `expires_at` datetime NOT NULL,
   PRIMARY KEY (`token`),
   CONSTRAINT `fk_login_session_teacher` FOREIGN KEY (`teacher_id`)
-    REFERENCES `teacher` (`teacher_id`) ON DELETE CASCADE,
+    REFERENCES `teacher` (`teacher_id`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `fk_login_session_student` FOREIGN KEY (`grade`, `case_id`, `school`)
-    REFERENCES `student` (`grade`, `case_id`, `school`) ON DELETE CASCADE
+    REFERENCES `student` (`grade`, `case_id`, `school`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- 同一位學生、同一款遊戲，一次只能有一個分頁持有鎖，避免同帳號在兩個分頁
@@ -219,7 +219,7 @@ CREATE TABLE IF NOT EXISTS `game_lock` (
   `heartbeat_at` datetime NOT NULL,
   PRIMARY KEY (`grade`, `case_id`, `school`, `game_id`),
   CONSTRAINT `fk_game_lock_student` FOREIGN KEY (`grade`, `case_id`, `school`)
-    REFERENCES `student` (`grade`, `case_id`, `school`) ON DELETE CASCADE
+    REFERENCES `student` (`grade`, `case_id`, `school`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- 被後端退回的成績的回報（#139，routers/rejected_scores.py）。成績內容不在這裡，只有誰、哪一款、
