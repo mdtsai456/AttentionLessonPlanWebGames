@@ -12,16 +12,15 @@
 // endStage 在第 3 關後先送第 3 關、顯示中場休息，其餘關卡進入下一關，第 6 關後呼叫 finishGame。
 // 同一個課次已完成前半（後端有 stage 3）時，init 會從第 4 關開始，這一局沒有中場，也不送 stage 3。
 //
-// 題目是本檔的 LOCAL_QUESTIONS，每關一題；成績由 submitResult 經 WebGameOutbox 送出。
+// 題目是本檔的 LOCAL_QUESTIONS，每關一題；成績由 resultUpTo 組好，經 shared/game-session.js 送出。
 // =============================================================================
 
 // -----------------------------------------------------------------------------
 // 常數
 // -----------------------------------------------------------------------------
 
-const STAGE_COUNT = 6;
-/** 第 3 關結束後顯示中場休息。從後面的關卡開始的是後半那一局，沒有自己的第 3 關。 */
-const MIDWAY_STAGE = 3;
+/** 每局 6 關，第 3 關結束後中場休息（五款遊戲共用，shared/game-session.js）。 */
+const { STAGE_COUNT, MID_STAGE } = window.WebGameSession;
 const TIME_LIMIT_SEC = 60;
 /** 背包格數上限。 */
 const BAG_SIZE = 4;
@@ -200,10 +199,14 @@ window.addEventListener("webgame:pause", releaseKeys);
 // 按著方向鍵切到別的視窗時收不到 keyup：不放開的話，回來後角色會自己一直走。
 window.addEventListener("blur", releaseKeys);
 
-/** 這一局的 submissionId：中場先送的第 3 關與打完的第 6 關共用，後端用較高關卡更新同一列。 */
-let playId = "";
-/** 這一局從第幾關開始：1 是整局，4 是同一個課次前半已完成的後半局（沒有中場，第 4、5 關離開不送）。 */
-let firstStage = 1;
+/** 這一局的起始關、存檔點與離開。從第 4 關開始的是後半局：沒有中場，第 4、5 關離開不送。 */
+const session = window.WebGameSession.create({
+  gameId: "IM",
+  lessonId: "1140908_IM",
+  mode: "single",
+  completedStages: () => state.finishedStages,
+  result: (_index, stage) => resultUpTo(stage),
+});
 
 const state = {
   questions: LOCAL_QUESTIONS, // 題庫
@@ -249,10 +252,10 @@ init();
  */
 async function init() {
   // 載入期間也要能按「離開」。
-  document.getElementById("leave-btn").addEventListener("click", leaveGame);
+  document.getElementById("leave-btn").addEventListener("click", session.leave);
   const imagesReady = preloadImages();
   renderBackpack();
-  const startStageReady = window.WebGameSecondHalf.startStage("IM", { mode: "single", slots: [1] });
+  const startStageReady = session.startStage();
   try {
     await imagesReady;
   } catch (error) {
@@ -268,11 +271,11 @@ async function init() {
 function bindEvents() {
   startStageBtn.addEventListener("click", beginCurrentStage);
   replayBtn.addEventListener("click", async () => {
-    await window.saveBeforeReplay(saveCheckpoint);
+    await session.saveBeforeReplay();
     startGame();
   });
   // 結果畫面的「返回」不必再問。
-  backBtn.addEventListener("click", exitGame);
+  backBtn.addEventListener("click", session.exit);
   // 還沒打完六關就關掉頁面時，先跳瀏覽器的離開詢問。
   window.guardUnload(() => state.playing);
 
@@ -342,8 +345,7 @@ function startGame(fromStage = 1) {
   state.completedItems = [];
   state.stageResults = [];
   state.finishedStages = 0;
-  firstStage = fromStage;
-  playId = window.WebGameApi.newSubmissionId();
+  session.begin(fromStage);
   resultEl.classList.add("is-hidden");
   hideFeedback();
   renderHud();
@@ -947,13 +949,9 @@ async function endStage(holdMs = 0) {
     finishGame();
     return;
   }
-  if (state.stage === MIDWAY_STAGE) {
-    // 到中場就先送第 3 關，之後直接關掉頁面也保得住前三關。
-    void saveCurrentRun(MIDWAY_STAGE);
-    await window.showMidBreak(exitGame);
-  } else {
-    await window.showStageClear(state.stage);
-  }
+  // 到中場就先送第 3 關，之後直接關掉頁面也保得住前三關。
+  if (state.stage === MID_STAGE) void session.saveAll(MID_STAGE);
+  await session.intermission(state.stage);
   startStage(state.stage + 1);
 }
 
@@ -965,42 +963,24 @@ function finishGame() {
   resultEl.classList.remove("is-hidden");
   window.WebGameAudio?.playComplete();
 
-  // 第 6 關結束等待的空檔裡按過「離開」就已經存過了，saveCurrentRun 不會重送。
-  void saveCurrentRun(STAGE_COUNT);
+  // 第 6 關結束等待的空檔裡按過「離開」就已經存過了，不會重送。
+  void session.saveAll(STAGE_COUNT);
 }
 
 /**
- * 現在離開要存的成績：打完六關存第 6 關，過了中場存第 3 關，其餘沒有要存的。存好（或沒有要存）回傳 true。
- * 後半局沒有前半的紀錄，第 4、5 關離開什麼都不送。
- */
-function saveCheckpoint() {
-  const completed = state.finishedStages;
-  if (completed === STAGE_COUNT) return saveCurrentRun(STAGE_COUNT);
-  return firstStage <= MIDWAY_STAGE && completed >= MIDWAY_STAGE ? saveCurrentRun(MIDWAY_STAGE) : true;
-}
-
-const exitGame = () => window.saveAndExit(saveCheckpoint);
-
-/** 先在頁面內確認，確定後才存檔並回大廳；取消什麼都不送，遊戲照常繼續。 */
-async function leaveGame() {
-  if (await window.confirmLeave()) await exitGame();
-}
-
-/**
- * 送出到第 stage 關為止的成績。每關一題，所以只取前 stage 筆紀錄：
+ * 到第 stage 關為止的成績。每關一題，所以只取前 stage 筆紀錄：
  * 第 4–6 關中途離開存的是 stage 3，答對數、用時等都不能把第 4 關之後算進去。
  * 後半局只有第 4–6 關的紀錄，stage 6 的成績就只含這 3 關。
- * 同一關或更低的關卡已送過（或正在送）時，WebGameOutbox.submit 不另送（shared/score-outbox.js）。
  */
-function saveCurrentRun(stage) {
+function resultUpTo(stage) {
   const records = state.stageResults.slice(0, stage);
   const passed = records.filter((item) => item.passed).length;
   // 時長一律算到第 stage 關結束當下：不含中場畫面停留、第 6 關結束後的等待，也不含之後關卡。
   // 後半局只有 3 筆，所以取最後一筆。
   const duration = records[records.length - 1].elapsedMs;
-  return submitResult({
-    endTime: window.WebGameRuntime.toWallTime(state.startedAt + duration),
-    score: passed,
+  const { toWallTime } = window.WebGameRuntime;
+  const stats = {
+    correct: passed,
     wrong: records.length - passed,
     // 0–1 的原始比例，與其他遊戲一致，不先四捨五入。
     accuracy: passed / records.length,
@@ -1008,7 +988,13 @@ function saveCurrentRun(stage) {
     stage,
     levelAccuracy: records.map((item) => (item.passed ? 1 : 0)).join(","),
     avgReactionMs: averageReaction(records),
-  });
+  };
+  return {
+    startTime: toWallTime(state.startedAt),
+    // 第 stage 關結束當下，endTime − startTime 才會等於 IM_duration。
+    endTime: toWallTime(state.startedAt + duration),
+    stats: Object.entries(stats).map(([name, value]) => ({ apiname: `IM_${name}`, value })),
+  };
 }
 
 /** 沒有任何作答記錄時回傳 null（而不是 0），讓老師後台顯示「—」而非「0.0秒」。 */
@@ -1122,35 +1108,4 @@ function inputPaused() {
 
 function wait(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-/** 送出到第 data.stage 關為止的成績（經 WebGameOutbox，送失敗會留在這台電腦之後補送）。後端收下時回傳 true，沒存好回傳 false。 */
-async function submitResult(data) {
-  const { grade, caseId, school, currentDay } = window.WebGameAuth.players()[0];
-
-  const payload = {
-    lessonId: "1140908_IM",
-    data: {
-      grade,
-      caseId,
-      school,
-      currentDay,
-      startTime: window.WebGameRuntime.toWallTime(state.startedAt),
-      // 第 stage 關結束當下，endTime − startTime 才會等於 IM_duration。
-      endTime: data.endTime,
-      mode: "single",
-      submissionId: playId,
-      stats: [
-        { apiname: "IM_correct", value: data.score },
-        { apiname: "IM_wrong", value: data.wrong },
-        { apiname: "IM_accuracy", value: data.accuracy },
-        { apiname: "IM_duration", value: data.duration },
-        { apiname: "IM_stage", value: data.stage },
-        { apiname: "IM_levelAccuracy", value: data.levelAccuracy },
-        { apiname: "IM_avgReactionMs", value: data.avgReactionMs },
-      ],
-    },
-  };
-
-  return window.WebGameOutbox.submit(payload);
 }

@@ -1,12 +1,13 @@
 // 一局勇闖迷宮的流程：載入、每關倒數、換關、中場、視窗太窄時暫停、存檔、離開與再玩一次。
 // 單人一條路、雙人兩條，走同一條程式；雙人共用倒數，各自連續作答（lane.js）。
+// 起始關、存檔點與離開五款遊戲共用（shared/game-session.js）。
 
 import { STAGE_COUNT, loadThemes, pickStageRules, stageItems } from "./questions.js";
 import { preloadImages, preloadItems } from "./images.js";
 import { SCENE_IMAGES, createLane } from "./lane.js";
 import { createViewportGuard } from "./viewport-guard.js";
 
-const MID_STAGE = 3;
+const { MID_STAGE } = window.WebGameSession;
 const LEVEL_MS = 60_000;
 const TICK_MS = 200;
 const PRELOAD_TIMEOUT_MS = 8000;
@@ -28,12 +29,7 @@ export function createGame({ mode, viewport, sides }) {
 
   let themes = null;
   let stageRules = [];
-  // 這一局的 submissionId：中場先送的第 3 關與打完的第 6 關共用，後端用較高關卡更新同一列。
-  // 雙人兩位共用一個，後端用它和兩位學生推導 pair_id，把兩筆配成同一局（#196）。
-  let playId = "";
   let startedAt = 0;
-  // 從第 4 關開始的一局沒有自己的第 3 關（那一列已在後端）。
-  let firstLevel = 1;
   // 每關結束時的成績快照。重送也用它：中場那次沒送成、打到第 5 關才離開時，不混入之後的作答與時間。
   let stageSnapshots = [];
 
@@ -52,7 +48,7 @@ export function createGame({ mode, viewport, sides }) {
 
   function levelAccuracy(answers, stage) {
     const values = [];
-    for (let each = firstLevel; each <= stage; each += 1) {
+    for (let each = session.firstStage; each <= stage; each += 1) {
       const mine = answers.filter((answer) => answer.level === each);
       const ratio = mine.length ? mine.filter((answer) => answer.correct).length / mine.length : 0;
       values.push(Number(ratio.toFixed(4)));
@@ -60,10 +56,8 @@ export function createGame({ mode, viewport, sides }) {
     return values.join(",");
   }
 
-  // 同一關或更低的關卡已送過（或正在送）時，WebGameOutbox.submit 不另送，所以中場、離開、打完都直接呼叫。
-  // 後端收下回 true。
-  function save(index, stage) {
-    const { grade, caseId, school, currentDay } = window.WebGameAuth.players()[index];
+  /** 第 index 位玩家到第 stage 關結束為止的成績。 */
+  function resultUpTo(index, stage) {
     const snapshot = stageSnapshots[stage] ?? takeSnapshot();
     const { score, answers, reactionSamples } = snapshot.lanes[index];
     const { toWallTime } = window.WebGameRuntime;
@@ -80,39 +74,27 @@ export function createGame({ mode, viewport, sides }) {
         : null,
       questionCount: answers.length,
     };
-    return window.WebGameOutbox.submit({
-      lessonId: "1140908_TGame",
-      data: {
-        grade,
-        caseId,
-        school,
-        currentDay,
-        startTime: toWallTime(startedAt),
-        endTime: toWallTime(snapshot.endedAt),
-        mode,
-        submissionId: playId,
-        stats: Object.entries(stats).map(([name, value]) => ({ apiname: `TGame_${name}`, value })),
-      },
-    }, { player: index + 1 });
+    return {
+      startTime: toWallTime(startedAt),
+      endTime: toWallTime(snapshot.endedAt),
+      stats: Object.entries(stats).map(([name, value]) => ({ apiname: `TGame_${name}`, value })),
+    };
   }
 
-  const saveAll = async (stage) => (await Promise.all(lanes.map((_, index) => save(index, stage)))).every(Boolean);
-
-  /** 存到得了的檢查點：打完六關存第 6 關，過了中場存第 3 關。每位都存好才算成功。 */
-  function saveCheckpoint() {
-    const completed = completedLevel();
-    if (completed === STAGE_COUNT) return saveAll(STAGE_COUNT);
-    return completed >= MID_STAGE && firstLevel <= MID_STAGE ? saveAll(MID_STAGE) : true;
-  }
-
-  const exit = () => window.saveAndExit(saveCheckpoint);
+  const session = window.WebGameSession.create({
+    gameId: "TGame",
+    lessonId: "1140908_TGame",
+    mode,
+    // 每關一起倒數、一起結束，每位玩家打完的關數相同。
+    completedStages: completedLevel,
+    result: resultUpTo,
+  });
 
   // --- 關卡 ---
 
   function startGame(from = 1) {
-    playId = window.WebGameApi.newSubmissionId();
+    session.begin(from);
     startedAt = now();
-    firstLevel = from;
     stageSnapshots = [];
     result.hidden = true;
     lanes.forEach((lane) => lane.reset());
@@ -154,16 +136,12 @@ export function createGame({ mode, viewport, sides }) {
     stageSnapshots[level] = takeSnapshot();
     if (level === STAGE_COUNT) {
       showResult();
-      void saveAll(STAGE_COUNT);
+      void session.saveAll(STAGE_COUNT);
       return;
     }
-    if (level === MID_STAGE) {
-      // 到中場就先送第 3 關，之後直接關掉頁面也保得住前三關。
-      void saveAll(MID_STAGE);
-      await window.showMidBreak(exit);
-    } else {
-      await window.showStageClear(level);
-    }
+    // 到中場就先送第 3 關，之後直接關掉頁面也保得住前三關。
+    if (level === MID_STAGE) void session.saveAll(MID_STAGE);
+    await session.intermission(level);
     startLevel(level + 1);
   }
 
@@ -205,11 +183,7 @@ export function createGame({ mode, viewport, sides }) {
     return true;
   }
 
-  async function leave() {
-    if (await window.confirmLeave()) await exit();
-  }
-
-  const viewportGuard = createViewportGuard({ ...viewport, onBlock: pause, onResume: resume, onLeave: leave });
+  const viewportGuard = createViewportGuard({ ...viewport, onBlock: pause, onResume: resume, onLeave: session.leave });
 
   // --- 操作 ---
 
@@ -235,12 +209,12 @@ export function createGame({ mode, viewport, sides }) {
     const { left, width } = root.getBoundingClientRect();
     choose(index, event.clientX < left + width / 2 ? "left" : "right");
   }));
-  document.getElementById("leave-btn").addEventListener("click", leave);
+  document.getElementById("leave-btn").addEventListener("click", session.leave);
   // 結果畫面的「返回」不必再問。
-  document.querySelector('[data-action="lobby"]').addEventListener("click", exit);
+  document.querySelector('[data-action="lobby"]').addEventListener("click", session.exit);
   document.querySelector('[data-action="restart"]').addEventListener("click", async ({ currentTarget }) => {
     currentTarget.disabled = true;
-    await window.saveBeforeReplay(saveCheckpoint);
+    await session.saveBeforeReplay();
     stageRules = pickStageRules(themes);
     // 新的一局換了主題：第一關的圖先載好，不然第一題會先出現文字卡。
     await preloadStage(1);
@@ -252,11 +226,7 @@ export function createGame({ mode, viewport, sides }) {
 
   async function load() {
     const scenes = preloadImages([...SCENE_IMAGES, ...lanes.flatMap((lane) => lane.sprites)]);
-    // 同一個課次每位都只完成前半才從第 4 關開始；查不到或超過 5 秒都從第 1 關開始。
-    const [loadedThemes, from] = await Promise.all([
-      loadThemes(),
-      window.WebGameSecondHalf.startStage("TGame", { mode, slots: lanes.map((_, index) => index + 1) }),
-    ]);
+    const [loadedThemes, from] = await Promise.all([loadThemes(), session.startStage()]);
     themes = loadedThemes;
     if (!themes) showToast("讀取不到 主題資料.csv，改用預設題目");
     stageRules = pickStageRules(themes);
@@ -281,6 +251,6 @@ export function createGame({ mode, viewport, sides }) {
 
   return lanes.map((lane, index) => ({
     getState: () => ({ ...lane.getState(), level, playing, paused, seconds: Math.ceil(remainingMs() / 1000) }),
-    save: (stage) => save(index, stage),
+    save: (stage) => session.save(index, stage),
   }));
 }

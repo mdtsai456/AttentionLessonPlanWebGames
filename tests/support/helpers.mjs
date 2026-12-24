@@ -1,6 +1,6 @@
 // 瀏覽器測試共用：登入資料與登入方式、等頁面腳本載完、成績攔截、離開確認框、報表與學生名單模擬、成績票檢查。
 // 身分要和假後端（server.mjs 的 FIXTURES）一致：student-token 是 G9_S99，student2-token 是 G8_S88（PLAYER1、PLAYER2）。
-/* global playId, submitResult -- IM/app.js 的頂層名稱，在 page.evaluate 裡讀 */
+/* global session, state -- IM/app.js 的頂層名稱，在 page.evaluate 裡讀 */
 import { ticketMatches } from './ticket.mjs';
 
 // 兩位測試學生：假後端（server.mjs 的 FIXTURES）依 token 回的學生編號、年級、個案編號、場域，以及登入的課次。
@@ -244,10 +244,18 @@ export async function saveMidStage(page, game, count = 1) {
     await players.evaluate((all) => Promise.all(all.map((player) => player.save(3))));
     return;
   }
-  await page.waitForFunction(() => typeof playId !== 'undefined' && playId !== '');
-  await page.evaluate(() => submitResult({
-    score: 3, wrong: 1, accuracy: 0.75, duration: 1000, stage: 3, levelAccuracy: '1,0.5,0.75', avgReactionMs: 500, questionCount: 4, endTime: Date.now(),
-  }));
+  await page.waitForFunction(() => typeof state !== 'undefined' && state.playing);
+  await page.evaluate(() => {
+    // 指令出擊的成績從每關的紀錄算出來：借三筆假紀錄（過、沒過、過，第 3 關結束在現在），組完成績就還原。
+    const elapsed = window.WebGameRuntime.now() - state.startedAt;
+    const played = state.stageResults;
+    state.stageResults = [true, false, true].map((passed, index) => ({
+      passed, timeUsage: 1, elapsedMs: Math.round(elapsed * (index + 1) / 3),
+    }));
+    const saved = session.save(0, 3);
+    state.stageResults = played;
+    return saved;
+  });
 }
 
 /** submissionId 的格式。 */

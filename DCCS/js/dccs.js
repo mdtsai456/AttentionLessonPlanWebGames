@@ -1,5 +1,6 @@
 // 一局賽道攔截的流程：載入、關卡提示、賽道、中場、離開、存檔與結算。
 // 單人一位玩家、雙人兩位，走同一條路：一個迴圈推進每位玩家的賽道，提示畫面、時間與進度整局共用一份。
+// 起始關、存檔點與離開五款遊戲共用（shared/game-session.js）。
 
 import { CONFIG } from './config.js';
 import { AssetLoadError, loadManifest, preloadImages } from './core/assets.js';
@@ -8,13 +9,13 @@ import { startLoop } from './core/loop.js';
 import { markDebugSession, readSeedOverride, readSessionSecondsOverride } from './debugParams.js';
 import { createStats } from './game/stats.js';
 import { Track } from './game/track.js';
-import { buildPayload } from './net/payload.js';
+import { buildResult } from './net/payload.js';
 import { createCanvas } from './render/canvas.js';
 import { createScreens } from './ui/screens.js';
 
 // 網址一律相對 import.meta.url，不要寫死以 / 開頭的路徑：遊戲可能掛在子目錄下。
 const BASE_URL = new URL('../', import.meta.url).href;
-const MIDWAY_LEVEL = 3;
+const { MID_STAGE } = window.WebGameSession;
 
 function createRng(seed) {
   let t = seed >>> 0;
@@ -34,9 +35,8 @@ function createRng(seed) {
  *   root：提示畫面蓋住的範圍。sides：每位玩家的畫面位置、按鍵與版面（後兩項見 Track）。
  */
 export async function startGame({ mode, root, sides }) {
-  const students = window.WebGameAuth.players();
   // 第幾天是登入時填的，Home 不讓沒填的人登入；缺了就回登入頁，不猜（#198）。
-  if (students.some((student) => !student.currentDay)) {
+  if (window.WebGameAuth.players().some((student) => !student.currentDay)) {
     window.leaveTo('../Home/index.html');
     return;
   }
@@ -51,18 +51,6 @@ export async function startGame({ mode, root, sides }) {
   const canvases = sides.map(({ container }) => createCanvas(container));
   const stats = sides.map(() => createStats());
 
-  // 這一局的 submissionId：中場先送的第 3 關與全場成績共用，後端用較高關卡更新同一列。
-  // 開局就產生，同時替每位學生在背景拿成績開局票（#147）：存檔時才拿，網路正不穩，拿不到就送不進去。
-  // 雙人兩位共用一個，後端用它和兩位學生推導 pair_id，把兩筆配成同一局（#196）。
-  const submissionId = window.WebGameApi.newSubmissionId();
-
-  // 同一個課次已完成前半（雙人要兩位都是）就從第 4 關開始；不會 reject。
-  // 不在這裡等：先顯示載入畫面、綁好離開，查詢和載入關卡資料、圖片同時進行。
-  const startLevelReady = window.WebGameSecondHalf.startStage('DCCS', {
-    mode, slots: sides.map((_, index) => index + 1),
-  });
-
-  let startLevel = 1;
   // 遊戲時鐘（WebGameRuntime.now()，暫停時停住）：開始的當下，與每關結束的當下（關卡序號 → 時鐘）。
   let startedAt = 0;
   const levelEndedAt = new Map();
@@ -76,44 +64,33 @@ export async function startGame({ mode, root, sides }) {
   let unsaved = false;
   window.guardUnload(() => unsaved);
 
-  /**
-   * 送出每位玩家到第 level 關為止的成績，都存好才回 true。同一局同一關已存好、正在送的，
-   * WebGameOutbox.submit 不另送，所以中場、離開、打完都直接呼叫；時間算到那一關結束，什麼時候組都一樣（#187）。
-   */
-  async function save(level) {
-    const { toWallTime } = window.WebGameRuntime;
-    const endedAt = levelEndedAt.get(level);
-    const saved = await Promise.all(students.map((student, index) => window.WebGameOutbox.submit(
-      buildPayload({
-        student,
-        mode,
-        submissionId,
+  const session = window.WebGameSession.create({
+    gameId: 'DCCS',
+    lessonId: 'lesson_DCCS',
+    mode,
+    // 每位玩家在同一步換關，打完的關數相同。
+    completedStages: () => completedLevel,
+    // 時間到就結束，結束在哪一關就存哪一關。
+    finished: () => ended,
+    // 時間算到那一關結束，什麼時候組都一樣（#187）。
+    result(index, level) {
+      const { toWallTime } = window.WebGameRuntime;
+      const endedAt = levelEndedAt.get(level);
+      return buildResult({
         startTime: toWallTime(startedAt),
         endTime: toWallTime(endedAt),
         duration: endedAt - startedAt,
         summary: stats[index].summary(level),
-      }),
-      { player: index + 1 }
-    )));
-    return saved.every(Boolean);
-  }
-
-  /** 現在離開要存到哪一關；沒有要存的是 0。從第 4 關開始的一局沒有自己的第 3 關（那一列已在後端）。 */
-  function levelToSave() {
-    if (ended) return completedLevel;
-    return completedLevel >= MIDWAY_LEVEL && startLevel <= MIDWAY_LEVEL ? MIDWAY_LEVEL : 0;
-  }
-
-  /** 先存好成績再回選遊戲頁。 */
-  const exit = () => window.saveAndExit(() => {
-    const level = levelToSave();
-    return level ? save(level) : true;
+      });
+    },
   });
+
+  // 同一個課次已完成前半（雙人要兩位都是）就從第 4 關開始；不會 reject。
+  // 不在這裡等：先顯示載入畫面、綁好離開，查詢和載入關卡資料、圖片同時進行。
+  const startLevelReady = session.startStage();
 
   // 先問再存檔：取消時什麼都不送，遊戲照常繼續。確定後遊戲維持暫停到導頁。
-  leaveButton.addEventListener('click', async () => {
-    if (await window.confirmLeave()) await exit();
-  });
+  leaveButton.addEventListener('click', session.leave);
 
   function fail(error) {
     console.error(error.detail ?? error);
@@ -129,7 +106,9 @@ export async function startGame({ mode, root, sides }) {
       onProgress: (loaded, total) => screens.showLoading(`正在載入圖片…（${loaded}／${total}）`),
     });
 
-    startLevel = await startLevelReady;
+    const startLevel = await startLevelReady;
+    // 圖片載好才算開局：這時產生 submissionId，並在背景替每位學生拿成績票（#147）。
+    session.begin(startLevel);
     unsaved = true;
     await screens.promptLevel(startLevel);
 
@@ -154,30 +133,29 @@ export async function startGame({ mode, root, sides }) {
       playing = true;
     }
 
-    async function takeBreak() {
-      // 一進中場就先送第 3 關，之後直接關掉頁面也保得住前三關；送失敗的留在這台電腦之後補送。
-      unsaved = false;
-      void save(MIDWAY_LEVEL);
-      await window.showMidBreak(exit);
-      unsaved = true;
-    }
-
     async function finish() {
       ended = true;
       unsaved = false;
       if (mode === 'double') {
         screens.showSaving();
-        await exit();
+        await session.exit();
         return;
       }
       window.WebGameAudio.playComplete();
-      screens.showResult(stats[0].summary(), { onLobby: exit });
-      screens.finishResult(await save(completedLevel));
+      screens.showResult(stats[0].summary(), { onLobby: session.exit });
+      screens.finishResult(await session.saveAll(completedLevel));
     }
 
     async function onLevelEnd() {
-      if (completedLevel === MIDWAY_LEVEL) await takeBreak();
-      else await window.showStageClear(completedLevel);
+      const midway = completedLevel === MID_STAGE;
+      // 一進中場就先送第 3 關，之後直接關掉頁面也保得住前三關；送失敗的留在這台電腦之後補送。
+      // 中場期間第 3 關已經送出，直接關分頁不必問。
+      if (midway) {
+        unsaved = false;
+        void session.saveAll(MID_STAGE);
+      }
+      await session.intermission(completedLevel);
+      if (midway) unsaved = true;
       resume();
     }
 

@@ -48,7 +48,7 @@
 | `js/debugParams.js` | 開發用的場次秒數與亂數種子覆寫，只在本機開發時生效。 |
 | `js/game/` | 出題、賽道、閥門、計分。 |
 | `js/render/` | 道路、投影、分數。 |
-| `js/net/` | 組成績本文（`buildPayload`）；送出、留底與補送交給 `shared/score-outbox.js`。 |
+| `js/net/` | 組一位玩家的成績內容（`buildResult`：起訖時間與 `DCCS_*` 統計）；學生身分與 `submissionId` 由 `shared/game-session.js` 加上，送出、留底與補送交給 `shared/score-outbox.js`。 |
 | `js/core/`、`js/ui/` | 輸入、迴圈、素材載入與提示畫面。 |
 | `css/style.css`、`css/double.css` | 單人頁、雙人頁的外殼樣式。提示畫面的樣式在 `css/style.css`。賽道背景 `assets/Single.webp` 是畫布（`.dccs-canvas`）的 CSS 背景，拉滿畫布，和引擎用畫布寬高比例算的投影對齊；引擎只畫選項、目標與 HUD。 |
 | `levels.json` | 人工維護的關卡表。 |

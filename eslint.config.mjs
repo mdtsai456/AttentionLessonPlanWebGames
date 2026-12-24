@@ -27,8 +27,8 @@ const pageGlobals = {
   WebGameApi: 'readonly',
   // shared/score-outbox.js
   WebGameOutbox: 'readonly',
-  // shared/second-half.js
-  WebGameSecondHalf: 'readonly',
+  // shared/game-session.js
+  WebGameSession: 'readonly',
   // shared/image-wait.js
   WebGameImageWait: 'readonly',
   // shared/audio.js
