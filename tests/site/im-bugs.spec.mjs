@@ -504,6 +504,22 @@ test("過關畫面連點兩下「繼續」，第二下按得比較久：放開�
   await page.waitForFunction(() => state.stageLive);
 });
 
+// 有些瀏覽器替鍵盤觸發的 click 填上按鈕中央的座標，看起來像連點的第二下；鍵盤的 click（detail 是 0）不能被擋。
+test("按了「繼續」馬上用鍵盤按同一個位置的「開始」：不會被連點防護擋掉", async ({ page }) => {
+  await openGame(page);
+  await beginStage(page);
+  await page.evaluate(() => passStage());
+  await expect(page.locator("#stage-continue")).toBeVisible();
+  const box = await page.locator("#stage-continue").boundingBox();
+  const point = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
+  await page.mouse.click(point.clientX, point.clientY);
+  await page.evaluate((at) => {
+    document.getElementById("start-stage-btn")
+      .dispatchEvent(new MouseEvent("click", { ...at, detail: 0, bubbles: true, cancelable: true }));
+  }, point);
+  expect(await page.evaluate(() => state.stageLive)).toBe(true);
+});
+
 for (const key of ["Space", "Enter"]) {
   test(`${key} 可以按指令卡與中場的按鈕，不會被遊戲的操作鍵吃掉`, async ({ page }) => {
     await openGame(page);

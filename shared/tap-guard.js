@@ -18,11 +18,13 @@
   }
 
   function swallow(event) {
-    // 每一下從 pointerdown 開始；鍵盤的 click（detail 是 0）前面沒有 pointerdown，不算在被擋下的那一下裡。
+    // 鍵盤與輔助工具的 click（detail 是 0）一律放行：有些瀏覽器會給它按鈕中央的座標，看起來像落在同一個位置。
+    if (event.type === 'click' && event.detail === 0) return;
+    // 每一下從 pointerdown 開始，到它的 click 結束。
     if (event.type === 'pointerdown') held = inGuard(event);
-    const sameTap = held && event.detail > 0;
+    const blocked = held || inGuard(event);
     if (event.type === 'click') held = false;
-    if (!sameTap && !inGuard(event)) return;
+    if (!blocked) return;
     event.stopImmediatePropagation();
     event.preventDefault();
   }

@@ -20,6 +20,7 @@ import logging
 import mimetypes
 import os
 import re
+import stat
 from contextlib import asynccontextmanager
 from pathlib import Path, PurePath
 
@@ -299,7 +300,8 @@ _HASHED_FILE_NAME = re.compile(r"\.[0-9a-f]{8}\.[a-z0-9]+$")
 mimetypes.add_type("font/woff2", ".woff2")
 
 
-# 路徑 → (修改時間, 大小, ETag)。檔案在容器裡不會變，每個檔案只在第一次被要求時讀一次。
+# 路徑 → (修改時間, 大小, ETag)。檔案在容器裡不會變，每個檔案只在第一次被要求時讀一次
+# （在 SiteFiles.lookup_path 的執行緒裡，不佔事件迴圈）。
 _etags: dict[str, tuple[int, int, str]] = {}
 
 
@@ -327,8 +329,18 @@ class SiteFiles(StaticFiles):
     換了檔名瀏覽器馬上知道。
     """
 
+    def lookup_path(self, path):
+        # Starlette 在執行緒裡呼叫這裡（查檔案狀態）。讀檔算 ETag 也在這裡做，file_response 在事件迴圈裡只查表。
+        full_path, stat_result = super().lookup_path(path)
+        if stat_result and stat.S_ISREG(stat_result.st_mode) and is_site_file(self.relative(full_path)):
+            content_etag(full_path, stat_result)
+        return full_path, stat_result
+
+    def relative(self, full_path) -> Path:
+        return Path(os.path.relpath(full_path, os.path.realpath(self.directory)))
+
     def file_response(self, full_path, stat_result, scope, status_code=200):
-        relative = Path(os.path.relpath(full_path, os.path.realpath(self.directory)))
+        relative = self.relative(full_path)
         if not is_site_file(relative):
             raise HTTPException(status_code=404)
         hashed = _HASHED_FILE_NAME.search(relative.name)

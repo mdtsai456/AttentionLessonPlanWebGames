@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import os
 import shutil
@@ -199,6 +200,33 @@ def test_etag_follows_content_not_modification_time(tmp_path):
     assert changed.status_code == 200
     assert changed.headers["etag"] != first.headers["etag"]
     assert "第二版" in changed.text
+
+
+# 讀整個檔案算雜湊要花時間：在 Starlette 查檔案狀態的執行緒裡做，不佔住事件迴圈（其他請求會跟著等）。
+def test_etag_is_hashed_off_the_event_loop_and_only_once(tmp_path, monkeypatch):
+    page = tmp_path / "Home" / "index.html"
+    page.parent.mkdir()
+    page.write_text("<p>首頁</p>", encoding="utf-8")
+    application = FastAPI()
+    main.mount_site_directories(application, tmp_path)
+    hashed_in = []
+    real_sha256 = hashlib.sha256
+
+    def sha256(data):
+        try:
+            asyncio.get_running_loop()
+            hashed_in.append("event loop")
+        except RuntimeError:
+            hashed_in.append("worker thread")
+        return real_sha256(data)
+
+    monkeypatch.setattr(main.hashlib, "sha256", sha256)
+    with TestClient(application) as client:
+        first = client.get("/app/Home/index.html")
+        second = client.get("/app/Home/index.html")
+
+    assert first.headers["etag"] == second.headers["etag"]
+    assert hashed_in == ["worker thread"]
 
 
 # 檔名帶內容雜湊的檔案（目前是字型）內容永遠不變，瀏覽器可以一直用快取，換頁時不必每次重新問（main.SiteFiles）。

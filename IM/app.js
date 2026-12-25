@@ -1073,7 +1073,6 @@ function setPlayerSprite(src) {
  */
 function preloadImages(startStage) {
   const sources = [
-    startStage.then(() => []),
     ...Object.values(ROOM_SCENE),
     ...OBJECTS.map(objectSrc),
     DOOR_CLOSED_SRC,
@@ -1083,7 +1082,7 @@ function preloadImages(startStage) {
     ...PLAYER_WALK,
   ];
   // 蓋在場景上、離開鈕（z-index 12）下面，載入時仍按得到離開。
-  preloaded = window.WebGameImageWait.waitFor(sources, { zIndex: 11 });
+  preloaded = window.WebGameImageWait.waitFor(sources, { zIndex: 11, afterLoad: () => startStage });
   return preloaded;
 }
 
