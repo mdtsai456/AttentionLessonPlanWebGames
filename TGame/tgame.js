@@ -19,13 +19,13 @@ const TICK_MS = 200;
  * @param {{minWidth: number, minHeight: number, landscape?: boolean}} options.viewport 放得下畫面的最小視窗。
  * @param {Array<{root: HTMLElement, character: string, keys: Record<string, 'left'|'right'>, label?: string}>} options.sides
  *   每位玩家的畫面、角色圖資料夾、按鍵（event.code），與結果畫面上的稱呼。
- * @returns 每位玩家：getState()，與 save(關卡)。
+ * @returns 每位玩家：getState()（含這一局六關的主題 stageRules），與 save(關卡)。
  */
 export function createGame({ mode, viewport, sides }) {
   const now = () => window.WebGameRuntime.now();
   const lanes = sides.map(({ root, character }) => createLane(root, character));
 
-  let themes = null;
+  let themes = [];
   let stageRules = [];
   let startedAt = 0;
   // 每關結束時的成績快照。重送也用它：中場那次沒送成、打到第 5 關才離開時，不混入之後的作答與時間。
@@ -226,8 +226,8 @@ export function createGame({ mode, viewport, sides }) {
     let from = 1;
     // 場景與角色現在就開始下載，不必等主題和起始關查回來。
     await waitForImages([...scenes, (async () => {
+      // 題庫讀不到會丟出錯誤：等待畫面改成「遊戲資料載入失敗」與「重新載入」，不開局。
       [themes, from] = await Promise.all([loadThemes(), session.startStage()]);
-      if (!themes) showToast("讀取不到 主題資料.csv，改用預設題目");
       stageRules = pickStageRules(themes);
       await preloadStage(from);
       return [];
@@ -242,8 +242,8 @@ export function createGame({ mode, viewport, sides }) {
   const preloadStage = (stage) => preloadItems(stageItems(stageRules[stage - 1]), 2);
 
   /**
-   * 開局前等圖（共用的等待畫面）：sources 是場景圖的網址，加上開局前還要等的事（查主題、第一關的物品圖）。慢就一直等，
-   * 場景圖載入失敗才顯示錯誤與「重新載入」。蓋在結果畫面（12）上、離開鈕下面，載入時仍按得到離開。
+   * 開局前等圖（共用的等待畫面）：sources 是場景圖的網址，加上開局前還要等的事（讀題庫、查起始關、第一關的物品圖）。慢就一直等，
+   * 場景圖載入失敗或題庫讀不到才顯示錯誤與「重新載入」。蓋在結果畫面（12）上、離開鈕下面，載入時仍按得到離開。
    * 收起等待畫面前把場景與角色的每一格解碼好：開局後才解碼會和第一題的物品圖搶，物品圖趕不上 0.3 秒就變文字卡。
    */
   const scenes = [...SCENE_IMAGES, ...lanes.flatMap((lane) => lane.sprites)];
@@ -252,13 +252,6 @@ export function createGame({ mode, viewport, sides }) {
     afterLoad: () => preloadImages(scenes),
   });
 
-  function showToast(message) {
-    const toast = document.getElementById("toast");
-    toast.textContent = message;
-    toast.classList.add("is-show");
-    setTimeout(() => toast.classList.remove("is-show"), 4500);
-  }
-
   load().catch((error) => {
     // 等待畫面已改成錯誤訊息與「重新載入」，這裡不開局。
     console.error("勇闖迷宮沒有開局：", error);
@@ -266,7 +259,7 @@ export function createGame({ mode, viewport, sides }) {
   runClock();
 
   return lanes.map((lane, index) => ({
-    getState: () => ({ ...lane.getState(), level, playing, paused, seconds: Math.ceil(remainingMs() / 1000) }),
+    getState: () => ({ ...lane.getState(), level, playing, paused, seconds: Math.ceil(remainingMs() / 1000), stageRules }),
     save: (stage) => session.save(index, stage),
   }));
 }

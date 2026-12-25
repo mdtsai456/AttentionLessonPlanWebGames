@@ -1,7 +1,7 @@
 // 勇闖迷宮：暫停只換一題、PNG 404 文字卡、中場離開、六關存檔與重玩、雙人共用 submissionId。
 // 測試名稱開頭的 round／images／viewport／flow／leave／second-half 可用 -g 篩選，例如 npx playwright test --project=tgame -g viewport。
 import assert from 'node:assert/strict';
-import { test, setFirstRule, until } from './helpers.mjs';
+import { test, setFirstRule, until, TEST_CSV } from './helpers.mjs';
 import { UUID_V4 } from '../support/helpers.mjs';
 for(const game of ['single','double']){
   test(`viewport ${game} near／turn／decode／arrive 暫停均只換一題`, async ({ gamePage }) => {
@@ -15,7 +15,7 @@ for(const game of ['single','double']){
     }
   });
   test(`images ${game} PNG 404 仍顯示同物品名稱文字卡`, async ({ gamePage }) => {
-    const t=await gamePage(game,{noCsv:true});try{
+    const t=await gamePage(game,{csv:TEST_CSV});try{
       await t.ready();await t.context.route('**/img/items/missing_*.webp',r=>r.fulfill({status:404,body:''}));
       await setFirstRule(t,{prompt:'遺失圖片',correct:['missing_correct'],wrong:['missing_wrong']});await t.answer();await t.advance(2600);
       const cards=await t.page.evaluate(()=>[...document.querySelectorAll('.item')].map(i=>({src:i.getAttribute('src'),alt:i.alt,width:i.naturalWidth})));

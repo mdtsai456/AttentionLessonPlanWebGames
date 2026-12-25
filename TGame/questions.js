@@ -1,35 +1,14 @@
-// 勇闖迷宮的題目：讀 asset/主題資料.csv，抽出六關的主題，再替每一題挑左右兩邊的物品。
+// 勇闖迷宮的題目：讀 asset/主題資料.csv（題庫），抽出六關的主題，再替每一題挑左右兩邊的物品。
+// 題目只有題庫這一份；讀不到就不開局（tgame.js 的 load），不另備一套（#278）。
 // CSV 欄位：主題, 主題描述, 類型, 項目1 ~ 項目N（可再加一欄「年級」）。
 // 「類型」填 正確 / 錯誤；同一個主題可以分成多列。
 // 項目名稱若有對應的 img/items/名稱.webp 就顯示圖片，沒有就顯示文字卡（images.js）。
 
 export const STAGE_COUNT = 6;
 
-const ALL_ITEMS = [
-  "apple", "banana", "carrot", "fish",
-  "boot", "book", "chair", "hammer",
-  "hat", "key", "soccer", "umbrella",
-];
-
-// 讀不到 CSV 時的六關。
-export const DEFAULT_STAGE_RULES = [
-  // 魚也能吃，不能當「可以吃的食物」的錯誤選項，所以這一關明列錯誤項目
-  {
-    prompt: "請選擇符合「可以吃的食物」的方向",
-    correct: ["apple", "banana", "carrot"],
-    wrong: ["boot", "book", "chair", "hammer", "hat", "key", "soccer", "umbrella"],
-  },
-  { prompt: "請選擇符合「可以坐的家具」的方向", correct: ["chair"] },
-  { prompt: "請選擇符合「可以戴在頭上」的方向", correct: ["hat"] },
-  // 雨靴也算下雨時用的，不能當錯誤選項，所以這一關明列錯誤項目
-  {
-    prompt: "請選擇符合「下雨時用的」的方向",
-    correct: ["umbrella"],
-    wrong: ["apple", "banana", "carrot", "fish", "book", "chair", "hammer", "hat", "key", "soccer"],
-  },
-  { prompt: "請選擇符合「水裡游的動物」的方向", correct: ["fish"] },
-  { prompt: "請選擇符合「用來閱讀的」的方向", correct: ["book"] },
-];
+// 讀題庫：連不上或回應不是 2xx 時再試幾次、隔多久（和開局的圖一樣，見 shared/image-wait.js）。
+const RETRIES = 2;
+const RETRY_DELAY_MS = 1000;
 
 const pick = (items) => items[Math.floor(Math.random() * items.length)];
 
@@ -42,23 +21,20 @@ function shuffled(list) {
   return copy;
 }
 
-/** 六關的主題。超過 6 個時隨機選 6 個，否則照檔案順序；不足 6 個時循環補足。themes 是 null 時用預設題目。 */
+/** 六關的主題。超過 6 個時隨機選 6 個，否則照檔案順序；不足 6 個時循環補足。 */
 export function pickStageRules(themes) {
-  if (!themes) return DEFAULT_STAGE_RULES;
   const picked = themes.length > STAGE_COUNT ? shuffled(themes) : themes;
   return Array.from({ length: STAGE_COUNT }, (_, index) => picked[index % picked.length]);
 }
 
-const wrongItems = (rule) => rule.wrong ?? ALL_ITEMS.filter((item) => !rule.correct.includes(item));
-
 /** 這一關可能出現的所有物品。 */
-export const stageItems = (rule) => [...new Set([...rule.correct, ...wrongItems(rule)])];
+export const stageItems = (rule) => [...new Set([...rule.correct, ...rule.wrong])];
 
 /** 出一題：正確與錯誤物品各一個，隨機放左右。 */
 export function makeQuestion(rule) {
   const correct = Math.random() < 0.5 ? "left" : "right";
   const right = pick(rule.correct);
-  const wrong = pick(wrongItems(rule));
+  const wrong = pick(rule.wrong);
   return {
     prompt: rule.prompt,
     items: correct === "left" ? [right, wrong] : [wrong, right],
@@ -66,17 +42,24 @@ export function makeQuestion(rule) {
   };
 }
 
-/** 讀題目檔。讀不到或看不懂時回 null。 */
+/** 讀題庫，回主題清單。讀不到（重試後）或內容看不懂就丟出錯誤，呼叫端不開局。 */
 export async function loadThemes() {
-  try {
-    const res = await fetch(encodeURI("asset/主題資料.csv"), { cache: "no-store" });
-    if (!res.ok) return null;
-    const { themes, warnings } = buildThemesFromRows(parseCSV(decodeText(await res.arrayBuffer())));
-    if (warnings.length) console.warn("CSV 提醒：\n" + warnings.join("\n"));
-    return themes;
-  } catch (err) {
-    console.warn("讀取 CSV 失敗，改用預設題目：", err);
-    return null;
+  const { themes, warnings } = buildThemesFromRows(parseCSV(decodeText(await fetchThemeFile())));
+  if (warnings.length) console.warn("CSV 提醒：\n" + warnings.join("\n"));
+  return themes;
+}
+
+/** 網路一時不穩不該讓學生卡在錯誤畫面：連不上或回應不是 2xx 時隔一下再試，試完還是不行才丟出錯誤。 */
+async function fetchThemeFile() {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      const res = await fetch(encodeURI("asset/主題資料.csv"), { cache: "no-store" });
+      if (!res.ok) throw new Error(`讀取題庫失敗（HTTP ${res.status}）`);
+      return await res.arrayBuffer();
+    } catch (error) {
+      if (attempt === RETRIES) throw error;
+      await new Promise((resolve) => { window.WebGameTimers.setTimeout(resolve, RETRY_DELAY_MS); });
+    }
   }
 }
 

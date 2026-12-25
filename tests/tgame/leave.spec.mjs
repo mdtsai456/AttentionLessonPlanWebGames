@@ -1,4 +1,4 @@
-// 勇闖迷宮：離開先在頁面內確認、存檔失敗與逾時的提示、重送用該關結束當下的快照、讀不到 CSV 的預設題目。
+// 勇闖迷宮：離開先在頁面內確認、存檔失敗與逾時的提示、重送用該關結束當下的快照。
 // 測試名稱開頭的 round／images／viewport／flow／leave／second-half 可用 -g 篩選，例如 npx playwright test --project=tgame -g viewport。
 import assert from 'node:assert/strict';
 import { test, until } from './helpers.mjs';
