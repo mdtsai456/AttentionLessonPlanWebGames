@@ -323,3 +323,25 @@ test('雙人：兩位各自的被退回成績都列出，回報各用自己的 t
   await expect(notice(page)).toBeHidden();
   expect(await page.evaluate(() => window.WebGameOutbox.listAllRejected().length)).toBe(1);
 });
+
+// 提醒固定在畫面下緣。1366×768 的筆電扣掉瀏覽器與工作列，網頁大約只剩 600 多像素高。
+for (const { session, name, enters } of [
+  { session: STUDENT, name: '單人', enters: ['#enter-btn'] },
+  { session: DOUBLE, name: '雙人', enters: ['[data-enter="1"]', '[data-enter="2"]'] },
+]) {
+  test(`${name}：矮視窗捲到底時，提醒不會蓋住 ENTER`, async ({ page }) => {
+    await recordWrites(page);
+    await page.setViewportSize({ width: 1366, height: 600 });
+    await openSelectWith(page, session, { webgame_rejected_1: score(MINE, '1140908_EFT') });
+    await expect(notice(page)).toBeVisible();
+    for (const enter of enters) {
+      const gap = await page.evaluate((selector) => {
+        const button = document.querySelector(selector);
+        const stage = button.closest('.stage');
+        stage.scrollTop = stage.scrollHeight;
+        return document.getElementById('unsent-notice').getBoundingClientRect().top - button.getBoundingClientRect().bottom;
+      }, enter);
+      expect(gap).toBeGreaterThanOrEqual(0);
+    }
+  });
+}

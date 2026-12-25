@@ -3,6 +3,17 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { SITE_ROOT } from '../support/site.mjs';
+
+/** 假的 document：只有 game-runtime.js 用到的部分。show(false) 是切到別的分頁，show(true) 是切回來。 */
+function page(hidden = false) {
+  let changed = null;
+  return {
+    get hidden() { return hidden; },
+    addEventListener(name, listener) { if (name === 'visibilitychange') changed = listener; },
+    show(visible) { hidden = !visible; changed(); },
+  };
+}
+
 test('凍結排程、保存剩餘 delay，恢復時排除離頁時間並維持 UTC timestamp', () => {
   let now = 1000, serial = 0;
   const native = new Map();
@@ -11,7 +22,7 @@ test('凍結排程、保存剩餘 delay，恢復時排除離頁時間並維持 U
     clearTimeout: (id) => native.delete(id),
     requestAnimationFrame: (fn) => { native.set(++serial, { fn: () => fn(now), due: now + 16 }); return serial; },
     cancelAnimationFrame: (id) => native.delete(id),
-    performance: { now: () => now }, dispatchEvent: () => {},
+    performance: { now: () => now }, dispatchEvent: () => {}, document: page(),
   };
   vm.runInNewContext(fs.readFileSync(`${SITE_ROOT}/shared/game-runtime.js`, 'utf8'), { window, Date: { now: () => now }, Event: class {} });
   const runtime = window.WebGameRuntime;
@@ -47,7 +58,7 @@ test('原生計時器（WebGameTimers）的編號交給 clearTimeout：清掉那
     clearTimeout: (id) => native.delete(id),
     requestAnimationFrame: (fn) => { native.set(++serial, { fn }); return serial; },
     cancelAnimationFrame: (id) => native.delete(id),
-    performance: { now: () => 0 }, dispatchEvent: () => {},
+    performance: { now: () => 0 }, dispatchEvent: () => {}, document: page(),
   };
   // require-student.js 在 game-runtime.js 換掉 setTimeout 之前記下的原生計時器。
   const nativeSetTimeout = window.setTimeout;
@@ -75,7 +86,7 @@ test('裝置時鐘中途往回調：遊戲時鐘照實際經過的時間走，�
     clearTimeout: (id) => native.delete(id),
     requestAnimationFrame: (fn) => { native.set(++serial, { fn: () => fn(perf), due: perf + 16 }); return serial; },
     cancelAnimationFrame: (id) => native.delete(id),
-    performance: { now: () => perf }, dispatchEvent: () => {},
+    performance: { now: () => perf }, dispatchEvent: () => {}, document: page(),
   };
   vm.runInNewContext(fs.readFileSync(`${SITE_ROOT}/shared/game-runtime.js`, 'utf8'), { window, Date: { now: () => wall }, Event: class {} });
   const runtime = window.WebGameRuntime;
@@ -107,7 +118,7 @@ test('裝置時鐘中途往回調：遊戲時鐘照實際經過的時間走，�
 test('遊戲時鐘的數值對齊載入時的裝置時間（毫秒時間戳），沒有 toWallTime 的舊用法也看得懂', () => {
   const window = {
     setTimeout: () => 1, clearTimeout: () => {}, requestAnimationFrame: () => 1, cancelAnimationFrame: () => {},
-    performance: { now: () => 1234.5 }, dispatchEvent: () => {},
+    performance: { now: () => 1234.5 }, dispatchEvent: () => {}, document: page(),
   };
   vm.runInNewContext(fs.readFileSync(`${SITE_ROOT}/shared/game-runtime.js`, 'utf8'), { window, Date: { now: () => 1_765_000_000_000 }, Event: class {} });
   assert.equal(window.WebGameRuntime.now(), 1_765_000_000_000);
@@ -119,7 +130,7 @@ test('裝置時鐘沒被調整時，toWallTime 的差剛好等於遊戲時鐘的
   let wall = 1_765_000_000_000;
   const window = {
     setTimeout: () => 1, clearTimeout: () => {}, requestAnimationFrame: () => 1, cancelAnimationFrame: () => {},
-    performance: { now: () => perf }, dispatchEvent: () => {},
+    performance: { now: () => perf }, dispatchEvent: () => {}, document: page(),
   };
   vm.runInNewContext(fs.readFileSync(`${SITE_ROOT}/shared/game-runtime.js`, 'utf8'), { window, Date: { now: () => wall }, Event: class {} });
   const runtime = window.WebGameRuntime;
@@ -138,7 +149,7 @@ test('performance.now 有小數時，now() 與 toWallTime() 仍是整數毫秒�
   let wall = 1_765_000_000_000;
   const window = {
     setTimeout: () => 1, clearTimeout: () => {}, requestAnimationFrame: () => 1, cancelAnimationFrame: () => {},
-    performance: { now: () => perf }, dispatchEvent: () => {},
+    performance: { now: () => perf }, dispatchEvent: () => {}, document: page(),
   };
   vm.runInNewContext(fs.readFileSync(`${SITE_ROOT}/shared/game-runtime.js`, 'utf8'), { window, Date: { now: () => wall }, Event: class {} });
   const runtime = window.WebGameRuntime;
@@ -156,4 +167,36 @@ test('performance.now 有小數時，now() 與 toWallTime() 仍是整數毫秒�
   runtime.resume(); sample();
   perf = 2000.9; sample();
   for (let i = 1; i < values.length; i += 1) assert.ok(values[i] >= values[i - 1], values.join(','));
+});
+
+test('切到別的分頁就暫停，切回來接著走；離開確認開著時切走再回來仍然暫停；在背景開的頁面等切過來才開始', () => {
+  let now = 1000;
+  const open = (document) => {
+    const window = {
+      setTimeout: () => 0, clearTimeout: () => {}, requestAnimationFrame: () => 0, cancelAnimationFrame: () => {},
+      performance: { now: () => now }, dispatchEvent: () => {}, document,
+    };
+    vm.runInNewContext(fs.readFileSync(`${SITE_ROOT}/shared/game-runtime.js`, 'utf8'), { window, Date: { now: () => now }, Event: class {} });
+    return window.WebGameRuntime;
+  };
+  const tab = page();
+  const runtime = open(tab);
+  tab.show(false);
+  now = 21_000;
+  assert.equal(runtime.now(), 1000);
+  tab.show(true);
+  assert.equal(runtime.paused, false);
+  assert.equal(runtime.now(), 1000);
+
+  runtime.pause('leave-confirm');
+  tab.show(false);
+  tab.show(true);
+  assert.equal(runtime.paused, true);
+
+  const background = page(true);
+  const opened = open(background);
+  opened.resume(); // 登入驗證完成
+  assert.equal(opened.paused, true);
+  background.show(true);
+  assert.equal(opened.paused, false);
 });

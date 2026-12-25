@@ -288,6 +288,11 @@ body {
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
 }
 
+/* 提醒固定在畫面下緣：底部留出它的高度，矮視窗捲到底時 ENTER 不會被蓋住。 */
+.stage:has(~ .unsent:not([hidden])) {
+  padding-bottom: 6.5rem;
+}
+
 .unsent[hidden],
 .unsent-dialog[hidden] {
   display: none;
