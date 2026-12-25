@@ -37,12 +37,19 @@ export function createScreens(root) {
       '<button class="dccs-result-lobby" data-action="lobby" type="button">返回遊戲大廳</button>'
   );
   const failure = build(
-    'error', 'dccs-overlay-error',
-    '<h1>發生錯誤</h1><p class="dccs-hint dccs-error-detail"></p>'
+    'error', 'dccs-overlay-notice',
+    '<h1>遊戲出了問題</h1>' +
+      '<p class="dccs-hint">請按「重新載入」。還是不行就返回選遊戲，並告訴老師。</p>' +
+      '<div class="dccs-error-actions">' +
+      '<button class="dccs-error-reload" data-action="reload" type="button">重新載入</button>' +
+      '<button class="dccs-error-back" data-action="back" type="button">返回選遊戲</button>' +
+      '</div>'
   );
 
   const levelButton = levelPrompt.querySelector('button');
   const resultLobbyButton = result.querySelector('button');
+  const reloadButton = failure.querySelector('[data-action="reload"]');
+  reloadButton.addEventListener('click', () => window.location.reload());
 
   function show(target) {
     for (const screen of screens) screen.hidden = screen !== target;
@@ -89,10 +96,11 @@ export function createScreens(root) {
       resultLobbyButton.focus();
     },
 
-    /** 開局後出了預期外的錯。圖片載入失敗不走這裡，等待畫面自己會顯示。 */
-    showError(message) {
-      failure.querySelector('.dccs-error-detail').textContent = message;
+    /** 開局後出了預期外的錯。按「返回選遊戲」時呼叫 onBack。圖片載入失敗不走這裡，等待畫面自己會顯示。 */
+    showError({ onBack }) {
+      failure.querySelector('[data-action="back"]').onclick = onBack;
       show(failure);
+      reloadButton.focus();
     },
   };
 }

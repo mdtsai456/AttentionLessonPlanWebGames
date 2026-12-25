@@ -92,11 +92,11 @@ export async function startGame({ mode, root, sides }) {
   // 先問再存檔：取消時什麼都不送，遊戲照常繼續。確定後遊戲維持暫停到導頁。
   leaveButton.addEventListener('click', session.leave);
 
-  /** 開局後出了預期外的錯。 */
+  /** 開局後出了預期外的錯。錯誤內容只記在主控台，畫面上給學生看得懂的下一步。 */
   function fail(error) {
     console.error(error);
     unsaved = false;
-    screens.showError(error.message);
+    screens.showError({ onBack: session.exit });
   }
 
   let assets;

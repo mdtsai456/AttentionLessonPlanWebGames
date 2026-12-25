@@ -150,6 +150,19 @@ html, body {
   font-weight: 700;
 }
 
+.dccs-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1rem;
+  margin-top: 1.4rem;
+}
+
+.dccs-error-actions button {
+  width: auto;
+  white-space: nowrap;
+}
+
 .dccs-overlay-card {
   padding: clamp(10px, 2.2vw, 30px);
   color: #2f5d3a;
@@ -205,7 +218,8 @@ html, body {
   text-shadow: 0 2px 0 rgba(255, 255, 255, 0.8);
 }
 
-.dccs-level-continue {
+.dccs-level-continue,
+.dccs-error-reload {
   width: clamp(160px, 42%, 240px);
   margin: 0;
   padding: clamp(10px, 1.8vh, 14px) 28px;
@@ -222,17 +236,21 @@ html, body {
 }
 
 .dccs-level-continue:hover,
-.dccs-level-continue:focus-visible {
+.dccs-error-reload:hover,
+.dccs-level-continue:focus-visible,
+.dccs-error-reload:focus-visible {
   filter: brightness(1.04);
 }
 
-.dccs-level-continue:active {
+.dccs-level-continue:active,
+.dccs-error-reload:active {
   transform: translateY(4px);
   background: linear-gradient(var(--btn-green-pressed-top), var(--btn-green-pressed-bottom));
   box-shadow: none;
 }
 
-.dccs-result-lobby {
+.dccs-result-lobby,
+.dccs-error-back {
   width: clamp(160px, 42%, 240px);
   padding: clamp(10px, 1.8vh, 14px) 28px;
   border: 0;
@@ -248,11 +266,14 @@ html, body {
 }
 
 .dccs-result-lobby:hover,
-.dccs-result-lobby:focus-visible {
+.dccs-error-back:hover,
+.dccs-result-lobby:focus-visible,
+.dccs-error-back:focus-visible {
   filter: brightness(1.04);
 }
 
-.dccs-result-lobby:active {
+.dccs-result-lobby:active,
+.dccs-error-back:active {
   transform: translateY(4px);
   background: linear-gradient(var(--btn-sky-pressed-top), var(--btn-sky-pressed-bottom));
   box-shadow: none;

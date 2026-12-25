@@ -238,8 +238,8 @@ string submissionId = System.Guid.NewGuid().ToString();   // 例："0b9a4c1e-5d2
   遊戲會從第 4 關開始，用**新的** `submissionId` 另開一局，打完送 `stage` 6。這一列只含第 4～6 關：
   `correct`、`wrong`、`accuracy`、`duration`、`questionCount` 都只算後半，`levelAccuracy` 只有 3 個值
   （第 4、5、6 關）。打完整局的 `stage` 6 一定有 6 個值，所以「`stage` 6 而且 `levelAccuracy` 只有
-  3 個值」就是後半那一列。`/report` 的 `summaryByGame`、`trends`、學生的 `sessionCount` 會把這樣的
-  一個課次算成兩場；目前前端沒有用到 `summaryByGame`、`trends`，這次不改，需要時請自己合併。
+  3 個值」就是後半那一列。學生名冊的 `sessionCount` 會把這樣的
+  一個課次算成兩場，需要時請自己合併。
 - 不同學生送了同一個 `submissionId`（剛好撞到，或雙人局兩位共用一個，見 §3.2），也會得到不同的 `sessionId`，
   各自寫入，不會互相覆蓋或被當成重送。
 - `sessionId` 的推導不含遊戲，所以**每一局用自己的 `submissionId`，不要跨遊戲沿用**。同一位學生把已經存過的

@@ -8,8 +8,6 @@ import queries
 from converters import normalize_mode_for_db
 from games import (
     build_play_records,
-    build_summary_by_game,
-    build_trends,
     normalize_game_type_for_db,
     parse_student_key,
 )
@@ -60,6 +58,4 @@ def get_student_report(
         school=school,
         totalSessions=len(records),
         records=records,
-        summaryByGame=build_summary_by_game(records),
-        trends=build_trends(records),
     )
