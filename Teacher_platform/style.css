@@ -673,11 +673,11 @@ body {
   color: #475569;
 }
 
-/* 上下留白讓可以點的範圍有 44px 高。 */
+/* 行高直接給 44px：可以點的範圍夠高，而且不隨字型的行高變（上下留白的寫法在 Linux 上只有 42px）。 */
 .ov-details summary {
   cursor: pointer;
   width: fit-content;
-  padding: 12px 0;
+  line-height: 44px;
 }
 
 .ov-details .table-container {
