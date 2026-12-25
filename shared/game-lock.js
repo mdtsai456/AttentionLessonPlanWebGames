@@ -16,7 +16,7 @@
   }
 
   function callLock(path, token, body, options) {
-    return fetch(global.resolveApiBase() + "/game-lock/" + path, {
+    return fetch("/api/game-lock/" + path, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
       body: JSON.stringify(body),

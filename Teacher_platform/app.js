@@ -68,6 +68,7 @@ function startOverview() {
     games: GAMES,
     school: teacherSchool(),
     fetchSchoolRecords,
+    onRefresh: refreshStudents,
     onPickStudent: (studentId) => {
       selectStudent(studentId);
       renderStudents();
@@ -76,6 +77,20 @@ function startOverview() {
   });
   state.overviewReady = true;
   renderStudents();
+  WebGameOverview.load(state.students);
+}
+
+/**
+ * 場域總覽的「重新整理」：名單也重讀，場次數、最後評測時間與新加入的學生才會跟著更新。
+ * 名單讀不到就沿用原來的；場域成績那邊會顯示讀取失敗與重試。
+ */
+async function refreshStudents() {
+  const students = await fetchTeacherStudents();
+  if (students) {
+    state.students = students;
+    renderStudents();
+    fillStudentMeta();
+  }
   WebGameOverview.load(state.students);
 }
 

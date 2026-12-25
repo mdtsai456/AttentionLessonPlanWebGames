@@ -75,7 +75,7 @@ export function createLane(root, character) {
     if (!track) return;
     const percent = (level - remaining) / STAGE_COUNT * 100;
     track.setAttribute("aria-valuenow", Math.round(percent));
-    find(".progress-fill").style.height = `${percent}%`;
+    find(".progress-fill").style.transform = `scaleY(${percent / 100})`;
   }
 
   const showScore = () => setText(".score-box", `${score} 分`);

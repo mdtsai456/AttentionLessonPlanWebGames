@@ -1,7 +1,7 @@
-// 全站共用的登入、查詢、遊戲進度與送成績（Home、Select、Teacher_platform 與五款遊戲）。後端位址見 api-base.js。
+// 全站共用的登入、查詢、遊戲進度與送成績（Home、Select、Teacher_platform 與五款遊戲）。後端 API 在同一個 origin 的 /api。
 (function (global) {
   async function postJson(path, body) {
-    return fetch(`${global.resolveApiBase()}${path}`, {
+    return fetch(`/api${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -107,7 +107,7 @@
    * 每支 API 都是同一種處理（向後端登出這組登入、回登入頁並提示「登入已失效」）。回傳原本的回應。
    */
   async function authFetch(path, token, { headers, ...options } = {}) {
-    const res = await fetch(`${global.resolveApiBase()}${path}`, {
+    const res = await fetch(`/api${path}`, {
       ...options,
       headers: { ...headers, Authorization: `Bearer ${token}` },
     });
@@ -312,10 +312,14 @@
 
   /**
    * 用登入的第 index 位學生的 token 拿票。回傳票或 null，不會 reject。
+   * 雙人登入時帶搭檔的 token：後端把搭檔簽進票裡，這一局的 pairId 用他算，
+   * 成績之後和別的搭檔登入才補送也配得成對。
    * 進行中的請求開始不到 maxAge 就等它；更久的（連線卡住）不再等，重拿一次，「再試一次」才拿得到票。
    */
   function requestTicket(index, gameId, submissionId, maxAge = Infinity) {
-    const login = global.WebGameAuth.players()[index];
+    const players = global.WebGameAuth.players();
+    const login = players[index];
+    const partner = players[1 - index];
     const key = ticketKey(submissionId, login);
     const entry = tickets.get(key) || { ticket: null, pending: null, startedAt: 0 };
     tickets.set(key, entry);
@@ -323,7 +327,9 @@
     if (entry.pending && Date.now() - entry.startedAt < maxAge) return entry.pending;
     const pending = (async () => {
       try {
-        const res = await authPost("/sessions/ticket", login.token, { gameId, submissionId });
+        const res = await authPost("/sessions/ticket", login.token, { gameId, submissionId }, {
+          headers: partner ? { "X-Partner-Authorization": "Bearer " + partner.token } : {},
+        });
         if (!res.ok) return null;
         const body = await res.json();
         const ticket = body && typeof body.ticket === "string" && body.ticket ? body.ticket : null;

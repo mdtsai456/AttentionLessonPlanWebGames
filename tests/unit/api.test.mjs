@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { SITE_ROOT } from '../support/site.mjs';
-const API_BASE = fs.readFileSync(`${SITE_ROOT}/shared/api-base.js`, 'utf8');
 function api({ active = true, status = 201, sameAccount = false } = {}) {
   const first = { role: 'student', grade: 'G1', caseId: 'S01', school: 'A' };
   const second = sameAccount ? first : { role: 'student', grade: 'G2', caseId: 'S02', school: 'B' };
@@ -13,7 +12,6 @@ function api({ active = true, status = 201, sameAccount = false } = {}) {
     location: { hostname: 'localhost', protocol: 'http:', pathname: '/app/Select/index.html', origin: 'http://localhost:5001' },
     WebGameAuth: { active, mode: 'double', players: () => [{ ...first, token: 'one' }, { ...second, token: 'two' }], invalidate() { invalidated = true; } },
   };
-  vm.runInNewContext(API_BASE, { window });
   vm.runInNewContext(fs.readFileSync(`${SITE_ROOT}/shared/api.js`, 'utf8'), { window, fetch: async (url, opts) => { calls.push({ url, ...opts }); return { status }; } });
   return { instance: window.WebGameApi, calls, first, second, invalidated: () => invalidated };
 }
@@ -25,7 +23,7 @@ test('雙人每筆帶自己的 Authorization 和搭檔 header，跨校可送', a
   assert.equal(calls[0].headers['X-Partner-Authorization'], 'Bearer two');
   assert.equal(calls[1].headers.Authorization, 'Bearer two');
   assert.equal(calls[1].headers['X-Partner-Authorization'], 'Bearer one');
-  assert.equal(calls[0].url, 'http://localhost:5001/api/sessions');
+  assert.equal(calls[0].url, '/api/sessions');
   assert.equal(JSON.stringify(JSON.parse(calls[0].body)).includes('token'), false);
 });
 test('同帳號雙人仍使用指定玩家 token', async () => {
@@ -80,7 +78,6 @@ test('timeoutMs：後端沒回應時中斷請求並 reject，用的是不受遊�
       clearTimeout: () => { cleared += 1; },
     },
   };
-  vm.runInNewContext(API_BASE, { window });
   // 卡住的請求：只有被中斷才結束。
   const hang = (url, { signal }) => new Promise((resolve, reject) => {
     signal.addEventListener('abort', () => reject(new Error('aborted')));

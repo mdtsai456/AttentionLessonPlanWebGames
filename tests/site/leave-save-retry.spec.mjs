@@ -225,7 +225,8 @@ async function openIm(page, mode) {
 async function imToMidway(page) {
   for (let stage = 1; stage <= 3; stage++) {
     await expect(page.locator('#problem-title')).toHaveText(`第 ${stage} 關`);
-    await page.locator('#start-stage-btn').click();
+    // 用鍵盤按「開始」：它和上一關過關畫面的「繼續」在同一個位置，滑鼠接連點這兩顆會被當成連點擋下（shared/tap-guard.js）。
+    await page.locator('#start-stage-btn').press('Enter');
     await page.waitForFunction(() => state.stageLive && !state.busy);
     await page.evaluate(() => passStage());
     if (stage < 3) await page.locator('#stage-continue').click();

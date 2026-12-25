@@ -13,7 +13,7 @@ const firstHalf = (overrides = {}) => ({
 });
 
 /**
- * 載入 api-base.js、api.js 與 game-session.js（api.js 的網址判斷在 api-base.js）。reports[studentKey] 是 /report 的回應：
+ * 載入 api.js 與 game-session.js。reports[studentKey] 是 /report 的回應：
  * 陣列當成 records；物件可指定 { status }、{ body }（原樣字串）或 { hang: true }（永遠不回）。
  * timers 收集注入的原生計時器（WebGameTimers.setTimeout），測試自己決定何時觸發逾時。
  * 回傳的 startStage(gameId, mode) 是那款遊戲、那個模式的一局查到的起始關。
@@ -29,7 +29,7 @@ function load({ players = SINGLE, reports = {}, outbox = { settled: async () => 
   window.WebGameOutbox = outbox;
   const fetch = async (url, opts) => {
     calls.push({ url, headers: opts && opts.headers });
-    const key = decodeURIComponent(new URL(url).pathname.split('/')[3]);
+    const key = decodeURIComponent(url.split('?')[0].split('/')[3]);
     const report = reports[key] ?? [];
     if (report instanceof Error) throw report;
     if (report.hang) return new Promise(() => {});
@@ -38,7 +38,6 @@ function load({ players = SINGLE, reports = {}, outbox = { settled: async () => 
     return { status, ok: status >= 200 && status < 300, json: async () => JSON.parse(body) };
   };
   const context = vm.createContext({ window, fetch });
-  vm.runInContext(fs.readFileSync(`${SITE_ROOT}/shared/api-base.js`, 'utf8'), context);
   vm.runInContext(fs.readFileSync(`${SITE_ROOT}/shared/api.js`, 'utf8'), context);
   vm.runInContext(fs.readFileSync(`${SITE_ROOT}/shared/game-session.js`, 'utf8'), context);
   const startStage = (gameId, mode) => window.WebGameSession.create({ gameId, mode }).startStage();
@@ -52,7 +51,7 @@ test('同一個課次、同模式只有一列 stage 3 → 從第 4 關開始', a
   const { startStage, calls } = load({ reports: { G9_S99: [firstHalf()] } });
   assert.equal(await startStage('EFT', single), 4);
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].url, 'http://localhost:5001/api/students/G9_S99/report?school=TEST');
+  assert.equal(calls[0].url, '/api/students/G9_S99/report?school=TEST');
   assert.equal(calls[0].headers.Authorization, 'Bearer one');
 });
 
@@ -94,7 +93,7 @@ test('雙人兩位都只完成前半 → 從第 4 關開始，各用自己的 to
   const mine = firstHalf({ mode: 'double' });
   const { startStage, calls } = load({ players: DOUBLE, reports: { G9_S99: [mine], G8_S88: [mine] } });
   assert.equal(await startStage('EFT', double), 4);
-  const auth = Object.fromEntries(calls.map((call) => [new URL(call.url).pathname.split('/')[3], call.headers.Authorization]));
+  const auth = Object.fromEntries(calls.map((call) => [call.url.split('?')[0].split('/')[3], call.headers.Authorization]));
   assert.deepEqual(auth, { G9_S99: 'Bearer one', G8_S88: 'Bearer two' });
 });
 

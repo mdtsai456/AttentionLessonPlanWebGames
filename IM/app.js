@@ -241,6 +241,9 @@ const state = {
   feedbackTimer: null, // 短提示自動收起的 timeout
 };
 
+// 載好的圖（網址 → Image）要留著：沒人拿著的圖會被瀏覽器回收，之後換房間、走路換格時得再向伺服器要一次，斷網就缺圖。
+let preloaded;
+
 init();
 
 // -----------------------------------------------------------------------------
@@ -254,11 +257,10 @@ init();
 async function init() {
   // 載入期間也要能按「離開」。
   document.getElementById("leave-btn").addEventListener("click", session.leave);
-  const imagesReady = preloadImages();
   renderBackpack();
-  const startStageReady = session.startStage();
+  const startStage = session.startStage();
   try {
-    await imagesReady;
+    await preloadImages(startStage);
   } catch (error) {
     // 載入畫面已改成錯誤訊息與「重新載入」，這裡不開局。
     console.error(error);
@@ -267,7 +269,7 @@ async function init() {
   // 背包的圖載好才放上去（HTML 不直接引用開局的圖，見 shared/image-wait.js）。
   document.querySelector(".backpack-art").src = BACKPACK_SRC;
   bindEvents();
-  startGame(await startStageReady);
+  startGame(await startStage);
 }
 
 /** 綁定按鈕、鍵盤、點擊門／物品，並啟動移動迴圈。 */
@@ -1065,9 +1067,13 @@ function setPlayerSprite(src) {
   playerImg.src = src;
 }
 
-/** 等遊戲會用到的圖全部載完（顯示載入畫面）；載入失敗時 reject，畫面上有「重新載入」。 */
-function preloadImages() {
+/**
+ * 等遊戲會用到的圖全部載完、起始關（startStage）也查到了才 resolve，期間顯示載入畫面；
+ * 載入失敗時 reject，畫面上有「重新載入」。
+ */
+function preloadImages(startStage) {
   const sources = [
+    startStage.then(() => []),
     ...Object.values(ROOM_SCENE),
     ...OBJECTS.map(objectSrc),
     DOOR_CLOSED_SRC,
@@ -1077,7 +1083,8 @@ function preloadImages() {
     ...PLAYER_WALK,
   ];
   // 蓋在場景上、離開鈕（z-index 12）下面，載入時仍按得到離開。
-  return window.WebGameImageWait.waitFor(sources, { zIndex: 11 });
+  preloaded = window.WebGameImageWait.waitFor(sources, { zIndex: 11 });
+  return preloaded;
 }
 
 function shuffle(list) {

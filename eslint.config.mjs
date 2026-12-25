@@ -12,8 +12,6 @@ const rules = {
 // 頁面上的 classic script 掛在 window 上、給別的檔案用的名稱（依定義的檔案分組）。
 // 新增或拿掉這種全域名稱時，同時改這裡。
 const pageGlobals = {
-  // shared/api-base.js
-  resolveApiBase: 'readonly',
   // shared/login-share.js
   WebGameLogin: 'readonly',
   // shared/require-student.js（WEBGAME_GAME_ID 是遊戲頁在它的 data-game 寫的代號）

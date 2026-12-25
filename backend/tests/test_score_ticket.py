@@ -31,7 +31,7 @@ def issue(now=NOW, **overrides):
 
 def verify(ticket, now=NOW, **overrides):
     fields = {**OWNER, "game": "EFT", "submission_id": SID, **overrides}
-    score_ticket.verify(ticket, now=now, **fields)
+    return score_ticket.verify(ticket, now=now, **fields)
 
 
 def b64(data: bytes) -> str:
@@ -56,6 +56,24 @@ def test_payload_fields():
         "g": "G1", "c": "S03", "s": "測試場域", "game": "EFT", "sid": SID,
         "iat": int(NOW.timestamp()),
     }
+
+
+def test_verify_returns_issue_time_and_no_partner_for_a_single_ticket():
+    assert verify(issue()) == (NOW.replace(tzinfo=None), None)
+
+
+def test_double_ticket_carries_the_partner():
+    """雙人局的票記下開局時的搭檔；驗票時拿得回來，pair_id 用他算。"""
+    ticket = issue(partner=("G2", "S04"))
+    assert decode(ticket.split(".")[1])["p"] == ["G2", "S04"]
+    assert verify(ticket).partner == ("G2", "S04")
+
+
+def test_partner_cannot_be_swapped_without_breaking_the_signature():
+    version, payload, signature = issue(partner=("G2", "S04")).split(".")
+    forged = b64(json.dumps({**decode(payload), "p": ["G3", "S06"]}, ensure_ascii=False).encode())
+    with pytest.raises(TicketError, match="成績票無效"):
+        verify(f"{version}.{forged}.{signature}")
 
 
 def test_tampered_payload_rejected():

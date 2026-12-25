@@ -60,7 +60,10 @@ export function createGame({ mode, sides }) {
         players.forEach((player) => player.startGame(stage));
     }
 
-    document.getElementById('leave-btn').addEventListener('click', session.leave);
+    // 每位都打完就不必再問：雙人的結果卡沒有「返回」，離開鈕是唯一的出口。
+    document.getElementById('leave-btn').addEventListener('click', () => (
+        players.every((player) => player.getState().phase === 'finished') ? session.exit() : session.leave()
+    ));
     // 結果畫面的「返回」不必再問。
     document.querySelector('[data-action="lobby"]')?.addEventListener('click', session.exit);
     restartButtons.forEach((button) => button.addEventListener('click', async () => {
@@ -70,14 +73,12 @@ export function createGame({ mode, sides }) {
     // 還沒打完六關就關掉頁面時，先跳瀏覽器的離開詢問。
     window.guardUnload(() => players.some((player) => !['intro', 'finished'].includes(player.getState().phase)));
 
-    // 圖全部載完才同時開始第一題。查這個課次的成績同時進行。
+    // 圖全部載完、起始關也查到了才同時開始第一題；兩件事同時進行，載入畫面等到都好了才收。
     const slots = players.map((_, index) => index + 1);
-    Promise.all([
-        preloadEftAssets(slots, ['assets/background.webp']),
-        session.startStage(),
-    ]).then(([reports, startStage]) => {
+    const startStage = session.startStage();
+    preloadEftAssets(slots, ['assets/background.webp', startStage.then(() => [])]).then(async (reports) => {
         players.forEach((player, index) => player.setArrowAssets(reports[index]));
-        startSession(startStage);
+        startSession(await startStage);
     }).catch((error) => {
         // 載入畫面已改成錯誤訊息與「重新載入」，這裡不開局。
         console.error('漂浮泡泡沒有開局：', error);

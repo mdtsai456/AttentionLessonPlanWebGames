@@ -65,8 +65,9 @@ test('#5 六關打完兩位玩家各送一筆第 6 關成績，共用 submission
   expect(sessions.map((request) => stat(request.body, 'EFT_questionCount'))).toEqual([30, 30]);
   expect(sessions[0].body.data.submissionId).toBe(sessions[1].body.data.submissionId);
 
-  // 打完後再按離開並確定，不可重送第 6 關。
-  await leaveAndConfirm(page);
+  // 打完後按離開不再詢問（雙人的結果卡沒有「返回」），也不可重送第 6 關。
+  await page.click('#leave-btn');
+  await page.waitForURL('**/Select/index.html');
   expect(sessionsOf(writes)).toHaveLength(4);
   expect(nativeDialogs).toEqual([]);
 });

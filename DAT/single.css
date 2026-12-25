@@ -1,5 +1,5 @@
 body {
-  font-family: "Microsoft JhengHei", "PingFang TC", sans-serif;
+  font-family: var(--font);
 }
 
 .game {

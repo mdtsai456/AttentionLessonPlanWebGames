@@ -5,7 +5,6 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { SITE_ROOT } from '../support/site.mjs';
 
-const API_BASE = fs.readFileSync(`${SITE_ROOT}/shared/api-base.js`, 'utf8');
 const API = fs.readFileSync(`${SITE_ROOT}/shared/api.js`, 'utf8');
 
 // 前面幾則只看素材清單；查不到時記的原因（fallback）在檔案後面的 fetchAssets 測試。
@@ -37,7 +36,6 @@ function harness(fetchImpl = async () => ok({}), { tokens = ['one', 'two'], auth
       invalidate() { invalidated = true; },
     };
   }
-  vm.runInNewContext(API_BASE, { window });
   vm.runInNewContext(API, {
     window,
     AbortController,
@@ -62,7 +60,7 @@ test('用該玩家自己的 token 向後端 /assets/me 要素材，只回指定�
   assert.deepEqual(await files(run.api.fetchAssets('DAT', { player: 2 })), [
     'https://assets.example/uploads/S007/DAT/cat.png',
   ]);
-  assert.equal(run.calls[0].url, 'https://example.test/api/assets/me');
+  assert.equal(run.calls[0].url, '/api/assets/me');
   assert.equal(run.calls[0].headers.Authorization, 'Bearer two');
 
   assert.deepEqual(await files(run.api.fetchAssets('EFT')), [

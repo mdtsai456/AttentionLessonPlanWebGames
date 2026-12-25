@@ -6,7 +6,6 @@ import vm from 'node:vm';
 import { SITE_ROOT } from '../support/site.mjs';
 
 const read = (file) => fs.readFileSync(`${SITE_ROOT}/${file}`, 'utf8');
-const API_BASE = read('shared/api-base.js');
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 // Home 登入時存的身分（shared/login-share.js 的 save）。
@@ -46,7 +45,7 @@ async function load({ storage = { ...SINGLE }, respond = () => null } = {}) {
     },
   };
   const fetch = async (url, options = {}) => {
-    const path = new URL(url).pathname.replace(/^\/api/, '');
+    const path = url.replace(/^\/api/, '');
     const token = (options.headers?.Authorization || '').replace('Bearer ', '');
     calls.push({ path, token, method: options.method || 'GET' });
     const reply = respond(path, token) || (path === '/auth/me' ? me(1800, token === 's2' ? 'S02' : 'S01') : ok(1800));
@@ -59,7 +58,6 @@ async function load({ storage = { ...SINGLE }, respond = () => null } = {}) {
     }
     return { ok: reply.status >= 200 && reply.status < 300, status: reply.status, json: async () => reply.body };
   };
-  vm.runInNewContext(API_BASE, { window });
   vm.runInNewContext(read('shared/require-student.js'), {
     // heartbeat 的間隔用 performance.now() 算（不受裝置時鐘調整影響），和 Date 走同一個假時鐘。
     window, document, sessionStorage, URL, Date: DateImpl, performance: { now: () => clock.now }, fetch, AbortController,

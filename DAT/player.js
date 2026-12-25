@@ -2,13 +2,13 @@
 // 什麼時候換關、存檔與離開由 dat.js 決定。
 
 export const STAGE_COUNT = 6;
-const STAGE_MS = 60_000; // 正式遊戲每關 60 秒，也就是 6 題。
 const ROUND_MS = 10_000; // 每題固定 10 秒，按了也等滿才換下一題：不該按的題目要等滿，該按的沒按算漏答。
+const STAGE_QUESTIONS = 6; // 正式遊戲每關 6 題，也就是 60 秒。關卡數題數，不另外計時：切到別的分頁再回來，每一題還是完整的 10 秒。
+const STAGE_MS = STAGE_QUESTIONS * ROUND_MS;
 const PRACTICE_QUESTIONS = 2;
 const STREAK_TO_EVOLVE = 5; // 連續答對（且準心在動物上）這麼多題，換下一隻動物。
 const AIM_SPEED = 45; // 準心每秒移動場地寬度的百分之幾。
 const ANIMAL_SPEED = 4;
-const MAX_FRAME_MS = 5000;
 
 const percent = (value) => `${value}%`;
 
@@ -50,7 +50,6 @@ export function createPlayer({ root, moveKeys, answerKeys, answerLabel, startHin
   let stageSnapshots = [];
 
   let stage = 1;
-  let stageDeadline = 0; // 第一題出現才起算，之前是 0。
   let stageQuestion = 0;
   let stageHits = 0;
 
@@ -83,24 +82,30 @@ export function createPlayer({ root, moveKeys, answerKeys, answerLabel, startHin
     ui('question-text').style.color = color;
   }
 
+  /** 每一格畫面都會呼叫的地方用這個寫字：字沒變就不動，不讓瀏覽器每格重新排版。 */
+  function setText(name, text) {
+    const element = ui(name);
+    if (element.textContent !== text) element.textContent = text;
+  }
+
   function updateProgress() {
-    ui('score').textContent = `${score} 分`;
+    setText('score', `${score} 分`);
     let done;
     if (practice) {
       const shown = Math.min(stageQuestion + 1, PRACTICE_QUESTIONS);
-      ui('round').textContent = `第 ${shown} / ${PRACTICE_QUESTIONS} 題 (練習關卡)`;
+      setText('round', `第 ${shown} / ${PRACTICE_QUESTIONS} 題 (練習關卡)`);
       done = stageQuestion / PRACTICE_QUESTIONS;
     } else {
-      const remaining = stageDeadline ? Math.max(0, stageDeadline - now()) : STAGE_MS;
-      ui('round').textContent = `第 ${stageQuestion + 1} 題・剩餘 ${Math.ceil(remaining / 1000)} 秒（第 ${stage} / ${STAGE_COUNT} 關）`;
+      const remaining = STAGE_MS - stageQuestion * ROUND_MS - elapsed;
+      setText('round', `第 ${stageQuestion + 1} 題・剩餘 ${Math.ceil(remaining / 1000)} 秒（第 ${stage} / ${STAGE_COUNT} 關）`);
       done = (stage - remaining / STAGE_MS) / STAGE_COUNT;
     }
-    ui('progress-fill').style.height = percent(done * 100);
+    ui('progress-fill').style.transform = `scaleY(${done})`;
     ui('progress').setAttribute('aria-valuenow', Math.round(done * 100));
   }
 
   function updateClock() {
-    ui('time-text').textContent = `${((ROUND_MS - elapsed) / 1000).toFixed(1)} 秒`;
+    setText('time-text', `${((ROUND_MS - elapsed) / 1000).toFixed(1)} 秒`);
     ui('time-fill').style.width = percent((1 - elapsed / ROUND_MS) * 100);
   }
 
@@ -157,8 +162,8 @@ export function createPlayer({ root, moveKeys, answerKeys, answerLabel, startHin
   /** 換到 nextStage，準心對到動物（isAimed）之後才開始出題（ask）。動物等級與連擊留著。 */
   function beginStage(nextStage, feedback = `恭喜通過第 ${nextStage - 1} 關！${startHint}`) {
     stage = nextStage;
-    stageDeadline = 0;
     stageQuestion = 0;
+    elapsed = 0;
     stageHits = 0;
     phase = 'aiming';
     aim = { x: 25, y: 50 };
@@ -176,12 +181,9 @@ export function createPlayer({ root, moveKeys, answerKeys, answerLabel, startHin
 
   /** 出下一題。previous 是上一題的判定，留在畫面上讓學生看得到。 */
   function ask(previous = '') {
-    if (practice) {
-      question = window.DatQuestions.practiceQuestions(PRACTICE_QUESTIONS)[stageQuestion];
-    } else {
-      question = window.DatQuestions.randomQuestion();
-      stageDeadline ||= now() + STAGE_MS;
-    }
+    question = practice
+      ? window.DatQuestions.practiceQuestions(PRACTICE_QUESTIONS)[stageQuestion]
+      : window.DatQuestions.randomQuestion();
     phase = 'answer';
     elapsed = 0;
     answered = false;
@@ -245,9 +247,7 @@ export function createPlayer({ root, moveKeys, answerKeys, answerLabel, startHin
   function endQuestion() {
     if (!answered) judge(false);
     stageQuestion += 1;
-    // 留 20 毫秒的餘裕：第 6 題剛好在關卡截止的那一格結束時，不再多出一題。
-    const stageOver = practice ? stageQuestion === PRACTICE_QUESTIONS : now() >= stageDeadline - 20;
-    if (stageOver) endStage();
+    if (stageQuestion === (practice ? PRACTICE_QUESTIONS : STAGE_QUESTIONS)) endStage();
     else ask(ui('feedback').textContent);
   }
 
@@ -344,11 +344,11 @@ export function createPlayer({ root, moveKeys, answerKeys, answerLabel, startHin
     if (document.hidden || !inPlay()) return;
     activeMs += delta;
     if (isOnAnimal()) focusMs += delta;
-    move(Math.min(delta, MAX_FRAME_MS));
+    move(delta);
     if (phase === 'answer') {
       elapsed = Math.min(ROUND_MS, elapsed + delta);
       updateClock();
-      if (elapsed === ROUND_MS || (stageDeadline && now() >= stageDeadline)) endQuestion();
+      if (elapsed === ROUND_MS) endQuestion();
     }
     if (inPlay()) updateProgress();
   }

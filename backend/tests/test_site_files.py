@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import os
 import shutil
 import subprocess
 from pathlib import Path, PurePosixPath
@@ -13,6 +15,11 @@ from fastapi.testclient import TestClient
 import main
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
+# 每一頁都會下載的常用字切片。檔名帶內容雜湊（tools/build_fonts.py），重切字型後會變，所以用找的。
+_CORE_FONT = next(
+    path.relative_to(_REPO_ROOT).as_posix()
+    for path in (_REPO_ROOT / "shared" / "fonts").glob("MaokenAssortedSans-TC.core.*.woff2")
+)
 
 
 @pytest.mark.parametrize(
@@ -62,7 +69,7 @@ def test_missing_site_directories_still_start(tmp_path):
         "IM/tutorial.html",
         "shared/require-student.js",
         "DCCS/manifest.json",
-        "shared/fonts/MaokenAssortedSans-TC.core.woff2",
+        _CORE_FONT,
         "TGame/asset/主題資料.csv",
     ],
 )
@@ -165,6 +172,54 @@ def test_revalidation_returns_304_only_when_file_unchanged(etag_matches, status)
     assert again.status_code == status
     assert again.content == (b"" if etag_matches else first.content)
     assert again.headers["cache-control"] == "no-cache"
+
+
+# 每次部署都重新建置映像，所有檔案的修改時間一起變。ETag 要是跟著修改時間變，
+# 每台裝置在每次部署後都得把沒改過的圖片和程式整份重抓。
+def test_etag_follows_content_not_modification_time(tmp_path):
+    page = tmp_path / "Home" / "index.html"
+    page.parent.mkdir()
+    page.write_text("<p>第一版</p>", encoding="utf-8")
+    application = FastAPI()
+    main.mount_site_directories(application, tmp_path)
+
+    with TestClient(application) as client:
+        first = client.get("/app/Home/index.html")
+        os.utime(page, (1_000_000_000, 1_000_000_000))  # 重新部署：內容一樣，修改時間不同
+        redeployed = client.get(
+            "/app/Home/index.html", headers={"If-None-Match": first.headers["etag"]}
+        )
+        page.write_text("<p>第二版</p>", encoding="utf-8")
+        changed = client.get(
+            "/app/Home/index.html", headers={"If-None-Match": first.headers["etag"]}
+        )
+
+    assert redeployed.status_code == 304
+    assert redeployed.headers["etag"] == first.headers["etag"]
+    assert changed.status_code == 200
+    assert changed.headers["etag"] != first.headers["etag"]
+    assert "第二版" in changed.text
+
+
+# 檔名帶內容雜湊的檔案（目前是字型）內容永遠不變，瀏覽器可以一直用快取，換頁時不必每次重新問（main.SiteFiles）。
+def test_hashed_files_are_cached_without_revalidation():
+    with TestClient(main.app) as client:
+        response = client.get("/app/" + _CORE_FONT)
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "public, max-age=31536000, immutable"
+    assert response.headers["content-type"] == "font/woff2"
+
+
+# 「永久可快取」只有在檔名真的跟著內容變時才安全：改了內容卻沿用舊檔名，瀏覽器會一直用舊的。
+def test_hashed_file_names_match_their_content():
+    hashed = [path for path in _tracked_site_files() if main._HASHED_FILE_NAME.search(path.name)]
+    assert hashed, "字型檔名應該帶內容雜湊"
+    wrong = [
+        str(path)
+        for path in hashed
+        if hashlib.sha256((_REPO_ROOT / path).read_bytes()).hexdigest()[:8] != path.suffixes[-2][1:]
+    ]
+    assert wrong == []
 
 
 def test_api_responses_are_never_cached():

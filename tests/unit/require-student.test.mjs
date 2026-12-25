@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { SITE_ROOT } from '../support/site.mjs';
-const API_BASE = fs.readFileSync(`${SITE_ROOT}/shared/api-base.js`, 'utf8');
 // Home 登入時存的身分（shared/login-share.js 的 save）。
 const login = { role: 'student', mode: 'single', logins: [{ token: 't1', account: 'S0001', currentDay: 3 }] };
 const student = { webgame_identity: JSON.stringify(login) };
@@ -43,7 +42,6 @@ async function guard({ storage = { ...student }, mode = 'single', role = 'studen
     },
   };
   const fetch = async (url, options) => { urls.push(url); requests.push(options.headers.Authorization); if (net.offline) throw new Error('offline'); if (net.status) return { ok: false, status: net.status, json: async () => ({}) }; return { ok: status === 200, status, json: async () => response }; };
-  vm.runInNewContext(API_BASE, { window });
   vm.runInNewContext(fs.readFileSync(`${SITE_ROOT}/shared/require-student.js`, 'utf8'), { window, document, sessionStorage, URL, Date: DateImpl, AbortController, fetch });
   await new Promise((resolve) => setImmediate(resolve));
   return { net, window, document, replaced, requests, urls, storage, delays, revoked, async restore() { listeners.pageshow.forEach((fn) => fn({ persisted: true })); await new Promise((resolve) => setImmediate(resolve)); } };
@@ -163,5 +161,5 @@ test('到期時間超過 setTimeout 上限（約 24.8 天）時不會溢位而�
 
 test('/auth/me 打同一個 origin 的 /api', async () => {
   const result = await guard();
-  assert.deepEqual(result.urls, ['https://example.test/api/auth/me']);
+  assert.deepEqual(result.urls, ['/api/auth/me']);
 });

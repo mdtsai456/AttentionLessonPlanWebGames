@@ -38,6 +38,8 @@ button:focus-visible {
   height: 100%;
   overflow: hidden;
   container-type: inline-size;
+  /* 遊戲畫面不捲動也不縮放：雙人各按一指、稍微滑開不會把整頁放大。 */
+  touch-action: none;
 }
 
 /* 進度條 */
@@ -69,13 +71,13 @@ button:focus-visible {
   background: #e0d4bd;
 }
 
+/* 每一格畫面都在長高：用 transform 縮放，不必重新排版。 */
 [data-ui="progress-fill"] {
   position: absolute;
-  bottom: 0;
-  width: 100%;
-  height: 0;
+  inset: 0;
   background: #e3a344;
-  transition: height .3s;
+  transform: scaleY(0);
+  transform-origin: bottom;
 }
 
 /* 分數與題數 */

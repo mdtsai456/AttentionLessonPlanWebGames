@@ -201,7 +201,8 @@ body {
   min-height: 44px;
 }
 
-.day-btn:hover:not(:disabled) {
+/* 選中的那一天不套：它是深藍底白字，換成深藍字就看不到了。 */
+.day-btn:hover:not(:disabled, .is-selected) {
   border-color: #2563eb;
   color: #1e3a8a;
 }

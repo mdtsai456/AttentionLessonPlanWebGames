@@ -3,6 +3,10 @@ import { DOUBLE, loginAs, recordWrites, saveMidStage, storedTokens } from '../su
 for (const name of ['DAT', 'EFT', 'TGame', 'DCCS']) {
   test(`${name} 雙人各送正確學生及搭檔 token`, async ({ page }) => {
     const writes = await recordWrites(page);
+    const ticketRequests = [];
+    page.on('request', (request) => {
+      if (/\/api\/sessions\/ticket$/.test(request.url())) ticketRequests.push(request.headers());
+    });
     await loginAs(page, DOUBLE);
     await page.goto(`${name}/double.html${name === 'DCCS' ? '?sessionSeconds=5' : ''}`);
     await expect.poll(() => page.evaluate(() => !!window.WebGameApi && !!window.WebGameRuntime)).toBe(true);
@@ -21,6 +25,12 @@ for (const name of ['DAT', 'EFT', 'TGame', 'DCCS']) {
       expect(request.body.data).toMatchObject(slot === 0 ? { grade: 'G9', caseId: 'S99', school: 'TEST', mode: 'double' } : { grade: 'G8', caseId: 'S88', school: 'TEST', mode: 'double' });
       expect(request.headers.authorization).toBe('Bearer ' + tokens[slot]);
       expect(request.headers['x-partner-authorization']).toBe('Bearer ' + tokens[1 - slot]);
+    }
+    // 拿票時就帶搭檔：後端把搭檔簽進票裡，之後和別人登入才補送，pairId 也不會變。
+    expect(ticketRequests.length).toBeGreaterThan(0);
+    for (const headers of ticketRequests) {
+      const slot = tokens.indexOf(headers.authorization.replace('Bearer ', ''));
+      expect(headers['x-partner-authorization']).toBe('Bearer ' + tokens[1 - slot]);
     }
   });
 }

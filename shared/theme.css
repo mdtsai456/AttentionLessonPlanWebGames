@@ -5,11 +5,14 @@
  * 改這裡，所有頁面一起變。
  */
 
-/* 英數字用 Nunito（SIL OFL 1.1），放在自己的站上：頁面不必等別的網域，離線的教室網路也一樣。 */
+/* 英數字用 Nunito（SIL OFL 1.1），放在自己的站上：頁面不必等別的網域，離線的教室網路也一樣。
+   字重從 800 起跳：中文的貓啃什錦黑只有一種粗細（很粗），內文沒指定粗細（400）時英數字也用 800，
+   「共 6 關」「W / A / S / D」的英數字才不會比旁邊的中文細一截。
+   檔名裡的 8 個字是內容 SHA-256 的開頭（後端對這種檔名回永久可快取）；換檔案時檔名要跟著換。 */
 @font-face {
   font-family: "Nunito";
-  src: url("fonts/Nunito-latin.woff2") format("woff2");
-  font-weight: 200 1000;
+  src: url("fonts/Nunito-latin.20fc9b6f.woff2") format("woff2");
+  font-weight: 800 1000;
   font-style: normal;
   font-display: swap;
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
@@ -18,7 +21,7 @@
 /* 以下由 tools/build_fonts.py 產生，不要手改 */
 @font-face {
   font-family: "MaokenAssortedSans";
-  src: url("fonts/MaokenAssortedSans-TC.rare-1.woff2") format("woff2");
+  src: url("fonts/MaokenAssortedSans-TC.rare-1.0b1a44a0.woff2") format("woff2");
   font-weight: 400 800;
   font-display: swap;
   size-adjust: 120%;
@@ -27,7 +30,7 @@
 
 @font-face {
   font-family: "MaokenAssortedSans";
-  src: url("fonts/MaokenAssortedSans-TC.rare-2.woff2") format("woff2");
+  src: url("fonts/MaokenAssortedSans-TC.rare-2.64ac76c8.woff2") format("woff2");
   font-weight: 400 800;
   font-display: swap;
   size-adjust: 120%;
@@ -36,7 +39,7 @@
 
 @font-face {
   font-family: "MaokenAssortedSans";
-  src: url("fonts/MaokenAssortedSans-TC.rare-3.woff2") format("woff2");
+  src: url("fonts/MaokenAssortedSans-TC.rare-3.fc4ba9ea.woff2") format("woff2");
   font-weight: 400 800;
   font-display: swap;
   size-adjust: 120%;
@@ -45,7 +48,7 @@
 
 @font-face {
   font-family: "MaokenAssortedSans";
-  src: url("fonts/MaokenAssortedSans-TC.rare-4.woff2") format("woff2");
+  src: url("fonts/MaokenAssortedSans-TC.rare-4.3de813b9.woff2") format("woff2");
   font-weight: 400 800;
   font-display: swap;
   size-adjust: 120%;
@@ -54,7 +57,7 @@
 
 @font-face {
   font-family: "MaokenAssortedSans";
-  src: url("fonts/MaokenAssortedSans-TC.rare-5.woff2") format("woff2");
+  src: url("fonts/MaokenAssortedSans-TC.rare-5.6766090e.woff2") format("woff2");
   font-weight: 400 800;
   font-display: swap;
   size-adjust: 120%;
@@ -63,7 +66,7 @@
 
 @font-face {
   font-family: "MaokenAssortedSans";
-  src: url("fonts/MaokenAssortedSans-TC.rare-6.woff2") format("woff2");
+  src: url("fonts/MaokenAssortedSans-TC.rare-6.f21f96aa.woff2") format("woff2");
   font-weight: 400 800;
   font-display: swap;
   size-adjust: 120%;
@@ -72,7 +75,7 @@
 
 @font-face {
   font-family: "MaokenAssortedSans";
-  src: url("fonts/MaokenAssortedSans-TC.rare-7.woff2") format("woff2");
+  src: url("fonts/MaokenAssortedSans-TC.rare-7.b580be3d.woff2") format("woff2");
   font-weight: 400 800;
   font-display: swap;
   size-adjust: 120%;
@@ -81,7 +84,7 @@
 
 @font-face {
   font-family: "MaokenAssortedSans";
-  src: url("fonts/MaokenAssortedSans-TC.rare-8.woff2") format("woff2");
+  src: url("fonts/MaokenAssortedSans-TC.rare-8.c1cbcb5d.woff2") format("woff2");
   font-weight: 400 800;
   font-display: swap;
   size-adjust: 120%;
@@ -90,7 +93,7 @@
 
 @font-face {
   font-family: "MaokenAssortedSans";
-  src: url("fonts/MaokenAssortedSans-TC.core.woff2") format("woff2");
+  src: url("fonts/MaokenAssortedSans-TC.core.27b65703.woff2") format("woff2");
   font-weight: 400 800;
   font-display: swap;
   size-adjust: 120%;

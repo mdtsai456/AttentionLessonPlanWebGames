@@ -65,7 +65,6 @@ function browser({ localThrows = false } = {}) {
       addEventListener: (name, fn) => (listeners[name] ||= []).push(fn),
       localStorage: localFor(tab),
       crypto: globalThis.crypto,
-      resolveApiBase: () => 'https://example.test/api',
       fetch: (url, options) => { requests.push({ url, options }); return Promise.resolve({}); },
     };
     const document = {
@@ -501,7 +500,7 @@ function silentFor(b, ms, { closeTabs = true } = {}) {
 
 function loggedOutTokens(b) {
   return b.requests
-    .filter(({ url, options }) => url === 'https://example.test/api/auth/logout' && options.method === 'POST')
+    .filter(({ url, options }) => url === '/api/auth/logout' && options.method === 'POST')
     .map(({ options }) => options.headers.Authorization);
 }
 

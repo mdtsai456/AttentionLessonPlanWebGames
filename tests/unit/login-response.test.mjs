@@ -7,7 +7,6 @@ import { SITE_ROOT } from '../support/site.mjs';
 
 function loginWith(response) {
   const window = { location: { hostname: 'localhost', protocol: 'http:', pathname: '/app/Home/index.html', origin: 'http://localhost:5001' } };
-  vm.runInNewContext(fs.readFileSync(`${SITE_ROOT}/shared/api-base.js`, 'utf8'), { window });
   vm.runInNewContext(fs.readFileSync(`${SITE_ROOT}/shared/api.js`, 'utf8'), { window, fetch: async () => response });
   return window.WebGameApi;
 }
@@ -44,7 +43,6 @@ function pairLoginWith(response) {
   const window = { location: { hostname: 'localhost', protocol: 'http:', pathname: '/app/Home/index.html', origin: 'http://localhost:5001' } };
   const requests = [];
   const fetch = async (url, init) => { requests.push({ url, body: JSON.parse(init.body) }); return response; };
-  vm.runInNewContext(fs.readFileSync(`${SITE_ROOT}/shared/api-base.js`, 'utf8'), { window });
   vm.runInNewContext(fs.readFileSync(`${SITE_ROOT}/shared/api.js`, 'utf8'), { window, fetch });
   return { api: window.WebGameApi, requests };
 }
