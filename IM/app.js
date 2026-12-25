@@ -1,9 +1,9 @@
 // =============================================================================
 // IM / 指令出擊（Instruction Memory）
 //
-// 依 Unity Instruction Memory 的規則，每關隨機產生房間地圖。玩家左右移動，
-// 靠近門或物品後，按空白鍵或點擊，執行 Take（拿取）、Place（放下）或
-// GoTo（進入房間）。背包固定四格。
+// 依 Unity Instruction Memory 的規則，每關隨機產生房間地圖。玩家左右移動
+// （方向鍵，或點一下房間裡要去的地方），靠近門或物品後，按空白鍵或點擊，
+// 執行 Take（拿取）、Place（放下）或 GoTo（進入房間）。背包固定四格。
 //
 // 場次流程：
 //   init → startGame → startStage（生成地圖、出題卡）
@@ -28,7 +28,7 @@ const BAG_SIZE = 4;
 const MOVE_SPEED = 26;
 /** 玩家可與門或物品互動的水平距離，單位為畫面寬度百分比。 */
 const NEAR_RANGE = 7.5;
-/** 點門或物品後自動走過去，距離目標在這個範圍內（畫面寬度百分比）就算走到，執行互動。 */
+/** 點了之後自動走過去，距離目標在這個範圍內（畫面寬度百分比）就算走到；點的是門或物品就接著互動。 */
 const ARRIVE_RANGE = 1.2;
 /** 一幀最多推進的秒數。分頁切回來或卡頓時，角色不會一口氣瞬移一大段。 */
 const MAX_FRAME_SEC = 0.05;
@@ -193,7 +193,7 @@ const resultScore = document.getElementById("result-score");
 const replayBtn = document.getElementById("replay-btn");
 const backBtn = document.getElementById("back-btn");
 
-/** 左右鍵的按住狀態。點擊互動時，改用 walkTarget 自動移動至目標。 */
+/** 左右鍵的按住狀態。用點的時候，改用 walkTarget 自動移動至目標。 */
 const keys = { left: false, right: false };
 const releaseKeys = () => { keys.left = keys.right = false; };
 window.addEventListener("webgame:pause", releaseKeys);
@@ -227,7 +227,7 @@ const state = {
   anim: "", // "idle" | "walk"
   playerX: 50, // 玩家水平位置（%）
   facing: "right",
-  walkTarget: null, // { x, action }。點擊門或物品時，先自動靠近，再執行互動。
+  walkTarget: null, // { x, action }。點了之後自動走到 x；點的是門或物品時，走到再執行 action。
   doors: [], // 目前房間畫出來的門 [{ dir, label, x, near }]，順序同畫面上的按鈕。
   rooms: [], // 二維陣列 rooms[row][col]
   rows: 2,
@@ -270,7 +270,7 @@ async function init() {
   startGame(await startStageReady);
 }
 
-/** 綁定按鈕、鍵盤、點擊門／物品，並啟動移動迴圈。 */
+/** 綁定按鈕、鍵盤、點擊門／物品／房間，並啟動移動迴圈。 */
 function bindEvents() {
   startStageBtn.addEventListener("click", beginCurrentStage);
   replayBtn.addEventListener("click", async () => {
@@ -323,6 +323,12 @@ function bindEvents() {
     const button = event.target.closest("[data-zone]");
     const zone = button && currentRoom().zones.find((item) => item.id === button.dataset.zone);
     if (zone) goToward(zone.x, () => useZone(zone.id));
+  });
+
+  // 點房間裡沒有門也沒有物品的地方：走到那個位置。沒有鍵盤的平板靠這個走近，放置點才看得到。
+  bg.addEventListener("click", (event) => {
+    const box = bg.getBoundingClientRect();
+    walkTo(((event.clientX - box.left) / box.width) * 100);
   });
 
   requestAnimationFrame(tickMove);
@@ -694,7 +700,7 @@ function tickTimer() {
 
 /**
  * 每幀更新移動，優先處理鍵盤輸入。
- * 沒有按鍵且存在 walkTarget 時，自動移動至點擊的門或物品。
+ * 沒有按鍵且存在 walkTarget 時，自動移動至點的位置（門、物品或房間裡的一點）。
  * 距離在 ARRIVE_RANGE 以內時，執行已記錄的 action。
  */
 function tickMove(now) {
@@ -730,16 +736,22 @@ function tickMove(now) {
   requestAnimationFrame(tickMove);
 }
 
-/**
- * 點擊門或物品時，若已靠近，則立即互動。否則記錄目標，由 tickMove 自動移動。
- * 左右側門在可走範圍外（8／92），目標須夾回邊界，否則永遠走不到。
- */
+/** 點擊門或物品時，若已靠近，則立即互動。否則先走過去，走到再互動。 */
 function goToward(x, action) {
-  if (!state.playing || !state.stageLive || state.busy || inputPaused()) return;
+  if (!canAct()) return;
   if (Math.abs(state.playerX - x) <= NEAR_RANGE) {
     action();
     return;
   }
+  walkTo(x, action);
+}
+
+/**
+ * 記下要走去的位置，由 tickMove 自動移動；走到後執行 action（沒有就停在那裡）。
+ * 可走範圍外的位置（例如 8／92 的左右側門）夾回邊界，否則永遠走不到。
+ */
+function walkTo(x, action = null) {
+  if (!canAct()) return;
   state.walkTarget = { x: clamp(x, PLAYER_MIN, PLAYER_MAX), action };
 }
 
@@ -767,7 +779,7 @@ function updateNearHints() {
 
 /** 按空白鍵或 Enter 時，優先進入互動範圍內的門。否則與最近的放置點互動。 */
 function tryInteract() {
-  if (!state.playing || !state.stageLive || state.busy || inputPaused()) return;
+  if (!canAct()) return;
   const door = nearest(state.doors);
   const zone = nearest(currentRoom().zones);
   const doorDist = door ? distanceTo(door.x) : Infinity;
@@ -1007,10 +1019,16 @@ function averageReaction(stages) {
   return (total / stages.length) * 1000;
 }
 
+/** 題目卡上的操作提示。主要用手指操作的裝置（平板、手機）沒有鍵盤，改講點畫面。 */
 function controlHint(problem) {
-  if (problem.problemType === "GoTo") return "用左右鍵走到門前，按空白鍵進入正確房間";
-  if (problem.problemType === "Place") return "先拿起物品，走到目標房間的空位再放下";
-  return "靠近物品按空白鍵拿取，放進背包";
+  const touch = window.matchMedia("(pointer: coarse)").matches;
+  if (problem.problemType === "GoTo") {
+    return touch ? "點一下要去的地方走過去，點門進入正確房間" : "用左右鍵走到門前，按空白鍵進入正確房間";
+  }
+  if (problem.problemType === "Place") {
+    return touch ? "先點物品拿起來，走到目標房間再點空位放下" : "先拿起物品，走到目標房間的空位再放下";
+  }
+  return touch ? "點一下要去的地方走過去，點物品拿起來" : "靠近物品按空白鍵拿取，放進背包";
 }
 
 function objectSrc(id) {
@@ -1108,6 +1126,11 @@ function clamp(value, min, max) {
 /** 遊戲時鐘暫停中（離開確認、確定離開後存檔中、視窗太小等）：不收玩家操作。 */
 function inputPaused() {
   return window.WebGameRuntime.paused;
+}
+
+/** 這一關正在進行、沒在換房間也沒暫停：可以移動與互動。 */
+function canAct() {
+  return state.playing && state.stageLive && !state.busy && !inputPaused();
 }
 
 function wait(ms) {
