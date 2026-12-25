@@ -64,6 +64,30 @@ test("密碼錯太多次被暫停登入（429）時，顯示後端給的等待�
   await expect(page.locator("#error-msg")).toHaveText("密碼錯誤次數太多，請 15 分鐘後再試");
 });
 
+test("登入一直沒有回應：15 秒後顯示連不上，可以再按一次", async ({ page }) => {
+  await page.clock.install();
+  const login = await holdStudentLogin(page);
+  await openSingleStudentForm(page);
+  const submit = page.locator('#login-form [type="submit"]');
+  await submit.click();
+  await expect.poll(() => login.requests.length).toBe(1);
+
+  await page.clock.runFor(14_000);
+  await expect(page.locator("#error-msg")).toHaveText("登入中…");
+  await page.clock.runFor(1_000);
+  await expect(page.locator("#error-msg")).toHaveText("後端連不上，請稍後再試");
+  await expect(submit).toBeEnabled();
+});
+
+test("雙人登入：每位學生的欄位各是一組，報讀聽得出是哪一位", async ({ page }) => {
+  await page.goto("Home/index.html");
+  await page.locator('[data-role="student"]').click();
+  await page.locator('[data-mode="double"]').click();
+  for (const [index, name] of ["學生 1", "學生 2"].entries()) {
+    await expect(page.getByRole("group", { name }).getByPlaceholder("帳號")).toHaveAttribute("name", `username-${index}`);
+  }
+});
+
 // 登入成功後才登出舊 token：先登出的話，密碼打錯時另一個分頁正在玩的遊戲會被作廢（見 Home/app.js）。
 test("新登入成功後，才登出這台瀏覽器已存的舊 token", async ({ page }) => {
   const calls = [];

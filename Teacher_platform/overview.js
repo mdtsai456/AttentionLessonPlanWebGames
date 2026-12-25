@@ -2,7 +2,7 @@
 // 整體趨勢、每位學生的小卡、五款遊戲第一個月對第二個月。數字都由 overview-stats.js 算。
 (function (global) {
   const Stats = global.WebGameOverviewStats;
-  const { escapeHtml } = global.WebGameTeacherFormat;
+  const { escapeHtml, reactionLabel } = global.WebGameTeacherFormat;
   const { ALL_GAMES, WEEKS, WEEKS_PER_CYCLE, TOTAL_DAYS } = Stats;
 
   /** 進步或退步不到這個幅度就當持平，避免把一兩題的差距說成趨勢。 */
@@ -26,11 +26,6 @@
   function gameName(gameId) {
     const game = options.games.find((item) => item.id === gameId);
     return game ? game.name : gameId;
-  }
-
-  /** 指令出擊量的是完成一個任務的時間，不是按鍵反應。 */
-  function reactionLabel(gameId) {
-    return gameId === "IM" ? "平均任務用時" : "平均反應時間";
   }
 
   function formatPercent(value, digits = 0) {
@@ -271,7 +266,7 @@
     const top = percent ? 1 : niceCeil(Math.max(...values, 0));
     const ticks = (percent ? [0, 0.25, 0.5, 0.75, 1] : [0, 0.5, 1]).map((step) => step * top);
     const y = (value) => t + (1 - value / top) * (h - t - b);
-    const tickText = (value) => (percent ? `${Math.round(value * 100)}%` : `${(value / 1000).toFixed(1)} 秒`);
+    const tickText = (value) => (percent ? `${Math.round(value * 100)}%` : formatSeconds(value));
 
     const grid = ticks.map((tick) => `
       <line x1="${l}" x2="${w - r}" y1="${y(tick)}" y2="${y(tick)}" stroke="${GRID}" stroke-width="1"/>

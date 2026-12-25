@@ -252,12 +252,10 @@ async function fetchStudentProgress(slot) {
   const { token, studentKey, school, currentDay: day } = loggedIn[slot - 1];
 
   try {
-    const res = await WebGameApi.authGet(
+    const body = await WebGameApi.authGetJson(
       `/students/${encodeURIComponent(studentKey)}/report?school=${encodeURIComponent(school)}`,
       token
     );
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const body = await res.json();
     return dayProgress(body.records || [], day, games);
   } catch {
     // 讀取失敗時說明，免得 0% 看起來像沒玩過；進度仍以 0 顯示，可以選遊戲。
@@ -330,7 +328,13 @@ function renderUnsentScores() {
   const canClear = entries.some((entry) => entry.status === "rejected");
   document.getElementById("unsent-clear").hidden = !canClear;
   document.getElementById("unsent-clear-hint").hidden = !canClear;
-  if (entries.length === 0) document.getElementById("unsent-dialog").hidden = true;
+  if (entries.length === 0) toggleUnsentDialog(false);
+}
+
+/** 對話框開著時，後面的頁面不能操作，按 Tab 也不會跑過去。 */
+function toggleUnsentDialog(open) {
+  document.getElementById("unsent-dialog").hidden = !open;
+  for (const behind of [singleStage, dualStage, document.getElementById("unsent-notice")]) behind.inert = open;
 }
 
 /**
@@ -373,19 +377,20 @@ function watchUnsentScores() {
   const dialog = document.getElementById("unsent-dialog");
   const open = document.getElementById("unsent-open");
   const close = () => {
-    dialog.hidden = true;
+    toggleUnsentDialog(false);
     open.focus();
   };
   open.addEventListener("click", () => {
     renderUnsentScores();
-    dialog.hidden = false;
+    toggleUnsentDialog(true);
     document.getElementById("unsent-download").focus();
   });
   document.getElementById("unsent-close").addEventListener("click", close);
   document.getElementById("unsent-download").addEventListener("click", downloadUnsentScores);
   document.getElementById("unsent-clear").addEventListener("click", clearRejectedScores);
-  dialog.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") close();
+  // 掛在 document：點過對話框裡的文字，焦點會回到頁面本身，Esc 照樣要能關。
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !dialog.hidden) close();
   });
   renderUnsentScores();
   // 載入時的補送可能剛把成績送出去或移到被退回區；補送完才列待送。

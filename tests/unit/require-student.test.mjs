@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
 import vm from 'node:vm';
 import { SITE_ROOT } from '../support/site.mjs';
 // Home 登入時存的身分（shared/login-share.js 的 save）。
@@ -163,3 +164,24 @@ test('/auth/me 打同一個 origin 的 /api', async () => {
   const result = await guard();
   assert.deepEqual(result.urls, ['/api/auth/me']);
 });
+
+/** file 用 import 載入的檔案，含再往下 import 的（絕對路徑）。 */
+function importsOf(file, found = new Set()) {
+  for (const [, target] of fs.readFileSync(file, 'utf8').matchAll(/^(?:import\s[^'"]*|export\s*(?:\*|\{[^}]*\})\s*from\s*)['"](\.[^'"]+)['"]/gm)) {
+    const next = path.resolve(path.dirname(file), target);
+    if (found.has(next)) continue;
+    found.add(next);
+    importsOf(next, found);
+  }
+  return found;
+}
+
+const MODULE_PAGES = ['DAT', 'DCCS', 'EFT', 'TGame'].flatMap((game) => [`${game}/single.html`, `${game}/double.html`]);
+for (const page of MODULE_PAGES) {
+  test(`${page}：data-imports 列出 module 會載入的每個檔案，沒有多也沒有少`, () => {
+    const html = fs.readFileSync(path.join(SITE_ROOT, page), 'utf8');
+    const [, src, imports] = html.match(/data-src="([^"]+)" data-type="module"\s+data-imports="([^"]+)"/);
+    const absolute = (href) => path.resolve(SITE_ROOT, path.dirname(page), href);
+    assert.deepEqual(imports.split(' ').map(absolute).sort(), [...importsOf(absolute(src))].sort());
+  });
+}

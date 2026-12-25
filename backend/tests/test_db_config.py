@@ -34,6 +34,18 @@ def test_read_and_write_configs_use_distinct_credentials(monkeypatch):
         assert config["write_timeout"] > 0
 
 
+def test_connections_are_encrypted(db):
+    """每條連線都加密，並共用同一份 TLS 設定（db.py 的 _TLS）。"""
+    from db import get_connection
+
+    ciphers = []
+    for write in (False, True):
+        with get_connection(write=write) as connection, connection.cursor() as cursor:
+            cursor.execute("SHOW SESSION STATUS LIKE 'Ssl_cipher'")
+            ciphers.append(cursor.fetchone()["Value"])
+    assert all(ciphers)
+
+
 def test_validate_db_settings_lists_all_missing_credentials_without_values(monkeypatch):
     monkeypatch.delenv("DB_USER", raising=False)
     monkeypatch.setenv("DB_PASSWORD", "   ")

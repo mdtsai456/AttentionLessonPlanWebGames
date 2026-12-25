@@ -297,6 +297,23 @@ test('清除被退回的成績：確認後只刪本人被退回的，待補送�
   expect(native).toEqual([]);
 });
 
+test('對話框開著時按 Tab 不會跑到後面的頁面；點過裡面的文字後按 Esc 也能關，關掉後頁面恢復可以操作', async ({ page }) => {
+  await recordWrites(page);
+  await openSelectWith(page, STUDENT, { webgame_rejected_1: score(MINE, '1140908_EFT') });
+  await notice(page).getByRole('button', { name: '查看' }).click();
+  for (let presses = 0; presses < 6; presses += 1) {
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => !!document.activeElement.closest('#single-stage, #unsent-notice'))).toBe(false);
+  }
+  await dialog(page).getByRole('heading').click();
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toBeHidden();
+  await expect(page.locator('#unsent-open')).toBeFocused();
+  await page.locator('#game-list [data-select-game]').first().click();
+  await page.click('#enter-btn');
+  await expect(page).toHaveURL(/tutorial\.html$/);
+});
+
 test('沒有自己的被退回成績時不顯示清除鈕', async ({ page }) => {
   await recordWrites(page);
   await openSelectWith(page, STUDENT, { webgame_rejected_2: score(OTHER, '1140908_TGame'), webgame_pending_3: score(OTHER, '1140908_IM') });

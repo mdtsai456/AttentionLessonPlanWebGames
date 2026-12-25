@@ -105,7 +105,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 
 | 方法 | 路徑 | 驗證 | 說明 |
 |---|---|---|---|
-| GET | `/api/students/{studentKey}/report` | 老師或學生 | 每一場的明細。老師頁、遊戲大廳、分析平台都用這支 |
+| GET | `/api/students/{studentKey}/report` | 老師或學生 | 每一場的明細。老師頁、選遊戲頁、遊戲頁（開局時看有沒有只玩完前半場）用這支；外部分析平台整批匯出用 `/api/analysis/…` |
 
 `studentKey` 格式是 `grade_caseId`（例 `G1_S03`），格式錯回 `400`。
 
@@ -164,9 +164,9 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 
 | 檔案 | 職責 |
 |---|---|
-| `main.py` | 建立 app、掛載所有 router；安全標頭（含 HSTS 與 `csp.py` 的 CSP；`API_DOCS=1` 的文件頁只帶 `frame-ancestors`）、採用 `X-Forwarded-Proto` 的協定；所有請求的本文最多 64 KiB，超過回 `413`（`RequestSizeLimitMiddleware`，見 §1.9）；啟動時檢查四個 DB 帳密變數與 `SCORE_TICKET_KEY`，缺了不啟動；`/`（轉到登入頁）、`/health`。依白名單把專案根目錄的 9 個資料夾掛在 `/app/<資料夾>/`（本機沒有的資料夾略過），只送 `.html`、`.js`、`.css`、`.png`、`.webp`、`.csv`、`.woff2` 與 `manifest.json`，其餘回 `404`；`/app/*` 帶 `Cache-Control: no-cache`，瀏覽器每次帶 ETag 問伺服器，沒變回 `304`，前端改版不必再加 `?v=`（#174）；ETag 依檔案內容算（`content_etag`），不用 Starlette 預設的修改時間：每次部署所有檔案的修改時間都會變，用它算的話每台裝置在每次部署後都要整份重抓；檔名帶內容雜湊的檔案（`名稱.8 個十六進位字.副檔名`，目前是 `shared/fonts/` 的字型）改回 `Cache-Control: public, max-age=31536000, immutable`，瀏覽器不必再問；`.woff2` 以 `font/woff2` 送出；`/api/*` 的回應（含錯誤）一律帶 `Cache-Control: no-store`，身分、成績與名單不留在瀏覽器快取。日誌格式只在這裡設定一次；任何 `pymysql.MySQLError` 都由這裡唯一的例外處理器記下完整錯誤、回不洩漏細節的 `500`（`資料庫查詢失敗`），router 不再各自包 `try/except` |
+| `main.py` | 建立 app、掛載所有 router；安全標頭（含 HSTS 與 `csp.py` 的 CSP；`API_DOCS=1` 的文件頁只帶 `frame-ancestors`）、採用 `X-Forwarded-Proto` 的協定；所有請求的本文最多 64 KiB，超過回 `413`（`RequestSizeLimitMiddleware`，見 §1.9）；啟動時檢查四個 DB 帳密變數與 `SCORE_TICKET_KEY`，缺了不啟動；`/`（轉到登入頁）、`/health`。依白名單把專案根目錄的 9 個資料夾掛在 `/app/<資料夾>/`（本機沒有的資料夾略過），只送 `.html`、`.js`、`.css`、`.png`、`.webp`、`.csv`、`.woff2` 與 `manifest.json`，其餘回 `404`；`/app/*` 帶 `Cache-Control: no-cache`，瀏覽器每次帶 ETag 問伺服器，沒變回 `304`，前端改版不必再加 `?v=`（#174）；ETag 依檔案內容算（`content_etag`），不用 Starlette 預設的修改時間：每次部署所有檔案的修改時間都會變，用它算的話每台裝置在每次部署後都要整份重抓；檔名帶內容雜湊的檔案（`名稱.8 個十六進位字.副檔名`，目前是 `shared/fonts/` 的字型）改回 `Cache-Control: public, max-age=31536000, immutable`，瀏覽器不必再問；`.woff2` 以 `font/woff2` 送出；`/api/*` 的回應（含錯誤）一律帶 `Cache-Control: no-store`，身分、成績與名單不留在瀏覽器快取。日誌格式只在這裡設定一次；任何 `pymysql.MySQLError` 都由這裡唯一的例外處理器記下完整錯誤、回不洩漏細節的 `500`（`資料庫查詢失敗`），router 不再各自包 `try/except`；例外是存成績的 `POST /api/sessions`，自己接住並回 `資料庫寫入失敗` |
 | `csp.py`、`csp.json` | Content-Security-Policy：規則只寫在 `csp.json`，`csp.py` 把裡面的 `ASSET_API_BASE` 換成那個環境變數的來源（`scheme://主機[:port]`，沒設或格式不對就拿掉），組成標頭，並寫下每一條的理由。瀏覽器測試的假後端（`tests/support/csp.mjs`）讀同一份 `csp.json`（#236） |
-| `db.py` | MariaDB 連線：`get_connection()` 用讀取帳號 `DB_USER`，`get_connection(write=True)` 用寫入帳號 `DB_WRITE_USER`，`get_admin_connection()` 用管理帳號 `DB_ADMIN_USER`（只給名錄與密碼腳本） |
+| `db.py` | MariaDB 連線：`get_connection()` 用讀取帳號 `DB_USER`，`get_connection(write=True)` 用寫入帳號 `DB_WRITE_USER`，`get_admin_connection()` 用管理帳號 `DB_ADMIN_USER`（只給名錄與密碼腳本）。連線一律加密（不驗證憑證），所有連線共用一份 TLS 設定；資料庫要開著 TLS |
 | `auth.py` | 密碼雜湊（`hash_password`/`verify_password`）、帳號格式（`S001`／`T001`）、隨機密碼與 token、token 的 SHA-256（`token_digest`），純函式 |
 | `login_throttle.py` | 登入失敗次數限制（同帳號 15 分鐘內錯 10 次暫停登入）與同時登入上限（處理中 16 個、算 PBKDF2 的 4 個），計數只在記憶體，見 §1.2 |
 | `score_ticket.py` | 成績票的簽發與驗證（HMAC-SHA256，金鑰 `SCORE_TICKET_KEY`，30 天有效）；金鑰沒設或少於 32 個字元時丟例外，後端不啟動 |

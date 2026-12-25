@@ -6,8 +6,8 @@ import vm from 'node:vm';
 import { SITE_ROOT } from '../support/site.mjs';
 
 function loginWith(response) {
-  const window = { location: { hostname: 'localhost', protocol: 'http:', pathname: '/app/Home/index.html', origin: 'http://localhost:5001' } };
-  vm.runInNewContext(fs.readFileSync(`${SITE_ROOT}/shared/api.js`, 'utf8'), { window, fetch: async () => response });
+  const window = { location: { hostname: 'localhost', protocol: 'http:', pathname: '/app/Home/index.html', origin: 'http://localhost:5001' }, setTimeout, clearTimeout };
+  vm.runInNewContext(fs.readFileSync(`${SITE_ROOT}/shared/api.js`, 'utf8'), { window, fetch: async () => response, AbortController });
   return window.WebGameApi;
 }
 
@@ -40,10 +40,10 @@ test('沒有 detail 的 503（例如 Railway 自己回的）仍顯示伺服器�
 
 // 雙人登入（issue #138）：兩位一起送一次，後端兩位都通過才接手登入。
 function pairLoginWith(response) {
-  const window = { location: { hostname: 'localhost', protocol: 'http:', pathname: '/app/Home/index.html', origin: 'http://localhost:5001' } };
+  const window = { location: { hostname: 'localhost', protocol: 'http:', pathname: '/app/Home/index.html', origin: 'http://localhost:5001' }, setTimeout, clearTimeout };
   const requests = [];
   const fetch = async (url, init) => { requests.push({ url, body: JSON.parse(init.body) }); return response; };
-  vm.runInNewContext(fs.readFileSync(`${SITE_ROOT}/shared/api.js`, 'utf8'), { window, fetch });
+  vm.runInNewContext(fs.readFileSync(`${SITE_ROOT}/shared/api.js`, 'utf8'), { window, fetch, AbortController });
   return { api: window.WebGameApi, requests };
 }
 
@@ -83,4 +83,11 @@ test('雙人登入 400：兩格同一個帳號，顯示後端訊息', async () =
 test('雙人登入 2xx 但少一位的 token：當成格式錯誤', async () => {
   const { api } = pairLoginWith({ status: 200, ok: true, json: async () => ({ students: [{ token: 't1' }, {}] }) });
   await assert.rejects(api.loginStudentPair(...PAIR), { message: '登入伺服器回應格式錯誤，請稍後再試' });
+});
+
+test('讀登入回應時斷線或逾時：保留原本的錯誤，不說成格式錯誤', async () => {
+  for (const name of ['TypeError', 'AbortError']) {
+    const api = loginWith({ status: 200, ok: true, json: async () => { throw Object.assign(new Error('連線中斷'), { name }); } });
+    await assert.rejects(api.loginStudent('S001', 'x'), { name });
+  }
 });

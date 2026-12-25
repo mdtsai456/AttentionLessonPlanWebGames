@@ -7,7 +7,7 @@
 const GAMES = WebGameGames;
 const { dayProgress } = WebGameApi;
 const { finiteOrNull, isSecondHalf, compareStart, playDetail } = WebGameOverviewStats;
-const { escapeHtml, taipeiTime } = WebGameTeacherFormat;
+const { escapeHtml, reactionLabel, taipeiTime } = WebGameTeacherFormat;
 
 const studentSelect = document.getElementById("student-select");
 const studentSearch = document.getElementById("student-search");
@@ -173,8 +173,17 @@ async function selectStudent(studentId) {
   state.reportStatus = sessions ? "ready" : "error";
   // 這裡拿到的是最新的成績，順手更新總覽，回去看時數字一致。
   if (sessions && state.overviewReady) WebGameOverview.setReport(studentId, sessions);
+  if (sessions) updateStudent(studentId, sessions);
   renderDays();
   renderProgress();
+}
+
+/** 名單上的場次數與最後評測時間換成剛讀到的，標頭和選單才不會和下面的成績對不起來。 */
+function updateStudent(studentId, sessions) {
+  const student = state.students.find((item) => item.id === studentId);
+  student.sessionCount = sessions.length;
+  student.lastPlayedAt = sessions.map((session) => session.startTime).sort().pop() || "";
+  renderStudents();
 }
 
 /** 選擇施測日後，立即更新選取狀態與進度。選擇學生時，已取得場次資料。 */
@@ -389,7 +398,7 @@ function renderMetrics(detail, gameId) {
   const error = wrong != null && Number.isFinite(denom) && denom > 0 ? wrong / denom : NaN;
   const rows = [
     ["遊玩時間", formatDuration(detail.duration)],
-    ["平均反應時間", formatDuration(detail.avgReactionMs)],
+    [reactionLabel(gameId), formatDuration(detail.avgReactionMs)],
     ["正確率", formatAccuracy(detail.accuracy)],
     ["錯誤率", formatAccuracy(error)],
   ];

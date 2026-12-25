@@ -8,7 +8,7 @@ import { SITE_ROOT } from '../support/site.mjs';
 
 const window = {};
 vm.runInNewContext(fs.readFileSync(path.join(SITE_ROOT, 'Teacher_platform', 'format.js'), 'utf8'), { window });
-const { escapeHtml, taipeiTime } = window.WebGameTeacherFormat;
+const { escapeHtml, reactionLabel, taipeiTime } = window.WebGameTeacherFormat;
 
 test('ISO 8601 UTC 時間（結尾帶 Z）換成台灣時間（UTC+8），跨日也對', () => {
   assert.equal(taipeiTime('2026-07-01T03:40:00Z'), '2026-07-01 11:40:00');
@@ -25,4 +25,9 @@ test('空值回空字串，由呼叫端決定顯示什麼；看不懂的字串�
 test('escapeHtml 跳脫五個特殊字元', () => {
   assert.equal(escapeHtml(`<a href="x">'&'</a>`), '&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;');
   assert.equal(escapeHtml(3), '3');
+});
+
+test('reactionLabel：只有指令出擊叫「平均任務用時」', () => {
+  assert.equal(reactionLabel('IM'), '平均任務用時');
+  for (const game of ['DAT', 'DCCS', 'EFT', 'TGame', 'all']) assert.equal(reactionLabel(game), '平均反應時間');
 });

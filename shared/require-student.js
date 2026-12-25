@@ -130,12 +130,17 @@
    * 只下載不執行，執行順序照舊由 loadScripts 決定。驗證沒過時一支都不下載。
    */
   function preloadScripts() {
-    for (const placeholder of document.querySelectorAll('script[type="application/x-webgame-script"]')) {
+    const preload = (rel, href) => {
       const link = document.createElement('link');
-      link.rel = placeholder.dataset.type === 'module' ? 'modulepreload' : 'preload';
-      if (link.rel === 'preload') link.as = 'script';
-      link.href = placeholder.dataset.src;
+      link.rel = rel;
+      if (rel === 'preload') link.as = 'script';
+      link.href = href;
       document.head.append(link);
+    };
+    for (const { dataset } of document.querySelectorAll('script[type="application/x-webgame-script"]')) {
+      preload(dataset.type === 'module' ? 'modulepreload' : 'preload', dataset.src);
+      // module 裡 import 的檔案：瀏覽器要下載完上一層才知道有下一層，所以列在 data-imports 一起抓。
+      dataset.imports?.split(' ').forEach((href) => preload('modulepreload', href));
     }
   }
 
