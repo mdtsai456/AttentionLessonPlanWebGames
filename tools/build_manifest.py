@@ -2,7 +2,7 @@
 """依賽道攔截（DCCS/）的 levels.json 與 assets/ 產生 manifest.json。
 
 單人、雙人共用這一份。只使用標準函式庫。
-設定錯誤時，終止執行。素材不足時，將關卡標為不可玩。
+設定錯誤或素材不夠出題時印出原因並停止，不寫出 manifest.json：遊戲不必再檢查素材。
 同樣的 levels.json 與 assets/ 每次產生的內容都相同，CI 會重產並檢查沒有差異。
 
 用法：python3 tools/build_manifest.py
@@ -90,7 +90,6 @@ def build_categories(category_dirs: list[Path]) -> list[dict]:
         categories.append(
             {
                 "id": d.name,
-                "imageCount": len(images),
                 "images": images,
             }
         )
@@ -104,8 +103,7 @@ def load_levels_config(levels_config_path: Path) -> list[dict] | None:
 
     檢查缺少欄位、型別錯誤與長度不符。關卡只來自 levels.json，不從 assets/ 的資料夾推導：
     改素材對應只改這個檔，新增類別資料夾也不會多出一關。
-    素材完整性由 compute_feasibility() 檢查。素材不足時，設定 playable=false 並產生 WARN，
-    不在格式驗證階段終止執行。
+    素材夠不夠由 build_levels() 檢查。
     """
     if not levels_config_path.is_file():
         print(f"錯誤：找不到關卡設計表 {levels_config_path}", file=sys.stderr)
@@ -192,109 +190,45 @@ def load_levels_config(levels_config_path: Path) -> list[dict] | None:
     return levels
 
 
-def compute_feasibility(levels_config: list[dict], categories: list[dict], num_shapes: int):
-    """回傳 (levels, warnings, table_rows)。可行性的條件見 DCCS/SPEC.md 1.6。
+def build_levels(levels_config: list[dict], categories: list[dict], num_shapes: int) -> list[dict] | None:
+    """每關補上 index、levelNo。素材不夠出題時印出每一項缺少的素材並回傳 None（條件見 DCCS/SPEC.md 1.6）。"""
+    image_counts = {category["id"]: len(category["images"]) for category in categories}
+    levels = []
+    problems = []
 
-    levels 使用 levels_config 的順序，補上 index／levelNo／playable／reason。
-    保留各關的 sourceCategory（model 關）或 sourceCategories（category 關）。
-    warnings 包含不可行關卡的 WARN 訊息。任一部分不可行時，整關標為 unplayable，不降低難度或略過該部分。
-    """
-    category_by_id = {c["id"]: c for c in categories}
+    for index, level in enumerate(levels_config):
+        level_no = index + 1
+        if num_shapes < level["shapeCount"]:
+            problems.append(f"第 {level_no} 關要 {level['shapeCount']} 個形狀，只有 {num_shapes} 個")
 
-    levels_out = []
-    warnings: list[str] = []
-    table_rows = []
+        # category 關每一類至少要有一張圖，當閥上的代表圖。
+        if level["objectRule"] == "model":
+            source = {"sourceCategory": level["sourceCategory"]}
+            needed = {level["sourceCategory"]: level["objectCount"]}
+        else:
+            source = {"sourceCategories": level["sourceCategories"]}
+            needed = dict.fromkeys(level["sourceCategories"], 1)
+        for category_id, count in needed.items():
+            if image_counts.get(category_id, 0) < count:
+                problems.append(
+                    f"第 {level_no} 關要類別 {category_id} 的 {count} 張圖，"
+                    f"只有 {image_counts.get(category_id, 0)} 張"
+                )
 
-    for idx, lv in enumerate(levels_config):
-        level_no = idx + 1
-        shape_count = lv["shapeCount"]
-        object_count = lv["objectCount"]
-        rule = lv["objectRule"]
-
-        # 兩道閥的選項數獨立；frame 只檢查 shapeCount。
-        frame_ok = num_shapes >= shape_count
-        reasons = []
-        if not frame_ok:
-            reasons.append(f"frame needs {shape_count} shapes, have {num_shapes}")
-
-        level_extra: dict = {}
-        if rule == "model":
-            source_category = lv["sourceCategory"]
-            level_extra["sourceCategory"] = source_category
-            source_desc = source_category
-
-            cat = category_by_id.get(source_category)
-            if cat is None:
-                object_ok = False
-                reasons.append(f'model source category "{source_category}" not found')
-            else:
-                count = cat["imageCount"]
-                object_ok = count >= object_count
-                if not object_ok:
-                    reasons.append(
-                        f'model source category "{source_category}" needs {object_count} images, have {count}'
-                    )
-        else:  # rule == "category"
-            source_categories = lv["sourceCategories"]
-            level_extra["sourceCategories"] = source_categories
-            source_desc = ",".join(source_categories)
-
-            # 陣列長度已在載入設定時驗證，此處只檢查素材是否存在。
-            missing = [c for c in source_categories if c not in category_by_id]
-            object_ok = len(missing) == 0
-            if missing:
-                missing_desc = ", ".join(f'"{m}"' for m in missing)
-                reasons.append(f"category source categories not found: {missing_desc}")
-
-        playable = frame_ok and object_ok
-        reason = None if playable else "; ".join(reasons)
-        if not playable:
-            warnings.append(f"level {level_no} unplayable ({reason})")
-
-        level_entry = {
-            "index": idx,
-            "levelNo": level_no,
-            "shapeCount": shape_count,
-            "objectCount": object_count,
-            "objectRule": rule,
-        }
-        level_entry.update(level_extra)
-        level_entry["playable"] = playable
-        level_entry["reason"] = reason
-        levels_out.append(level_entry)
-
-        table_rows.append(
+        levels.append(
             {
+                "index": index,
                 "levelNo": level_no,
-                "shapeCount": shape_count,
-                "objectCount": object_count,
-                "objectRule": rule,
-                "source": source_desc,
-                "frame": frame_ok,
-                "object": object_ok,
-                "playable": playable,
+                "shapeCount": level["shapeCount"],
+                "objectCount": level["objectCount"],
+                "objectRule": level["objectRule"],
+                **source,
             }
         )
 
-    return levels_out, warnings, table_rows
-
-
-def print_feasibility_table(table_rows: list[dict]) -> None:
-    def mark(ok: bool) -> str:
-        return "OK" if ok else "--"
-
-    header = (
-        f"{'關卡':<6}{'形狀數':<8}{'物件數':<8}{'規則':<10}{'素材來源':<16}"
-        f"{'frame':<8}{'object':<8}{'playable':<10}"
-    )
-    print(header)
-    print("-" * len(header))
-    for row in table_rows:
-        print(
-            f"{row['levelNo']:<6}{row['shapeCount']:<8}{row['objectCount']:<8}"
-            f"{row['objectRule']:<10}{row['source']:<16}{mark(row['frame']):<8}"
-            f"{mark(row['object']):<8}{mark(row['playable']):<10}"
-        )
+    for problem in problems:
+        print(f"錯誤：{problem}", file=sys.stderr)
+    return None if problems else levels
 
 
 def build_game(game_dir: Path) -> int:
@@ -308,15 +242,13 @@ def build_game(game_dir: Path) -> int:
     if levels_config is None:
         return 1
 
-    category_dirs = discover_category_dirs(material_dir)
-    if not category_dirs:
-        print("警告：assets/ 底下沒有任何語意類別資料夾（shape/ 以外的子資料夾）", file=sys.stderr)
-
     shapes = build_shapes(material_dir)
-    categories = build_categories(category_dirs)
-    levels, warnings, table_rows = compute_feasibility(levels_config, categories, len(shapes))
+    categories = build_categories(discover_category_dirs(material_dir))
+    levels = build_levels(levels_config, categories, len(shapes))
+    if levels is None:
+        return 1
 
-    # 雙人頁的背景是 css/double.css 的 Single.webp，不從這裡讀。
+    # 背景是 css/style.css 裡畫布的 CSS 背景；列在這裡是讓遊戲等它載完才開局。
     manifest = {
         "backgrounds": {
             "single": url_quote_path([ASSET_DIR_NAME, "Single.webp"]),
@@ -324,7 +256,6 @@ def build_game(game_dir: Path) -> int:
         "shapes": shapes,
         "categories": categories,
         "levels": levels,
-        "warnings": warnings,
     }
 
     # newline="\n"：Windows 上產生的也是 LF，和 CI 重產的逐位元相同。
@@ -332,18 +263,7 @@ def build_game(game_dir: Path) -> int:
         json.dump(manifest, f, ensure_ascii=False, indent=2)
         f.write("\n")
 
-    print(f"已產生 {manifest_path.relative_to(ROOT).as_posix()}")
-    print()
-    print("===== 各關卡出題可行性表 =====")
-    print_feasibility_table(table_rows)
-    print()
-    if warnings:
-        print("===== 警告 =====")
-        for w in warnings:
-            print(f"WARN: {w}")
-    else:
-        print(f"無警告：{len(levels)} 關全部 playable。")
-
+    print(f"已產生 {manifest_path.relative_to(ROOT).as_posix()}：{len(levels)} 關")
     return 0
 
 

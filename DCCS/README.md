@@ -63,7 +63,7 @@
 python tools/build_manifest.py
 ```
 
-這支程式依 `levels.json` 與 `assets/` 寫 `manifest.json`。終端會印出每一關能不能出題；不可玩的關卡寫進 manifest 的 `warnings`。`category` 關的 `sourceCategories` 長度必須等於 `objectCount`，對不上時程式直接報錯、不產生 manifest。圖的 `src` 是相對這個資料夾的路徑。同樣的輸入每次產生的內容都相同；CI 會重產一次，和 commit 裡的 `manifest.json` 有差異就失敗，所以改了關卡表或圖要記得一起 commit 重產的結果。
+這支程式依 `levels.json` 與 `assets/` 寫 `manifest.json`。關卡設定有誤或素材不夠出題（條件見 [SPEC.md](SPEC.md) 1.6）時印出原因、不產生 manifest。圖的 `src` 是相對這個資料夾的路徑。同樣的輸入每次產生的內容都相同；CI 會重產一次，和 commit 裡的 `manifest.json` 有差異就失敗，所以改了關卡表或圖要記得一起 commit 重產的結果。
 
 ## 怎麼開始
 

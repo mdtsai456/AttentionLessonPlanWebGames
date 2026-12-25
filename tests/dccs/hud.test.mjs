@@ -119,12 +119,13 @@ for (const [label, w, h, leave] of [['平板橫放', 512, 768, 136], ['平板直
 test('Track 把 progressSide 交給 HUD，預設為左側', async () => {
   const Track = await loadTrack();
   const common = {
-    manifest: { levels: [] },
+    manifest: JSON.parse(await readFile(new URL('../../DCCS/manifest.json', import.meta.url), 'utf8')),
     images: new Map(),
     input: { takePresses: () => 0 },
     viewport: VIEWPORT,
     rng: Math.random,
     stats: {},
+    sessionSeconds: 360,
   };
   assert.equal(new Track(common).progressSide, 'left');
   assert.equal(new Track({ ...common, progressSide: 'right' }).progressSide, 'right');
