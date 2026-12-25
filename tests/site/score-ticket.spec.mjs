@@ -109,9 +109,10 @@ test('漂浮泡泡：存檔時網路斷掉，別人登入不送，本人再登�
   await page.waitForURL('**/Select/index.html');
   expect(sessionsOf(writes)).toHaveLength(0);
 
-  // 網路恢復。別的學生在這台電腦登入：不會用他的登入送這筆。
-  offline = false;
+  // 別的學生在這台電腦登入，之後網路才恢復：不會用他的登入送這筆。
+  // 先換人再恢復網路：本人的選遊戲頁一載入就會補送，網路先恢復的話，那次補送有時剛好送得出去。
   await loginAs(page, ALTERNATE);
+  offline = false;
   await page.goto('Select/index.html');
   await waitForPageScripts(page);
   await page.evaluate(() => window.WebGameOutbox.flush());
