@@ -25,7 +25,8 @@ const SINGLE_COLORS = [
   { name: '紅色', code: '#c52c35' },
   { name: '藍色', code: '#1e88e5' },
   { name: '綠色', code: '#168047' },
-  { name: '黃色', code: '#f5e500' },
+  // 黃色在題目卡的米色底上只有 1.26:1：色碼不變，顯示時外圍描一圈深色（#276）。
+  { name: '黃色', code: '#f5e500', outline: true },
   { name: '黑色', code: '#212121' },
   { name: '紫色', code: '#8e24aa' },
 ];
@@ -35,11 +36,11 @@ test('共用腳本提供 window.DatQuestions', () => {
   assert.ok(context.window.DatQuestions, 'shared/dat-questions.js 要掛上 window.DatQuestions');
 });
 
-test('顏色就是單人原本的六色與色碼（有黑色、沒有橘色）', () => {
+test('顏色就是單人原本的六色與色碼（有黑色、沒有橘色），只有黃色標成要描邊', () => {
   assert.deepEqual(plain(api.COLORS), SINGLE_COLORS);
 });
 
-test('顏色題：色名、字色都在六色裡，answer 等於字色是否就是色名的顏色，六色都會出現', () => {
+test('顏色題：色名、字色都在六色裡，answer 等於字色是否就是色名的顏色，六色都會出現；字色是黃色才描邊', () => {
   const codeByName = Object.fromEntries(SINGLE_COLORS.map((c) => [c.name, c.code]));
   const names = new Set();
   let trueCount = 0;
@@ -49,6 +50,7 @@ test('顏色題：色名、字色都在六色裡，answer 等於字色是否就�
     assert.ok(q.text in codeByName, `未知色名 ${q.text}`);
     assert.ok(SINGLE_COLORS.some((c) => c.code === q.color), `未知字色 ${q.color}`);
     assert.equal(q.answer, codeByName[q.text] === q.color);
+    assert.equal(q.outline, q.color === '#f5e500', `${q.text}／${q.color}`);
     names.add(q.text);
     if (q.answer) trueCount++;
   }
@@ -64,6 +66,7 @@ test('數學題：加法 1–10 + 1–10、減法被減數 5–19 減 1 到被�
     const q = api.mathQuestion();
     assert.equal(q.type, MATH_TYPE);
     assert.equal(q.color, '#65462f');
+    assert.ok(!q.outline, '算式不描邊');
     const m = q.text.match(MATH_RE);
     assert.ok(m, `算式格式錯誤：${q.text}`);
     const [a, b, shown] = [Number(m[1]), Number(m[3]), Number(m[4])];

@@ -77,10 +77,11 @@ export function createPlayer({ root, moveKeys, answerKeys, answerLabel, startHin
     ui('feedback').textContent = message;
   }
 
-  function showQuestion({ type, text, color = '' }) {
+  function showQuestion({ type, text, color = '', outline = false }) {
     ui('question-type').textContent = type;
     ui('question-text').textContent = text;
     ui('question-text').style.color = color;
+    ui('question-text').classList.toggle('is-outlined', outline);
   }
 
   function updateProgress() {

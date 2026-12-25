@@ -154,6 +154,25 @@ button:focus-visible {
   color: #7f6953;
 }
 
+/*
+ * 字色太淺的題目（黃色，#276）：字的外圍描一圈深色，米色底上才看得清楚。
+ * 用八個方向的 text-shadow 畫在字的後面：字本身的顏色與粗細不變。不用 text-stroke，
+ * 它畫在字的上面，瀏覽器不支援 paint-order 時會把字吃掉一半、看起來變成深色的字。
+ */
+[data-ui="question-text"].is-outlined {
+  --edge: .045em;
+  --edge-color: #4a3521;
+  text-shadow:
+    var(--edge) 0 0 var(--edge-color),
+    calc(-1 * var(--edge)) 0 0 var(--edge-color),
+    0 var(--edge) 0 var(--edge-color),
+    0 calc(-1 * var(--edge)) 0 var(--edge-color),
+    var(--edge) var(--edge) 0 var(--edge-color),
+    var(--edge) calc(-1 * var(--edge)) 0 var(--edge-color),
+    calc(-1 * var(--edge)) var(--edge) 0 var(--edge-color),
+    calc(-1 * var(--edge)) calc(-1 * var(--edge)) 0 var(--edge-color);
+}
+
 .time {
   position: absolute;
   bottom: .6cqw;
