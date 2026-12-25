@@ -66,9 +66,7 @@
     refresh.disabled = true;
     loading = (async () => {
       try {
-        const res = await global.WebGameApi.authGet("/me/rejected-scores", global.WebGameAuth.teacher().token);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        render(await res.json());
+        render(await global.WebGameApi.authGetJson("/me/rejected-scores", global.WebGameAuth.teacher().token));
         status.textContent = "";
       } catch {
         // 讀不到時要說，不能看起來像沒有被退回的成績。

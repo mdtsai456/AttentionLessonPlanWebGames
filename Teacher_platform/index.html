@@ -29,9 +29,10 @@
               placeholder="搜尋學生 ID"
               aria-label="搜尋學生 ID"
               autocomplete="off"
+              disabled
             />
             <select id="student-select" aria-label="選擇學生">
-              <option value="">請選擇學生</option>
+              <option value="">學生名單載入中…</option>
             </select>
           </div>
           <button type="button" class="btn-text" id="logout-btn">登出</button>
@@ -67,7 +68,7 @@
         </section>
 
         <div id="empty-hint" class="empty-card">
-          <h3>請於上方選取學生</h3>
+          <h3>學生名單載入中…</h3>
           <p>選好學生後，再選第 1 到第 24 天，當天五個遊戲的成績會直接展開。</p>
         </div>
 
