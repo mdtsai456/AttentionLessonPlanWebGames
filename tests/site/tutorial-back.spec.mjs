@@ -43,3 +43,13 @@ for (const path of SHARED_TUTORIALS) {
     });
   }
 }
+
+for (const [path, label, session] of tutorials) {
+  test(`${path}（${label}）：操作說明寫了不用鍵盤怎麼玩`, async ({ page }) => {
+    await loginAs(page, session);
+    await page.goto(path);
+    // 單人一塊說明；雙人兩位玩家各一塊，每塊都要寫。
+    const blocks = session === DOUBLE ? page.locator('.player-card') : page.locator('.rule-box').first();
+    await expect(blocks).toHaveText(Array(session === DOUBLE ? 2 : 1).fill(/點/));
+  });
+}

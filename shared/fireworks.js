@@ -6,6 +6,9 @@
   const base = new URL("./", script.src);
   const AUTO_CLOSE_MS = 15000;
   const LAUNCH_EVERY_MS = 160;
+  // 速度、重力與淡出都是「每格」的量，一格是 1/60 秒；tick() 依實際經過的時間換算成幾格，螢幕更新率不影響快慢。
+  const FRAME_MS = 1000 / 60;
+  const MAX_FRAMES = 3; // 畫面卡住後最多補幾格，不讓煙火瞬間跳走
   const GRAVITY = 0.04;
   const COLORS = ["#ff7eb6", "#ffd23f", "#7ad7ff", "#c792ff", "#ff9f5a", "#9ef07a", "#ffffff"];
 
@@ -19,6 +22,7 @@
   let sparks = [];
   let frameId = 0;
   let lastLaunch = 0;
+  let lastTick = 0;
   let closeTimer = 0;
 
   function ensure() {
@@ -119,6 +123,10 @@
   }
 
   function tick(time) {
+    const frames = lastTick ? Math.min((time - lastTick) / FRAME_MS, MAX_FRAMES) : 1;
+    const drag = 0.985 ** frames;
+    lastTick = time;
+
     if (time - lastLaunch > LAUNCH_EVERY_MS) {
       launch();
       if (Math.random() < 0.4) launch();
@@ -129,7 +137,7 @@
     ctx.globalCompositeOperation = "lighter";
 
     rockets = rockets.filter((rocket) => {
-      rocket.y += rocket.vy;
+      rocket.y += rocket.vy * frames;
       ctx.fillStyle = rocket.color;
       ctx.beginPath();
       ctx.arc(rocket.x, rocket.y, 2.4, 0, Math.PI * 2);
@@ -142,11 +150,11 @@
     });
 
     sparks = sparks.filter((spark) => {
-      spark.vx *= 0.985;
-      spark.vy = spark.vy * 0.985 + GRAVITY;
-      spark.x += spark.vx;
-      spark.y += spark.vy;
-      spark.life -= spark.decay;
+      spark.vx *= drag;
+      spark.vy = spark.vy * drag + GRAVITY * frames;
+      spark.x += spark.vx * frames;
+      spark.y += spark.vy * frames;
+      spark.life -= spark.decay * frames;
       if (spark.life <= 0) return false;
       ctx.globalAlpha = spark.life;
       ctx.fillStyle = spark.color;
@@ -191,6 +199,7 @@
     if (!reduceMotion) {
       resize();
       lastLaunch = 0;
+      lastTick = 0;
       frameId = window.requestAnimationFrame(tick);
     }
     closeTimer = window.setTimeout(close, AUTO_CLOSE_MS);

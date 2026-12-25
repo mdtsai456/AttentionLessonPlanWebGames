@@ -36,32 +36,6 @@ class PlayRecord(SessionItem):
     stats: GameStats | None = None
 
 
-class GameSummary(BaseModel):
-    gameType: str
-    mode: str  # 該彙總列的模式；(gameType, mode) 為分組鍵
-    sessionCount: int
-    totalCorrect: int
-    totalWrong: int
-    avgAccuracy: float
-    totalDuration: float
-
-
-class TrendPoint(BaseModel):
-    time: str
-    value: int | float  # 計數保持 int，accuracy 保持 float
-
-
-class TrendItem(BaseModel):
-    type: str  # 指標識別名稱：correctCount／wrongCount／accuracy。
-    stats: list[TrendPoint] = Field(default_factory=list)
-
-
-class GameTrend(BaseModel):
-    gameType: str
-    mode: str  # 該趨勢群的模式
-    items: list[TrendItem] = Field(default_factory=list)
-
-
 class StudentReportResponse(BaseModel):
     studentKey: str
     grade: str
@@ -69,8 +43,6 @@ class StudentReportResponse(BaseModel):
     school: str
     totalSessions: int
     records: list[PlayRecord] = Field(default_factory=list)
-    summaryByGame: list[GameSummary] = Field(default_factory=list)
-    trends: list[GameTrend] = Field(default_factory=list)
 
 
 class StudentListItem(BaseModel):

@@ -180,6 +180,9 @@ def test_report_includes_stats_and_summary(client, db, login_as_teacher):
 
     assert response.status_code == 200
     body = response.json()
+    assert set(body) == {
+        "studentKey", "grade", "caseId", "school", "totalSessions", "records",
+    }
     assert body["totalSessions"] == 1
     assert body["records"][0]["stats"] == {
         "correctCount": 8,
@@ -193,17 +196,6 @@ def test_report_includes_stats_and_summary(client, db, login_as_teacher):
         "aimRatio": None,
         "focusMs": None,
     }
-    assert body["summaryByGame"] == [
-        {
-            "gameType": "DCCS",
-            "mode": "single",
-            "sessionCount": 1,
-            "totalCorrect": 8,
-            "totalWrong": 2,
-            "avgAccuracy": 0.8,
-            "totalDuration": 12000.0,
-        }
-    ]
 
 
 def test_report_session_without_stats_row_has_null_stats(client, db, login_as_teacher):
@@ -221,17 +213,6 @@ def test_report_session_without_stats_row_has_null_stats(client, db, login_as_te
 
     body = response.json()
     assert body["records"][0]["stats"] is None
-    assert body["summaryByGame"] == [
-        {
-            "gameType": "DCCS",
-            "mode": "single",
-            "sessionCount": 1,
-            "totalCorrect": 0,
-            "totalWrong": 0,
-            "avgAccuracy": 0.0,
-            "totalDuration": 0.0,
-        }
-    ]
 
 
 def test_report_records_are_ordered_by_start_time_descending(client, db, login_as_teacher):
@@ -269,61 +250,6 @@ def test_report_db_error_returns_500_without_leaking_exception(
     assert "203.0.113.10" not in response.text
 
 
-def test_report_includes_trends_ascending_by_time(client, db, login_as_teacher):
-    _, headers = login_as_teacher(school="測試場域")
-    db.insert_student("G1", "S03", "測試場域")
-    db.insert_session(
-        "G1", "S03", "測試場域", uuid="u_old", game_type="DCCS",
-        start_time=datetime(2026, 7, 1, 9, 0, 0),
-    )
-    db.insert_session(
-        "G1", "S03", "測試場域", uuid="u_new", game_type="DCCS",
-        start_time=datetime(2026, 7, 8, 9, 0, 0),
-    )
-    db.insert_result(
-        "dccs_result", "G1", "S03", "測試場域", "u_old",
-        correct_count=8, wrong_count=2, accuracy=0.8, duration=12000.0, stage=10,
-    )
-    db.insert_result(
-        "dccs_result", "G1", "S03", "測試場域", "u_new",
-        correct_count=15, wrong_count=1, accuracy=0.95, duration=9000.0, stage=12,
-    )
-
-    body = client.get(
-        "/api/students/G1_S03/report", params={"school": "測試場域"}, headers=headers
-    ).json()
-
-    assert body["trends"] == [
-        {
-            "gameType": "DCCS",
-            "mode": "single",
-            "items": [
-                {
-                    "type": "correctCount",
-                    "stats": [
-                        {"time": "2026-07-01T09:00:00Z", "value": 8},
-                        {"time": "2026-07-08T09:00:00Z", "value": 15},
-                    ],
-                },
-                {
-                    "type": "wrongCount",
-                    "stats": [
-                        {"time": "2026-07-01T09:00:00Z", "value": 2},
-                        {"time": "2026-07-08T09:00:00Z", "value": 1},
-                    ],
-                },
-                {
-                    "type": "accuracy",
-                    "stats": [
-                        {"time": "2026-07-01T09:00:00Z", "value": 0.8},
-                        {"time": "2026-07-08T09:00:00Z", "value": 0.95},
-                    ],
-                },
-            ],
-        }
-    ]
-
-
 def _seed_single_and_double_dat(db):
     """DAT 單人模式有三場，雙人模式有兩場，各場皆包含 stats。"""
     db.insert_student("G1", "S03", "測試場域")
@@ -349,7 +275,7 @@ def _seed_single_and_double_dat(db):
         )
 
 
-def test_report_summary_splits_single_and_double(client, db, login_as_teacher):
+def test_report_without_mode_returns_single_and_double(client, db, login_as_teacher):
     _, headers = login_as_teacher(school="測試場域")
     _seed_single_and_double_dat(db)
 
@@ -357,29 +283,8 @@ def test_report_summary_splits_single_and_double(client, db, login_as_teacher):
         "/api/students/G1_S03/report", params={"school": "測試場域"}, headers=headers
     ).json()
 
-    summary = {(s["gameType"], s["mode"]): s for s in body["summaryByGame"]}
-    assert summary[("DAT", "single")]["sessionCount"] == 3
-    assert summary[("DAT", "double")]["sessionCount"] == 2
-    assert [r["mode"] for r in body["records"]].count("double") == 2
-
-
-def test_report_trends_split_by_mode_contain_only_that_mode(client, db, login_as_teacher):
-    _, headers = login_as_teacher(school="測試場域")
-    _seed_single_and_double_dat(db)
-
-    body = client.get(
-        "/api/students/G1_S03/report", params={"school": "測試場域"}, headers=headers
-    ).json()
-
-    trends = {(t["gameType"], t["mode"]): t for t in body["trends"]}
-    single_correct = next(
-        i for i in trends[("DAT", "single")]["items"] if i["type"] == "correctCount"
-    )
-    assert [p["value"] for p in single_correct["stats"]] == [5, 6, 7]
-    double_correct = next(
-        i for i in trends[("DAT", "double")]["items"] if i["type"] == "correctCount"
-    )
-    assert [p["value"] for p in double_correct["stats"]] == [9, 9]
+    modes = [r["mode"] for r in body["records"]]
+    assert (modes.count("single"), modes.count("double")) == (3, 2)
 
 
 def test_report_mode_filter_returns_only_that_mode(client, db, login_as_teacher):
@@ -393,9 +298,6 @@ def test_report_mode_filter_returns_only_that_mode(client, db, login_as_teacher)
     ).json()
 
     assert {r["mode"] for r in body["records"]} == {"double"}
-    assert [(s["gameType"], s["mode"]) for s in body["summaryByGame"]] == [
-        ("DAT", "double")
-    ]
 
 
 def test_report_game_type_and_mode_filters_combine(client, db, login_as_teacher):
@@ -413,21 +315,4 @@ def test_report_game_type_and_mode_filters_combine(client, db, login_as_teacher)
     ).json()
 
     assert body["totalSessions"] == 3
-    assert {(s["gameType"], s["mode"]) for s in body["summaryByGame"]} == {
-        ("DAT", "single")
-    }
-
-
-def test_report_session_without_stats_has_empty_trends(client, db, login_as_teacher):
-    _, headers = login_as_teacher(school="測試場域")
-    db.insert_student("G1", "S03", "測試場域")
-    db.insert_session(
-        "G1", "S03", "測試場域", uuid="u1", game_type="DCCS",
-        start_time=datetime(2026, 7, 1, 9, 0, 0),
-    )  # 無對應 dccs_result 列
-
-    body = client.get(
-        "/api/students/G1_S03/report", params={"school": "測試場域"}, headers=headers
-    ).json()
-
-    assert body["trends"] == []
+    assert {(r["gameType"], r["mode"]) for r in body["records"]} == {("DAT", "single")}

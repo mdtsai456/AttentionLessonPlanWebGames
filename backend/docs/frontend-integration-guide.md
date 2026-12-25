@@ -64,7 +64,7 @@ Unity、分析平台這類不在瀏覽器裡的用戶端不受 CORS 影響。
 |---|---|
 | 編碼 | 一律 UTF-8，回應 `Content-Type: application/json` |
 | 路徑參數 | `school`、`studentKey` 放進網址路徑時用 `encodeURIComponent()`（場域代碼現在都是 ASCII，照樣 encode 不會錯） |
-| 時間字串 | API 回傳的時間一律是 ISO 8601 UTC、到秒、結尾帶 `Z`，例如 `"2026-09-05T12:00:00Z"`（#196）。包括場次與名冊的 `startTime`、`endTime`、`lastPlayedAt`、trends 的 `time`、被退回成績的 `playedAt`／`reportedAt`、登入的 `expiresAt`，以及分析匯出的時間欄位。直接 `new Date(value)` 就是正確的時刻，**不要再自己補 `Z`**；顯示前轉成本地時間，直接印出來在台灣會早 8 小時。同格式的字串直接比字串就是實際先後，排序不用先轉 |
+| 時間字串 | API 回傳的時間一律是 ISO 8601 UTC、到秒、結尾帶 `Z`，例如 `"2026-09-05T12:00:00Z"`（#196）。包括場次與名冊的 `startTime`、`endTime`、`lastPlayedAt`、被退回成績的 `playedAt`／`reportedAt`、登入的 `expiresAt`，以及分析匯出的時間欄位。直接 `new Date(value)` 就是正確的時刻，**不要再自己補 `Z`**；顯示前轉成本地時間，直接印出來在台灣會早 8 小時。同格式的字串直接比字串就是實際先後，排序不用先轉 |
 | 沒有值的時間 | 一律是 `null`，不是空字串。未結束的場次 `endTime` 是 `null`，零場次的 `lastPlayedAt` 是 `null` |
 | 零場次的欄位 | `lastPlayedAt` 是 `null`；`stats` 是 `null` |
 | 空結果 | 集合端點回 `200` + 空陣列，**不是 404**（見各端點說明） |
@@ -323,7 +323,7 @@ fetch(url, { headers: { Authorization: `Bearer ${token}` } })
 ```
 
 - `students` 的人與順序同 `GET /api/me/students`（§2.3），還沒有成績的學生 `records` 是空陣列。
-- `records` 的欄位與順序同 `/report` 的 `records`（§2.6），單人與雙人都有；不含 `summaryByGame` 與 `trends`。
+- `records` 的欄位與順序同 `/report` 的 `records`（§2.6），單人與雙人都有。
 
 學生 token 呼叫回 `403`，未登入回 `401`。
 
@@ -331,7 +331,7 @@ fetch(url, { headers: { Authorization: `Bearer ${token}` } })
 
 ### 2.6 `GET /api/students/{studentKey}/report?school={school}` ★ 主要端點
 
-單一學生的**完整進度報告**：場次明細 + 各遊戲彙總 + 趨勢序列。老師檢視頁靠這支。
+單一學生的**完整進度報告**：每一場的明細；彙總與趨勢由前端自己算。老師檢視頁靠這支。
 **須登入**：老師 token 只能查自己場域的學生；學生 token 只能查自己。老師查別場域的學生、學生查別人都回 `403`。
 
 > 學生登入後的落地頁是遊戲大廳（§1.1）。大廳（`Select/`）用學生自己的 token 叫這支，
@@ -384,22 +384,6 @@ fetch(url, { headers: { Authorization: `Bearer ${token}` } })
         "focusMs": 98000
       }
     }
-  ],
-  "summaryByGame": [
-    { "gameType": "DAT", "mode": "single", "sessionCount": 1, "totalCorrect": 18, "totalWrong": 3, "avgAccuracy": 0.85, "totalDuration": 175635 },
-    { "gameType": "DAT", "mode": "double", "sessionCount": 1, "totalCorrect": 20, "totalWrong": 2, "avgAccuracy": 0.90, "totalDuration": 176000 }
-  ],
-  "trends": [
-    {
-      "gameType": "DAT",
-      "mode": "single",
-      "items": [
-        { "type": "correctCount", "stats": [ { "time": "2026-09-05T12:00:00Z", "value": 18 } ] },
-        { "type": "wrongCount",   "stats": [ { "time": "2026-09-05T12:00:00Z", "value": 3 } ] },
-        { "type": "accuracy",     "stats": [ { "time": "2026-09-05T12:00:00Z", "value": 0.85 } ] }
-      ]
-    },
-    { "gameType": "DAT", "mode": "double", "items": [ "…同結構…" ] }
   ]
 }
 ```
@@ -432,37 +416,12 @@ fetch(url, { headers: { Authorization: `Bearer ${token}` } })
 
 ⚠️ **分兩次玩完的一個課次是兩列**：網頁版學生在一個課次只打完前 3 關（`stage` 3）時，下次進同一款、同一模式的
 遊戲會從第 4 關開始，打完另送一列 `stage` 6。這一列的統計只含第 4～6 關，`levelAccuracy` 只有 3 個值；
-打完整局的 `stage` 6 一定有 6 個值。`summaryByGame`、`trends`、名冊的 `sessionCount` 都把這樣的課次算成兩場，
+打完整局的 `stage` 6 一定有 6 個值。名冊的 `sessionCount` 把這樣的課次算成兩場，
 要合併請自己做（教室後台的合併規則見 `Teacher_platform/README.md`）。
-
-#### `summaryByGame[]` — 各「遊戲 × 模式」彙總
-
-| 欄位 | 算法 |
-|---|---|
-| `sessionCount` | 該組場次數（**含 `stats` 為 `null` 的**） |
-| `totalCorrect` / `totalWrong` | 該組**有成績**場次的加總 |
-| `avgAccuracy` | 該組有成績場次 accuracy 的平均（0–1，四捨五入到小數第 2 位） |
-| `totalDuration` | 有成績場次的 `duration` 加總（毫秒） |
-
-- **分組鍵是 `(gameType, mode)`**，不是只有 `gameType`。同一款遊戲最多拆成
-  `single` + `double` 兩列。
-- 排序：先 `gameType`（字母序），再 `mode`（**`single` 一定排在 `double` 前面**）。
-- 某遊戲只有單人版紀錄，就只有一列 `mode: "single"`，**不會硬生一列空的 double**。
-- 某組全部場次 `stats` 皆 `null`：仍有一列，`sessionCount` 照算，其餘為 0。
-- `IM` 永遠只有 `single`。
-- 前端把 `(gameType, mode)` 當成**一個顯示單位**，例如卡片標題「DAT（雙人）」。
-
-#### `trends[]` — 趨勢折線用的時間序列
-
-- 同樣依 `(gameType, mode)` 分組、同樣排序規則。
-- 每個 trend 群固定有 3 個 `items`，`type` 依序為 `correctCount`、`wrongCount`、`accuracy`。
-- 每個 `item.stats` 是 `{time, value}` 陣列，**由舊到新**（可直接畫成 X=time、Y=value）。`time` 是該場的 `startTime`。
-- `stats` 為 `null` 的場次不會進 trends。
-- **單人版與雙人版務必畫成兩條線**（難度不同，混在一條線上會誤導「進步」）。
 
 #### `mode` 篩選
 
-- `/report?school=KMU&mode=double` → 只回雙人版；`summaryByGame` / `trends` 只剩 double。
+- `/report?school=KMU&mode=double` → 只回雙人版。
 - 可與 `game_type` 併用：`/report?school=KMU&game_type=DAT&mode=single`。
 - 傳非法值（如 `mode=foo`）→ **不報錯**，只是查不到、回空結果（跟 `game_type` 亂打行為一致）。
 
@@ -710,8 +669,8 @@ fetch(url, { headers: { Authorization: `Bearer ${token}` } })
 - DAT / DCCS / EFT / TGame 各有「單人版」與「雙人版」（一台裝置兩個小孩一起玩）；IM 只有單人版。
 - 雙人版成績欄位與單人版**完全一樣**，沒有合作／對戰新指標。
 - 每位學生記自己一筆，所以在「單一學生」的報告頁裡，一場雙人局也只看到這位學生那筆。
-- 對前端的唯一影響：**凡是標示遊戲的地方都多一個 `mode`**，`summaryByGame` / `trends`
-  的元素數量可能變多（同一遊戲拆 single/double 兩份）。
+- 對前端的唯一影響：**凡是標示遊戲的地方都多一個 `mode`**；彙總或畫趨勢時，
+  單人版與雙人版要分開算（難度不同，混在一起會誤導「進步」）。
 - `pair_id`（雙人局搭檔連結）不會出現在 `/report` 的回應裡，前端用不到；只有分析匯出（`analysis-export.md`）會回 `pairId`。
 
 ---
@@ -722,11 +681,11 @@ fetch(url, { headers: { Authorization: `Bearer ${token}` } })
 
 | PDF 圖表 | 資料來源 |
 |---|---|
-| 平均正確率趨勢圖 | `trends[].items[type=="accuracy"]` |
-| 答對／答錯數趨勢 | `trends[].items[type=="correctCount" / "wrongCount"]` |
-| 五個遊戲平均表現比較 | `summaryByGame[].avgAccuracy`（按 gameType 聚合） |
-| 各遊戲場次數 | `summaryByGame[].sessionCount` |
-| 遊玩時長 | `summaryByGame[].totalDuration`（毫秒） |
+| 平均正確率趨勢圖 | `records[].stats.accuracy`（X 軸用 `startTime`） |
+| 答對／答錯數趨勢 | `records[].stats.correctCount` / `wrongCount` |
+| 五個遊戲平均表現比較 | `records[].stats.accuracy` 按 `(gameType, mode)` 平均 |
+| 各遊戲場次數 | `records` 按 `(gameType, mode)` 計數 |
+| 遊玩時長 | `records[].stats.duration` 加總（毫秒） |
 
 > 第 4 頁「五個遊戲平均表現比較」圖：加入雙人版後最多會有 **9 條**（5 單人 + 4 雙人）。
 > 版面請預留。

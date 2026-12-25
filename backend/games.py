@@ -24,12 +24,8 @@ from converters import (
 )
 from models import (
     GameStats,
-    GameSummary,
-    GameTrend,
     PlayRecord,
     StudentListItem,
-    TrendItem,
-    TrendPoint,
 )
 
 
@@ -190,80 +186,6 @@ def build_play_records(
         )
         for row in rows
     ]
-
-
-def build_summary_by_game(records: list[PlayRecord]) -> list[GameSummary]:
-    """依遊戲種類與模式，彙總多場次統計。
-
-    單人與雙人模式的難度不同，因此使用 (gameType, mode) 分組。
-    同一遊戲最多有 single 與 double 兩列。先依 gameType 排序，再依 mode 排序，single 在前。
-    """
-    grouped: dict[tuple[str, str], list[PlayRecord]] = {}
-    for record in records:
-        grouped.setdefault((record.gameType, record.mode), []).append(record)
-
-    summaries: list[GameSummary] = []
-    for (game_type, mode), game_records in grouped.items():
-        stats_list = [r.stats for r in game_records if r.stats is not None]
-        summaries.append(
-            GameSummary(
-                gameType=game_type,
-                mode=mode,
-                sessionCount=len(game_records),
-                totalCorrect=sum(s.correctCount for s in stats_list),
-                totalWrong=sum(s.wrongCount for s in stats_list),
-                # 全部場次都沒有明細時算 0。
-                avgAccuracy=round(
-                    sum(s.accuracy for s in stats_list) / max(len(stats_list), 1), 2
-                ),
-                totalDuration=sum(s.duration for s in stats_list),
-            )
-        )
-
-    summaries.sort(key=lambda item: (item.gameType, _mode_sort_key(item.mode)))
-    return summaries
-
-
-TREND_METRICS = ("correctCount", "wrongCount", "accuracy")  # 固定順序
-
-# 顯示時，single 固定排在 double 前，不使用字母排序。
-_MODE_ORDER = {"single": 0, "double": 1}
-
-
-def _mode_sort_key(mode: str) -> int:
-    return _MODE_ORDER.get(mode, len(_MODE_ORDER))
-
-
-def build_trends(records: list[PlayRecord]) -> list[GameTrend]:
-    """依 gameType 與指標，將 records 轉為時間序列。使用純函式。
-
-    stats 為 None 時，略過該場次。使用 (gameType, mode) 分組。
-    gameType 依字母排序，同遊戲的 single 排在 double 前。
-    每個序列由舊至新排列。startTime 都是同一個格式（ISO 8601 UTC，結尾帶 Z），字典序與時間序相同。
-    """
-    grouped: dict[tuple[str, str], list[PlayRecord]] = {}
-    for record in records:
-        if record.stats is None:
-            continue
-        grouped.setdefault((record.gameType, record.mode), []).append(record)
-
-    trends: list[GameTrend] = []
-    for game_type, mode in sorted(
-        grouped, key=lambda k: (k[0], _mode_sort_key(k[1]))
-    ):
-        ordered = sorted(grouped[(game_type, mode)], key=lambda r: r.startTime)
-        items = [
-            TrendItem(
-                type=metric,
-                stats=[
-                    TrendPoint(time=r.startTime, value=getattr(r.stats, metric))
-                    for r in ordered
-                ],
-            )
-            for metric in TREND_METRICS
-        ]
-        trends.append(GameTrend(gameType=game_type, mode=mode, items=items))
-    return trends
 
 
 def build_student_list_items(rows: list[dict[str, Any]]) -> list[StudentListItem]:

@@ -105,7 +105,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 
 | 方法 | 路徑 | 驗證 | 說明 |
 |---|---|---|---|
-| GET | `/api/students/{studentKey}/report` | 老師或學生 | 場次明細＋各遊戲彙總＋趨勢序列。老師頁、遊戲大廳、分析平台都用這支 |
+| GET | `/api/students/{studentKey}/report` | 老師或學生 | 每一場的明細。老師頁、遊戲大廳、分析平台都用這支 |
 
 `studentKey` 格式是 `grade_caseId`（例 `G1_S03`），格式錯回 `400`。
 
