@@ -141,18 +141,16 @@ Target = { frame: ShapeAsset | null , content: ImageAsset | null }
 ### 1.6 出題可行性
 
 每一題都是複合題，所以一關要能出題，**`frame` 與該關的 `objectRule`
-必須同時可行**（不可行的那一半不得降級或略過）：
+必須同時可行**：
 
 | 條件 | 需求 |
 |---|---|
 | `frame` | `shapes` 數量 ≥ 該關的 `shapeCount` |
 | `model` | `sourceCategory` 指定的類別存在，且圖片數 ≥ 該關的 `objectCount` |
-| `category` | `sourceCategories` 列出的類別都存在，且數量 = 該關的 `objectCount` |
+| `category` | `sourceCategories` 列出的類別都存在、每類至少一張圖，且類別數量 = 該關的 `objectCount` |
 
-任一不可行 → 該關無法出題：產生 `manifest.json` 時該關標成 `playable: false`，並在 `warnings` 寫一行原因。
-遊戲照常進行，只是那一關空過（不出題、不記錄，`levelsPlayed` 少那一關）；警告不送平台。
-
-**目前沒有素材缺口**：六關全部 playable，`warnings` 為空。
+由 `tools/build_manifest.py` 檢查：任一條件不成立就印出缺什麼並停止，不產生 `manifest.json`。
+CI 會重產一次，所以缺素材的版本合併不了，遊戲裡不必再檢查。
 
 ### 1.7 素材固定（每關一組，整關不換）
 

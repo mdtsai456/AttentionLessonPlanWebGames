@@ -9,13 +9,11 @@ import { drawSprite } from '../render/road.js';
 import { targetSizeAt } from '../render/projection.js';
 import { drawHud } from '../render/hud.js';
 
-const RETRY_INTERVAL_SECONDS = 0.5;
-
 export class Track {
   /**
    * @param {{manifest: object, images: Map<string, HTMLImageElement>, input: object,
    *          viewport: {x:number,y:number,w:number,h:number}, rng: () => number, stats: object,
-   *          sessionSeconds?: number,
+   *          sessionSeconds: number,
    *          progressSide?: 'left'|'right', startLevelIdx?: number}} opts
    *   startLevelIdx：同一個課次已完成前半時從第 4 關（startLevelIdx = 3）開始，
    *   場次時間從第 3 關結束接著算；分數與題號照常從 0 開始。
@@ -27,7 +25,7 @@ export class Track {
     viewport,
     rng,
     stats,
-    sessionSeconds = CONFIG.SESSION_SECONDS,
+    sessionSeconds,
     progressSide = 'left',
     startLevelIdx = 0,
   }) {
@@ -35,56 +33,37 @@ export class Track {
     this.images = images;
     this.input = input;
     this.viewport = viewport;
-    this.rng = rng;
     this.stats = stats;
     this.sessionSeconds = sessionSeconds;
     this.progressSide = progressSide;
 
-    this.levels = Array.isArray(manifest.levels) ? manifest.levels.slice() : [];
+    this.levels = manifest.levels;
     this.trialGen = createTrialGenerator(rng);
 
-    // 每關平均分配場次時間；無關卡時避免除以零。一律用這一場的 sessionSeconds，
-    // 不讀 CONFIG.SESSION_SECONDS：否則縮短場次時關卡步調不跟著縮。
-    this._levelSeconds =
-      this.levels.length > 0 ? this.sessionSeconds / this.levels.length : this.sessionSeconds;
+    // 每關平均分配場次時間。一律用這一場的 sessionSeconds，不讀 CONFIG.SESSION_SECONDS：
+    // 否則縮短場次時關卡步調不跟著縮。
+    this._levelSeconds = sessionSeconds / this.levels.length;
 
     // 前面幾關視為已經玩完，場次時間從那幾關結束接著算。
-    const firstLevelIdx =
-      this.levels.length > 0 ? Math.min(Math.max(0, startLevelIdx), this.levels.length - 1) : 0;
-
     this._score = 0;
-    this._elapsed = firstLevelIdx * this._levelSeconds;
-    this._levelIdx = firstLevelIdx;
+    this._elapsed = startLevelIdx * this._levelSeconds;
+    this._levelIdx = startLevelIdx;
     this._levelElapsed = 0;
-    this._levelAdvancePending = false;
 
     this._tickTimer = 0;
     this._showTick = false;
-
-    this._target = null;
-    // 使用出題時固定的屬性判定答案，不讀取目前關卡的屬性。
-    this._trialLevelNo = null;
-    this._trialObjectRule = null;
-    this._valveShape = null;
-    this._valveObject = null;
 
     // 每道閥第一次按鍵的時間，以 target.ageMs 為共同基準，每次出題時重置。ageMs 是遊戲內時間，
     // 不要改用牆上時鐘：分頁在背景或暫停的時間不能算進按鍵時間。
     this._shapeFirstPressAgeMs = null;
     this._objectFirstPressAgeMs = null;
 
-    this._warnedNoTrial = false;
-    this._retryTimer = 0;
-
-    this._trialCounter = -1;
-    this._currentTrialIndex = null;
+    this._currentTrialIndex = -1;
     // 每題的兩道閥皆答對才算答對。逐閥記錄判定，逐題計分並顯示 ✓。
     this._trialAllCorrect = true;
-    this._trialFinalized = false;
 
     // 每關只建立一次固定素材組。
-    this._levelDeck =
-      this.levels.length > 0 ? buildLevelDeck(this.manifest, this.levels[this._levelIdx]) : null;
+    this._levelDeck = buildLevelDeck(manifest, this.levels[this._levelIdx]);
 
     this._spawnTrial();
   }
@@ -99,69 +78,30 @@ export class Track {
 
   /** 目前關卡序號（1..N）。 */
   get currentLevelNo() {
-    if (this.levels.length === 0) return 0;
     return this.levels[this._levelIdx].levelNo;
   }
 
-  _resetPressTracking() {
+  _spawnTrial() {
+    const level = this.levels[this._levelIdx];
+    const trial = this.trialGen.next(level, this._levelDeck);
+
     this._shapeFirstPressAgeMs = null;
     this._objectFirstPressAgeMs = null;
-  }
-
-  _spawnTrial() {
-    const level = this.levels.length > 0 ? this.levels[this._levelIdx] : null;
-    const trial = level ? this.trialGen.next(level, this._levelDeck) : null;
-
-    this._resetPressTracking();
     this._trialAllCorrect = true;
-    this._trialFinalized = false;
-
-    if (!trial) {
-      if (!this._warnedNoTrial) {
-        console.warn(
-          `Track: no feasible trial for level=${level ? level.levelNo : 'n/a'}; skipping this level's play.`
-        );
-        this._warnedNoTrial = true;
-      }
-      this._target = null;
-      this._trialLevelNo = null;
-      this._trialObjectRule = null;
-      this._valveShape = null;
-      this._valveObject = null;
-      return;
-    }
-
-    this._trialCounter += 1;
-    this._currentTrialIndex = this._trialCounter;
+    this._currentTrialIndex += 1;
 
     // 目標移動期間可能達到換關時間，因此在此固定判定屬性。
-    this._trialLevelNo = trial.levelNo;
-    this._trialObjectRule = trial.objectRule;
+    this._trialLevelNo = level.levelNo;
+    this._trialObjectRule = level.objectRule;
     this._target = createTarget(trial.target, CONFIG.Z_SPAWN);
-
-    this._valveShape = trial.shapeItems
-      ? new Valve({
-          items: trial.shapeItems,
-          direction: -1,
-          z: CONFIG.Z_VALVE_SHAPE,
-          kind: 'shape',
-        })
-      : null;
-
-    this._valveObject = trial.objectItems
-      ? new Valve({
-          items: trial.objectItems,
-          direction: 1,
-          z: CONFIG.Z_VALVE_OBJECT,
-          kind: 'object',
-        })
-      : null;
+    this._valveShape = new Valve({ items: trial.shapeItems, direction: -1, z: CONFIG.Z_VALVE_SHAPE, kind: 'shape' });
+    this._valveObject = new Valve({ items: trial.objectItems, direction: 1, z: CONFIG.Z_VALVE_OBJECT, kind: 'object' });
   }
 
   _judge(valve, target) {
     const rule = ruleForValve(valve, this._trialObjectRule);
     const answer = valve.answer();
-    const correct = isCorrect(rule, { frame: target.frame, content: target.content }, answer);
+    const correct = isCorrect(rule, target, answer);
     const firstPressAgeMs =
       valve.kind === 'shape' ? this._shapeFirstPressAgeMs : this._objectFirstPressAgeMs;
 
@@ -181,12 +121,8 @@ export class Track {
     if (!correct) this._trialAllCorrect = false;
   }
 
-  /** 每題的兩道閥皆判定完成後，結算一次。全對才得分並顯示 ✓。 */
-  _finishTrialIfJudged(target) {
-    if (this._trialFinalized) return;
-    if (this._valveShape && !target.passedShape) return;
-    if (this._valveObject && !target.passedObject) return;
-    this._trialFinalized = true;
+  /** 兩道閥都判定完，結算這一題。全對才得分並顯示 ✓。 */
+  _finishTrial() {
     const correct = this._trialAllCorrect;
     this.stats.recordTrial({
       trialIndex: this._currentTrialIndex,
@@ -202,33 +138,17 @@ export class Track {
     }
   }
 
-  _advanceLevelIfDue(dt) {
-    if (this.levels.length === 0) return;
-    this._levelElapsed += dt;
-    if (this._levelElapsed >= this._levelSeconds && this._levelIdx < this.levels.length - 1) {
-      this._levelAdvancePending = true;
-    }
-  }
-
-  _activateNextLevel() {
-    if (!this._levelAdvancePending || this._levelIdx >= this.levels.length - 1) return false;
-
+  /** 這一關的時間到了就換下一關（最後一關除外），保留等題目離場時多用的時間。 */
+  _advanceLevelIfDue() {
+    if (this._levelElapsed < this._levelSeconds || this._levelIdx === this.levels.length - 1) return;
     this._levelIdx += 1;
-    // 保留等待目前題目離場時累積的超時時間。
-    this._levelElapsed = Math.max(0, this._levelElapsed - this._levelSeconds);
-    this._levelAdvancePending = false;
-    this._warnedNoTrial = false;
-    this._retryTimer = 0;
-
-    // 先產生新關卡的第一題。dccs.js 隨後暫停遊戲並顯示提示。
+    this._levelElapsed -= this._levelSeconds;
     this._levelDeck = buildLevelDeck(this.manifest, this.levels[this._levelIdx]);
-    this._spawnTrial();
-    return true;
   }
 
   update(dt) {
     this._elapsed += dt;
-    this._advanceLevelIfDue(dt);
+    this._levelElapsed += dt;
 
     if (this._tickTimer > 0) {
       this._tickTimer -= dt;
@@ -238,95 +158,66 @@ export class Track {
       }
     }
 
-    // 沒有目標時仍處理輸入，避免將按鍵套用到下一題。
     const shapePresses = this.input.takePresses('rotateShape');
     const objectPresses = this.input.takePresses('rotateObject');
-
-    if (!this._target) {
-      // 目前沒有可完成的題目時，直接切換至已達開始時間的下一關。
-      if (this._activateNextLevel()) return;
-
-      // 無可用題型時，限制重試頻率，避免每幀重試。
-      this._retryTimer -= dt;
-      if (this._retryTimer <= 0) {
-        this._retryTimer = RETRY_INTERVAL_SECONDS;
-        this._spawnTrial();
-      }
-      return;
-    }
-
     const target = this._target;
 
     // 先完成既有轉動動畫並判定答案。本幀的新按鍵在下一幀才開始轉動，
     // 避免目標通過時，新的按鍵移動仍在中央的正確答案。
-    if (this._valveShape) this._valveShape.update(dt);
-    if (this._valveObject) this._valveObject.update(dt);
+    this._valveShape.update(dt);
+    this._valveObject.update(dt);
 
     stepTarget(target, dt, CONFIG.TARGET_SPEED);
 
-    if (this._valveShape && !target.passedShape && hasReachedZ(target, CONFIG.Z_VALVE_SHAPE)) {
+    if (!target.passedShape && hasReachedZ(target, CONFIG.Z_VALVE_SHAPE)) {
       target.passedShape = true;
       this._judge(this._valveShape, target);
     }
 
-    if (this._valveObject && !target.passedObject && hasReachedZ(target, CONFIG.Z_VALVE_OBJECT)) {
+    if (!target.passedObject && hasReachedZ(target, CONFIG.Z_VALVE_OBJECT)) {
       target.passedObject = true;
       this._judge(this._valveObject, target);
+      this._finishTrial();
     }
-
-    this._finishTrialIfJudged(target);
 
     // 本幀按鍵在判定之後才記錄：它們下一幀才開始轉，不影響本幀答案，
     // 也就不能算進剛判定那道閥的 firstInputMs。
     // 時間以移動後的 target.ageMs 為準，與判定共用時間基準。
-    if (this._valveShape && shapePresses > 0 && this._shapeFirstPressAgeMs === null) {
+    if (shapePresses > 0 && this._shapeFirstPressAgeMs === null) {
       this._shapeFirstPressAgeMs = target.ageMs;
     }
-    if (this._valveObject && objectPresses > 0 && this._objectFirstPressAgeMs === null) {
+    if (objectPresses > 0 && this._objectFirstPressAgeMs === null) {
       this._objectFirstPressAgeMs = target.ageMs;
     }
 
-    if (this._valveShape && shapePresses > 0) this._valveShape.step(shapePresses);
-    if (this._valveObject && objectPresses > 0) this._valveObject.step(objectPresses);
+    this._valveShape.step(shapePresses);
+    this._valveObject.step(objectPresses);
 
+    // 題目離場才換關。換關時先產生新關卡的第一題，dccs.js 隨後暫停並顯示過關畫面。
     if (hasReachedZ(target, 0)) {
-      if (!this._activateNextLevel()) this._spawnTrial();
+      this._advanceLevelIfDue();
+      this._spawnTrial();
     }
   }
 
-  _drawTarget() {
-    const target = this._target;
-    if (!target) return;
-
-    const frameImg = target.frame ? this.images.get(target.frame.id) : null;
-    const contentImg = target.content ? this.images.get(target.content.id) : null;
-
-    const size = targetSizeAt(target.z, this.viewport);
-
-    if (frameImg && contentImg) {
-      drawSprite(this._ctx, frameImg, target.z, 0, this.viewport, { size, inner: contentImg });
-    } else if (frameImg) {
-      drawSprite(this._ctx, frameImg, target.z, 0, this.viewport, { size });
-    } else if (contentImg) {
-      drawSprite(this._ctx, contentImg, target.z, 0, this.viewport, { size });
-    }
+  _drawTarget(ctx) {
+    const { frame, content, z } = this._target;
+    drawSprite(ctx, this.images.get(frame.id), z, 0, this.viewport, {
+      size: targetSizeAt(z, this.viewport),
+      inner: this.images.get(content.id),
+    });
   }
 
-  _drawValve(valve) {
-    if (!valve) return;
+  _drawValve(ctx, valve) {
     for (const { item, lane } of valve.slots()) {
-      const img = this.images.get(item.id);
-      if (img) {
-        drawSprite(this._ctx, img, valve.z, lane, this.viewport);
-      }
+      drawSprite(ctx, this.images.get(item.id), valve.z, lane, this.viewport);
     }
   }
 
   render(ctx) {
-    this._ctx = ctx;
-    this._drawValve(this._valveShape);
-    this._drawValve(this._valveObject);
-    this._drawTarget();
+    this._drawValve(ctx, this._valveShape);
+    this._drawValve(ctx, this._valveObject);
+    this._drawTarget(ctx);
 
     drawHud(ctx, this.viewport, {
       score: this._score,

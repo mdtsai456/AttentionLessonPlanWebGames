@@ -148,23 +148,12 @@ function collectAccounts() {
   }));
 }
 
-/** 送出前的基本檢查。失敗時回傳錯誤訊息，通過時回傳空字串。 */
+/** 送出前的檢查：瀏覽器的表單驗證（required、min、max、step）擋不到的。失敗時回傳錯誤訊息，通過時回傳空字串。 */
 function validate(accounts) {
   if (accounts.some((item) => !item.account || !item.password)) return "請輸入完整帳號與密碼";
   if (state.role === "teacher") return "";
-
-  const double = state.mode === "double";
-  const missing = accounts.findIndex((item) => !item.currentDay);
-  if (missing !== -1) return double ? `請輸入學生 ${missing + 1} 的第幾天` : "請輸入第幾天";
   // 後端是「新登入接手」：兩格填同一個帳號時，第二格會讓第一格的登入失效。
-  if (double && sameAccount(accounts[0].account, accounts[1].account)) return "兩位學生要使用不同的帳號";
-  const outOfRange = accounts.findIndex((item) => {
-    const day = Number(item.currentDay);
-    return !Number.isInteger(day) || day < 1 || day > 24;
-  });
-  if (outOfRange !== -1) {
-    return double ? `學生 ${outOfRange + 1} 的第幾天請輸入 1 到 24` : "第幾天請輸入 1 到 24";
-  }
+  if (state.mode === "double" && sameAccount(accounts[0].account, accounts[1].account)) return "兩位學生要使用不同的帳號";
   return "";
 }
 

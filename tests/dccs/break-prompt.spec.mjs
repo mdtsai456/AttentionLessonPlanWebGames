@@ -27,16 +27,17 @@ async function observeTracks(page, mode) {
   await page.evaluate(async (url) => {
     const { Track } = await import(url);
     const render = Track.prototype.render;
-    window.testTracks = new Set();
-    window.getTestTracks = () => [...window.testTracks].sort((a, b) =>
-      a._ctx.canvas.closest('.game-root').id.localeCompare(b._ctx.canvas.closest('.game-root').id));
-    Track.prototype.render = function (...args) {
-      window.testTracks.add(this);
-      return render.apply(this, args);
+    window.testTracks = new Map(); // Track → 它的畫布
+    // 雙人照玩家區塊（.game-root）的 id 排；單人頁沒有這個區塊，只有一個 Track 也不必排。
+    const rootId = (track) => window.testTracks.get(track).closest('.game-root').id;
+    window.getTestTracks = () => [...window.testTracks.keys()].sort((a, b) => rootId(a).localeCompare(rootId(b)));
+    Track.prototype.render = function (ctx) {
+      window.testTracks.set(this, ctx.canvas);
+      return render.call(this, ctx);
     };
     // 這題兩道閥各轉了幾格：轉完的加上還在排的。換題時輪盤重建、從 0 算起。
     window.valveTurns = (t) => [t._valveShape, t._valveObject]
-      .map((valve) => (valve ? valve._settledSteps + valve.pendingSteps : 0));
+      .map((valve) => valve._settledSteps + valve.pendingSteps);
   }, TRACK_MODULE_URL);
   await expect.poll(() => page.evaluate(() => window.testTracks.size))
     .toBe(mode === 'double' ? 2 : 1);

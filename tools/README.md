@@ -14,7 +14,7 @@
 python tools/build_manifest.py
 ```
 
-設定錯誤會直接停止。素材不夠的關卡會標成不可玩，並出現在 manifest 的 `warnings`。
+設定錯誤或素材不夠出題時印出原因並停止，不改 `manifest.json`。
 
 ## build_fonts.py
 
