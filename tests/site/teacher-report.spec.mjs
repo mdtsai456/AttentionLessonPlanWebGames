@@ -79,6 +79,18 @@ test("沒有平均反應時間/正確率紀錄（null）時顯示「—」，不
   expect(await metricValue(page, "賽道攔截", "正確率")).toBe("—");
 });
 
+test("名單讀到之後學生又玩了：標頭的場次、最後評測時間與選單跟著剛讀到的成績更新", async ({ page }) => {
+  const students = [{ studentKey: "G9_A01", caseId: "A01", school: "TEST", sessionCount: 0, lastPlayedAt: null }];
+  const play = (gameType, startTime) => ({ gameType, mode: "single", currentDay: 1, startTime, stats: { stage: 6 } });
+  await openTeacher(page, {
+    students, records: { G9_A01: [play("DCCS", "2026-07-03T03:40:00Z"), play("EFT", "2026-07-02T03:40:00Z")] },
+  });
+  await page.selectOption("#student-select", "G9_A01");
+  await expect(page.locator("#view-total-sessions")).toHaveText("2");
+  await expect(page.locator("#view-last-played")).toHaveText("2026-07-03 11:40:00");
+  await expect(page.locator("#student-select option:checked")).toHaveText("個案 G9_A01（已測 2 場）");
+});
+
 test("先選 A 再選 B，A 的成績較晚回來也不會蓋掉 B", async ({ page }) => {
   const gateA = deferred();
   const requestedA = deferred();
@@ -289,7 +301,7 @@ test("前半 stage 3 加後半 stage 6（3 個值）：卡片合併成第 1～6 
 
   await expect(levelTexts(page, "指令出擊")).toHaveText(["100%", "90%", "80%", "70%", "60%", "50%"]);
   await expect(metric(page, "指令出擊", "正確率")).toHaveText("60%");
-  await expect(metric(page, "指令出擊", "平均反應時間")).toHaveText("0.7 秒");
+  await expect(metric(page, "指令出擊", "平均任務用時")).toHaveText("0.7 秒");
   await expect(metric(page, "指令出擊", "遊玩時間")).toHaveText("150.0 秒");
 
   // 明細表照舊一列一場，後半那一列標出只含第 4～6 關。

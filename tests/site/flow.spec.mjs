@@ -23,8 +23,8 @@ for (const game of GAMES) {
     await page.click("#enter-btn");
     await expect(page).toHaveURL(new RegExp(`${game.tutorial}$`));
 
-    // 綠色按鈕是「開始遊戲」或「不練習，直接挑戰」；兩種模式共用的說明頁只顯示這個模式的那個。
-    await page.click("a.btn-green:visible");
+    // 綠色按鈕是「開始遊戲」或「不練習，直接挑戰」；兩種模式共用的說明頁各有一個，指令出擊只有一個。
+    await page.click('a.btn-green:not([data-only="double"])');
     await page.waitForURL((url) => url.pathname === game.game);
     await page.waitForTimeout(1000);
     expect(new URL(page.url()).pathname).toBe(game.game);
@@ -44,7 +44,7 @@ for (const game of GAMES.filter((game) => game.double)) {
       await page.click(`[data-enter="${slot}"]`);
     }
     await expect(page).toHaveURL(new RegExp(`${game.doubleTutorial}$`));
-    await page.click('a.btn-green:visible');
+    await page.click('a.btn-green[data-only="double"]');
     await page.waitForURL((url) => url.pathname === game.double);
     await expect.poll(() => page.evaluate(() => !!window.WebGameAuth?.active)).toBe(true);
   });

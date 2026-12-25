@@ -1,11 +1,26 @@
 // 全站共用的登入、查詢、遊戲進度與送成績（Home、Select、Teacher_platform 與五款遊戲）。後端 API 在同一個 origin 的 /api。
 (function (global) {
-  async function postJson(path, body) {
-    return fetch(`/api${path}`, {
+  const TIMEOUT_MS = 15000;
+
+  /** 執行 request(signal)，TIMEOUT_MS 內沒做完就中斷並丟出 AbortError：連線卡住時畫面不會一直停在載入中（#279）。 */
+  async function withTimeout(request) {
+    const controller = new AbortController();
+    const timer = global.setTimeout(() => controller.abort(), TIMEOUT_MS);
+    try {
+      return await request(controller.signal);
+    } finally {
+      global.clearTimeout(timer);
+    }
+  }
+
+  /** 送出登入，把回應交給 read；逾時包含讀回應內容的時間。 */
+  function postLogin(path, body, read) {
+    return withTimeout(async (signal) => read(await fetch(`/api${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
-    });
+      signal,
+    })));
   }
 
   const BAD_LOGIN_FORMAT = "登入伺服器回應格式錯誤，請稍後再試";
@@ -40,13 +55,13 @@
     );
   }
 
-  /** 讀 2xx 登入回應的 JSON。讀取時斷線保留原本的 TypeError，讓畫面顯示「後端連不上」。 */
+  /** 讀 2xx 登入回應的 JSON。讀取時斷線或逾時保留原本的錯誤，讓畫面顯示「後端連不上」。 */
   async function readLoginBody(res) {
     try {
       return await res.json();
     } catch (err) {
-      if (err && err.name === "TypeError") throw err;
-      throw new Error(BAD_LOGIN_FORMAT);
+      if (err.name === "SyntaxError") throw new Error(BAD_LOGIN_FORMAT);
+      throw err;
     }
   }
 
@@ -67,9 +82,8 @@
     return data;
   }
 
-  async function loginStudent(account, password) {
-    const res = await postJson("/auth/student/login", { account, password });
-    return readLoginResponse(res, "老師或管理者");
+  function loginStudent(account, password) {
+    return postLogin("/auth/student/login", { account, password }, (res) => readLoginResponse(res, "老師或管理者"));
   }
 
   /**
@@ -79,10 +93,12 @@
    * 帳號或密碼錯（401）回傳 { wrongPlayer }：1 或 2，後端沒說是哪一位時是 0。
    * 其他失敗拋出 Error（見 loginFailure），err.player 同 wrongPlayer。
    */
-  async function loginStudentPair(first, second) {
-    const res = await postJson("/auth/student/pair-login", {
-      students: [first, second].map(({ account, password }) => ({ account, password })),
-    });
+  function loginStudentPair(first, second) {
+    const students = [first, second].map(({ account, password }) => ({ account, password }));
+    return postLogin("/auth/student/pair-login", { students }, readPairLoginResponse);
+  }
+
+  async function readPairLoginResponse(res) {
     if (!res.ok) {
       const body = await readJson(res);
       const player = body && (body.player === 1 || body.player === 2) ? body.player : 0;
@@ -97,9 +113,8 @@
     return { students };
   }
 
-  async function loginTeacher(account, password) {
-    const res = await postJson("/auth/teacher/login", { account, password });
-    return readLoginResponse(res, "管理者");
+  function loginTeacher(account, password) {
+    return postLogin("/auth/teacher/login", { account, password }, (res) => readLoginResponse(res, "管理者"));
   }
 
   /**
@@ -119,22 +134,16 @@
     return authFetch(path, token);
   }
 
-  const READ_TIMEOUT_MS = 15000;
-
   /**
-   * 帶登入 token 讀一份 JSON。連不上、回應不是 2xx，或 READ_TIMEOUT_MS 內沒讀完（含回應內容）都丟出錯誤，
-   * 呼叫端一律當成讀取失敗：連線卡住時畫面不會一直停在載入中（#279）。
+   * 帶登入 token 讀一份 JSON。連不上、回應不是 2xx，或 TIMEOUT_MS 內沒讀完（含回應內容）都丟出錯誤，
+   * 呼叫端一律當成讀取失敗。
    */
-  async function authGetJson(path, token) {
-    const controller = new AbortController();
-    const timer = global.setTimeout(() => controller.abort(), READ_TIMEOUT_MS);
-    try {
-      const res = await authFetch(path, token, { signal: controller.signal });
+  function authGetJson(path, token) {
+    return withTimeout(async (signal) => {
+      const res = await authFetch(path, token, { signal });
       if (!res.ok) throw new Error(`讀取失敗（HTTP ${res.status}）`);
-      return await res.json();
-    } finally {
-      global.clearTimeout(timer);
-    }
+      return res.json();
+    });
   }
 
   /** 帶登入 token 的 POST；body 有給就以 JSON 送出。 */

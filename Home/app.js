@@ -104,7 +104,7 @@ function renderCredentialSlots(titles, includeSession) {
         : "";
 
       return `
-        <div class="slot">
+        <div class="slot" role="group" aria-label="${title}">
           <p class="slot-title">${title}</p>
           <label class="field">
             <input
@@ -175,7 +175,8 @@ function sameAccount(a, b) {
 
 function backendErrorMessage(err) {
   // 頁面和 API 來自同一台後端：頁面載得出來，連不上就只是暫時的。
-  return err.name === "TypeError" ? "後端連不上，請稍後再試" : err.message;
+  // TypeError 是連不上，AbortError 是等太久（shared/api.js 的逾時）。
+  return ["TypeError", "AbortError"].includes(err.name) ? "後端連不上，請稍後再試" : err.message;
 }
 
 /** 向後端登入，回傳每一位的登入結果（依表單順序）。登入不成時丟出錯誤，message 是要顯示的訊息。 */

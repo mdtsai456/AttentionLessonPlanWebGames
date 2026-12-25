@@ -22,6 +22,20 @@ for (const how of ['abort', '500']) {
   });
 }
 
+test('進度一直沒有回應：15 秒後顯示讀取失敗', async ({ page }) => {
+  await page.clock.install();
+  await loginAs(page, STUDENT);
+  let requested = false;
+  await page.route(`**/api/students/${PLAYER1.key}/report*`, () => { requested = true; }); // 不回應，請求就這樣掛著
+  await page.goto('Select/index.html');
+  await expect.poll(() => requested).toBe(true);
+  const error = page.locator('#single-stage [data-progress-error="1"]');
+  await page.clock.runFor(14_000);
+  await expect(error).toHaveText('');
+  await page.clock.runFor(1_000);
+  await expect(error).toHaveText(MESSAGE);
+});
+
 test('雙人只有玩家二讀取失敗：只有玩家二那側顯示錯誤', async ({ page }) => {
   await loginAs(page, DOUBLE);
   await failReport(page, 'G8_S88', 'abort');

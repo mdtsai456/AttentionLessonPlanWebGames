@@ -559,6 +559,15 @@ body {
   color: #ffffff;
 }
 
+/* 外框裁掉超出的部分，焦點框畫在按鈕裡面；選中的底是深藍色，改用白框才看得到。 */
+.ov-seg button:focus-visible {
+  outline-offset: -4px;
+}
+
+.ov-seg button[aria-pressed="true"]:focus-visible {
+  outline-color: #ffffff;
+}
+
 .ov-seg button:disabled {
   color: #94a3b8;
   cursor: not-allowed;

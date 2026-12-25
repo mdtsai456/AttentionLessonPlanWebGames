@@ -1,12 +1,21 @@
 """MariaDB 連線設定，參數由 .env 讀取。"""
 
 import os
+import ssl
 from contextlib import contextmanager
 
 import pymysql
 from dotenv import load_dotenv
 
 load_dotenv()
+
+
+# 所有連線共用一份 TLS 設定：不給的話，PyMySQL 每次連線都重建一份、重讀系統的憑證，本機量測驗證登入（/api/auth/me）有四成的時間花在這裡。
+# 只加密、不驗證憑證，和 PyMySQL 的預設相同：MariaDB 用自己產生的憑證。
+# 給了這個之後加密是必要的，資料庫沒開 TLS 會連不上（MariaDB 11.4 起預設開著）。
+_TLS = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+_TLS.check_hostname = False
+_TLS.verify_mode = ssl.CERT_NONE
 
 
 class DatabaseConfigurationError(RuntimeError):
@@ -57,6 +66,7 @@ def _config(user_variable: str, password_variable: str) -> dict:
         "password": os.environ[password_variable],
         "database": os.getenv("DB_NAME", "AttentionLessonPlan"),
         "charset": "utf8mb4",
+        "ssl": _TLS,
         "cursorclass": pymysql.cursors.DictCursor,
         # 資料庫沒回應時不要無限期佔住處理請求的執行緒。
         "connect_timeout": 10,

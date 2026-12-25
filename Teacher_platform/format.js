@@ -28,5 +28,10 @@
     return seconds ? `${time}:${part.second}` : time;
   }
 
-  global.WebGameTeacherFormat = { escapeHtml, taipeiTime };
+  /** 指令出擊量的是完成一個任務的時間，不是按鍵反應。 */
+  function reactionLabel(gameId) {
+    return gameId === "IM" ? "平均任務用時" : "平均反應時間";
+  }
+
+  global.WebGameTeacherFormat = { escapeHtml, reactionLabel, taipeiTime };
 })(typeof window !== "undefined" ? window : globalThis);

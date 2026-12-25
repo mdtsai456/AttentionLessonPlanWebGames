@@ -234,6 +234,7 @@ body {
   color: #fff;
   font-weight: 800;
   text-align: center;
+  text-wrap: balance; /* 換行時兩行差不多長，不會只剩一個字在第二行 */
   letter-spacing: 0.04em;
   text-shadow: 0 2px 0 rgba(20, 70, 80, 0.25);
 }

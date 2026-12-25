@@ -15,8 +15,10 @@ for (const target of ['DAT/single.html', 'EFT/single.html', 'DCCS/single.html'])
     await page.route('**/api/auth/me', async (route) => { await new Promise((done) => setTimeout(done, 500)); await route.continue(); });
 
     const html = await (await page.request.get(target)).text();
-    const expected = [...html.matchAll(/application\/x-webgame-script" data-src="([^"]+)"/g)]
-      .map(([, src]) => new URL(src, `http://host/${target}`).pathname);
+    const expected = [
+      ...[...html.matchAll(/application\/x-webgame-script" data-src="([^"]+)"/g)].map(([, src]) => src),
+      ...html.match(/data-imports="([^"]+)"/)[1].split(' '), // module 往下 import 的檔案也一起抓
+    ].map((src) => new URL(src, `http://host/${target}`).pathname);
     expect(expected.length).toBeGreaterThan(5);
     const validated = page.waitForResponse('**/api/auth/me');
     await page.goto(target, { waitUntil: 'commit' });
