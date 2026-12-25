@@ -223,12 +223,27 @@
   }
 
   // pad：第一點與最後一點離繪圖區邊緣的距離，數字標籤才不會壓到縱軸刻度。
-  const TREND = { w: 1000, h: 300, l: 58, r: 16, t: 26, b: 58, pad: 48, gap: 1.3 };
+  // w：圖的座標寬度。放圖的框比它寬就照比例放大；比它窄時改用框的寬度畫（一個單位就是 1px），
+  // 字才不會跟著縮小（#279）；比 minW 還窄就在框裡左右捲（style.css 的 .ov-trend svg 是同一個數字）。
+  const TREND = { w: 1000, minW: 560, h: 300, l: 58, r: 16, t: 26, b: 58, pad: 48, gap: 1.3 };
+
+  let drawWidth = TREND.w;
+
+  /** 這次要畫多寬。總覽被藏起來時（正在看某位學生）量不到，沿用上一次的。 */
+  function trendWidth() {
+    const box = dom.trend.clientWidth;
+    if (box) drawWidth = Math.min(TREND.w, Math.max(TREND.minW, box));
+    return drawWidth;
+  }
+
+  /** 相鄰兩週的距離。 */
+  function weekStep(w) {
+    return (w - TREND.l - TREND.r - TREND.pad * 2) / (WEEKS - 1 + TREND.gap);
+  }
 
   /** 第 4、5 週之間多留一段，那是休息的一個月。 */
-  function weekX(week) {
-    const unit = (TREND.w - TREND.l - TREND.r - TREND.pad * 2) / (WEEKS - 1 + TREND.gap);
-    return TREND.l + TREND.pad + (week - 1 + (week > WEEKS_PER_CYCLE ? TREND.gap : 0)) * unit;
+  function weekX(week, w) {
+    return TREND.l + TREND.pad + (week - 1 + (week > WEEKS_PER_CYCLE ? TREND.gap : 0)) * weekStep(w);
   }
 
   /** 有值的週連成線。沒資料的週與休息的那個月都把線斷開。 */
@@ -247,7 +262,9 @@
   }
 
   function trendSvg(weeks, metric, title) {
-    const { w, h, l, r, t, b } = TREND;
+    const { h, l, r, t, b } = TREND;
+    const w = trendWidth();
+    const x = (week) => weekX(week, w);
     const percent = metric === "accuracy";
     const values = weeks.map((week) => week.value).filter((value) => value != null);
     // 正確率固定畫 0～100%，不把軸切短來放大起伏。
@@ -260,35 +277,36 @@
       <line x1="${l}" x2="${w - r}" y1="${y(tick)}" y2="${y(tick)}" stroke="${GRID}" stroke-width="1"/>
       <text x="${l - 10}" y="${y(tick) + 4}" text-anchor="end" class="ov-axis">${tickText(tick)}</text>`).join("");
 
-    const restLeft = weekX(WEEKS_PER_CYCLE) + 40;
-    const restRight = weekX(WEEKS_PER_CYCLE + 1) - 40;
+    const restInset = weekStep(w) * 0.4;
+    const restLeft = x(WEEKS_PER_CYCLE) + restInset;
+    const restRight = x(WEEKS_PER_CYCLE + 1) - restInset;
     const rest = `
       <rect x="${restLeft}" y="${t}" width="${restRight - restLeft}" height="${h - t - b}" fill="#f1f5f9"/>
       <text x="${(restLeft + restRight) / 2}" y="${t + (h - t - b) / 2 + 4}" text-anchor="middle" class="ov-rest">休息一個月</text>`;
 
     const months = [[1, WEEKS_PER_CYCLE, "第一個月"], [WEEKS_PER_CYCLE + 1, WEEKS, "第二個月"]].map(([from, to, text]) => `
-      <line x1="${weekX(from) - 14}" x2="${weekX(to) + 14}" y1="${h - 22}" y2="${h - 22}" stroke="#cbd5e1" stroke-width="1"/>
-      <text x="${(weekX(from) + weekX(to)) / 2}" y="${h - 6}" text-anchor="middle" class="ov-month">${text}</text>`).join("");
+      <line x1="${x(from) - 14}" x2="${x(to) + 14}" y1="${h - 22}" y2="${h - 22}" stroke="#cbd5e1" stroke-width="1"/>
+      <text x="${(x(from) + x(to)) / 2}" y="${h - 6}" text-anchor="middle" class="ov-month">${text}</text>`).join("");
 
     const lines = segments(weeks).map((part) => `
       <polyline fill="none" stroke="${INK}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"
-        points="${part.map((week) => `${weekX(week.week)},${y(week.value)}`).join(" ")}"/>`).join("");
+        points="${part.map((week) => `${x(week.week)},${y(week.value)}`).join(" ")}"/>`).join("");
 
     // 只在每個月的頭尾直接標數字，其餘滑過去或用鍵盤聚焦再看，圖才不會擠。
     const labelled = new Set([1, WEEKS_PER_CYCLE, WEEKS_PER_CYCLE + 1, WEEKS]);
     const points = weeks.map((week) => {
-      const x = weekX(week.week);
-      const axis = `<text x="${x}" y="${h - b + 20}" text-anchor="middle" class="ov-axis">第 ${week.week} 週</text>`;
+      const cx = x(week.week);
+      const axis = `<text x="${cx}" y="${h - b + 20}" text-anchor="middle" class="ov-axis">第 ${week.week} 週</text>`;
       if (week.value == null) {
-        return `${axis}<text x="${x}" y="${t + (h - t - b) / 2}" text-anchor="middle" class="ov-axis">無資料</text>`;
+        return `${axis}<text x="${cx}" y="${t + (h - t - b) / 2}" text-anchor="middle" class="ov-axis">無資料</text>`;
       }
       const text = formatValue(week.value, metric, 1);
       const tip = `第 ${week.week} 週　${text}　${week.students} 位學生有成績`;
       return `${axis}
-        <g class="ov-point" tabindex="0" role="img" aria-label="${tip}" data-tip="${tip}" data-x="${x}" data-y="${y(week.value)}">
-          <circle cx="${x}" cy="${y(week.value)}" r="16" fill="transparent"/>
-          <circle cx="${x}" cy="${y(week.value)}" r="5" fill="#ffffff" stroke="${INK}" stroke-width="2"/>
-          ${labelled.has(week.week) ? `<text x="${x}" y="${y(week.value) - 12}" text-anchor="middle" class="ov-value">${text}</text>` : ""}
+        <g class="ov-point" tabindex="0" role="img" aria-label="${tip}" data-tip="${tip}" data-x="${cx}" data-y="${y(week.value)}">
+          <circle cx="${cx}" cy="${y(week.value)}" r="22" fill="transparent"/>
+          <circle cx="${cx}" cy="${y(week.value)}" r="5" fill="#ffffff" stroke="${INK}" stroke-width="2"/>
+          ${labelled.has(week.week) ? `<text x="${cx}" y="${y(week.value) - 12}" text-anchor="middle" class="ov-value">${text}</text>` : ""}
         </g>`;
     }).join("");
 
@@ -379,7 +397,7 @@
     const svg = dom.trend.querySelector("svg");
     if (!tip || !svg) return;
     const { width } = svg.getBoundingClientRect();
-    const scale = width / TREND.w;
+    const scale = width / svg.viewBox.baseVal.width;
     tip.textContent = point.dataset.tip;
     tip.hidden = false;
     // 提示框以資料點為中心、放在上方；靠近左右邊緣時往內推，上面放不下就改放下方，不被圖表的邊界裁掉。
@@ -445,6 +463,11 @@
       games: el("overview-games"),
     };
     bind();
+    // 視窗縮放、平板轉向，或從學生的頁面回到總覽後，放圖的框寬度變了就照新的寬度重畫。
+    new ResizeObserver(() => {
+      const svg = dom.trend.querySelector("svg");
+      if (svg && svg.viewBox.baseVal.width !== trendWidth()) renderTrend(readySummaries(), true);
+    }).observe(dom.trend);
   }
 
   global.WebGameOverview = { init, load, setReport };
