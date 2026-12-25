@@ -58,12 +58,9 @@ export function createInput(bindings, surface) {
     presses.clear();
   }
 
-  // 離開或暫停遊戲時丟掉還沒套用的按鍵，避免返回後套用舊輸入。
+  // 離開視窗或暫停遊戲（含切走分頁）時丟掉還沒套用的按鍵，避免返回後套用舊輸入。
   window.addEventListener('blur', clear);
   window.addEventListener('webgame:pause', clear);
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) clear();
-  });
 
   return {
     clear,

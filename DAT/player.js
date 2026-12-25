@@ -342,7 +342,7 @@ export function createPlayer({ root, moveKeys, answerKeys, answerLabel, startHin
   function tick(time) {
     const delta = lastFrame === undefined ? 0 : Math.max(0, time - lastFrame);
     lastFrame = time;
-    if (document.hidden || !inPlay()) return;
+    if (!inPlay()) return;
     activeMs += delta;
     if (isOnAnimal()) focusMs += delta;
     move(delta);
@@ -361,14 +361,13 @@ export function createPlayer({ root, moveKeys, answerKeys, answerLabel, startHin
     heldButtons.clear();
   }
 
-  // 離開視窗的期間不算進下一格的時間。
+  // 視窗失焦的期間不算進下一格的時間（切走分頁由 shared/game-runtime.js 暫停）。
   function loseFocus() {
     releaseControls();
     lastFrame = undefined;
   }
 
   window.addEventListener('blur', loseFocus);
-  document.addEventListener('visibilitychange', loseFocus);
   window.addEventListener('webgame:pause', releaseControls);
   document.addEventListener('keydown', (event) => {
     if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing || !acceptsInput()) return;

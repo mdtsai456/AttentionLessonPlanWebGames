@@ -1,4 +1,4 @@
-// 從 bfcache 返回並等待驗證時，暫停遊戲排程。計時扣除離開頁面與等待驗證的時間，並保留遊戲狀態。
+// 切到別的分頁或 App、從 bfcache 返回並等待驗證時，暫停遊戲排程。計時扣除離開頁面與等待驗證的時間，並保留遊戲狀態。
 // 遊戲時鐘（now）跟著 performance.now 走：裝置時鐘中途被調快或調慢（例如 Windows 自動校正），
 // 關卡截止與時長照樣是實際經過的時間。Date.now 只在 toWallTime 換回裝置時間（startTime／endTime）時用。
 (function (global) {
@@ -99,4 +99,13 @@
       for (const task of tasks.values()) arm(task);
     },
   };
+
+  // 切到別的分頁或 App：學生看不到題目，這段時間不算關卡時間，也不算反應時間。
+  const { document } = global;
+  function pauseWhileHidden() {
+    if (document.hidden) global.WebGameRuntime.pause("hidden");
+    else global.WebGameRuntime.resume("hidden");
+  }
+  document.addEventListener("visibilitychange", pauseWhileHidden);
+  pauseWhileHidden(); // 在背景分頁開的頁面，等學生切過來才開始。
 })(window);
