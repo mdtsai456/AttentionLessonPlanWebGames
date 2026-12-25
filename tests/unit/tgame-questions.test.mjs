@@ -1,14 +1,52 @@
-// 勇闖迷宮的題目（TGame/questions.js）：六關主題的抽法、出題，與預設題目不能把也算對的物品當錯誤選項。
+// 勇闖迷宮的題目（TGame/questions.js）：讀題庫（讀不到就重試、再不行丟出錯誤）、六關主題的抽法、出題。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_STAGE_RULES, STAGE_COUNT, makeQuestion, pickStageRules, stageItems } from '../../TGame/questions.js';
+import { STAGE_COUNT, loadThemes, makeQuestion, pickStageRules, stageItems } from '../../TGame/questions.js';
 
 const theme = (id) => ({ prompt: id, correct: [`${id}-ok`], wrong: [`${id}-no`] });
 const prompts = (rules) => rules.map((rule) => rule.prompt);
 
-test('讀不到 CSV（null）時用預設的六關', () => {
-  assert.equal(pickStageRules(null), DEFAULT_STAGE_RULES);
-  assert.equal(DEFAULT_STAGE_RULES.length, STAGE_COUNT);
+const CSV = '主題,主題描述,類型,項目1,項目2\n水果,可以吃的水果,正確,蘋果,香蕉\n水果,,錯誤,鉛筆,鞋子\n';
+const ok = (text) => ({ ok: true, arrayBuffer: async () => new TextEncoder().encode(text).buffer });
+
+/** 把 fetch 換成 replies（每次請求用下一個；函式就呼叫它），重試的等待直接跳過。回傳 { calls, delays }。 */
+function stubFetch(t, replies) {
+  const seen = { calls: 0, delays: [] };
+  t.mock.method(globalThis, 'fetch', async () => {
+    const reply = replies[Math.min(seen.calls, replies.length - 1)];
+    seen.calls += 1;
+    return typeof reply === 'function' ? reply() : reply;
+  });
+  globalThis.window = { WebGameTimers: { setTimeout: (fn, ms) => { seen.delays.push(ms); fn(); } } };
+  t.after(() => { delete globalThis.window; });
+  return seen;
+}
+
+test('讀題庫：讀到就回主題（提示、正確與錯誤項目）', async (t) => {
+  const seen = stubFetch(t, [ok(CSV)]);
+  assert.deepEqual(await loadThemes(), [
+    { topic: '水果', grade: '', prompt: '請選擇符合「可以吃的水果」的方向', correct: ['蘋果', '香蕉'], wrong: ['鉛筆', '鞋子'] },
+  ]);
+  assert.equal(seen.calls, 1);
+});
+
+test('讀題庫：連不上或回應不是 2xx 時隔 1 秒再試，第三次讀到就用', async (t) => {
+  const seen = stubFetch(t, [() => { throw new TypeError('Failed to fetch'); }, { ok: false, status: 503 }, ok(CSV)]);
+  assert.equal((await loadThemes()).length, 1);
+  assert.equal(seen.calls, 3);
+  assert.deepEqual(seen.delays, [1000, 1000]);
+});
+
+test('讀題庫：試了三次都讀不到就丟出錯誤（不再有預設題目）', async (t) => {
+  const seen = stubFetch(t, [{ ok: false, status: 404 }]);
+  await assert.rejects(loadThemes(), /HTTP 404/);
+  assert.equal(seen.calls, 3);
+});
+
+test('讀題庫：內容看不懂就丟出錯誤，不重試', async (t) => {
+  const seen = stubFetch(t, [ok('這不是題庫\n1,2,3')]);
+  await assert.rejects(loadThemes(), /找不到「主題」或「類型」欄位/);
+  assert.equal(seen.calls, 1);
 });
 
 test('主題剛好 6 個照檔案順序，不足時循環補足，超過時抽 6 個不重複', () => {
@@ -32,12 +70,6 @@ test('出題：正確物品在 correct 那一邊，另一邊是錯誤物品，�
   assert.deepEqual([...sides].sort(), ['left', 'right']);
 });
 
-// 魚也能吃、雨靴也是下雨時用的：當成錯誤選項會讓學生選對卻算錯。
-for (const [level, prompt, item] of [[1, /可以吃的食物/, 'fish'], [4, /下雨時用的/, 'boot']]) {
-  test(`預設第 ${level} 關不會出現 ${item}`, () => {
-    const rule = DEFAULT_STAGE_RULES[level - 1];
-    assert.match(rule.prompt, prompt);
-    assert.ok(!stageItems(rule).includes(item));
-    for (let i = 0; i < 500; i += 1) assert.ok(!makeQuestion(rule).items.includes(item));
-  });
-}
+test('這一關可能出現的物品：正確與錯誤項目，不重複', () => {
+  assert.deepEqual(stageItems({ correct: ['a', 'b'], wrong: ['c', 'a'] }), ['a', 'b', 'c']);
+});
