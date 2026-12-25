@@ -424,7 +424,11 @@
       state.metric = button.dataset.metric;
       render();
     }));
-    dom.refresh.addEventListener("click", () => load(state.students));
+    dom.refresh.addEventListener("click", () => {
+      // 名單重讀期間也不能再按；讀完由 load() 的 render() 接手。
+      dom.refresh.disabled = true;
+      options.onRefresh();
+    });
     dom.status.addEventListener("click", (event) => {
       if (event.target.closest('[data-action="retry"]')) load(state.students);
     });
@@ -444,7 +448,9 @@
   /**
    * @param {{ games: {id: string, name: string}[], school: string,
    *           fetchSchoolRecords: () => Promise<Map<string, object[]>>,
+   *           onRefresh: () => void,
    *           onPickStudent: (studentId: string) => void }} config
+   *   onRefresh：按了「重新整理」；呼叫端重讀名單後再呼叫 load(students)。
    */
   function init(config) {
     options = config;

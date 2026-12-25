@@ -17,7 +17,8 @@ async function openGame(page) {
 
 /** 按題目卡的「開始」進入本關。 */
 async function beginStage(page) {
-  await page.locator("#start-stage-btn").click();
+  // 用鍵盤按「開始」：它和上一關過關畫面的「繼續」在同一個位置，滑鼠接連點這兩顆會被當成連點擋下（shared/tap-guard.js）。
+  await page.locator("#start-stage-btn").press("Enter");
   await page.waitForFunction(() => state.stageLive && !state.busy);
 }
 
@@ -461,6 +462,62 @@ test("第 3 關打完時還按著 Enter：連發不會把中場按掉，放開�
   await page.keyboard.up("Enter");
   await page.keyboard.press("Enter");
   await expect(page.locator("#mid-break")).toBeHidden();
+});
+
+test("過關畫面連點兩下「繼續」：第二下不會把下一關的指令卡按掉", async ({ page }) => {
+  await openGame(page);
+  await beginStage(page);
+  await page.evaluate(() => passStage());
+  await expect(page.locator("#stage-continue")).toBeVisible();
+  const box = await page.locator("#stage-continue").boundingBox();
+  const point = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.click(...point);
+  await page.waitForTimeout(100);
+  await page.mouse.click(...point);
+  await expect(page.locator("#problem-title")).toHaveText("第 2 關");
+  await expect(page.locator("#problem-panel")).toBeVisible();
+  expect(await page.evaluate(() => state.stageLive)).toBe(false);
+  // 看完指令再按「開始」照常開始。
+  await page.waitForTimeout(300);
+  await page.mouse.click(...point);
+  await page.waitForFunction(() => state.stageLive);
+});
+
+// 手指的第二下不是瞬間完成的：按下時還在防護的時限內，放開（click）時已經過了，這個 click 也不能算。
+test("過關畫面連點兩下「繼續」，第二下按得比較久：放開時的點擊也不會把指令卡按掉", async ({ page }) => {
+  await openGame(page);
+  await beginStage(page);
+  await page.evaluate(() => passStage());
+  await expect(page.locator("#stage-continue")).toBeVisible();
+  const box = await page.locator("#stage-continue").boundingBox();
+  const point = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.click(...point);
+  await page.waitForTimeout(150);
+  await page.mouse.down();
+  await page.waitForTimeout(400);
+  await page.mouse.up();
+  await expect(page.locator("#problem-title")).toHaveText("第 2 關");
+  await expect(page.locator("#problem-panel")).toBeVisible();
+  expect(await page.evaluate(() => state.stageLive)).toBe(false);
+  // 那一下結束以後，再按「開始」照常開始。
+  await page.mouse.click(...point);
+  await page.waitForFunction(() => state.stageLive);
+});
+
+// 有些瀏覽器替鍵盤觸發的 click 填上按鈕中央的座標，看起來像連點的第二下；鍵盤的 click（detail 是 0）不能被擋。
+test("按了「繼續」馬上用鍵盤按同一個位置的「開始」：不會被連點防護擋掉", async ({ page }) => {
+  await openGame(page);
+  await beginStage(page);
+  await page.evaluate(() => passStage());
+  await expect(page.locator("#stage-continue")).toBeVisible();
+  const box = await page.locator("#stage-continue").boundingBox();
+  const point = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
+  await page.mouse.click(point.clientX, point.clientY);
+  await page.evaluate((at) => {
+    document.getElementById("start-stage-btn")
+      .dispatchEvent(new MouseEvent("click", { ...at, detail: 0, bubbles: true, cancelable: true }));
+  }, point);
+  expect(await page.evaluate(() => state.stageLive)).toBe(true);
 });
 
 for (const key of ["Space", "Enter"]) {

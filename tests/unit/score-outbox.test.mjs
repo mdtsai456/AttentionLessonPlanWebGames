@@ -6,7 +6,6 @@ import vm from 'node:vm';
 import { SITE_ROOT } from '../support/site.mjs';
 
 const SOURCE = fs.readFileSync(`${SITE_ROOT}/shared/score-outbox.js`, 'utf8');
-const API_BASE_SOURCE = fs.readFileSync(`${SITE_ROOT}/shared/api-base.js`, 'utf8');
 const API_SOURCE = fs.readFileSync(`${SITE_ROOT}/shared/api.js`, 'utf8');
 const ME = { grade: 'G1', caseId: 'S01', school: 'A' };
 const PARTNER = { grade: 'G2', caseId: 'S02', school: 'B' };
@@ -569,7 +568,7 @@ test('拿不到票時記下來（missingTicket）：離開詢問不能說之後�
 
 // #175：用真的 shared/api.js。斷線時拿票的 fetch 立刻失敗（不是卡住）。
 /**
- * 同一個 window 載入 api-base.js、api.js 與 score-outbox.js；network.offline 時所有請求立刻失敗。
+ * 同一個 window 載入 api.js 與 score-outbox.js；network.offline 時所有請求立刻失敗。
  * outboxFirst 時 score-outbox.js 先載入（#187：兩支誰先載入都可以）。
  */
 function withRealApi({ storage = fakeStorage(), network = { offline: false }, outboxFirst = false } = {}) {
@@ -598,7 +597,6 @@ function withRealApi({ storage = fakeStorage(), network = { offline: false }, ou
   };
   const loadOutbox = () => vm.runInNewContext(SOURCE, { window, console: { error() {}, warn() {} } });
   if (outboxFirst) loadOutbox();
-  vm.runInNewContext(API_BASE_SOURCE, { window });
   vm.runInNewContext(API_SOURCE, { window, crypto: globalThis.crypto, fetch, AbortController });
   if (!outboxFirst) loadOutbox();
   const pending = () => Object.entries(storage.dump()).filter(([key]) => key.startsWith('webgame_pending_')).map(([, value]) => JSON.parse(value));

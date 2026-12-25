@@ -121,7 +121,7 @@ Windows PowerShell 同樣使用上面的指令；複製環境檔可改成 `Copy-
 
 `/app/` 底下掛的是白名單裡的頁面目錄（`Home`、`Select`、各遊戲、`shared` 等），例如賽道攔截是 <http://127.0.0.1:5001/app/DCCS/single.html>。
 
-`/app/` 的檔案都帶 `Cache-Control: no-cache`：瀏覽器每次載入都先問伺服器，沒變回 `304`、改過就拿新版。所以各頁與各 import 的網址都不帶 `?v=` 版號（#174、#184）。
+`/app/` 的檔案都帶 `Cache-Control: no-cache`：瀏覽器每次載入都先問伺服器，沒變回 `304`、改過就拿新版。所以各頁與各 import 的網址都不帶 `?v=` 版號（#174、#184）。ETag 依檔案內容算，沒改過的檔案重新部署後照樣回 `304`。唯一的例外是檔名帶內容雜湊的檔案（目前是 `shared/fonts/` 的字型）：內容一變檔名就變，所以回「一年內不必再問」，換頁時不重新驗證。
 
 改過 `DCCS/levels.json` 或 `DCCS/assets/` 後，要重產關卡清單並一起 commit（CI 會檢查）：
 

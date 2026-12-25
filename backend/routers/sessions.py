@@ -272,16 +272,16 @@ def submission_session_id(data: UnityGamePayload) -> str:
     return str(uuid5(SUBMISSION_SESSION_NAMESPACE, name))
 
 
-def derive_pair_id(data: UnityGamePayload, partner: Identity) -> str:
+def derive_pair_id(data: UnityGamePayload, partner: tuple[str, str]) -> str:
     """雙人局的 pair_id（#196）：由場域、兩位學生與這一局的 submissionId 推導。
 
     同一局兩位玩家各送一筆，兩筆的 submissionId 相同、搭檔互為對方，推導出同一個 pair_id；
-    兩位學生排序後再編碼，誰先送都一樣。搭檔來自 X-Partner-Authorization，已確認同場域。
+    兩位學生排序後再編碼，誰先送都一樣。partner 是搭檔的（年級、個案編號），已確認同場域。
     同一位學生同一個 submissionId 只會有一列（場次 UUID 由它推導），所以一個 pair_id
     每位學生最多一列，同一對學生玩的不同局不會併在一起。
     uuid5 只露出雜湊值，回應與匯出裡看不到學生身分或登入帳號（ADR-0004）。
     """
-    players = sorted([[data.grade, data.caseId], [partner.grade, partner.case_id]])
+    players = sorted([[data.grade, data.caseId], list(partner)])
     name = json.dumps(
         [data.school, players, normalize_submission_id(data.submissionId)], ensure_ascii=False
     )
@@ -291,7 +291,7 @@ def derive_pair_id(data: UnityGamePayload, partner: Identity) -> str:
 def persist_unity_session(
     payload: UnityGameDataRequest, partner: Identity | None = None
 ) -> SessionAcceptResponse:
-    """寫入一筆成績。雙人局要帶 partner（create_session 驗過的搭檔），用來推導 pair_id。"""
+    """寫入一筆成績。雙人局要帶 partner（create_session 驗過、送出當下一起登入的搭檔）。"""
     game_name = parse_game_name(payload.lessonId)
     db_game_type = DB_TYPE_BY_ID.get(game_name)
     if db_game_type is None:
@@ -316,7 +316,6 @@ def persist_unity_session(
         raise ValueError("雙人版僅支援 DAT／DCCS／EFT／TGame")
     if mode == "double" and partner is None:
         raise ValueError("雙人版要有搭檔")
-    pair_id = derive_pair_id(data, partner) if mode == "double" else None
 
     stats = unity_core_stats(game_name, data.stats)
     if game_name == "DCCS":
@@ -326,7 +325,7 @@ def persist_unity_session(
     session_id = submission_session_id(data)
     # 格式都檢查過之後、查場次數與寫入之前驗票：沒有這位學生開局拿的票就不收（#147）。
     # 身分已在 create_session 確認等於登入的學生。回傳的簽發時間是開局時的伺服器時間（#140）。
-    ticket_issued_at = score_ticket.verify(
+    ticket = score_ticket.verify(
         payload.ticket,
         grade=data.grade,
         case_id=data.caseId,
@@ -335,6 +334,12 @@ def persist_unity_session(
         submission_id=normalize_submission_id(data.submissionId),
         now=datetime.now(timezone.utc),
     )
+    # 搭檔以開局票為準：成績留在電腦、之後和別人登入才補送時，送出當下的搭檔（partner）不是一起玩的那位。
+    # 2026-12-25 以前簽的票沒有搭檔，才用送出當下的。
+    pair_id = (
+        derive_pair_id(data, ticket.partner or (partner.grade, partner.case_id))
+        if mode == "double" else None
+    )
     # 總校正量：正值是往後移（裝置時鐘慢），負值是往前移（裝置時鐘快）。
     correction = clock_offset - clock_skew
     # 收件時間、校正秒數、開局票簽發時間都由後端填，不收前端傳來的值（#140）。
@@ -342,7 +347,7 @@ def persist_unity_session(
         "received_at": now,
         # 存在 INT 欄位：裝置時鐘差到幾十年以上（例如 endTime 是西元 9999 年）就存到上下限，成績照收。
         "clock_correction_seconds": max(INT_MIN, min(INT_MAX, round(correction.total_seconds()))),
-        "ticket_issued_at": ticket_issued_at,
+        "ticket_issued_at": ticket.issued_at,
     }
     if abs(correction) > CLOCK_SKEW_WARNING:
         logger.warning(
@@ -392,6 +397,22 @@ def persist_unity_session(
     return SessionAcceptResponse(sessionId=session_id)
 
 
+def require_partner(identity: Identity, partner_authorization: str | None) -> Identity:
+    """X-Partner-Authorization 的搭檔：要是登入中、同場域的另一位學生。"""
+    partner = get_current_identity(partner_authorization)
+    if partner.subject_type != "student":
+        raise HTTPException(status_code=403, detail="搭檔必須是學生")
+    if (partner.grade, partner.case_id, partner.school) == (
+        identity.grade, identity.case_id, identity.school
+    ):
+        raise HTTPException(status_code=400, detail="搭檔不可是本人")
+    # 用 400 而不是 403：前端把 403 當成可重試，這筆會一直補送、擋住後面的成績。
+    # 雙人登入已擋下不同場域的兩位，正常走不到這裡（#196）。
+    if partner.school != identity.school:
+        raise HTTPException(status_code=400, detail="搭檔必須是同一個場域的學生")
+    return partner
+
+
 @router.post("/api/sessions", response_model=SessionAcceptResponse, status_code=201)
 def create_session(
     payload: UnityGameDataRequest,
@@ -401,19 +422,9 @@ def create_session(
     data = payload.data
     if (identity.grade, identity.case_id, identity.school) != (data.grade, data.caseId, data.school):
         raise HTTPException(status_code=403, detail="成績身分與登入學生不符")
-    partner: Identity | None = None
-    if data.mode == "double":
-        partner = get_current_identity(x_partner_authorization)
-        if partner.subject_type != "student":
-            raise HTTPException(status_code=403, detail="搭檔必須是學生")
-        if (partner.grade, partner.case_id, partner.school) == (
-            identity.grade, identity.case_id, identity.school
-        ):
-            raise HTTPException(status_code=400, detail="搭檔不可是本人")
-        # 用 400 而不是 403：前端把 403 當成可重試，這筆會一直補送、擋住後面的成績。
-        # 雙人登入已擋下不同場域的兩位，正常走不到這裡（#196）。
-        if partner.school != identity.school:
-            raise HTTPException(status_code=400, detail="搭檔必須是同一個場域的學生")
+    partner = (
+        require_partner(identity, x_partner_authorization) if data.mode == "double" else None
+    )
     try:
         response = persist_unity_session(payload, partner)
     except OutOfRangeError as exc:
@@ -473,15 +484,24 @@ def create_session(
 
 @router.post("/api/sessions/ticket", response_model=TicketResponse)
 def create_ticket(
-    payload: TicketRequest, identity: Identity = Depends(require_student)
+    payload: TicketRequest,
+    identity: Identity = Depends(require_student),
+    x_partner_authorization: str | None = Header(default=None),
 ) -> TicketResponse:
-    """學生開一局時拿成績票（#147）。票綁這位學生、這款遊戲與這一局的 submissionId，不寫資料庫。"""
+    """學生開一局時拿成績票（#147）。票綁這位學生、這款遊戲與這一局的 submissionId，不寫資料庫。
+
+    雙人局帶 X-Partner-Authorization（一起登入的搭檔），搭檔簽進票裡，這一局的 pair_id 用他算。
+    """
     if payload.gameId not in KNOWN_GAME_NAMES:
         raise HTTPException(status_code=400, detail="不支援的遊戲類型")
     try:
         submission_id = normalize_submission_id(payload.submissionId)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    partner = (
+        require_partner(identity, x_partner_authorization)
+        if x_partner_authorization is not None else None
+    )
     return TicketResponse(ticket=score_ticket.issue(
         grade=identity.grade,
         case_id=identity.case_id,
@@ -489,4 +509,5 @@ def create_ticket(
         game=payload.gameId,
         submission_id=submission_id,
         now=datetime.now(timezone.utc),
+        partner=(partner.grade, partner.case_id) if partner else None,
     ))

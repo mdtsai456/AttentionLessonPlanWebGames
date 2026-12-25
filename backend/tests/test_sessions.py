@@ -14,6 +14,7 @@ from uuid import UUID, uuid4
 import queries
 
 import main
+import score_ticket
 from routers import sessions
 from ticket_helpers import with_ticket
 
@@ -42,6 +43,7 @@ def session_writer_login(request, monkeypatch):
         students = {
             "owner": ("G1", "S03", "測試場域"),
             "partner": ("G2", "S04", "測試場域"),
+            "third": ("G3", "S06", "測試場域"),
             "stranger": ("G2", "S05", "其他場域"),
         }
         monkeypatch.setattr(queries, "fetch_login_session", lambda token: {
@@ -256,6 +258,78 @@ def test_both_players_of_one_round_get_the_same_pair_id(write_calls):
     assert first.status_code == second.status_code == 201
     assert first.json()["sessionId"] != second.json()["sessionId"]
     assert write_calls[0]["pair_id"] == write_calls[1]["pair_id"] == EXPECTED_PAIR_ID
+
+
+def test_resend_with_another_partner_keeps_the_original_pair_id(write_calls):
+    """owner 和 partner 玩的那一局沒送出去，之後和 third 登入才補送：pair_id 還是和 partner 那一筆相同。
+
+    搭檔在開局拿票時簽進票裡；送出當下一起登入的是誰不影響。
+    """
+    with TestClient(main.app) as client:
+        ticket = client.post(
+            "/api/sessions/ticket", json={"gameId": "DAT", "submissionId": DEFAULT_SUBMISSION_ID},
+        ).json()["ticket"]
+        resent = client.post(
+            "/api/sessions",
+            json={**_dat_double_payload(), "ticket": ticket},
+            headers={"X-Partner-Authorization": "Bearer third"},
+        )
+        partners = client.post(
+            "/api/sessions",
+            json=with_ticket(_dat_double_payload("G2", "S04"), partner=("G1", "S03")),
+            headers={"Authorization": "Bearer partner", "X-Partner-Authorization": "Bearer owner"},
+        )
+
+    assert resent.status_code == partners.status_code == 201
+    assert write_calls[0]["pair_id"] == write_calls[1]["pair_id"] == EXPECTED_PAIR_ID
+
+
+def test_ticket_without_partner_falls_back_to_the_partner_logged_in_now(write_calls):
+    """2026-12-25 以前簽的雙人票沒有搭檔，照舊用送出當下一起登入的那位算。"""
+    with TestClient(main.app) as client:
+        old = client.post("/api/sessions", json=with_ticket(_dat_double_payload()))
+        with_third = client.post(
+            "/api/sessions",
+            json=with_ticket(_dat_double_payload(submission_id="0b8a3f9e-5d2c-4e6b-9a1f-3c7d8e2b4a60")),
+            headers={"X-Partner-Authorization": "Bearer third"},
+        )
+
+    assert old.status_code == with_third.status_code == 201
+    assert write_calls[0]["pair_id"] == EXPECTED_PAIR_ID
+    assert write_calls[1]["pair_id"] not in (None, EXPECTED_PAIR_ID)
+
+
+def test_single_ticket_request_has_no_partner():
+    with TestClient(main.app, headers={"Authorization": "Bearer owner"}) as client:
+        ticket = client.post(
+            "/api/sessions/ticket", json={"gameId": "DAT", "submissionId": DEFAULT_SUBMISSION_ID},
+        ).json()["ticket"]
+
+    assert _ticket_partner(ticket) is None
+
+
+@pytest.mark.parametrize("partner, status, detail", [
+    ("owner", 400, "搭檔不可是本人"),
+    ("stranger", 400, "搭檔必須是同一個場域的學生"),
+    ("nobody", 401, None),
+])
+def test_ticket_request_rejects_a_bad_partner(partner, status, detail):
+    with TestClient(main.app) as client:
+        response = client.post(
+            "/api/sessions/ticket", json={"gameId": "DAT", "submissionId": DEFAULT_SUBMISSION_ID},
+            headers={"X-Partner-Authorization": f"Bearer {partner}"},
+        )
+
+    assert response.status_code == status
+    if detail:
+        assert response.json() == {"detail": detail}
+
+
+def _ticket_partner(ticket: str):
+    return score_ticket.verify(
+        ticket, grade="G1", case_id="S03", school="測試場域", game="DAT",
+        submission_id=DEFAULT_SUBMISSION_ID, now=datetime.now(timezone.utc),
+    ).partner
 
 
 def test_another_round_of_the_same_pair_gets_another_pair_id(write_calls):

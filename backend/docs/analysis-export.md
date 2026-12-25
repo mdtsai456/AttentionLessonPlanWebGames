@@ -84,10 +84,10 @@ curl -H "X-Analysis-Key: $ANALYSIS_API_KEY" \
   結尾帶 `Z`，例如 `"2026-12-21T01:00:00Z"`；沒有值是 `null`（例如未結束場次的 `endTime`）。和
   `/api/students/{studentKey}/report` 同一個格式。
 - `pairId`：雙人局的識別碼，同一局的兩位學生相同，用它配對搭檔。單人場次是 `null`。
-  - 由後端推導（#196）：兩位學生送成績時互為對方的搭檔（各自登入、同一個場域）、帶同一個 `submissionId`，
-    後端用「場域＋兩位學生＋`submissionId`」算出 UUID v5。一個 `pairId` 每位學生最多一筆，
+  - 由後端推導（#196），推導規則見 [`unity-integration-guide.md`](unity-integration-guide.md) §3.2。一個 `pairId` 每位學生最多一筆，
     同一對學生玩的不同局各有不同的 `pairId`。值是雜湊，看不出是哪兩位學生。
   - 搭檔那一筆沒送到（例如斷線後沒補送）時，只會有一筆帶這個 `pairId`。
+  - 2026-12-25 以前開局的雙人局，若成績是之後換了搭檔才補送的，那一筆的 `pairId` 和原本搭檔那一筆對不起來，各自只有一筆。
   - 這個規則上線前寫入的雙人場次，`pairId` 是前端產生的 UUID v4，早期少數是 `null`。
     `seed.py` 產生的假資料每一筆雙人場次各有自己的 `pairId`，找不到搭檔的那一筆。
 - `receivedAt`、`clockCorrectionSeconds`、`ticketIssuedAt`（#140）由後端記下，不受裝置時鐘影響，格式同 `startTime`：

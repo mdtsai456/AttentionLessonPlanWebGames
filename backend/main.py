@@ -15,16 +15,22 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
+import mimetypes
 import os
+import re
+import stat
 from contextlib import asynccontextmanager
 from pathlib import Path, PurePath
 
 import pymysql
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.datastructures import Headers
+from starlette.staticfiles import NotModifiedResponse
 
 import csp
 import score_ticket
@@ -285,19 +291,68 @@ def is_site_file(relative_path: PurePath) -> bool:
     return name in _SITE_JSON_FILES or PurePath(name).suffix in _SITE_FILE_SUFFIXES
 
 
+# 檔名帶內容雜湊的檔案（name.1a2b3c4d.woff2，雜湊是內容 SHA-256 的前 8 個十六進位字）：內容一變檔名就變，
+# 同一個網址的內容永遠相同。目前是字型（tools/build_fonts.py 產生檔名）；tests/test_site_files.py 核對每個
+# 這種檔名的雜湊都和內容相符，所以不會有人改了內容卻沿用舊檔名。
+_HASHED_FILE_NAME = re.compile(r"\.[0-9a-f]{8}\.[a-z0-9]+$")
+
+# python:3.13-slim 沒有系統的 mime.types，內建的對照表也不認得 .woff2，字型會以 application/octet-stream 送出。
+mimetypes.add_type("font/woff2", ".woff2")
+
+
+# 路徑 → (修改時間, 大小, ETag)。檔案在容器裡不會變，每個檔案只在第一次被要求時讀一次
+# （在 SiteFiles.lookup_path 的執行緒裡，不佔事件迴圈）。
+_etags: dict[str, tuple[int, int, str]] = {}
+
+
+def content_etag(full_path: str, stat_result: os.stat_result) -> str:
+    """依檔案內容算的 ETag。
+
+    Starlette 預設用修改時間和大小算。每次部署都重新建置映像，所有檔案的修改時間一起變，
+    沒改過的檔案 ETag 也跟著變：每台裝置在每次部署後都要把圖片和程式整份重抓一次。
+    用內容算，沒改過的檔案跨部署照樣回 304。
+    """
+    key = (stat_result.st_mtime_ns, stat_result.st_size)
+    cached = _etags.get(full_path)
+    if cached is None or cached[:2] != key:
+        digest = hashlib.sha256(Path(full_path).read_bytes()).hexdigest()[:32]
+        cached = _etags[full_path] = (*key, f'"{digest}"')
+    return cached[2]
+
+
 class SiteFiles(StaticFiles):
     """只送 is_site_file 認可的檔案。資料夾網址補 index.html 時也經過這裡。
 
     一律帶 Cache-Control: no-cache：瀏覽器每次載入都先帶 If-None-Match 問伺服器，
-    沒變回 304、改過就拿新版，部署後不必再對齊各頁的 ?v= 版號（#174）。
+    沒變回 304、改過就拿新版，部署後不必再對齊各頁的 ?v= 版號（#174）。ETag 依內容算（content_etag）。
+    檔名帶內容雜湊的例外：可以放一年、期間不必再問（immutable）。引用它的 CSS 仍是 no-cache，
+    換了檔名瀏覽器馬上知道。
     """
 
+    def lookup_path(self, path):
+        # Starlette 在執行緒裡呼叫這裡（查檔案狀態）。讀檔算 ETag 也在這裡做，file_response 在事件迴圈裡只查表。
+        full_path, stat_result = super().lookup_path(path)
+        if stat_result and stat.S_ISREG(stat_result.st_mode) and is_site_file(self.relative(full_path)):
+            content_etag(full_path, stat_result)
+        return full_path, stat_result
+
+    def relative(self, full_path) -> Path:
+        return Path(os.path.relpath(full_path, os.path.realpath(self.directory)))
+
     def file_response(self, full_path, stat_result, scope, status_code=200):
-        relative = Path(os.path.relpath(full_path, os.path.realpath(self.directory)))
+        relative = self.relative(full_path)
         if not is_site_file(relative):
             raise HTTPException(status_code=404)
-        response = super().file_response(full_path, stat_result, scope, status_code)
-        response.headers["Cache-Control"] = "no-cache"
+        hashed = _HASHED_FILE_NAME.search(relative.name)
+        headers = {
+            "ETag": content_etag(os.fspath(full_path), stat_result),
+            "Cache-Control": "public, max-age=31536000, immutable" if hashed else "no-cache",
+        }
+        response = FileResponse(
+            full_path, status_code=status_code, headers=headers, stat_result=stat_result
+        )
+        if self.is_not_modified(response.headers, Headers(scope=scope)):
+            return NotModifiedResponse(response.headers)
         return response
 
 

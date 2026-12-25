@@ -15,6 +15,12 @@ async function leaveAndConfirm(page) {
   await page.waitForURL('**/Select/index.html');
 }
 
+/** 六關都打完以後按「離開」不再詢問。 */
+async function leaveAfterFinish(page) {
+  await page.click('#leave-btn');
+  await page.waitForURL('**/Select/index.html');
+}
+
 // ---------------------------------------------------------------------------
 // 單人
 // ---------------------------------------------------------------------------
@@ -63,7 +69,7 @@ test('EFT 單人：打完第 6 關只送一筆 stage 6，新的 submissionId，�
   expect(stat(body, 'EFT_duration')).toBeLessThan(3 * STAGE_RUN_MS);
   expect(Math.abs(body.data.endTime - body.data.startTime - stat(body, 'EFT_duration'))).toBeLessThan(1000);
   // 打完後離開不重送。
-  await leaveAndConfirm(page);
+  await leaveAfterFinish(page);
   expect(stages(writes)).toEqual([6]);
 });
 
@@ -97,7 +103,7 @@ test('EFT 單人：打完第 6 關但 stage 6 送失敗，離開時用同一筆�
   await playSingle(page, 4, 6);
   await expect(page.locator('[data-ui="results"]')).toBeVisible();
   await expect.poll(() => stages(writes)).toEqual([6]);
-  await leaveAndConfirm(page);
+  await leaveAfterFinish(page);
   expect(stages(writes)).toEqual([6, 6]);
   const [failed, resent] = sessionsOf(writes).map((request) => request.body);
   expect(resent.data.submissionId).toBe(failed.data.submissionId);
@@ -217,7 +223,7 @@ test('EFT 雙人：打完第 6 關兩人各送一筆 stage 6，共用新的 subm
     expect(stat(body, 'EFT_duration')).toBeLessThan(3 * STAGE_RUN_MS);
   }
   // 打完後離開不重送。
-  await leaveAndConfirm(page);
+  await leaveAfterFinish(page);
   expect(sessionsOf(writes)).toHaveLength(2);
 });
 

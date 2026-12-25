@@ -43,7 +43,7 @@ def check_key(request: Request, x_analysis_key: str | None = Header(default=None
     if expected is None:
         raise _hidden()
     if not key_matches(x_analysis_key, expected):
-        access_log.warning("拒絕：通關碼錯誤 ip=%s path=%s", _caller(request), request.url.path)
+        access_log.warning("拒絕：通關碼錯誤 ip=%s path=%r", _caller(request), request.url.path)
         raise HTTPException(status_code=401, detail="通關碼錯誤")
 
 

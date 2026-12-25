@@ -2,11 +2,11 @@
 
 各頁面共用的腳本與樣式。遊戲頁用相對路徑引用這裡，不要把同一份邏輯再複製進遊戲資料夾。
 
-功能頁在 `<head>` 先載入 `api-base.js` 與 `require-student.js`。驗證通過後，它才依序執行標成 `type="application/x-webgame-script"` 的腳本（一律用 `data-src` 指到檔案）。驗證完成前頁面不可見、不可操作。驗證通過後先用 `<link rel="preload">`（module 用 `modulepreload`）平行下載全部腳本，再照順序執行；驗證沒過時一支都不下載。
+功能頁在 `<head>` 先載入 `require-student.js`。驗證通過後，它才依序執行標成 `type="application/x-webgame-script"` 的腳本（一律用 `data-src` 指到檔案）。驗證完成前頁面不可見、不可操作。驗證通過後先用 `<link rel="preload">`（module 用 `modulepreload`）平行下載全部腳本，再照順序執行；驗證沒過時一支都不下載。
 
 頁面不寫行內 `<script>`、`onclick` 這類屬性，也不用 `eval`：後端的 Content-Security-Policy 只准執行本站的 `.js` 檔，圖片只准本站、`data:` 與素材平台（規則在 [`backend/csp.json`](../backend/csp.json)，理由見 [`backend/csp.py`](../backend/csp.py)）。要載入新的外部網站時先改那份規則，瀏覽器測試跑在同一份規則下，違反就失敗。
 
-引用這裡的檔案時網址不帶 `?v=` 版號：後端對 `/app/` 一律送 `Cache-Control: no-cache`，瀏覽器每次載入都會向伺服器確認是否有新版（#174、#184）。
+引用這裡的檔案時網址不帶 `?v=` 版號：後端對 `/app/` 送 `Cache-Control: no-cache`，瀏覽器每次載入都會向伺服器確認是否有新版（#174、#184）。字型例外：檔名帶內容雜湊，後端回「一年內不必再問」（見下表 `fonts/`）。
 
 ## 檔案
 
@@ -15,7 +15,6 @@
 | `games.js` | `Select/`、`Teacher_platform/` | 前端唯一的遊戲清單 `WebGameGames`：代號（資料夾名，也是後端的 `gameType`）、畫面名稱、有沒有雙人版。順序就是畫面上的順序。後端的清單在 `backend/games.py`，增減遊戲時兩邊一起改，`tests/unit/games.test.mjs` 檢查代號與有沒有雙人版一致。 |
 | `require-student.js` | 功能頁 | 讀 Home 存的登入身分（`login-share.js` 的 `identity()`，格式見 [Home/README.md](../Home/README.md)），檢查角色與模式（單人 1 位、雙人 2 位學生），再用 `GET /api/auth/me` 驗證每個 token。不符回 `Select/` 或 `Home/`。頁面的 `data-mode` 是 `single` 或 `double` 時只收那個模式；`select`（選遊戲頁）或不寫（兩種模式共用的說明頁）兩種都收。遊戲頁在 `data-game` 寫遊戲代號（`DAT`、`DCCS`、`EFT`、`IM`、`TGame`），它設成 `window.WEBGAME_GAME_ID`，`api.js` 拿成績票、`game-lock.js` 取遊戲鎖時讀；選遊戲頁、說明頁、老師平台不寫。驗證通過後在 `<html>` 設 `data-game-mode`（`single`／`double`），說明頁靠它只顯示這個模式的操作說明。頁面要知道誰登入了一律讀 `WebGameAuth`，不直接讀 sessionStorage：`mode`（`single`、`double` 或 `teacher`）；`players()` 是每位學生的 `slot`、`token`、`account`（登入帳號）、`currentDay`（登入時填的第幾天），加上 `/auth/me` 的 `studentKey`、`grade`、`caseId`、`school`；`teacher()` 是老師頁的 `token`、`teacherId`、`teacherName`、`school`；`signedIn` 是這個分頁還有沒有登入（登出或失效清空 sessionStorage 後是 false）。返回 bfcache 或登入到期時重新驗證，等待期間凍結輸入與計時。登入的到期只在這裡算：用 `/auth/me` 的剩餘秒數 `expiresIn` 加上本機收到回應的時間（不受裝置時鐘快慢影響），雙人取較早的，存在 `WebGameAuth.expiresAt`。到期計時每次最多等 15 秒就對一次裝置時間，電腦睡醒後很快就發現已到期。到期時先問後端，還有效（例如別的分頁延長過）就留在頁面；連不上後端時不登出、不離開頁面，30 秒後再問（首次載入與從上一頁返回時連不上，仍導回 `Home/?auth=retry`）。有操作（鍵盤、滑鼠、觸控、捲動）時最多每分鐘送一次 `/auth/heartbeat` 延長登入，雙人兩個 token 都送，每個請求 15 秒逾時。後端說登入已失效（`/auth/me` 或任何 API 回 401）只有一種處理，`WebGameAuth.invalidate()`：向後端登出這組登入的每個 token（雙人時另一位的可能還有效）、刪共用副本、清空 sessionStorage，回 `Home/?auth=expired`，登入頁顯示「登入已失效」。功能腳本還沒載完就開始重新驗證時，`game-runtime.js` 載完那一刻補上暫停，驗證完成才恢復。另外提供原生計時器 `WebGameTimers`（`setTimeout`／`clearTimeout`）：它在 `<head>` 同步執行，比 `game-runtime.js` 換掉計時器早記下，網路請求的逾時、遊戲鎖的心跳這些遊戲暫停時也要照走的計時都用它。 |
 | `login-share.js` | 所有頁面（在 `require-student.js` 之前） | 登入身分只經過這裡存取：Home 登入成功時 `save(identity)` 寫進這個分頁的 sessionStorage，`identity()` 讀出來（沒有或壞掉時是 `null`），`tokens()` 是這個分頁與共用副本裡的所有 token（登出、換帳號前全部登出）。同一個瀏覽器的分頁共用一組登入：登入身分另存一份副本在 localStorage，新分頁複製到自己的 sessionStorage；登出、失效或換帳號時，其他分頁回登入頁。只在還有這組登入的分頁開著時共用：每個分頁每 10 秒回報一次，關閉時移除（登入頁存好副本後換到下一頁那次不移除，免得其他分頁在換頁空檔讀到「沒有分頁開著」）；30 秒內沒有分頁回報就不再沿用，整個瀏覽器關掉後下一位要重新登入。超過 3 分鐘沒有分頁回報的副本，在下次有頁面載入時刪除，並向後端登出裡面的 token。登入頁加 `data-restore="manual"`，由 `Home/app.js` 決定要不要直接進入。 |
-| `api-base.js` | 所有頁面 | 決定後端 API 位址（`window.resolveApiBase()`），規則見下方。在 `<head>` 最先同步載入，其他腳本都用它。 |
 | `api.js` | 登入、選關、成績 | 登入、查報告、送成績。帶 token 的請求都經過 `authFetch`，後端回 401 就交給 `WebGameAuth.invalidate()`。`authGetJson(path, token)` 讀一份 JSON，連不上、不是 2xx 或 15 秒內沒讀完都丟出錯誤（老師後台的讀取用它）。`dayProgress(records, day, games)` 把某一天的場次換成各遊戲 0／50／100 進度（`Select/`、`Teacher_platform/` 共用，`games` 是 `games.js` 的清單或其中幾款）。成績的 `submissionId` 用 `newSubmissionId()`（雙人兩位共用一個，後端用它推導 `pair_id`），裝置說斷線時才取頁面載入時預拿的局，同時確保在背景拿到這一局的成績開局票；`lateTicket` 是存檔時拿不到票後的背景補拿（見下方「成績怎麼送」的「開局票」）。`fetchAssets(game, { player })` 帶該玩家的 token 向後端 `/api/assets/me` 要學生素材（完整網址），回 `{ files, fallback }`：沒登入、失敗或 5 秒逾時時 `files` 是空陣列，`fallback` 是原因（逾時 `asset-timeout`，其他 `asset-unavailable`；查到了是 `null`，老師沒上傳也是），記進成績（見 `assets-used.js`）。 |
 | `game-session.js` | 五款遊戲 | 一局的起始關、成績信封、存檔點與離開；規則見下方「中場、離開與後半」，程式只有這一份。`WebGameSession.create({ gameId, lessonId, mode, completedStages, finished?, result })`：遊戲只提供每位玩家打完幾關（`completedStages(index)`）與到某一關為止的成績（`result(index, stage)`：`startTime`、`endTime`、`stats`，動物追擊令與漂浮泡泡另有 `assets`）；學生身分、`mode` 與 `submissionId` 由它加上，經 `WebGameOutbox.submit` 送出。`begin(stage)` 開新的一局（新的 `submissionId`），`save(index, stage)`／`saveAll(stage)` 送成績，`saveCheckpoints()` 存現在離開該存的那一關，`exit()` 存好再回選遊戲頁，`leave()` 先問再 `exit()`，`saveBeforeReplay()` 用在「再玩一次」，`intermission(stage)` 顯示過關畫面或中場休息。`finished(index)` 只有賽道攔截給（時間到就結束，結束在哪一關就存哪一關），沒給就是打完第 6 關。`startStage()` 決定這一局從第幾關開始：每位學生在同一個課次（登入時填的「第幾天」）、同遊戲、同模式（`single`／`double`）的後端成績都有 stage 3、沒有 stage 4 以上（沒有 stage 的紀錄當成已完成），就回 4，否則回 1。讀報表前先等載入時的補送結束，最多 3 秒（同選遊戲頁，等 `WebGameOutbox.settled()`）：中場第 3 關存檔失敗後重新整理時，補送還沒寫進去就查報表，會從第 1 關開始、那天多一筆第 3 關。讀報表的方式同選遊戲頁，登入的學生讀 `WebGameAuth.players()`；讀取失敗、缺登入資料或查報表超過 5 秒（原生計時器 `WebGameTimers`）都回 1。只在正式開局前呼叫一次：進場自動開始前，或動物追擊令練習完按「開始遊戲」時；練習本身與「再玩一次」不呼叫。規則的測試在 `tests/unit/game-session.test.mjs`。 |
 | `game-runtime.js` | 遊戲頁 | 驗證或離開期間暫停 `setTimeout` 與動畫幀，回來後扣掉這段時間。`pause(reason)`／`resume(reason)` 依原因計數，全部解除才恢復；暫停時也要照走的計時用 `require-student.js` 的 `WebGameTimers`。遊戲時鐘 `now()` 跟著 `performance.now()` 走、扣掉暫停（數值對齊載入時的裝置時間），各遊戲的關卡截止與時長都用它：裝置時鐘中途被調快或調慢（例如 Windows 自動校正）也照實際經過的時間算。`toWallTime(value)` 才用 `Date.now()` 把遊戲時鐘換回裝置時間，給 `startTime`／`endTime`；裝置時鐘被調整超過 1 秒時用調整後的時鐘換算，結束不會早於開始。 |
@@ -24,10 +23,11 @@
 | `leave-confirm.js` | 遊戲頁、`Select/` | 離開、存檔與重玩前的提示，流程見下方「中場、離開與後半」。`confirmLeave()` 顯示頁面內的確認框（開著時暫停遊戲、攔下按鍵、Esc 等於取消），第二個參數可換標題與按鈕文字，`Select/` 的登出確認也用它。`saveAndExit(save)` 先把成績存好再回選遊戲頁；`saveBeforeReplay(save)` 在「再玩一次」前把上一局存好。兩個都用 `saveBeforeLeave(save)`，做完之前「離開」與結果畫面的按鈕（標 `data-action`）不能再按；`save` 回傳有沒有存好，沒有要存的就回 `true`。`guardUnload(isPlaying)` 掛上瀏覽器的離開詢問；`trackSave(promise)` 登記一筆正在送的成績，`score-outbox.js` 的 `submit` 會自動登記；`leaveTo(url)` 導頁。 |
 | `score-outbox.js` | 選遊戲頁與五款遊戲 | 送不出去的成績留在 localStorage，之後補送。`WebGameOutbox.submit(payload, opts)` 送成績，回 `true`（後端收下了）或 `false`（沒存好），不丟錯誤；參數同 `WebGameApi.submitSession`（雙人傳 `player`），沒給 `timeoutMs` 時用 `SAVE_TIMEOUT_MS`。同一局送過的關卡不再送，遊戲不必自己記（見下方「同一局只送一次」）。載入時自動補送一次：`api.js` 已經載入就馬上送，還沒的話等它載完發出的 `webgame:api-ready` 事件（#187），兩支的先後不影響。規則見下方「成績怎麼送」。 |
 | `stage-clear.js`、`stage-clear.css` | 遊戲頁 | 關卡之間的兩個畫面：每關結束的 `showStageClear(關卡)` 與第 3 關後的中場休息 `showMidBreak(回大廳)`，按「繼續」才 resolve。 |
+| `tap-guard.js` | 遊戲頁 | 擋連點：對話框的按鈕一按畫面就收起來，手指連點兩下時第二下會落在底下的遊戲上，變成一次沒看題目的作答（或把下一關的指令卡按掉）。用指標按了一顆按鈕、按鈕跟著消失，接下來 300 毫秒內在同一個位置（40 像素內）按下的那一下不算（看按下的時間，放開得晚也一樣）；過關、中場、離開確認與各遊戲的關卡提示都適用，不必各自處理。鍵盤、別處的點擊，以及緊接著跳出來的另一個對話框（`role="dialog"`、`alertdialog`）上的按鈕不受影響。 |
 | `tutorial.css` | 各遊戲的說明頁 | 說明頁共用的版面。標 `data-only="single"`／`data-only="double"` 的元素只在那個模式顯示（看 `require-student.js` 設的 `data-game-mode`），一個 `tutorial.html` 給兩種模式用。 |
-| `theme.css` | 學生端所有頁面（登入、選遊戲、說明頁、各遊戲；老師平台不用） | 全站共用的字型與顏色。`@font-face` 只在這裡宣告一次，各頁的字型一律寫 `font-family: var(--font)`（英數字 Nunito、中文貓啃什錦黑）；`--tap`（44px）是按鈕最小的邊長，`tests/site/tablet-layout.spec.mjs` 在平板與電腦尺寸檢查按鈕夠大、不重疊、字不小於 12px；改漸層顏色時中段對白字至少要 3:1。顏色變數只收三個以上資料夾共用、用途也一樣的值（文字、天空、面板陰影、綠／藍／金按鈕）。各頁在自己的樣式表前面載入，`fireworks.css`、`stage-clear.css` 由腳本插入，也靠這份的變數。新頁面的樣式用到這些變數就要載入它，`tests/unit/theme.test.mjs` 會檢查。 |
-| `fonts/MaokenAssortedSans-TC.*.woff2` | 學生端所有頁面 | 中文字型（SIL OFL），切成 9 段：`core` 是程式與文件裡用到的字（約 270 KB），`rare-1`～`rare-8` 是其餘的字，畫面真的出現那些字時瀏覽器才下載那一段，所以字數不變。完整字型在 `tools/fonts/`，不對外提供。加了新的文字後執行 `python tools/build_fonts.py` 重切（`tests/unit/fonts.test.mjs` 會檢查畫面用到的字都在 `core`）；它也會改寫 `theme.css` 裡的 `@font-face`，那一段不要手改，也不要在各資料夾另寫一份。 |
-| `fonts/Nunito-latin.woff2` | 學生端所有頁面 | 英數字的字型 Nunito（SIL OFL 1.1，拉丁字、可變字重，約 39 KB），放在本站，不連 Google Fonts：頁面不必等別的網域，CSP 的 `font-src` 也只留 `'self'`。它的 `@font-face` 手寫在 `theme.css` 裡 `build_fonts.py` 產生的那一段前面。 |
+| `theme.css` | 學生端所有頁面（登入、選遊戲、說明頁、各遊戲；老師平台不用） | 全站共用的字型與顏色。`@font-face` 只在這裡宣告一次，各頁的字型一律寫 `font-family: var(--font)`（英數字 Nunito、中文貓啃什錦黑；賽道攔截畫在畫布上的字讀不到 CSS 變數，`DCCS/js/render/hud.js` 照同樣的順序再寫一次）；`--tap`（44px）是按鈕最小的邊長，`tests/site/tablet-layout.spec.mjs` 在平板與電腦尺寸檢查按鈕夠大、不重疊、字不小於 12px；改漸層顏色時中段對白字至少要 3:1。顏色變數只收三個以上資料夾共用、用途也一樣的值（文字、天空、面板陰影、綠／藍／金按鈕）。各頁在自己的樣式表前面載入，`fireworks.css`、`stage-clear.css` 由腳本插入，也靠這份的變數。新頁面的樣式用到這些變數就要載入它，`tests/unit/theme.test.mjs` 會檢查。 |
+| `fonts/MaokenAssortedSans-TC.*.woff2` | 學生端所有頁面 | 中文字型（SIL OFL），切成 9 段：`core` 是程式與文件裡用到的字（約 270 KB），`rare-1`～`rare-8` 是其餘的字，畫面真的出現那些字時瀏覽器才下載那一段，所以字數不變。完整字型在 `tools/fonts/`，不對外提供。加了新的文字後執行 `python tools/build_fonts.py` 重切（`tests/unit/fonts.test.mjs` 會檢查畫面用到的字都在 `core`）；它也會改寫 `theme.css` 裡的 `@font-face`，那一段不要手改，也不要在各資料夾另寫一份。檔名中間的 8 個字是內容 SHA-256 的開頭（`MaokenAssortedSans-TC.core.27b65703.woff2`），由 `build_fonts.py` 填：內容一變檔名就變，後端對這種檔名回 `Cache-Control: public, max-age=31536000, immutable`，瀏覽器換頁時不必重新驗證字型，登入頁也不會每次先閃一下系統字型。`tests/unit/fonts.test.mjs` 與後端的 `tests/test_site_files.py` 核對檔名的雜湊和內容相符。 |
+| `fonts/Nunito-latin.*.woff2` | 學生端所有頁面 | 英數字的字型 Nunito（SIL OFL 1.1，拉丁字、可變字重，約 39 KB），放在本站，不連 Google Fonts：頁面不必等別的網域，CSP 的 `font-src` 也只留 `'self'`。它的 `@font-face` 手寫在 `theme.css` 裡 `build_fonts.py` 產生的那一段前面，字重宣告成 800 起跳：中文字型只有一種粗細（很粗），內文沒指定粗細時英數字也用 800，不會比旁邊的中文細一截。檔名一樣帶內容雜湊，換檔案時手動改檔名（`shasum -a 256` 的前 8 個字）與 `theme.css`。 |
 | `itri-mark.png` | 所有頁面 | 分頁圖示（工研院院徽，#105）。各頁的 `<link rel="icon">` 都指到這裡。 |
 | `fireworks.js`、`fireworks.css` | `Select/` | 手錶判定專心時的煙火。 |
 | `assets-used.js` | 動物追擊令、漂浮泡泡 | 記下這一局學生實際看到的素材圖，存檔時放進成績的 `data.assets`，後端存進 `dat_result`／`eft_result` 的 `assets_used` 欄（#154）。每位玩家一個 `WebGameAssetsUsed.createTracker()`，`snapshot()` 是 `{ shown, fallback, failed? }`：`shown` 依出現順序、不重複，上傳圖記網址最後一段（解碼），內建圖片記 `builtin:` 加檔名；`fallback` 是改用內建圖片的原因，查不到素材清單時逾時是 `asset-timeout`、其他（沒登入、連不上、素材服務出錯）是 `asset-unavailable`，清單有但上傳圖載不到是 `image-failed`，老師沒上傳是 `null`；`failed` 列出載不到而換成內建圖片的上傳圖，沒有就不帶。新的一局（`startRound()`）只清 `shown`。檔名最多 50 個、每個 255 字，超過先截掉，免得後端把整份存成 NULL。這欄只供分析：格式不對後端存 NULL，成績照收。呼叫端傳設定裡的原始字串，不要傳 `img.src`：瀏覽器會補成完整網址，內建圖片就被當成上傳圖。DAT 頁直接載入，EFT 由 `eft-player.js` import。 |
@@ -40,7 +40,7 @@
 
 ## API 位址
 
-只寫在 `api-base.js`，其他檔案不要再複製一份：一律用同一個 origin 的 `/api`。頁面由後端掛在 `/app/` 底下，本機和正式站都一樣，沒有跨網域的部署方式（#198）。
+一律用同一個 origin 的 `/api`，請求直接寫相對路徑（`fetch('/api/…')`），不另外判斷位址。頁面由後端掛在 `/app/` 底下，本機和正式站都一樣，沒有跨網域的部署方式（#198）。
 
 ## 中場、離開與後半
 
@@ -59,13 +59,13 @@
 2. 按「離開」才存檔：打完第 6 關存第 6 關，過了中場存第 3 關，還沒到中場什麼都不送。已存好或正在送的不重送。到導頁為止遊戲維持暫停，按鍵不作答，不會打完下一關又多送一筆；存檔最多等 10 秒，暫停中照樣會逾時。
 3. 存好就回選遊戲頁，不再跳瀏覽器的離開詢問。沒存好時出現「成績還沒存好」，可以「再試一次」（只重送沒存好的那筆），或先離開；成績已留在這台電腦，下次登入時補送。訊息與按鈕依失敗原因不同，見「送不出去的成績」的「失敗訊息」。
 
-中場的「返回遊戲大廳」與結果畫面的「返回」是明確的選擇，不再問，直接從第 2 步開始。「再玩一次」同樣先把上一局存好才開新局。
+中場的「返回遊戲大廳」與結果畫面的「返回」是明確的選擇，不再問，直接從第 2 步開始；動物追擊令與漂浮泡泡每位都打完六關以後，「離開」鈕也一樣不再問（雙人的結果卡沒有「返回」）。「再玩一次」同樣先把上一局存好才開新局。
 
 直接關分頁、重新整理或按上一頁時，還在玩（`guardUnload`）或成績還在送（`trackSave`）就跳瀏覽器的離開詢問；經由上面的按鈕離開，或登入逾時登出（sessionStorage 已清空），都不問。
 
 ### 同一個課次已完成前半：從第 4 關開始
 
-進場時 `game-session.js` 的 `startStage()` 查後端這個課次的成績，和載入素材同時進行。已有第 3 關、還沒有第 4 關以上，這一局就從第 4 關開始；雙人要**兩位**在各自的課次都是（不必是同一位搭檔），只有一位符合就都從第 1 關開始。單人與雙人的前半分開算。查不到、逾時或已經 100%，都從第 1 關開始。看的是後端成績，換裝置也成立。
+進場時 `game-session.js` 的 `startStage()` 查後端這個課次的成績，和載入素材同時進行。載入畫面等兩件事都好了才收（查成績交給 `image-wait.js` 一起等，放在 `sources` 或 `afterLoad`；賽道攔截是圖好了以後另外顯示「載入中…」），不會圖載完了、畫面卻空著等。已有第 3 關、還沒有第 4 關以上，這一局就從第 4 關開始；雙人要**兩位**在各自的課次都是（不必是同一位搭檔），只有一位符合就都從第 1 關開始。單人與雙人的前半分開算。查不到、逾時或已經 100%，都從第 1 關開始。看的是後端成績，換裝置也成立。
 
 - 沒有中場，進度條從一半開始。
 - 用新的 `submissionId`，統計只算第 4～6 關，`levelAccuracy` 只有 3 個值（依序是第 4、5、6 關）。所以一個課次分兩次玩完，報表裡是兩列：stage 3 那列是第 1～3 關，stage 6 那列是第 4～6 關。
@@ -80,7 +80,7 @@
 
 五款遊戲（單人與雙人）都透過 `WebGameOutbox.submit` 送成績。賽道攔截原本有自己的一套（暫存是 `dccs_pending_*`），#187 起也改走這裡；舊版留在測試機上的 `dccs_pending_*`／`dccs_rejected_*` 不搬、不補送。
 
-- **開局票**（#147，[ADR-0008](../docs/adr/0008-score-ticket.md)）：後端只收帶「本人這一局」票的成績。用每位登入學生自己的 token 向 `POST /api/sessions/ticket` 拿票（雙人各拿各的；登入還沒驗證完就先不拿），票只放記憶體。
+- **開局票**（#147，[ADR-0008](../docs/adr/0008-score-ticket.md)）：後端只收帶「本人這一局」票的成績。用每位登入學生自己的 token 向 `POST /api/sessions/ticket` 拿票（雙人各拿各的，並帶搭檔的 token；登入還沒驗證完就先不拿），票只放記憶體。
   - **預拿**（#175）：遊戲頁（有 `WEBGAME_GAME_ID`）載入 `api.js` 時登入剛驗證通過、網路一定通，先預拿兩局（`TICKET_POOL_SIZE`）的 `submissionId` 與票。遊戲產生這一局的 `submissionId` 時呼叫 `WebGameApi.newSubmissionId()`：網路通時產生新的、當場在背景拿，票的簽發時間（`ticket_issued_at`，#140）才是開局時的伺服器時間；只有裝置說斷線（`navigator.onLine` 是 false）時才取預拿的（已拿到票的優先，其次是還在拿的），取走一局就補拿一局，`online` 事件時把沒拿到的換掉重拿，沒有可用的一樣產生新的。斷線後才開的局（例如「再玩一次」）因此也有票，留底帶著票，網路回來後補送得進去；這幾局的簽發時間早於真正開局，只能當下限。裝置說連著、其實不通時，由存檔時的等票與背景補拿補上。
   - **存檔時**：`submit` 先用 `attachTicket` 把票放進成績本文最外層的 `ticket` 再留底；還沒拿到就先留底、標記送出中，用 `ensureTicket` 等開局那次或重拿一次，最多 `TICKET_WAIT_MS`（3 秒，原生計時器），拿到就更新留底再送。拿不到就不送（畫面說網路不穩，「再試一次」會重拿票，開始超過 3 秒還沒回的請求不再等）。
   - **背景補拿**（#175）：拿不到票的那筆，`lateTicket` 在背景繼續拿：斷線時拿票的請求會立刻失敗，所以失敗後隔 1 秒起加倍、最多 10 秒再試，`online` 事件時馬上試，最多 `TICKET_LATE_MS`（60 秒）。登入重新驗證期間（例如斷線時登入剛好到期）先不拿、也不放棄，驗證完照樣再試（#187）。這段期間留著送出中標記（每次重拿前重新計時，等票的最後幾秒也不會過期），別的分頁的補送不會先把沒票的那筆送出去；拿到就補進留底（同一局換成較高關卡也補）。
@@ -92,7 +92,7 @@
 - **送出中**：送出與補送期間另存 `webgame_sending_<暫存的 key>`（值是開始送的毫秒），送完就刪；存檔時拿不到票、在背景補拿票的期間也留著（重新計時，見「開局票」）。補送（這一頁或別的分頁）看到一分鐘內的標記就跳過那一筆，不會和進行中的送出同時送；頁面關掉（`pagehide`）時拿掉這一頁的標記，下一頁可以馬上補送；當掉沒拿掉的標記超過一分鐘就不算數。補送送完時，暫存若已被同一局較高的關卡取代就留著，不會刪掉還沒存好的那筆。送出期間也交給 `leave-confirm.js` 的 `trackSave`，直接關分頁時跳離開詢問。
 - **補送**：選遊戲頁與五款遊戲的頁面載入時（登入驗證通過後）在背景補送一次，不擋住遊戲開始；正在送的（見「送出中」）跳過。沿用原本的 `submissionId`，後端認得同一筆，不會多存一列。
 - **只送本人的**：成績的 `grade`／`caseId`／`school` 與目前登入的學生不同就略過、留在原處，不會用別人的登入送出。
-- **雙人成績**：後端要搭檔的 token，所以單人登入時不送，留到這位學生下次雙人登入（搭檔不必是原本那位）才送。
+- **雙人成績**：後端要搭檔的 token，所以單人登入時不送，留到這位學生下次雙人登入才送。那時的搭檔不必是原本那位，這一局照樣和原本搭檔那一筆配成一對（`pair_id` 的規則見 [`unity-integration-guide.md`](../backend/docs/unity-integration-guide.md) §3.2）。
 - **永久拒絕**：後端回 400～499（401、403、408、429 除外，例如 422 數值超出範圍、409 當天場次已滿）時，把那一筆移到 `webgame_rejected_*`，不再重送，也不擋住後面的成績。存檔當場被拒也一樣當場移過去並在背景回報（見「回報被退回的成績」），不會留在待送、等下次補送再送一次（#187）。被退回的也是同一局只留一筆（關卡高的留下）。選遊戲頁會列出來（見「留在這台電腦的成績」）。
 - **失敗訊息**：`saveBeforeLeave` 每次存檔前呼叫 `WebGameOutbox.resetFailures()`，存完用 `rejectedByServer()`、`missingTicket()` 與 `keptLocally()` 判斷。`keptLocally()` 看的是這一次沒存好的成績有沒有留在這台電腦（待送或被退回），不是這位學生有沒有任何一筆待送（#187）：儲存空間滿了時，就算別的一局還在待送，也不說「已經先留在這台電腦」。被後端永久拒絕時顯示「系統沒有收下這筆成績，再試一次也不會成功…請告訴老師」；拿不到成績票而沒送時顯示「請等網路恢復後按『再試一次』；現在離開的話，這一局的成績可能存不進系統…請告訴老師」；其餘顯示「可能是網路不穩」，有留底時說下次在這台電腦登入時補送。五款遊戲的訊息一樣（#187）。
 - **暫時失敗**：連不上、5xx、401、403、408、429 時留在待送，這次不再往下送，等下次載入頁面。

@@ -51,7 +51,7 @@
   }
 
   async function identity(token, signal) {
-    const res = await fetch(global.resolveApiBase() + '/auth/me', {
+    const res = await fetch('/api/auth/me', {
       headers: { Authorization: 'Bearer ' + token }, cache: 'no-store', signal,
     });
     if (!res.ok) {
@@ -100,7 +100,7 @@
     const timer = nativeTimeout(() => controller.abort(), HEARTBEAT_TIMEOUT_MS);
     try {
       const replies = await Promise.all(session.tokens.map(async (token) => {
-        const res = await fetch(global.resolveApiBase() + '/auth/heartbeat', {
+        const res = await fetch('/api/auth/heartbeat', {
           method: 'POST', headers: { Authorization: 'Bearer ' + token }, cache: 'no-store', signal: controller.signal,
         });
         const receivedAt = realNow();

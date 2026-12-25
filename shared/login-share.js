@@ -168,7 +168,7 @@
 
   /** 向後端登出這個 token，不等回應；離開頁面後照樣送出（keepalive）。 */
   function revoke(token) {
-    global.fetch(`${global.resolveApiBase()}/auth/logout`, {
+    global.fetch('/api/auth/logout', {
       method: "POST",
       headers: { Authorization: `Bearer ${token}` },
       keepalive: true,

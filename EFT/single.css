@@ -1,5 +1,5 @@
 body {
-  font-family: "Microsoft JhengHei", "PingFang TC", sans-serif;
+  font-family: var(--font);
 }
 
 .game {
@@ -75,12 +75,13 @@ body {
 
 .answer-panel h1 {
   top: -4.2cqw;
-  font-size: 4cqw;
+  font-size: 3.4cqw;
   text-shadow: 0 .25cqw #378cab;
 }
 
+/* 最長的提示有 9 個字（「回答剛才位置的泡泡」），要在 21cqw 寬的框裡排成一行。 */
 [data-ui="feedback"] {
-  font-size: max(2cqw, 15px);
+  font-size: max(1.7cqw, 15px);
   margin: .5em 0;
 }
 

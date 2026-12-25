@@ -51,14 +51,14 @@ export async function loadArrows(player) {
 }
 
 /**
- * 等這幾位玩家要用的圖（加上頁面自己的 extraPaths）全部載完，顯示載入畫面，慢也一直等，
- * 不會在泡泡、箭頭還沒出現時就開始計時；載入失敗會 reject，畫面上有「重新載入」。
+ * 等這幾位玩家要用的圖（加上頁面自己的 extraSources，寫法同 image-wait.js 的 sources）全部載完，
+ * 顯示載入畫面，慢也一直等，不會在泡泡、箭頭還沒出現時就開始計時；載入失敗會 reject，畫面上有「重新載入」。
  * 依序回傳每位玩家的 loadArrows 結果。
  */
-export async function preloadEftAssets(players, extraPaths = []) {
+export async function preloadEftAssets(players, extraSources = []) {
     const reports = Promise.all(players.map(loadArrows));
     // 一定用得到的內建圖現在就開始下載，不必等素材清單回來。
-    const always = [...extraPaths, ASSET_EMPTY_BUBBLE, ASSET_TARGET_BUBBLE, ASSET_OPPOSITE_HINT, DEFAULT_ARROW_STYLE[0]];
+    const always = [...extraSources, ASSET_EMPTY_BUBBLE, ASSET_TARGET_BUBBLE, ASSET_OPPOSITE_HINT, DEFAULT_ARROW_STYLE[0]];
     const arrows = reports.then((list) => list.flatMap((report) => report.arrows));
     // 蓋住過關畫面（200）、在離開鈕（210）下面，載入時仍按得到離開。
     await window.WebGameImageWait.waitFor([...always, arrows], { zIndex: 205 });

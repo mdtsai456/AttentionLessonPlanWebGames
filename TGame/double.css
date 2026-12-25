@@ -155,13 +155,13 @@
   background: #cfe8ee;
 }
 
+/* 每一格畫面都在長高：用 transform 縮放，不必重新排版。 */
 .progress-fill {
   position: absolute;
-  bottom: 0;
-  width: 100%;
-  height: 0;
+  inset: 0;
   background: linear-gradient(#5fd0c8, #3a9fc0);
-  transition: height 0.3s;
+  transform: scaleY(0);
+  transform-origin: bottom;
 }
 
 /* 左下角，避開玩家一的進度條；層級比兩條路和結果畫面高。 */
@@ -171,16 +171,6 @@
   bottom: 2.2vh;
   z-index: 20;
   min-width: 6rem;
-}
-
-/* 小螢幕：離開按鈕縮小 */
-@media (max-width: 720px) {
-  .btn-leave {
-    left: calc(var(--panel-w) + 1.5vw);
-    bottom: 1.5vh;
-    padding: 0.4rem 0.8rem;
-    font-size: 0.85rem;
-  }
 }
 
 .hud-chip {
@@ -222,25 +212,6 @@
 
 .label {
   margin: 0.55rem 0 1rem;
-}
-
-@media (max-width: 720px) {
-  .item {
-    width: min(14%, 64px);
-  }
-
-  .scene.is-near .item {
-    width: min(18%, 84px);
-  }
-
-  .player {
-    height: 36vh;
-  }
-
-  .prompt {
-    font-size: 0.85rem;
-    padding: 0.55rem 0.75rem;
-  }
 }
 
 /* 半幅畫面無法在同一列顯示分數與倒數時，將倒數移至第二列。 */

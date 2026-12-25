@@ -38,9 +38,15 @@ for (const game of ['single', 'double']) {
   test(`${game === 'single' ? '單人' : '雙人'}：六色的字在題目卡上都至少 3:1，只有黃字多一圈深色描邊`, async ({ openGame }) => {
     const session = await openGame({ game, mode: 'game' });
     const { driver, page } = session;
+    // 先等每位玩家的第 1 題都出了才換掉出題方式：openGame 回來時第 1 題不一定已經出了，
+    // 太早換的話第 1 題就是紅色，後面每一題都差一格。換了之後從第 2 題開始才是指定的顏色。
+    await driver.waitFor(
+      (players) => players.every((p) => window.__qa.questions[p].length > 0),
+      '第 1 題出現',
+      { arg: driver.players },
+    );
     await page.evaluate(askEachColorInTurn, driver.players.length);
     const colors = await page.evaluate(() => window.DatQuestions.COLORS);
-    // 換掉出題方式前已經出了第 1 題，從第 2 題開始才是指定的顏色。
     await driver.playQuestion(...driver.players.map(() => 'correct'));
 
     for (const [index, { name, code }] of colors.entries()) {

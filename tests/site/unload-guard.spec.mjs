@@ -120,7 +120,8 @@ test('指令出擊：打完六關後關分頁不問', async ({ page }) => {
   await open(page, GAMES[2]);
   for (let stage = 1; stage <= 6; stage++) {
     await expect(page.locator('#problem-title')).toHaveText(`第 ${stage} 關`);
-    await page.locator('#start-stage-btn').click();
+    // 用鍵盤按「開始」：它和上一關過關畫面的「繼續」在同一個位置，滑鼠接連點這兩顆會被當成連點擋下（shared/tap-guard.js）。
+    await page.locator('#start-stage-btn').press('Enter');
     await page.waitForFunction(() => state.stageLive && !state.busy);
     await page.evaluate(() => passStage());
     if (stage === 3) await page.locator('#mid-continue').click();
@@ -238,7 +239,8 @@ test('指令出擊：第 6 關成績還在送時關分頁會問', async ({ page 
   await touch(page);
   for (let stage = 1; stage <= 6; stage++) {
     await expect(page.locator('#problem-title')).toHaveText(`第 ${stage} 關`);
-    await page.locator('#start-stage-btn').click();
+    // 用鍵盤按「開始」：它和上一關過關畫面的「繼續」在同一個位置，滑鼠接連點這兩顆會被當成連點擋下（shared/tap-guard.js）。
+    await page.locator('#start-stage-btn').press('Enter');
     await page.waitForFunction(() => state.stageLive && !state.busy);
     if (stage === 6) saves.hold = true;
     await page.evaluate(() => passStage());

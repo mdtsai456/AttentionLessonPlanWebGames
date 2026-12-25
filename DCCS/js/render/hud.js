@@ -1,11 +1,13 @@
-// HUD 繪製。使用 shared/fonts 的 MaokenAssortedSans 字型。
+// HUD 繪製。字型和頁面其他地方一樣（shared/theme.css 的 --font）：英數字 Nunito、中文貓啃什錦黑。
 
 import { CONFIG } from '../config.js';
 
 /** 決定字級的長度。平常是畫面高度；雙人的半邊（或直放）較窄，改跟著寬度縮小，字才不會疊在一起或超出畫面。 */
 const textUnit = ({ w, h }) => Math.min(h, 1.1 * w);
 
-const FONT_STACK = '"MaokenAssortedSans", "Microsoft JhengHei", sans-serif';
+// 畫布讀不到 CSS 變數，這裡照 --font 再寫一次。Nunito 要排前面：貓啃什錦黑的數字是小一號的舊體數字，
+// 「0」中間還有一撇，得分 0 看起來不像 0。
+const FONT_STACK = '"Nunito", "MaokenAssortedSans", "Microsoft JhengHei", sans-serif';
 
 /**
  * @param {CanvasRenderingContext2D} ctx

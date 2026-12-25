@@ -36,12 +36,6 @@ body {
   border-radius: 3cqw 0 0 3cqw;
 }
 
-/* 題數顯示向內移動，避開右側進度條。 */
-.player-2 .round {
-  right: auto;
-  width: max-content;
-}
-
 .progress-label {
   font-size: max(2.1cqw, 12px);
   letter-spacing: .12em;
@@ -161,10 +155,11 @@ body {
   margin: 0;
   padding: .3em 1.2em;
   border-radius: 999px;
-  background: #24afe0;
+  /* 顏色用共用主題的按鈕色（shared/theme.css）：白字對比夠，和過關畫面同一套。 */
+  background: linear-gradient(var(--btn-sky-top), var(--btn-sky-bottom));
   color: white;
   font-size: max(3.4cqw, 22px);
-  box-shadow: 0 .25cqw #168eb7;
+  box-shadow: 0 .25cqw var(--btn-sky-edge);
 }
 
 .result-card p {
@@ -183,15 +178,15 @@ body {
   padding: .35em 2em;
   border: 0;
   border-radius: 3em;
-  background: #2ec75b;
+  background: linear-gradient(var(--btn-green-top), var(--btn-green-bottom));
   color: white;
   font-size: max(2.4cqw, 18px);
   font-weight: bold;
-  box-shadow: 0 .25cqw #1ba548;
+  box-shadow: 0 .25cqw var(--btn-green-edge);
 }
 
 .primary:hover {
-  background: #24b950;
+  background: linear-gradient(var(--btn-green-pressed-top), var(--btn-green-pressed-bottom));
 }
 
 /* 音效鈕放在「離開」左邊，不蓋住玩家二的向右鍵與進度條。 */

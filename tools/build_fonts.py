@@ -9,12 +9,16 @@
 頁面或題庫（TGame/asset/主題資料.csv）加了新字後重跑，新字就會收進 core。
 tests/unit/fonts.test.mjs 檢查頁面文字與題庫都在 core 裡。
 
+檔名帶內容的雜湊（MaokenAssortedSans-TC.core.1a2b3c4d.woff2）：內容一變檔名就變，
+後端對這種檔名回「永久可快取」（backend/main.py 的 SiteFiles），瀏覽器換頁時不必每次重新問伺服器。
+
 用法（需要 fonttools 與 brotli，只有重產字型時才要裝）：
     pip install fonttools==4.69.1 brotli
     python tools/build_fonts.py
 """
 from __future__ import annotations
 
+import hashlib
 import re
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -61,10 +65,16 @@ def write_slice(name: str, codepoints: list[int]) -> str:
     subsetter = subset.Subsetter(options)
     subsetter.populate(unicodes=codepoints)
     subsetter.subset(font)
-    path = OUT_DIR / f"MaokenAssortedSans-TC.{name}.woff2"
-    subset.save_font(font, str(path), options)
+    unhashed = OUT_DIR / f"MaokenAssortedSans-TC.{name}.woff2"
+    subset.save_font(font, str(unhashed), options)
+    path = unhashed.rename(unhashed.with_suffix(f".{content_hash(unhashed)}.woff2"))
     print(f"{path.name}: {len(codepoints)} 字、{path.stat().st_size // 1024} KB")
     return path.name
+
+
+def content_hash(path: Path) -> str:
+    """檔名裡的雜湊：內容 SHA-256 的前 8 個十六進位字。backend/tests/test_site_files.py 用同樣的算法核對。"""
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:8]
 
 
 def font_face(file_name: str, unicode_range: str) -> str:

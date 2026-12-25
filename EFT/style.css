@@ -37,6 +37,8 @@ button:focus-visible {
   width: 100%;
   height: 100%;
   overflow: hidden;
+  /* 遊戲畫面不捲動也不縮放：雙人各按一指、稍微滑開不會把整頁放大。 */
+  touch-action: none;
 }
 
 /* 左側進度條 */

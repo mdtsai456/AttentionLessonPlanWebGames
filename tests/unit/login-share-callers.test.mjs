@@ -7,7 +7,6 @@ import vm from 'node:vm';
 import { SITE_ROOT } from '../support/site.mjs';
 
 const read = (file) => fs.readFileSync(`${SITE_ROOT}/${file}`, 'utf8');
-const API_BASE = read('shared/api-base.js');
 
 function memoryStorage(initial = {}) {
   const data = { ...initial };
@@ -58,7 +57,6 @@ async function runGuard({ status = 200, offline = false, response = ME } = {}) {
     if (offline) throw new Error('offline');
     return { ok: status === 200, status, json: async () => response };
   };
-  vm.runInNewContext(API_BASE, { window });
   vm.runInNewContext(read('shared/require-student.js'), { window, document, sessionStorage, URL, Date, AbortController, fetch });
   await new Promise((resolve) => setImmediate(resolve));
   return { login, sessionStorage, replaced };

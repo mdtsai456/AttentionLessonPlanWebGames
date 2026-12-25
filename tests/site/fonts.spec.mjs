@@ -39,7 +39,7 @@ for (const [session, pages] of [[STUDENT, GUARDED_PAGES], [DOUBLE, DOUBLE_PAGES]
 test('平常只下載常用字的切片；畫面出現罕用字時才下載那一段', async ({ page }) => {
   const fonts = [];
   page.on('request', (request) => {
-    if (/MaokenAssortedSans/.test(request.url())) fonts.push(request.url().match(/TC\.([\w-]+)\.woff2/)[1]);
+    if (/MaokenAssortedSans/.test(request.url())) fonts.push(request.url().match(/TC\.([\w-]+)\.[0-9a-f]{8}\.woff2/)[1]);
   });
   await loginAs(page, STUDENT);
   await page.goto('TGame/tutorial.html');

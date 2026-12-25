@@ -192,8 +192,9 @@ string submissionId = System.Guid.NewGuid().ToString();   // 例："0b9a4c1e-5d2
 // 結束時，兩位學生各送一個 POST，兩個 payload 都帶這同一個 submissionId
 ```
 
-- 後端用「場域＋兩位學生（排序後）＋ `submissionId`」推導 `pair_id`（UUID v5）存下。兩筆要互相把對方當搭檔（§3.3）、
-  `submissionId` 相同，才會配成同一局；誰先送都一樣。
+- 後端用「場域＋兩位學生（排序後）＋ `submissionId`」推導 `pair_id`（UUID v5）存下。搭檔是開局拿票時一起登入的
+  那位（簽在票裡，§3.6）；兩位拿票時互相把對方當搭檔、`submissionId` 相同，才會配成同一局，誰先送都一樣。
+  成績之後和別人登入才補送，`pair_id` 也不變。票裡沒有搭檔（2026-12-25 以前簽的票）才用送成績時的搭檔（§3.3）算。
 - 同一位學生同一個 `submissionId` 只會有一列（§3.5），所以一個 `pair_id` 每位學生最多一列，
   同一對學生玩的不同局不會被併在一起。再玩一局就換新的 `submissionId`。
 - 因為是同一台裝置，Unity 這邊自己記住這局的 `submissionId` 就好，沒有跨裝置的問題。
@@ -255,6 +256,7 @@ string submissionId = System.Guid.NewGuid().ToString();   // 例："0b9a4c1e-5d2
 ```
 POST /api/sessions/ticket
 Authorization: Bearer <這位學生 token>
+X-Partner-Authorization: Bearer <搭檔學生 token>   ← 只有雙人局要帶
 { "gameId": "DAT", "submissionId": "0b9a4c1e-5d2f-4a63-8e17-3c6f9d2a7b10" }
 → 200 { "ticket": "v1.…" }
 ```
@@ -266,7 +268,10 @@ Authorization: Bearer <這位學生 token>
 
 - 把票放在成績 payload 的**最外層** `ticket`（和 `lessonId`、`data` 同層），存進待送佇列；重送、補送都原樣帶著。
   同一局的中場檢查點與完整成績共用同一張票；從第 4 關另開的那一局用新的 `submissionId`，要另拿一張。
-- 雙人兩位用同一個 `submissionId`，各用自己的 token 各拿一張，各放進自己那筆成績。
+- 雙人兩位用同一個 `submissionId`，各用自己的 token 各拿一張，各放進自己那筆成績。拿票時帶
+  `X-Partner-Authorization`（搭檔的 token，規則同送成績，見 §1）：後端把搭檔簽進票裡，這一局的 `pair_id` 用他算（§3.2）。
+  拿票時後端還不知道這一局是單人還是雙人，所以和送成績不同：**有帶這個標頭就驗**，不合格照下表回錯誤、不發票。
+  單人局不要帶。
 - 票從簽發起 30 天內有效（看伺服器時鐘），當成不透明字串，不要解析。開局拿不到（斷線）時，送成績前再拿一次。
 - 拿票不寫資料庫。同一局重拿會拿到新票，舊票照樣能用；但同一局已經存過、要用較高的 `stage` 更新時，
   要帶開局那張票，比它晚一小時以上簽發的票會被拒（`409`，見 §3.5）。同一局的各次送出用同一張票，不要每次重拿。
@@ -281,8 +286,11 @@ Authorization: Bearer <這位學生 token>
 | `gameId` 不是上面 5 個之一（含大小寫不對） | `400` | `{"detail": "不支援的遊戲類型"}` |
 | `submissionId` 不是 UUID | `400` | `{"detail": "submissionId 格式錯誤"}` |
 | 少了 `gameId` 或 `submissionId` | `422` | Pydantic 驗證錯誤結構 |
-| token 缺少、無效、過期或撤銷 | `401` | `{"detail": "請重新登入"}` |
+| token 缺少、無效、過期或撤銷（有帶搭檔 token 時，搭檔的也一樣） | `401` | `{"detail": "請重新登入"}` |
 | 老師 token | `403` | `{"detail": "無權查看其他場域資料"}` |
+| 搭檔 token 是老師的 | `403` | `{"detail": "搭檔必須是學生"}` |
+| 搭檔 token 與本人是同一位學生 | `400` | `{"detail": "搭檔不可是本人"}` |
+| 搭檔不是同一個場域的學生 | `400` | `{"detail": "搭檔必須是同一個場域的學生"}` |
 
 ### 3.7 回報被退回的成績：`POST /api/sessions/rejections`
 
@@ -433,9 +441,10 @@ Authorization: Bearer <這筆成績那位學生的 token>
 ```bash
 BASE=http://127.0.0.1:5001 # 使用獨立測試庫；先取得兩個學生登入 token
 
-# 先用本人 token 拿這一局的成績開局票（§3.6），把回應的 ticket 填進下面的 "ticket"
+# 先用本人 token 拿這一局的成績開局票（§3.6），把回應的 ticket 填進下面的 "ticket"。雙人局拿票也帶搭檔的 token
 curl -X POST "$BASE/api/sessions/ticket" -H "Content-Type: application/json" \
   -H "Authorization: Bearer $STUDENT_TOKEN" \
+  -H "X-Partner-Authorization: Bearer $PARTNER_TOKEN" \
   -d '{"gameId": "DAT", "submissionId": "0b9a4c1e-5d2f-4a63-8e17-3c6f9d2a7b10"}'
 # → {"ticket":"v1...."}
 

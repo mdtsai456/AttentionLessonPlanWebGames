@@ -5,7 +5,6 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { SITE_ROOT } from '../support/site.mjs';
 
-const API_BASE = fs.readFileSync(`${SITE_ROOT}/shared/api-base.js`, 'utf8');
 const API = fs.readFileSync(`${SITE_ROOT}/shared/api.js`, 'utf8');
 const V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const FIRST = { grade: 'G1', caseId: 'S01', school: 'A' };
@@ -64,7 +63,6 @@ function api({
     dispatchEvent: events.dispatchEvent.bind(events),
     Event,
   };
-  vm.runInNewContext(API_BASE, { window });
   vm.runInNewContext(API, {
     window,
     crypto: globalThis.crypto,
@@ -87,11 +85,23 @@ test('newSubmissionId：這一局每位登入學生各有一張票，用各自�
   const mine = calls.filter((call) => idOf(call) === id);
   assert.equal(mine.length, 2);
   for (const call of mine) {
-    assert.equal(call.url, 'http://localhost:5001/api/sessions/ticket');
+    assert.equal(call.url, '/api/sessions/ticket');
     assert.equal(call.method, 'POST');
     assert.deepEqual(JSON.parse(call.body), { gameId: 'EFT', submissionId: id });
   }
   assert.deepEqual(mine.map((call) => call.headers.Authorization), ['Bearer one', 'Bearer two']);
+});
+
+test('雙人拿票帶搭檔的 token（後端把搭檔簽進票裡，pairId 用他算）；單人不帶', () => {
+  const double = api();
+  const id = double.instance.newSubmissionId();
+  const mine = double.calls.filter((call) => idOf(call) === id);
+  assert.deepEqual(mine.map((call) => call.headers['X-Partner-Authorization']), ['Bearer two', 'Bearer one']);
+
+  const single = api({ mode: 'single', bodies: [FIRST] });
+  single.instance.newSubmissionId();
+  assert.ok(single.calls.length > 0);
+  for (const call of single.calls) assert.equal('X-Partner-Authorization' in call.headers, false);
 });
 
 test('登入還沒驗證完時不預取，存檔時 ensureTicket 補拿', async () => {
