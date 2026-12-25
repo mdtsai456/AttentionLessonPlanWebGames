@@ -19,12 +19,13 @@
     return global.WebGameTeacherFormat.taipeiTime(value, { seconds: false }) || "--";
   }
 
-  function gameText(item) {
+  /** [遊戲名稱, "（單人或雙人，第幾關）"] */
+  function gameParts(item) {
     const game = global.WebGameGames.find((entry) => entry.id === item.gameType);
     const name = game ? game.name : item.gameType || "未知遊戲";
     const parts = [item.mode === "double" ? "雙人" : "單人"];
     if (Number.isFinite(item.stage)) parts.push(`第 ${item.stage} 關`);
-    return `${name}（${parts.join("，")}）`;
+    return [name, `（${parts.join("，")}）`];
   }
 
   function reasonText(item) {
@@ -39,6 +40,18 @@
     return td;
   }
 
+  /** 窄畫面放不下時只在段與段之間換行，每一段自己不拆開（style.css 的 .rejected-parts）。 */
+  function partsCell(parts, separator = "") {
+    const td = document.createElement("td");
+    td.className = "rejected-parts";
+    parts.forEach((part, index) => {
+      const span = document.createElement("span");
+      span.textContent = part;
+      td.append(index ? separator : "", span);
+    });
+    return td;
+  }
+
   function render({ rejected: items, total }) {
     section.hidden = total === 0;
     const more = total > items.length ? `，這裡列出最新的 ${items.length} 筆` : "";
@@ -47,13 +60,16 @@
       const row = document.createElement("tr");
       const student = item.studentKey;
       const day = Number.isFinite(item.currentDay) ? `第 ${item.currentDay} 天` : "--";
-      row.append(cell(student), cell(gameText(item)), cell(day), cell(reasonText(item)), cell(reportedText(item.reportedAt)));
+      const reason = cell(reasonText(item));
+      reason.className = "rejected-reason";
+      // 回報時間是「日期 時間」，中間的空白是唯一能換行的地方。
+      row.append(cell(student), partsCell(gameParts(item)), cell(day), reason, partsCell(reportedText(item.reportedAt).split(" "), " "));
       const action = document.createElement("td");
       const button = document.createElement("button");
       button.type = "button";
       button.className = "btn-text";
       button.textContent = "已處理";
-      button.setAttribute("aria-label", `${student} 的${gameText(item)}已處理`);
+      button.setAttribute("aria-label", `${student} 的${gameParts(item).join("")}已處理`);
       button.addEventListener("click", () => resolve(item.id, button));
       action.append(button);
       row.append(action);
@@ -66,9 +82,7 @@
     refresh.disabled = true;
     loading = (async () => {
       try {
-        const res = await global.WebGameApi.authGet("/me/rejected-scores", global.WebGameAuth.teacher().token);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        render(await res.json());
+        render(await global.WebGameApi.authGetJson("/me/rejected-scores", global.WebGameAuth.teacher().token));
         status.textContent = "";
       } catch {
         // 讀不到時要說，不能看起來像沒有被退回的成績。
