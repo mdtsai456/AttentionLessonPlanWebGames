@@ -55,12 +55,13 @@ body {
   pointer-events: none;
 }
 
+/* 按鈕和門的圖（寬 2：高 3）一樣大：圖以外的牆和地板不算門，點了是走過去。寬度同時受畫面高度限制（最高 56vh）。 */
 .door {
   position: absolute;
   pointer-events: auto;
   bottom: 3.5%;
-  width: min(18vw, 230px);
-  height: min(56vh, 540px);
+  width: min(18vw, 230px, 37.33vh);
+  aspect-ratio: 2 / 3;
   padding: 0;
   border: 0;
   background: transparent;
@@ -435,6 +436,8 @@ body {
   font-weight: 800;
   line-height: 1.45;
   color: #5a7c86;
+  /* 折成兩行時兩行差不多長，不會只掉一個字到下一行。 */
+  text-wrap: balance;
 }
 
 .problem-items {
@@ -513,9 +516,9 @@ body {
     height: 28vh;
   }
 
+  /* 最高 44vh。 */
   .door {
-    height: 44vh;
-    width: 22vw;
+    width: min(22vw, 29.33vh);
   }
 
   .btn-row {

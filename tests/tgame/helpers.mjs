@@ -1,5 +1,5 @@
 // 勇闖迷宮瀏覽器測試共用工具。測試操作實際頁面；靜態檔、登入、成績票與成績由假後端（tests/support/server.mjs）回應。
-// 攔截：外部請求一律停止；可模擬讀不到 CSV、圖片請求停滯。圖片 404、解碼失敗等情況由各測試另外攔截。
+// 攔截：外部請求一律停止；可指定題庫（CSV）怎麼回、模擬圖片請求停滯。圖片 404、解碼失敗等情況由各測試另外攔截。
 // 假時鐘用於重現截止時間、動畫競態、圖片逾時與畫面暫停；PNG 載入和 SVG 解碼仍使用瀏覽器。
 import assert from 'node:assert/strict';
 import { test as base } from '@playwright/test';
@@ -22,11 +22,21 @@ export const test = base.extend({
   },
 });
 
+/**
+ * 測試用的題庫：六個主題照檔案順序就是第 1～6 關（剛好 6 個時不洗牌），物品都有圖檔。
+ * 白飯、麵包沒有用到，留給 setRule 當「還沒要過圖」的物品。
+ */
+export const TEST_CSV = ['主題,類型,項目1',
+  ...[['蘋果', '鉛筆'], ['香蕉', '鞋子'], ['雞蛋', '課本'], ['青菜', '玩具車'], ['地瓜', '籃球'], ['剪刀', '陀螺']]
+    .flatMap(([correct, wrong], index) => [`測試主題${index + 1},正確,${correct}`, `測試主題${index + 1},錯誤,${wrong}`]),
+].join('\n');
+
+// csv：題庫怎麼回。沒給就用 repo 裡真的那一份；給字串就回那份內容；給函式 (第幾次請求) => 字串、HTTP 狀態碼或 'abort'（斷線）。
 // report：{ [studentKey]: records }。有給才模擬 /report（後半功能用）；沒給就從第 1 關開始。
 // 雙人時第 2 位玩家是 DOUBLE 的 student2；saves 只記假後端收下的成績（帶本人這一局的票）。
-async function gamePage(browser, origin, game, { stall = false, noItems = false, flakyItems = false, width = 1440, height = 810, noCsv = false, report = null } = {}) {
+async function gamePage(browser, origin, game, { stall = false, noItems = false, flakyItems = false, width = 1440, height = 810, csv = null, report = null } = {}) {
   const context = await browser.newContext({ viewport: { width, height } });
-  const page = await context.newPage();const saves = [], errors = [], held = [], dialogs = [], badTickets = [], itemCounts = new Map();
+  const page = await context.newPage();const saves = [], errors = [], held = [], dialogs = [], badTickets = [], itemCounts = new Map();let csvCount = 0;
   page.on('pageerror', e => errors.push(String(e)));
   // 離開改在頁面內確認；任何瀏覽器原生對話框都記下來，測試會檢查應為空。
   page.on('dialog', d => { dialogs.push(d.type()); void d.accept(); });
@@ -39,7 +49,13 @@ async function gamePage(browser, origin, game, { stall = false, noItems = false,
       return route.continue();
     }
     if (url.origin !== origin) return route.abort();
-    if (noCsv && url.pathname.endsWith('.csv')) return route.fulfill({ status: 404, body: '' });
+    if (url.pathname.endsWith('.csv')) {
+      csvCount += 1;
+      const reply = typeof csv === 'function' ? csv(csvCount) : csv;
+      if (reply === 'abort') return route.abort('connectionfailed');
+      if (typeof reply === 'number') return route.fulfill({ status: reply, body: '' });
+      if (typeof reply === 'string') return route.fulfill({ status: 200, contentType: 'text/csv; charset=utf-8', body: reply });
+    }
     if (noItems && url.pathname.includes('/img/items/')) return route.fulfill({ status: 404, body: '' });
     // 每張物品圖被要了幾次（itemRequests）。flakyItems：第一次請求失敗（網路一時不穩），之後正常。
     if (url.pathname.includes('/img/items/')) {
@@ -102,12 +118,12 @@ async function gamePage(browser, origin, game, { stall = false, noItems = false,
   const itemRequests = (id) => itemCounts.get(`/TGame/img/items/${encodeURIComponent(id)}.webp`) ?? 0;
   // stall 攔住的物品圖放行。
   const release = () => { stall = false; held.splice(0).forEach(resolve => resolve()); };
-  return { page,context,players,saves,errors,dialogs,badTickets,ready,answer,snapshot,advance,resize,close,toMidBreak,release,resume,itemRequests };
+  return { page,context,players,saves,errors,dialogs,badTickets,ready,answer,snapshot,advance,resize,close,toMidBreak,release,resume,itemRequests,csvRequests:()=>csvCount };
 }
 
-// 換掉第 1 關的題目，下一題起生效。要先用 noCsv 開局：那時遊戲用的就是 DEFAULT_STAGE_RULES。
-export const setRule = (t, stage, rule) => t.page.evaluate(async ({ stage, rule }) => {
-  Object.assign((await import(new URL('questions.js', location.href))).DEFAULT_STAGE_RULES[stage - 1], rule);
+// 換掉某一關的題目，下一題起生效；「再玩一次」重抽後還在。要用 TEST_CSV 開局：六關各是一個主題，改一關不會動到別關。
+export const setRule = (t, stage, rule) => t.players.evaluate((players, { stage, rule }) => {
+  Object.assign(players[0].getState().stageRules[stage - 1], rule);
 }, { stage, rule });
 export const setFirstRule = (t, rule) => setRule(t, 1, rule);
 

@@ -2,7 +2,7 @@
 // 測試名稱開頭的 round／images／viewport／flow／leave／second-half 可用 -g 篩選，例如 npx playwright test --project=tgame -g viewport。
 import assert from 'node:assert/strict';
 import { expect } from '@playwright/test';
-import { test, setFirstRule, setRule } from './helpers.mjs';
+import { test, setFirstRule, setRule, TEST_CSV } from './helpers.mjs';
 for(const game of ['single','double']){
   test(`images ${game} 下載完成但解碼逾時仍須轉文字卡`, async ({ gamePage }) => {
     const t=await gamePage(game);try{
@@ -39,9 +39,9 @@ for(const game of ['single','double']){
       await t.answer();assert.ok((await t.snapshot()).players.every(p=>p.answers.length===1));
     }finally{await t.close();}
   });
-  // 下面兩項用預設題目（noCsv），題目才能由測試指定；白飯、麵包有圖檔，預設題目用不到，所以之前沒要過。
+  // 下面兩項用測試題庫（TEST_CSV），題目才能由測試指定；白飯、麵包有圖檔，測試題庫用不到，所以之前沒要過。
   test(`images ${game} 遊戲進行中預載的物品圖載不到不重試（時鐘在跑，不等）`, async ({ gamePage }) => {
-    const t=await gamePage(game,{noCsv:true,flakyItems:true});try{
+    const t=await gamePage(game,{csv:TEST_CSV,flakyItems:true});try{
       await t.ready();
       // 進第 2 關時會預載第 2、3 關的物品；把第 3 關換成還沒要過圖的兩個。
       await setRule(t,3,{prompt:'測試題目',correct:['白飯'],wrong:['麵包']});
@@ -53,7 +53,7 @@ for(const game of ['single','double']){
     }finally{await t.close();}
   });
   test(`images ${game} 再玩一次第一關的物品圖第一次載不到也會再試，首題是圖不是文字卡`, async ({ gamePage }) => {
-    const t=await gamePage(game,{noCsv:true,flakyItems:true});try{
+    const t=await gamePage(game,{csv:TEST_CSV,flakyItems:true});try{
       await t.ready();
       for(let level=1;level<=6;level++){
         await t.answer();await t.advance(60100);
@@ -79,7 +79,7 @@ for(const game of ['single','double']){
     }finally{await t.close();}
   });
   test(`images ${game} 換題逾時不能顯示空白或接受準備中的按鍵`, async ({ gamePage }) => {
-    const t=await gamePage(game,{noCsv:true});const held=[];try{
+    const t=await gamePage(game,{csv:TEST_CSV});const held=[];try{
       await t.ready();await t.context.route('**/img/items/late_*.webp',async route=>{await new Promise(r=>held.push(r));await route.abort().catch(()=>{});});
       await setFirstRule(t,{prompt:'測試題目',correct:['late_correct'],wrong:['late_wrong']});
       await t.answer();await t.advance(1800);await t.answer();assert.ok((await t.snapshot()).players.every(p=>p.answers.length===1));await t.advance(650);

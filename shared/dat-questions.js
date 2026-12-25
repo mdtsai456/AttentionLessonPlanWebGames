@@ -13,7 +13,8 @@
     { name: '紅色', code: '#c52c35' },
     { name: '藍色', code: '#1e88e5' },
     { name: '綠色', code: '#168047' },
-    { name: '黃色', code: '#f5e500' },
+    // outline：字色太淺，題目卡的米色底上看不清楚（對比 1.26:1）。色碼不改，顯示時字的外圍描一圈深色（#276）。
+    { name: '黃色', code: '#f5e500', outline: true },
     { name: '黑色', code: '#212121' },
     { name: '紫色', code: '#8e24aa' },
   ];
@@ -26,7 +27,7 @@
       const otherColors = COLORS.filter((c) => c.name !== textObj.name);
       colorObj = otherColors[Math.floor(Math.random() * otherColors.length)];
     }
-    return { type: COLOR_TYPE, text: textObj.name, color: colorObj.code, answer: isTrue };
+    return { type: COLOR_TYPE, text: textObj.name, color: colorObj.code, outline: Boolean(colorObj.outline), answer: isTrue };
   }
 
   function mathQuestion() {

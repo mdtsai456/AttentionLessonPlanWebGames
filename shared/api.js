@@ -119,6 +119,24 @@
     return authFetch(path, token);
   }
 
+  const READ_TIMEOUT_MS = 15000;
+
+  /**
+   * 帶登入 token 讀一份 JSON。連不上、回應不是 2xx，或 READ_TIMEOUT_MS 內沒讀完（含回應內容）都丟出錯誤，
+   * 呼叫端一律當成讀取失敗：連線卡住時畫面不會一直停在載入中（#279）。
+   */
+  async function authGetJson(path, token) {
+    const controller = new AbortController();
+    const timer = global.setTimeout(() => controller.abort(), READ_TIMEOUT_MS);
+    try {
+      const res = await authFetch(path, token, { signal: controller.signal });
+      if (!res.ok) throw new Error(`讀取失敗（HTTP ${res.status}）`);
+      return await res.json();
+    } finally {
+      global.clearTimeout(timer);
+    }
+  }
+
   /** 帶登入 token 的 POST；body 有給就以 JSON 送出。 */
   function authPost(path, token, body, { headers, ...options } = {}) {
     return authFetch(path, token, body === undefined ? { method: "POST" } : {
@@ -545,6 +563,7 @@
     loginStudentPair,
     loginTeacher,
     authGet,
+    authGetJson,
     authPost,
     fetchAttention,
     fetchAssets,

@@ -53,10 +53,12 @@ async function init() {
 
   // 被退回的成績（#139，rejected.js）和學生名單各自讀，誰慢都不拖住誰。
   WebGameRejected.load();
+  // 名單回來前，選單與提示卡寫「學生名單載入中…」、搜尋框停用（index.html 的初始內容）。
   const students = await fetchTeacherStudents();
   state.students = students || [];
   renderStudents();
-  if (!students) showStudentsError();
+  if (students) showStudentsLoaded();
+  else showStudentsError();
   if (state.students.length) startOverview();
   renderDays();
   renderProgress();
@@ -429,30 +431,25 @@ function teacherSchool() {
   return WebGameAuth.teacher().school;
 }
 
+/** 這位學生的成績。讀取失敗或逾時（WebGameApi.authGetJson）丟出錯誤。 */
 async function fetchStudentReport(studentKey) {
-  const res = await WebGameApi.authGet(
+  const body = await WebGameApi.authGetJson(
     `/students/${encodeURIComponent(studentKey)}/report?school=${encodeURIComponent(teacherSchool())}`,
     teacherToken()
   );
-  if (!res.ok) throw new Error(`讀取成績失敗（HTTP ${res.status}）`);
-  const body = await res.json();
   return Array.isArray(body.records) ? body.records : [];
 }
 
-/** 全場域每位學生的成績：Map（studentKey → records）。讀取失敗時丟出錯誤。 */
+/** 全場域每位學生的成績：Map（studentKey → records）。讀取失敗或逾時丟出錯誤。 */
 async function fetchSchoolRecords() {
-  const res = await WebGameApi.authGet("/me/students/records", teacherToken());
-  if (!res.ok) throw new Error(`讀取場域成績失敗（HTTP ${res.status}）`);
-  const body = await res.json();
+  const body = await WebGameApi.authGetJson("/me/students/records", teacherToken());
   return new Map((body.students || []).map((student) => [student.studentKey, student.records]));
 }
 
-/** 讀取登入老師的學生名單。讀取失敗回傳 null，和「沒有學生」分開。 */
+/** 讀取登入老師的學生名單。讀取失敗或逾時回傳 null，和「沒有學生」分開。 */
 async function fetchTeacherStudents() {
   try {
-    const res = await WebGameApi.authGet("/me/students", teacherToken());
-    if (!res.ok) return null;
-    const body = await res.json();
+    const body = await WebGameApi.authGetJson("/me/students", teacherToken());
     return (body.students || []).map((student) => ({
       id: student.studentKey,
       name: student.studentKey,
@@ -464,6 +461,12 @@ async function fetchTeacherStudents() {
   } catch {
     return null;
   }
+}
+
+/** 名單讀到了：搜尋框可用。提示卡之後只在這個場域沒有學生時看得到。 */
+function showStudentsLoaded() {
+  studentSearch.disabled = false;
+  emptyHint.querySelector("h3").textContent = "請於上方選取學生";
 }
 
 /** 名單讀不到時，在下拉選單與提示卡說明，不要看起來像是沒有學生。 */

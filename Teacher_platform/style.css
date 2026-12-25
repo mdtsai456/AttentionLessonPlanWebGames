@@ -356,7 +356,10 @@ body {
   color: #64748b;
 }
 
+/* position：表頭裡 .visually-hidden 的字是絕對定位，要以這個框為準，才會跟著表格被裁在框裡，
+   不然表格左右捲時它會把整頁撐寬。 */
 .table-container {
+  position: relative;
   overflow-x: auto;
 }
 
@@ -537,7 +540,7 @@ body {
 }
 
 .ov-seg button {
-  min-height: 36px;
+  min-height: 44px;
   padding: 5px 12px;
   border: none;
   background: #ffffff;
@@ -599,7 +602,7 @@ body {
   color: #64748b;
 }
 
-/* 窄螢幕不把圖縮到字看不見，改成可以左右捲。 */
+/* 框比 1000px 窄時，overview.js 照框的寬度畫（字維持 12px）；比 560px 還窄才左右捲（TREND.minW）。 */
 .ov-trend {
   position: relative;
   overflow-x: auto;
@@ -608,7 +611,7 @@ body {
 .ov-trend svg {
   display: block;
   width: 100%;
-  min-width: 640px;
+  min-width: 560px;
   height: auto;
 }
 
@@ -667,18 +670,18 @@ body {
 }
 
 .ov-details {
-  margin-top: 0.6rem;
   font-size: 0.875rem;
   color: #475569;
 }
 
+/* 行高直接給 44px：可以點的範圍夠高，而且不隨字型的行高變（上下留白的寫法在 Linux 上只有 42px）。 */
 .ov-details summary {
   cursor: pointer;
   width: fit-content;
+  line-height: 44px;
 }
 
 .ov-details .table-container {
-  margin-top: 0.5rem;
   max-width: 520px;
 }
 
@@ -829,6 +832,22 @@ body {
 
 .rejected-card .ov-head h2 {
   color: #8a5a00;
+}
+
+/* 窄畫面放不下時：原因可以換行，遊戲只在名稱與括號之間換，回報時間只在日期與時間之間換；
+   學生、第幾天與「已處理」維持一行。平板直放（768px）不必左右捲就按得到「已處理」（#279）。 */
+.report-table .rejected-parts,
+.report-table .rejected-reason {
+  white-space: normal;
+}
+
+.rejected-parts span {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.report-table .rejected-reason {
+  min-width: 9em;
 }
 
 .rejected-status {
