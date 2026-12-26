@@ -47,7 +47,7 @@ async function playSingle(page, fromStage, lastStage) {
 
 test('EFT 單人：只完成前半 → 一進場就是第 4 關，進度條從一半開始，沒有中場畫面', async ({ page }) => {
   await openSingle(page);
-  await expect(page.locator('[data-ui="round"]')).toContainText('第 4 / 6 關');
+  await expect(page.locator('[data-ui="level"]')).toHaveText('4 / 6');
   const height = await page.locator('[data-ui="progress-fill"]').evaluate((el) => (
     el.getBoundingClientRect().height / el.parentElement.getBoundingClientRect().height * 100
   ));
@@ -88,7 +88,7 @@ test('EFT 單人：第 5 關中途離開什麼都不送（不會送內容錯誤�
   await playSingle(page, 4, 4);
   await page.click('#stage-continue');
   await page.clock.runFor(20_000);
-  await expect(page.locator('[data-ui="round"]')).toContainText('第 5 / 6 關');
+  await expect(page.locator('[data-ui="level"]')).toHaveText('5 / 6');
   await leaveAndConfirm(page);
   expect(sessionsOf(writes)).toHaveLength(0);
 });
@@ -116,7 +116,7 @@ test('EFT 單人：打完第 6 關但 stage 6 送失敗，離開時用同一筆�
 
 test('EFT 單人：報表沒有紀錄 → 照舊從第 1 關開始，打到中場送第 3 關', async ({ page }) => {
   const writes = await openSingle(page, { records: [] });
-  await expect(page.locator('[data-ui="round"]')).toContainText('第 1 / 6 關');
+  await expect(page.locator('[data-ui="level"]')).toHaveText('1 / 6');
   await playSingle(page, 1, 3);
   await expect(page.locator('#mid-break')).toBeVisible();
   await expect.poll(() => stages(writes)).toEqual([3]);
@@ -124,12 +124,12 @@ test('EFT 單人：報表沒有紀錄 → 照舊從第 1 關開始，打到中�
 
 test('EFT 單人：這個課次已經有 stage 6 → 照舊從第 1 關開始', async ({ page }) => {
   await openSingle(page, { records: [firstHalfRecord('EFT'), firstHalfRecord('EFT', { stats: { stage: 6 } })] });
-  await expect(page.locator('[data-ui="round"]')).toContainText('第 1 / 6 關');
+  await expect(page.locator('[data-ui="level"]')).toHaveText('1 / 6');
 });
 
 test('EFT 單人：前半是雙人玩的 → 單人從第 1 關開始', async ({ page }) => {
   await openSingle(page, { records: [firstHalfRecord('EFT', { mode: 'double' })] });
-  await expect(page.locator('[data-ui="round"]')).toContainText('第 1 / 6 關');
+  await expect(page.locator('[data-ui="level"]')).toHaveText('1 / 6');
 });
 
 test('EFT 單人：後半打完按「再玩一次」→ 第 1 關，新的一局照一般規則在中場送第 3 關', async ({ page }) => {
@@ -139,7 +139,7 @@ test('EFT 單人：後半打完按「再玩一次」→ 第 1 關，新的一局
   await expect.poll(() => stages(writes)).toEqual([6]);
   await page.click('[data-action="restart"]');
   await expect(page.locator('[data-ui="results"]')).toBeHidden();
-  await expect(page.locator('[data-ui="round"]')).toContainText('第 1 / 6 關');
+  await expect(page.locator('[data-ui="level"]')).toHaveText('1 / 6');
   await playSingle(page, 1, 3);
   await expect(page.locator('#mid-break')).toBeVisible();
   await expect.poll(() => stages(writes)).toEqual([6, 3]);
@@ -189,7 +189,7 @@ async function openDouble(page, { reports }) {
 }
 
 const bothHalf = { G9_S99: [FIRST()], G8_S88: [SECOND()] };
-const round = (page, n) => page.locator(`.player-${n} [data-ui="round"]`);
+const level = (page, n) => page.locator(`.player-${n} [data-ui="level"]`);
 
 async function playDouble(page, fromStage, lastStage) {
   for (let stage = fromStage; stage <= lastStage; stage++) {
@@ -206,8 +206,8 @@ async function playDouble(page, fromStage, lastStage) {
 
 test('EFT 雙人：兩位都只完成前半 → 兩人都從第 4 關開始，沒有中場畫面', async ({ page }) => {
   await openDouble(page, { reports: bothHalf });
-  await expect(round(page, 1)).toContainText('第 4 / 6 關');
-  await expect(round(page, 2)).toContainText('第 4 / 6 關');
+  await expect(level(page, 1)).toHaveText('4 / 6');
+  await expect(level(page, 2)).toHaveText('4 / 6');
   await expect(page.locator('#mid-break')).toBeHidden();
 });
 
@@ -233,14 +233,14 @@ test('EFT 雙人：打完第 6 關兩人各送一筆 stage 6，共用新的 subm
 
 test('EFT 雙人：只有一位完成前半 → 兩人都從第 1 關開始', async ({ page }) => {
   await openDouble(page, { reports: { G9_S99: [FIRST()], G8_S88: [] } });
-  await expect(round(page, 1)).toContainText('第 1 / 6 關');
-  await expect(round(page, 2)).toContainText('第 1 / 6 關');
+  await expect(level(page, 1)).toHaveText('1 / 6');
+  await expect(level(page, 2)).toHaveText('1 / 6');
 });
 
 test('EFT 雙人：第 2 位這個課次已經有 stage 6 → 兩人都從第 1 關開始', async ({ page }) => {
   await openDouble(page, { reports: { G9_S99: [FIRST()], G8_S88: [SECOND(), SECOND({ stats: { stage: 6 } })] } });
-  await expect(round(page, 1)).toContainText('第 1 / 6 關');
-  await expect(round(page, 2)).toContainText('第 1 / 6 關');
+  await expect(level(page, 1)).toHaveText('1 / 6');
+  await expect(level(page, 2)).toHaveText('1 / 6');
 });
 
 test('EFT 雙人：第 4 關中途離開什麼都不送', async ({ page }) => {
@@ -255,7 +255,7 @@ test('EFT 雙人：第 5 關中途離開什麼都不送', async ({ page }) => {
   await playDouble(page, 4, 4);
   await page.click('#stage-continue');
   await page.clock.runFor(20_000);
-  await expect(round(page, 1)).toContainText('第 5 / 6 關');
+  await expect(level(page, 1)).toHaveText('5 / 6');
   await leaveAndConfirm(page);
   expect(sessionsOf(writes)).toHaveLength(0);
 });
@@ -267,8 +267,8 @@ test('EFT 雙人：後半打完按「再玩一次」→ 兩人第 1 關，換新
   const first = sessionsOf(writes)[0].body.data;
   await page.click('.player-1 [data-action="restart"]');
   await expect(page.locator('.player-1 [data-ui="results"]')).toBeHidden();
-  await expect(round(page, 1)).toContainText('第 1 / 6 關');
-  await expect(round(page, 2)).toContainText('第 1 / 6 關');
+  await expect(level(page, 1)).toHaveText('1 / 6');
+  await expect(level(page, 2)).toHaveText('1 / 6');
   await page.clock.runFor(STAGE_RUN_MS);
   await page.click('#stage-continue');
   await page.clock.runFor(STAGE_RUN_MS);

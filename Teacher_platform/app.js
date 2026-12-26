@@ -13,6 +13,7 @@ const studentSelect = document.getElementById("student-select");
 const studentSearch = document.getElementById("student-search");
 const dayRow = document.getElementById("day-row");
 const gameList = document.getElementById("game-list");
+const unplayedGames = document.getElementById("unplayed-games");
 const emptyHint = document.getElementById("empty-hint");
 const schoolOverview = document.getElementById("school-overview");
 const reportView = document.getElementById("report-view");
@@ -308,9 +309,11 @@ function renderProgress() {
   }
 
   dayTitle.textContent = `第 ${state.selectedDay} 天的遊戲`;
-  gameList.innerHTML = GAMES.map((game) => {
+  const played = GAMES.filter((game) => state.detailByGame[game.id]);
+  const unplayed = GAMES.filter((game) => !state.detailByGame[game.id]);
+  gameList.innerHTML = played.map((game) => {
     const percent = state.progressByGame[game.id];
-    const detail = state.detailByGame[game.id] || { reached: null, accuracy: null };
+    const detail = state.detailByGame[game.id];
     return `
       <article class="game-card">
         <div class="card-head">
@@ -324,6 +327,8 @@ function renderProgress() {
       </article>
     `;
   }).join("");
+  unplayedGames.hidden = !unplayed.length;
+  unplayedGames.textContent = `這天還沒玩：${unplayed.map((game) => game.name).join("、")}`;
   renderRecords();
 }
 
@@ -381,11 +386,7 @@ function renderLevelDetail(detail, gameId) {
     else if (reached != null && level <= reached) text = "尚無各關紀錄";
     return `<li><span>第 ${level} 關</span><strong>${text}</strong></li>`;
   }).join("");
-  const note = reached == null
-    ? "這天沒有這一款的成績。"
-    : levels && levels.length
-      ? ""
-      : "這筆是較早的成績，只有整場正確率。";
+  const note = levels && levels.length ? "" : "這筆是較早的成績，只有整場正確率。";
   return `
     <dl class="metric-list">${renderMetrics(detail, gameId)}</dl>
     <p class="level-accuracy">各關正確率</p>

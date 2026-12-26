@@ -1,0 +1,73 @@
+/* 說明頁的操作示範：走到物品旁邊，按空白鍵放進背包。 */
+
+.demo-stage {
+  background-image: url("img/scene/kitchen.webp");
+}
+
+.demo-bag {
+  position: absolute;
+  top: 2cqw;
+  right: 3cqw;
+  width: 19cqw;
+}
+
+.demo-apple {
+  position: absolute;
+  bottom: 15cqw;
+  left: 62cqw;
+  width: 10cqw;
+  animation-name: demo-take;
+}
+
+/* 走路的八格是圖的第二、三列（IM/app.js 的 PLAYER_WALK），這裡只用第二列。 */
+.demo-dog {
+  position: absolute;
+  bottom: 13cqw;
+  left: 44cqw;
+  width: 21cqw;
+  aspect-ratio: 289 / 322;
+  background: url("img/player.webp") 0 0 / 400% 300%;
+  animation-name: demo-dog, demo-steps;
+}
+
+.demo-question {
+  left: 4cqw;
+  transform: none;
+}
+
+.key-move { animation-name: key-move; }
+.key-take { animation-name: key-take; }
+
+@keyframes demo-dog {
+  0%, 14% { transform: translateX(-38cqw); }
+  46%, 100% { transform: none; }
+}
+
+@keyframes demo-steps {
+  0%, 13.9% { background-position: 0 0; }
+  14%, 22%, 30%, 38% { background-position: 0 50%; animation-timing-function: step-end; }
+  16%, 24%, 32%, 40% { background-position: 33.33% 50%; animation-timing-function: step-end; }
+  18%, 26%, 34%, 42% { background-position: 66.67% 50%; animation-timing-function: step-end; }
+  20%, 28%, 36%, 44% { background-position: 100% 50%; animation-timing-function: step-end; }
+  46%, 100% { background-position: 0 0; }
+}
+
+@keyframes demo-take {
+  0%, 64% { transform: none; opacity: 1; }
+  78%, 100% { transform: translate(20cqw, -29cqw) scale(0.6); opacity: 1; }
+}
+
+@keyframes key-move {
+  0%, 12%, 48%, 100% { background: #fff; transform: none; }
+  14%, 46% { background: var(--sun); transform: translateY(1cqw); }
+}
+
+@keyframes key-take {
+  0%, 60%, 72%, 100% { background: #fff; transform: none; }
+  62%, 70% { background: var(--sun); transform: translateY(1cqw); }
+}
+
+/* 海報裁成直條時對準主角的臉，和選遊戲頁相同。 */
+.tutorial-poster {
+  object-position: 86% 50%;
+}

@@ -73,9 +73,9 @@ test('#41 離開→繼續遊戲不多送、遊戲照常；再離開並確定也�
   await expect(leaveDialog(page)).toBeVisible();
   expect(await page.evaluate(() => window.WebGameRuntime.paused)).toBe(true);
   // 確認框開著時本關時間不走。
-  const frozen = await page.locator('[data-ui="round"]').textContent();
+  const frozen = await page.locator('[data-ui="remaining"]').textContent();
   await page.clock.runFor(10_000);
-  await expect(page.locator('[data-ui="round"]')).toHaveText(frozen);
+  await expect(page.locator('[data-ui="remaining"]')).toHaveText(frozen);
   await leaveDialog(page).getByRole('button', { name: '繼續遊戲', exact: true }).click();
   await expect(leaveDialog(page)).toHaveCount(0);
   await page.waitForTimeout(300);
@@ -86,7 +86,7 @@ test('#41 離開→繼續遊戲不多送、遊戲照常；再離開並確定也�
   await expect(page.locator('#leave-btn')).toBeEnabled();
   // 取消後第 4 關照常進行。
   await page.clock.runFor(10_000);
-  await expect(page.locator('[data-ui="round"]')).not.toHaveText(frozen);
+  await expect(page.locator('[data-ui="remaining"]')).not.toHaveText(frozen);
 
   await leaveAndConfirm(page);
   expect(sessionsOf(writes).map((request) => stat(request.body, 'EFT_stage'))).toEqual([3]);

@@ -109,6 +109,19 @@ test("學生小卡顯示完成次數與進步幅度，沒成績的學生也在�
   await expect(studentCard(page, "G9_C03")).toContainText("尚無成績");
 });
 
+test("學生一覽可以把退步最多的排前面，還不能比較的排最後", async ({ page }) => {
+  const students = ["A01", "B02", "C03", "D04"].map((caseId) => (
+    { studentKey: `G9_${caseId}`, grade: "G9", caseId, school: "TEST", sessionCount: 2 }));
+  await openTeacher(page, { students, records: { ...RECORDS, G9_D04: [play("DCCS", 1, 0.9), play("DCCS", 13, 0.6)] } });
+  const order = () => page.locator(".ov-student").evaluateAll((cards) => cards.map((card) => card.dataset.student.slice(3)));
+
+  await expect.poll(order).toEqual(["A01", "B02", "C03", "D04"]);
+  await page.selectOption("#overview-sort", "decline");
+  expect(await order()).toEqual(["D04", "B02", "A01", "C03"]);
+  await page.selectOption("#overview-sort", "list");
+  expect(await order()).toEqual(["A01", "B02", "C03", "D04"]);
+});
+
 test("點學生小卡等於選了這位學生；選回第一項回到總覽", async ({ page }) => {
   await openTeacher(page);
 

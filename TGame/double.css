@@ -1,5 +1,5 @@
 .stage {
-  --panel-w: max(2.4vw, 28px);
+  --progress: linear-gradient(#5fd0c8, #3a9fc0);
 }
 
 .lanes {
@@ -98,107 +98,6 @@
   --shift: 0.0782;
 }
 
-.hud-score {
-  position: absolute;
-  top: 2.2vh;
-  left: 1.2vw;
-  z-index: 8;
-}
-
-/* 玩家一的進度條靠左對齊。分數向右移動，避免重疊。 */
-.lane[data-player="p1"] .hud-score {
-  left: calc(var(--panel-w) + 1vw);
-}
-
-/* 與動物追擊令雙人相同：右上角「第 N 題・剩餘 S 秒（第 X / 6 關）」 */
-.round {
-  position: absolute;
-  top: 2.2vh;
-  right: 1.2vw;
-  z-index: 8;
-  margin: 0;
-  padding: 0.4rem 0.9rem;
-  border-radius: 999px;
-  background: #fff;
-  box-shadow: var(--lift-small);
-  color: var(--ink);
-  font-size: clamp(0.85rem, 1.1vw, 0.95rem);
-  font-weight: 800;
-  white-space: nowrap;
-}
-
-.lane[data-player="p2"] .round {
-  right: calc(var(--panel-w) + 1vw);
-}
-
-/* 直立時間進度條：玩家一在最左邊、玩家二在最右邊 */
-.progress-panel {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 9;
-  width: var(--panel-w);
-  padding: 2vh 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1.4vh;
-  border-radius: 0 18px 18px 0;
-  background: rgba(255, 255, 255, 0.88);
-}
-
-.lane[data-player="p2"] .progress-panel {
-  left: auto;
-  right: 0;
-  border-radius: 18px 0 0 18px;
-}
-
-.progress-label {
-  writing-mode: vertical-rl;
-  font-size: clamp(0.75rem, 1.2vw, 1.05rem);
-  font-weight: 800;
-  letter-spacing: 0.15em;
-  color: #2f6a6a;
-}
-
-.progress-track {
-  position: relative;
-  width: 40%;
-  flex: 1;
-  overflow: hidden;
-  border-radius: 999px;
-  background: #cfe8ee;
-}
-
-/* 每一格畫面都在長高：用 transform 縮放，不必重新排版。 */
-.progress-fill {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(#5fd0c8, #3a9fc0);
-  transform: scaleY(0);
-  transform-origin: bottom;
-}
-
-/* 左下角，避開玩家一的進度條。 */
-.btn-leave {
-  position: absolute;
-  left: calc(var(--panel-w) + 1vw);
-  bottom: 2.2vh;
-  min-width: 6rem;
-}
-
-.hud-chip {
-  padding: 0.4rem 0.8rem;
-  font-size: 0.95rem;
-}
-
-.hud-box {
-  min-width: 5.6rem;
-  padding: 0.4rem 0.9rem 0.4rem 0.7rem;
-  font-size: 0.95rem;
-}
-
 .prompt {
   bottom: calc(2.2vh + 4rem);
   width: min(420px, calc(100% - var(--panel-w) - 2vw));
@@ -215,18 +114,17 @@
 }
 
 .feedback {
-  top: calc(2.2vh + 3rem);
+  top: calc(var(--hud-top) + 2.8rem);
   padding: 0.35rem 1rem;
   font-size: 1.05rem;
 }
 
-/* 半幅畫面無法在同一列顯示分數與倒數時，將倒數移至第二列。 */
+/* 資訊列放不下會換行，回饋跟著往下。 */
 @media (max-width: 1120px) {
-  .round { top: calc(2.2vh + 2.7rem); }
-  .feedback { top: calc(2.2vh + 5rem); }
+  .feedback { top: calc(var(--hud-top) + 5rem); }
 }
 
-/* 音效鈕讓開玩家二的進度條。 */
-body .webgame-audio-toggle {
-  right: calc(max(2.4vw, 28px) + 1vw);
+@media (max-width: 800px) {
+  .feedback { top: calc(var(--hud-top) + 7.4rem); }
 }
+

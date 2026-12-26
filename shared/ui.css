@@ -54,11 +54,6 @@
   background: #fff;
 }
 
-/* 遊戲的離開鈕：在過關、中場、結算（200）與開局前的等待畫面上面，那時也按得到。 */
-.btn-leave {
-  z-index: 210;
-}
-
 .btn:active {
   transform: scale(0.97);
 }
@@ -266,23 +261,45 @@
   margin-top: 1.4rem;
 }
 
-/* --- 遊戲上方的分數、關卡、剩餘時間，與答對答錯的提示（勇闖迷宮、指令出擊） --- */
+/* --- 遊戲上方的資訊列、旁邊的進度條與「離開」：五款遊戲的位置與樣子相同 --- */
+
+:root {
+  --hud-top: max(0.8rem, 2.2vh);
+  /* 進度條占一位玩家畫面的寬度。% 是相對用到它的那個容器。 */
+  --panel-w: max(4.8%, 28px);
+}
+
+/* 分數、關卡、剩餘時間一人一條；右邊留給「離開」，放不下就換行。 */
+.hud-bar {
+  position: absolute;
+  top: var(--hud-top);
+  left: 2%;
+  right: calc(2% + 8rem);
+  z-index: 8;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.8rem;
+  pointer-events: none;
+}
+
+.progress-panel ~ .hud-bar {
+  left: calc(var(--panel-w) + 1rem);
+}
 
 .hud-pill {
   display: flex;
-  align-items: stretch;
+  max-width: 100%;
   border-radius: 999px;
   box-shadow: var(--lift-small);
+  font-size: 1.05rem;
   font-weight: 800;
-}
-
-.hud-chip,
-.hud-box {
-  display: flex;
-  align-items: center;
+  white-space: nowrap;
 }
 
 .hud-chip {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0.45rem 0.95rem;
   border-radius: 999px 0 0 999px;
   background: var(--ink);
   color: #fff;
@@ -294,9 +311,107 @@
 }
 
 .hud-box {
+  min-width: 5.4rem;
+  padding: 0.45rem 1.05rem 0.45rem 0.85rem;
   border-radius: 0 999px 999px 0;
   background: #fff;
   color: var(--ink);
+}
+
+/* 離開鈕在過關、中場、結算（200）與開局前的等待畫面上面，那時也按得到。 */
+.btn-leave {
+  position: fixed;
+  top: var(--hud-top);
+  right: 2vw;
+  z-index: 210;
+  min-width: 7.2rem;
+}
+
+.progress-panel {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 9;
+  width: var(--panel-w);
+  padding: 2vh 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.4vh;
+  border-radius: 0 18px 18px 0;
+  background: rgba(255, 253, 245, 0.92);
+  pointer-events: none;
+}
+
+/* 雙人的玩家二在最右邊，和玩家一左右對稱。 */
+.progress-panel-right {
+  inset: 0 0 0 auto;
+  border-radius: 18px 0 0 18px;
+}
+
+.progress-label {
+  writing-mode: vertical-rl;
+  color: var(--ink);
+  font-size: clamp(0.8rem, 1.7vw, 1.6rem);
+  font-weight: 800;
+  letter-spacing: 0.15em;
+}
+
+.progress-track {
+  position: relative;
+  flex: 1;
+  width: 40%;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(24, 58, 38, 0.14);
+}
+
+/* 每一格畫面都在長高：用 transform 縮放，不必重新排版。--progress 是各款遊戲的顏色。 */
+.progress-track > * {
+  position: absolute;
+  inset: 0;
+  background: var(--progress);
+  transform: scaleY(0);
+  transform-origin: bottom;
+}
+
+/* 雙人每人只有半邊：都縮小一號。兩位右邊留的寬度一樣，換行的地方才會相同。 */
+[data-game-mode="double"] .hud-bar {
+  right: 6.8rem;
+  gap: 0.35rem;
+}
+
+[data-game-mode="double"] .progress-panel-right ~ .hud-bar {
+  left: 1rem;
+  right: calc(var(--panel-w) + 6.8rem);
+}
+
+[data-game-mode="double"] .hud-pill {
+  font-size: 0.875rem;
+}
+
+[data-game-mode="double"] .hud-chip {
+  padding: 0.35rem 0.5rem;
+}
+
+[data-game-mode="double"] .hud-box {
+  min-width: 3rem;
+  padding: 0.35rem 0.55rem 0.35rem 0.4rem;
+}
+
+[data-game-mode="double"] .progress-label {
+  font-size: clamp(0.75rem, 1.2vw, 1.05rem);
+}
+
+/* 讓開玩家二的進度條。 */
+[data-game-mode="double"] .btn-leave {
+  right: calc(max(2.4vw, 28px) + 0.6rem);
+  min-width: 6rem;
+  padding: 0.55rem 1rem;
+  min-height: var(--tap);
+}
+
+[data-game-mode="double"] .webgame-audio-toggle {
+  right: calc(max(2.4vw, 28px) + 0.6rem);
 }
 
 .feedback {

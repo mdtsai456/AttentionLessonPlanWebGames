@@ -2,12 +2,12 @@
 import { test, expect } from '@playwright/test';
 import { STUDENT, loginAs, waitForPageScripts } from '../support/helpers.mjs';
 
-// clock：畫面上的剩餘時間。賽道攔截畫在 canvas 上，只看遊戲時鐘。
+// clock：畫面上的剩餘時間。賽道攔截只看遊戲時鐘。
 const GAMES = [
-  { page: 'EFT/single.html', clock: '[data-ui="round"]' },
+  { page: 'EFT/single.html', clock: '[data-ui="remaining"]' },
   { page: 'TGame/single.html', clock: '.timer-box' },
   { page: 'IM/single.html', clock: '#timer-box', start: '#start-stage-btn' },
-  { page: 'DAT/single.html', clock: '[data-ui="round"]' },
+  { page: 'DAT/single.html', clock: '[data-ui="remaining"]' },
   { page: 'DCCS/single.html' },
 ];
 

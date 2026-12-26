@@ -11,39 +11,6 @@ body {
   background-image: url("assets/background.webp");
 }
 
-.progress-label {
-  font-size: 1.7cqw;
-}
-
-.score {
-  top: 3%;
-  width: 29%;
-  height: 8%;
-  border-radius: 999px;
-  box-shadow: var(--lift-small);
-  font-size: max(2.2cqw, 16px);
-}
-
-.score span {
-  width: 36%;
-  height: 100%;
-  border-radius: 999px 0 0 999px;
-}
-
-.round {
-  top: 4%;
-  right: max(16%, calc(2% + 8.2rem));
-  padding: .5em 1em;
-  font-size: max(1.5cqw, 14px);
-}
-
-.btn-leave {
-  top: 3%;
-  right: 2%;
-  padding: 0.72rem 1.4rem;
-  min-width: 7.2rem;
-}
-
 .question-panel {
   top: 15%;
   left: 26%;
@@ -84,6 +51,7 @@ body {
 }
 
 .rule {
+  text-wrap: balance;
   font-size: max(1.55cqw, 15px);
 }
 

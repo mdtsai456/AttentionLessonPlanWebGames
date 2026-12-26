@@ -5,6 +5,7 @@
 }
 
 html, body {
+  --progress: #2196f3;
   margin: 0;
   padding: 0;
   width: 100%;
@@ -47,11 +48,28 @@ html, body {
   background-image: url("../assets/Single.webp");
 }
 
-.btn-leave {
+/* 半透明：滑到賽道邊緣的選項看得到。 */
+.progress-panel {
+  background: rgba(255, 253, 245, 0.6);
+}
+
+/* 答對一題閃 0.6 秒，在「離開」下面。 */
+.dccs-tick {
   position: absolute;
-  top: 2.2vh;
-  right: 2vw;
-  min-width: 7.2rem;
+  top: 13.5%;
+  right: 10%;
+  height: 9%;
+  aspect-ratio: 1;
+  fill: none;
+  stroke: #2ecc40;
+  stroke-width: 0.35;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  visibility: hidden;
+}
+
+.dccs-tick.is-shown {
+  visibility: visible;
 }
 
 /* 提示畫面（js/ui/screens.js）蓋在賽道上，過關畫面（200）與離開鈕（210）下面。 */

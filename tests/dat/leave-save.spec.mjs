@@ -36,8 +36,8 @@ function sessionRoute(kind) {
 // 打到第 4 關，按離開→確定
 async function confirmLeaveAtStage4(session) {
   for (let i = 0; i < 19; i++) await session.driver.playQuestion('correct', 'correct');
-  const round = await session.page.locator('.player [data-ui="round"] >> nth=0').textContent();
-  assert.match(round, /第 4 \/ 6 關/);
+  const round = await session.page.locator('.player [data-ui="level"] >> nth=0').textContent();
+  assert.match(round, /^4 \/ 6$/);
   await session.page.locator('#leave-btn').click();
   const dialog = leaveDialog(session.page);
   await dialog.getByRole('button', { name: '離開', exact: true }).click();

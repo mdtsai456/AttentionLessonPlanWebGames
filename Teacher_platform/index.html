@@ -105,7 +105,15 @@
             </section>
 
             <section class="section-card">
-              <h3 class="section-title">學生一覽</h3>
+              <div class="ov-card-head">
+                <h3 class="section-title">學生一覽</h3>
+                <label class="ov-field">排序
+                  <select id="overview-sort" aria-label="學生一覽的排序">
+                    <option value="list">依名單</option>
+                    <option value="decline">退步最多的在前</option>
+                  </select>
+                </label>
+              </div>
               <p class="ov-hint">點一位學生，查看逐日成績。小圖是每週正確率，虛線是休息的那個月。</p>
               <div id="overview-students" class="ov-students"></div>
             </section>
@@ -145,6 +153,7 @@
             <section class="section-card">
               <h3 class="section-title" id="day-title">當天遊戲</h3>
               <div id="game-list" class="cards-grid"></div>
+              <p id="unplayed-games" class="level-note"></p>
             </section>
 
             <section class="section-card">

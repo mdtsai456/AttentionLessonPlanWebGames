@@ -23,10 +23,6 @@ export const CONFIG = Object.freeze({
   SESSION_SECONDS: 360,
   // 回饋
   TICK_FEEDBACK_SECONDS: 0.6,
-  // HUD 分數條的滿格顯示基準。分數沒有固定上限。
-  // 計分改為逐題計算後，一場的最高分由 112 降至約 56。此值由 60 減半，
-  // 使分數條維持原來的填滿比例。計分規則變更時，須重新計算此值。
-  SCORE_BAR_FULL: 30,
   // 迴圈
   FIXED_DT: 1 / 60,
   MAX_FRAME_DT: 0.25,

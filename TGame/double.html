@@ -39,19 +39,27 @@
             <div class="sprite"></div>
           </div>
 
-          <div class="hud-pill hud-score" aria-live="polite">
-            <span class="hud-chip hud-chip-gold">玩家一</span>
-            <span class="hud-box score-box">0 分</span>
+          <div class="hud-bar">
+            <div class="hud-pill" aria-live="polite">
+              <span class="hud-chip hud-chip-gold">玩家一</span>
+              <span class="hud-box score-box">0 分</span>
+            </div>
+            <div class="hud-pill" aria-live="polite">
+              <span class="hud-chip">關卡</span>
+              <span class="hud-box level-box">1 / 6</span>
+            </div>
+            <div class="hud-pill">
+              <span class="hud-chip">剩餘</span>
+              <span class="hud-box timer-box">60 秒</span>
+            </div>
           </div>
-
-          <p class="round">第 1 題・剩餘 60 秒（第 1 / 6 關）</p>
 
           <p class="prompt" hidden></p>
           <p class="feedback" aria-live="assertive"></p>
         </section>
 
         <section class="lane" data-player="p2" aria-label="玩家二">
-          <aside class="progress-panel">
+          <aside class="progress-panel progress-panel-right">
             <span class="progress-label">勇闖迷宮</span>
             <div class="progress-track" role="progressbar" aria-label="關卡進度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
               <div class="progress-fill"></div>
@@ -72,12 +80,20 @@
             <div class="sprite"></div>
           </div>
 
-          <div class="hud-pill hud-score" aria-live="polite">
-            <span class="hud-chip hud-chip-gold">玩家二</span>
-            <span class="hud-box score-box">0 分</span>
+          <div class="hud-bar">
+            <div class="hud-pill" aria-live="polite">
+              <span class="hud-chip hud-chip-gold">玩家二</span>
+              <span class="hud-box score-box">0 分</span>
+            </div>
+            <div class="hud-pill" aria-live="polite">
+              <span class="hud-chip">關卡</span>
+              <span class="hud-box level-box">1 / 6</span>
+            </div>
+            <div class="hud-pill">
+              <span class="hud-chip">剩餘</span>
+              <span class="hud-box timer-box">60 秒</span>
+            </div>
           </div>
-
-          <p class="round">第 1 題・剩餘 60 秒（第 1 / 6 關）</p>
 
           <p class="prompt" hidden></p>
           <p class="feedback" aria-live="assertive"></p>

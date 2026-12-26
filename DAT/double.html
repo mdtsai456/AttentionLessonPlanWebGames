@@ -41,9 +41,11 @@
         <div data-ui="progress-fill"></div>
       </div>
     </aside>
-    <header class="score"><span>玩家一</span><strong data-ui="score">0 分</strong></header>
-
-    <div class="round" data-ui="round">第 1 題・剩餘 60 秒（第 1 / 6 關）</div>
+    <div class="hud-bar">
+      <div class="hud-pill"><span class="hud-chip hud-chip-gold">玩家一</span><span class="hud-box" data-ui="score">0 分</span></div>
+      <div class="hud-pill"><span class="hud-chip" data-ui="level-label">關卡</span><span class="hud-box" data-ui="level">1 / 6</span></div>
+      <div class="hud-pill"><span class="hud-chip">剩餘</span><span class="hud-box" data-ui="remaining">60 秒</span></div>
+    </div>
     <section class="question-panel" aria-label="判斷題目">
       <div class="question"><span class="caption" data-ui="question-type">等待瞄準</span><strong data-ui="question-text">—</strong></div>
       <div class="time"><span data-ui="time-text">尚未開始</span><div class="time-track"><div data-ui="time-fill"></div></div></div>
@@ -81,15 +83,18 @@
     </section>
     
     <section class="player player-2" aria-label="玩家二">
-      <aside class="progress-panel">
+      <aside class="progress-panel progress-panel-right">
         <span class="progress-label">動物追擊令</span>
         <div class="progress-track" data-ui="progress" role="progressbar" aria-label="關卡進度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
           <div data-ui="progress-fill"></div>
         </div>
       </aside>
       
-    <header class="score"><span>玩家二</span><strong data-ui="score">0 分</strong></header>
-    <div class="round" data-ui="round">第 1 題・剩餘 60 秒（第 1 / 6 關）</div>
+    <div class="hud-bar">
+      <div class="hud-pill"><span class="hud-chip hud-chip-gold">玩家二</span><span class="hud-box" data-ui="score">0 分</span></div>
+      <div class="hud-pill"><span class="hud-chip" data-ui="level-label">關卡</span><span class="hud-box" data-ui="level">1 / 6</span></div>
+      <div class="hud-pill"><span class="hud-chip">剩餘</span><span class="hud-box" data-ui="remaining">60 秒</span></div>
+    </div>
     <section class="question-panel" aria-label="判斷題目">
       <div class="question"><span class="caption" data-ui="question-type">等待瞄準</span><strong data-ui="question-text">—</strong></div>
       <div class="time"><span data-ui="time-text">尚未開始</span><div class="time-track"><div data-ui="time-fill"></div></div></div>

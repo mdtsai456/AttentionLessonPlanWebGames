@@ -10,7 +10,7 @@ npx playwright test --project=dccs
 
 Playwright 會自動啟動共用的假後端（[`../support/server.mjs`](../support/server.mjs)），頁面、登入驗證、成績開局票與成績都由它回應；學生是共用的 `PLAYER1`、`PLAYER2`（[`../support/helpers.mjs`](../support/helpers.mjs)）。`helpers.mjs` 的 `setup()` 記下遊戲送出的成績，可以模擬後端很慢、失敗或一直不回應，測試結束時檢查每筆成績都帶本人這一局的票。測試不會寫入正式後端或資料庫。關卡推進工具也在 `helpers.mjs`。
 
-引擎單元測試（出題、整場關卡推進、判定當幀的按鍵）不需要瀏覽器。根目錄的 `npm run test:unit` 會跑這個資料夾所有的 `*.test.mjs`，包括 HUD 進度條左右位置（`hud.test.mjs`）；只跑這幾個：
+引擎單元測試（出題、整場關卡推進、判定當幀的按鍵）不需要瀏覽器。根目錄的 `npm run test:unit` 會跑這個資料夾所有的 `*.test.mjs`；只跑這幾個：
 
 ```bash
 node --test "tests/dccs/*.test.mjs"

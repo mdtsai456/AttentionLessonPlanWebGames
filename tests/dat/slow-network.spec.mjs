@@ -37,9 +37,9 @@ test.describe(`網路慢時（每個請求晚 ${DELAY_MS} 毫秒）假時鐘等�
       try {
         const images = (await session.driver.snapshot()).map((snap) => snap.image);
         assert.deepEqual(images, Array(players).fill(`${ASSET_HOST}${files[0]}`), '素材清單沒有逾時，用的是學生的圖');
-        const rounds = await session.page.locator('[data-ui="round"]').allTextContents();
+        const rounds = await session.page.locator('[data-ui="level"]').allTextContents();
         assert.equal(rounds.length, players);
-        for (const round of rounds) assert.match(round, /第 4 \/ 6 關/, '報表沒有逾時，從第 4 關開始');
+        for (const round of rounds) assert.match(round, /^4 \/ 6$/, '報表沒有逾時，從第 4 關開始');
         const results = await session.driver.playQuestion(...Array(players).fill('correct'));
         for (const result of results) assert.match(result.message, /＋1 分/);
         assert.deepEqual(session.pageErrors, []);

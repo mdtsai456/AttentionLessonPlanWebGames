@@ -19,6 +19,7 @@
     reports: new Map(), // studentId → { status: "loading" | "ready" | "error", summary }
     game: ALL_GAMES,
     metric: "accuracy",
+    sort: "list", // 學生一覽："list" 依名單 | "decline" 退步最多的在前
     loadId: 0, // 每次重新讀取加一，舊的回應回來時直接丟掉
     loadedAt: null,
   };
@@ -336,8 +337,21 @@
       ${lines}${dot}</svg>`;
   }
 
+  /** 退步最多的在前；還不能比較前後的學生排最後，維持名單順序。 */
+  function byDecline(students) {
+    const changeOf = ({ id }) => {
+      const { status, summary } = state.reports.get(id);
+      return (status === "ready" ? Stats.studentCycles(summary).change : null) ?? Infinity;
+    };
+    return students
+      .map((student) => ({ student, change: changeOf(student) }))
+      .sort((a, b) => (a.change === b.change ? 0 : a.change - b.change))
+      .map(({ student }) => student);
+  }
+
   function renderStudents() {
-    dom.students.innerHTML = state.students.map((student) => {
+    const students = state.sort === "decline" ? byDecline(state.students) : state.students;
+    dom.students.innerHTML = students.map((student) => {
       const report = state.reports.get(student.id);
       const name = escapeHtml(student.name);
       const open = `<button type="button" class="ov-student" data-student="${escapeHtml(student.id)}" aria-label="查看 ${name} 的逐日成績">`;
@@ -424,6 +438,10 @@
       state.metric = button.dataset.metric;
       renderTrend(readySummaries());
     }));
+    dom.sort.addEventListener("change", () => {
+      state.sort = dom.sort.value;
+      renderStudents();
+    });
     dom.refresh.addEventListener("click", () => {
       // 名單重讀期間也不能再按；讀完由 load() 的 render() 接手。
       dom.refresh.disabled = true;
@@ -465,6 +483,7 @@
       trend: el("overview-trend"),
       note: el("overview-trend-note"),
       table: el("overview-trend-table"),
+      sort: el("overview-sort"),
       students: el("overview-students"),
       games: el("overview-games"),
     };

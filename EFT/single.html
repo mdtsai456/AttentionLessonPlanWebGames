@@ -39,8 +39,11 @@
       <span class="progress-label">漂浮泡泡</span>
       <div class="progress-track" role="progressbar" aria-label="關卡進度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div data-ui="progress-fill"></div></div>
     </aside>
-    <header class="score"><span>得分</span><strong data-ui="score">0 分</strong></header>
-    <div class="round" data-ui="round">第 1 題・剩餘 60 秒（第 1 / 6 關）</div>
+    <div class="hud-bar">
+      <div class="hud-pill"><span class="hud-chip hud-chip-gold">得分</span><span class="hud-box" data-ui="score">0 分</span></div>
+      <div class="hud-pill"><span class="hud-chip">關卡</span><span class="hud-box" data-ui="level">1 / 6</span></div>
+      <div class="hud-pill"><span class="hud-chip">剩餘</span><span class="hud-box" data-ui="remaining">60 秒</span></div>
+    </div>
     <div class="bubble-field" data-ui="bubble-field" aria-label="請觀察黃色亮起的目標泡泡"></div>
     <section class="answer-panel" aria-label="作答區">
       <h1>作答</h1>

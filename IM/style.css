@@ -156,39 +156,10 @@ body {
   transform: scaleX(-1);
 }
 
-.hud-score,
-.hud-timer {
-  position: absolute;
-  top: 2.2vh;
-  z-index: 8;
-  pointer-events: none;
-}
-
-.hud-score {
-  left: 2vw;
-}
-
-.hud-timer {
-  left: 2vw;
-  top: 8.2vh;
-}
-
-.hud-chip {
-  padding: 0.45rem 0.95rem;
-  font-size: 1.05rem;
-}
-
-.hud-box {
-  min-width: 7.2rem;
-  padding: 0.45rem 1.05rem 0.45rem 0.85rem;
-  font-size: 1.05rem;
-}
-
-.btn-leave {
-  position: absolute;
-  left: 2vw;
-  bottom: 2.2vh;
-  min-width: 7.2rem;
+/* 中間是背包，資訊列排成一直排。 */
+.hud-bar {
+  flex-direction: column;
+  align-items: flex-start;
 }
 
 .backpack {
@@ -241,14 +212,16 @@ body {
   object-fit: contain;
 }
 
+/* 在「離開」下面。 */
 .minimap-wrap {
   position: absolute;
-  top: 2.2vh;
-  right: 1.6vw;
+  top: calc(var(--hud-top) + 3.8rem);
+  right: 2vw;
   z-index: 8;
   display: flex;
-  align-items: center;
-  gap: 0.55rem;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.35rem;
   pointer-events: none;
 }
 
@@ -309,8 +282,7 @@ body {
 }
 
 .room-name {
-  align-self: flex-start;
-  margin: 0.15rem 0 0;
+  margin: 0;
   padding: 0.28rem 0.8rem;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.82);

@@ -177,6 +177,7 @@ const zonesEl = document.getElementById("zones");
 const player = document.getElementById("player");
 const playerSprite = document.getElementById("player-sprite");
 const scoreBox = document.getElementById("score-box");
+const levelBox = document.getElementById("level-box");
 const timerBox = document.getElementById("timer-box");
 const backpackEl = document.getElementById("backpack");
 const minimapEl = document.getElementById("minimap");
@@ -676,6 +677,7 @@ function renderMinimap() {
 
 function renderHud() {
   scoreBox.textContent = `${state.score} 分`;
+  levelBox.textContent = `${state.stage} / ${STAGE_COUNT}`;
   timerBox.textContent = `${Math.max(0, state.remaining)} 秒`;
 }
 

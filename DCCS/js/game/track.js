@@ -13,7 +13,7 @@ export class Track {
    * @param {{manifest: object, images: Map<string, HTMLImageElement>, input: object,
    *          viewport: {x:number,y:number,w:number,h:number}, rng: () => number, stats: object,
    *          sessionSeconds: number,
-   *          progressSide?: 'left'|'right', startLevelIdx?: number, paintHud: ReturnType<import('../render/hud.js').createHudPainter>}} opts
+   *          startLevelIdx?: number, updateHud: ReturnType<import('../render/hud.js').createHud>}} opts
    *   startLevelIdx：同一個課次已完成前半時從第 4 關（startLevelIdx = 3）開始，
    *   場次時間從第 3 關結束接著算；分數與題號照常從 0 開始。
    */
@@ -25,18 +25,16 @@ export class Track {
     rng,
     stats,
     sessionSeconds,
-    progressSide = 'left',
     startLevelIdx = 0,
-    paintHud,
+    updateHud,
   }) {
-    this._paintHud = paintHud;
+    this._updateHud = updateHud;
     this.manifest = manifest;
     this.images = images;
     this.input = input;
     this.viewport = viewport;
     this.stats = stats;
     this.sessionSeconds = sessionSeconds;
-    this.progressSide = progressSide;
 
     this.levels = manifest.levels;
     this.trialGen = createTrialGenerator(rng);
@@ -231,14 +229,14 @@ export class Track {
     this._drawValve(ctx, this._valveObject);
     this._drawTarget(ctx);
 
-    this._paintHud(ctx, this.viewport, {
+    this._updateHud({
       score: this._score,
       elapsed: this._elapsed,
       total: this.sessionSeconds,
       level: this.currentLevelNo,
+      levels: this.levels.length,
       remaining: Math.max(0, this._levelSeconds - this._levelElapsed),
       showTick: this._showTick,
-      progressSide: this.progressSide,
     });
   }
 }
