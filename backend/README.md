@@ -1,6 +1,6 @@
 # 後端（FastAPI）
 
-WebGames 網站的後端：提供 `/app/` 下的遊戲頁、老師平台與首頁，處理登入、成績寫入（含成績票）與查詢；部署在 Railway 的 `webgames` 服務，`main` 一合併就自動部署。
+WebGames 網站的後端：提供 `/app/` 下的遊戲頁、老師平台與首頁，處理登入、成績寫入（含成績票）與查詢；部署在 Railway 的 `webgames` 服務，合併到 `main`、測試通過後自動部署。
 
 ## 端點
 
@@ -369,7 +369,7 @@ roster_admin manage_passwords.py teacher KMU 林老師
 
 - 改 `writes.py` 的寫入（新的 `UPDATE` 欄位、新的表、要刪資料的表），或改表結構加了 app 要寫的欄位時：
   `db_grants.sql` 與 `tests/test_db_grants.py` 的清單一起改，用 `--grants-only` 套用到兩個庫（見下面）。
-  多給的權限要在合併**之前**套用：Railway 一更新 `main` 就部署，新程式寫到沒有權限的欄位會失敗（1142／1143）。
+  多給的權限要在合併**之前**套用：`main` 更新、測試通過後 Railway 就自動部署，新程式寫到沒有權限的欄位會失敗（1142／1143）。
   收回的權限在新程式部署之後才套用。
 - 網站用 `DB_USER=app_ro`（查詢）與 `DB_WRITE_USER=game_writer`（寫入），兩組密碼分開設定。
   App 啟動時檢查 `DB_USER`、`DB_PASSWORD`、`DB_WRITE_USER`、`DB_WRITE_PASSWORD`，缺少或空白就拒絕啟動；
