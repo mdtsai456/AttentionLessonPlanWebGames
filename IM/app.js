@@ -198,6 +198,7 @@ const backBtn = document.getElementById("back-btn");
 const keys = { left: false, right: false };
 const releaseKeys = () => { keys.left = keys.right = false; };
 window.addEventListener("webgame:pause", releaseKeys);
+window.addEventListener("webgame:leave-prompt", () => { state.seenUntimed = true; });
 // 按著方向鍵切到別的視窗時收不到 keyup：不放開的話，回來後角色會自己一直走。
 window.addEventListener("blur", releaseKeys);
 
@@ -225,6 +226,7 @@ const state = {
   busy: false, // 進入房間或轉場時，停用操作。
   startedAt: 0, // 場次開始時間，用於送出 durationSec。
   stageStartedAt: 0, // 本關開始時間（該關 timeUsage）
+  seenUntimed: false, // 本關開始後跳過離開詢問：學生可能不計時地看過房間，不算反應時間
   timerId: null, // 每秒倒數的 interval
   walkTimer: null, // 角色動畫的 interval
   walkFrame: 0,
@@ -407,6 +409,7 @@ function beginCurrentStage() {
   state.stageLive = true;
   state.busy = false;
   state.stageStartedAt = window.WebGameRuntime.now();
+  state.seenUntimed = false;
   state.timerId = setInterval(tickTimer, 1000);
 }
 
@@ -967,6 +970,7 @@ function commitStage(passed) {
   state.stageResults.push({
     passed,
     timeUsage: (now - state.stageStartedAt) / 1000,
+    seenUntimed: state.seenUntimed,
     elapsedMs: now - state.startedAt, // 整局開始到這關結束，中途離開存檔用
   });
   state.finishedStages = state.stage;
@@ -1029,11 +1033,15 @@ function resultUpTo(stage) {
   };
 }
 
-/** 沒有任何作答記錄時回傳 null（而不是 0），讓老師後台顯示「—」而非「0.0秒」。 */
+/**
+ * 跳過離開詢問的那幾關不算。沒有任何一關可算時回傳 null（而不是 0），
+ * 讓老師後台顯示「—」而非「0.0秒」。
+ */
 function averageReaction(stages) {
-  if (!stages.length) return null;
-  const total = stages.reduce((sum, item) => sum + Number(item.timeUsage || 0), 0);
-  return (total / stages.length) * 1000;
+  const timed = stages.filter((item) => !item.seenUntimed);
+  if (!timed.length) return null;
+  const total = timed.reduce((sum, item) => sum + Number(item.timeUsage || 0), 0);
+  return (total / timed.length) * 1000;
 }
 
 /** 題目卡上的操作提示。主要用手指操作的裝置（平板、手機）沒有鍵盤，改講點畫面。 */

@@ -274,6 +274,22 @@ export const unloadBlocked = (page) => page.evaluate(async () => {
   return event.defaultPrevented;
 });
 
+/**
+ * 跳出離開詢問再留下，遊戲照常繼續。題目出現後作答前跳過的話，那一題不算反應時間（webgame:leave-prompt）。
+ * 遊戲內的用程式按「離開」：題目的時間很短，不等滑鼠移過去。
+ */
+export const LEAVE_PROMPTS = [
+  { prompt: '瀏覽器的詢問', askAndStay: async (page) => { if (!(await unloadBlocked(page))) throw new Error('沒有跳出瀏覽器的離開詢問'); } },
+  {
+    prompt: '遊戲內的確認框',
+    askAndStay: async (page) => {
+      await page.evaluate(() => document.getElementById('leave-btn').click());
+      await leaveDialog(page).getByRole('button', { name: '繼續遊戲', exact: true }).click();
+      await leaveDialog(page).waitFor({ state: 'detached' });
+    },
+  },
+];
+
 /** 記下瀏覽器原生的對話框（每次都留在頁面）：確定離開時不可再跳出「離開網站？」。 */
 export function watchNativeDialogs(page) {
   const seen = [];

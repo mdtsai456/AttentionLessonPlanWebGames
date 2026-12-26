@@ -90,8 +90,9 @@ test.describe('雙人版 第 3 關後中場休息', () => {
     await observeTracks(page, 'double');
 
     await continueAfterBreak(page);
-    expect(await unloadBlocked(page)).toBe(true);
+    // 先作答再檢查離開詢問：跳過詢問的那一題不記反應時間（leave-prompt.spec.mjs）。
     await assertPlayable(page, 'double');
+    expect(await unloadBlocked(page)).toBe(true);
 
     // 第 4 關正在進行時，時間結束後會顯示「第 4 關結束」。
     await drive(page, 'level4-clear', LEVEL_TIMEOUT);
@@ -227,8 +228,9 @@ test.describe('單人版 第 3 關後中場休息（回歸）', () => {
     await observeTracks(page, 'single');
 
     await continueAfterBreak(page);
-    expect(await unloadBlocked(page)).toBe(true);
+    // 先作答再檢查離開詢問：跳過詢問的那一題不記反應時間（leave-prompt.spec.mjs）。
     await assertPlayable(page, 'single');
+    expect(await unloadBlocked(page)).toBe(true);
     await drive(page, 'level4-clear', LEVEL_TIMEOUT);
     // 只有到中場時先送的一筆第 3 關。
     expect(posts.map((p) => stat(p, 'stage'))).toEqual([3]);
