@@ -1,4 +1,6 @@
-// 關卡之間的兩個畫面，五款遊戲共用：每關結束的過關畫面，與第 3 關後的中場休息。樣式在 ui.css。
+// 停下來等學生按的畫面，五款遊戲共用：每關結束的過關畫面、第 3 關後的中場休息，
+// 與開局的開始畫面（漂浮泡泡、勇闖迷宮；賽道攔截、指令出擊用自己的）。樣式在 ui.css。
+//   await window.showStageStart(關卡);      // 按「開始」才往下
 //   await window.showStageClear(關卡);      // 按「繼續」才往下
 //   await window.showMidBreak(回大廳);      // 按「繼續遊玩」才往下；「返回遊戲大廳」執行傳進來的函式
 (function () {
@@ -28,8 +30,10 @@
   const stageClear = build('stage-clear',
     '<div class="scene-title stage-prompt-badge" id="stage-clear-title"></div>' +
     DOTS +
-    '<p class="scene-text stage-prompt-text">準備開始下一關嘍！</p>' +
-    '<div class="scene-actions"><button class="btn stage-prompt-continue" id="stage-continue" type="button">繼續</button></div>');
+    '<p class="scene-text stage-prompt-text"></p>' +
+    '<div class="scene-actions"><button class="btn stage-prompt-continue" id="stage-continue" type="button"></button></div>');
+  const stageTitle = stageClear.querySelector('.stage-prompt-badge');
+  const stageText = stageClear.querySelector('.stage-prompt-text');
   const stageContinue = stageClear.querySelector('button');
 
   const MID_BREAK_TEXT = '已完成一半的遊玩進度<br>要繼續遊玩嗎？';
@@ -52,16 +56,28 @@
     stageContinue.click();
   });
 
-  /** 第 level 關結束。按「繼續」後 resolve。 */
-  window.showStageClear = (level) => new Promise((resolve) => {
-    stageClear.querySelector('.stage-prompt-badge').textContent = `第 ${level} 關結束`;
-    showDots(stageClear, level);
+  /** done：已完成幾關。按下按鈕後 resolve。 */
+  const promptStage = ({ title, text, button, done }) => new Promise((resolve) => {
+    stageTitle.textContent = title;
+    stageText.textContent = text;
+    stageContinue.textContent = button;
+    showDots(stageClear, done);
     stageClear.hidden = false;
     stageContinue.focus();
     stageContinue.onclick = () => {
       stageClear.hidden = true;
       resolve();
     };
+  });
+
+  /** 第 level 關還沒開始（開局）。按「開始」後 resolve。 */
+  window.showStageStart = (level) => promptStage({
+    title: `第 ${level} 關`, text: `準備開始第 ${level} 關！`, button: '開始', done: level - 1,
+  });
+
+  /** 第 level 關結束。按「繼續」後 resolve。 */
+  window.showStageClear = (level) => promptStage({
+    title: `第 ${level} 關結束`, text: '準備開始下一關嘍！', button: '繼續', done: level,
   });
 
   // Tab 留在中場的兩個按鈕之間。

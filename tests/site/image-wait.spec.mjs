@@ -2,7 +2,7 @@
 // 第一次請求失敗或卡住會自動重試，開局後畫面上就是載好的那張圖。
 // 賽道攔截的在 tests/dccs/asset-loading.spec.mjs，勇闖迷宮的物品圖在 tests/tgame/images.spec.mjs。
 import { test, expect } from '@playwright/test';
-import { DOUBLE, STUDENT, loginAs, paintedColors } from '../support/helpers.mjs';
+import { DOUBLE, STUDENT, loginAs, paintedColors, pressStart } from '../support/helpers.mjs';
 
 /** 攔住符合 pattern 的請求，直到呼叫回傳的 release() 才放行。 */
 async function holdRequests(page, pattern) {
@@ -27,7 +27,7 @@ for (const game of [
   { name: 'EFT_single', session: STUDENT, path: 'EFT/single.html', field: '[data-ui="bubble-field"] .bubble', round: '[data-ui="round"]' },
   { name: 'EFT_double', session: DOUBLE, path: 'EFT/double.html', field: '.player-1 [data-ui="bubble-field"] .bubble', round: '.player-1 [data-ui="round"]' },
 ]) {
-  test(`${game.name}：泡泡圖還沒載完不開局，載完才出第一題`, async ({ page }) => {
+  test(`${game.name}：泡泡圖還沒載完不開局，載完按「開始」才出第一題`, async ({ page }) => {
     const bubble = await holdRequests(page, '**/assets/arrow/%E7%A9%BA%E6%B3%A1%E6%B3%A1.webp*');
     // 學生素材清單由測試伺服器的 /api/assets/me 立刻回空清單（server.mjs），不必等逾時。
     await loginAs(page, game.session);
@@ -42,8 +42,9 @@ for (const game of [
 
     bubble.release();
     await expect(overlay(page)).toHaveCount(0);
+    await pressStart(page);
     await expect(page.locator(game.field)).toHaveCount(3);
-    // 計時是載完才開始：剩餘秒數從 60 起算。
+    // 計時是按「開始」才起算：剩餘秒數從 60 起算。
     await expect(page.locator(game.round)).toContainText('60 秒');
     expect(roundBefore).toBeTruthy();
   });
@@ -109,6 +110,7 @@ for (const game of [
 
     held.release();
     await expect(overlay(page)).toHaveCount(0);
+    if (!game.path.startsWith('DAT')) await pressStart(page);
     await expect(page.locator(game.started)).toHaveCount(game.count);
   });
 
@@ -172,6 +174,7 @@ for (const game of [
         await page.clock.fastForward(16_000);
       }
 
+      if (/^(EFT|TGame)/.test(game.path)) await pressStart(page);
       await expect(page.locator(game.started).first()).toBeVisible({ timeout: 15_000 });
       await expect(overlay(page)).toHaveCount(0);
       await game.shown(page);

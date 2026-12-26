@@ -59,6 +59,7 @@ for (const game of ['single', 'double']) {
       await expect(wait(t)).toContainText('遊戲資料載入失敗');
       broken = false;
       await wait(t).getByRole('button', { name: '重新載入' }).click();
+      await t.page.getByRole('button', { name: '開始', exact: true }).click();
       await expect(t.page.locator('.item-left[src]:not(.is-fading)').first()).toBeVisible();
       await expect(wait(t)).toHaveCount(0);
     } finally { await t.close(); }

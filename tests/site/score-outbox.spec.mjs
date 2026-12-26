@@ -1,7 +1,7 @@
 // #125 第 3 項：動物追擊令、漂浮泡泡、指令出擊、勇闖迷宮送不出去的成績留在 localStorage，
 // 下次載入頁面時替同一位登入學生補送（shared/score-outbox.js）。
 import { test, expect } from '@playwright/test';
-import { DOUBLE, STUDENT, loginAs, recordWrites, saveFailedDialog as failedDialog, saveMidStage, sessionsOf } from '../support/helpers.mjs';
+import { DOUBLE, STUDENT, loginAs, recordWrites, saveFailedDialog as failedDialog, saveMidStage, sessionsOf, pressStart } from '../support/helpers.mjs';
 import { fakeTicket } from '../support/ticket.mjs';
 
 const stat = (body, name) => body.data.stats.find((item) => item.apiname.endsWith(`_${name}`))?.value;
@@ -85,6 +85,7 @@ test('漂浮泡泡：存檔失敗後離開，成績留著；之後載入頁面�
   await page.evaluate(() => localStorage.clear());
   await page.clock.install();
   await page.goto('EFT/single.html');
+  await pressStart(page);
   await expect(page.locator('[data-ui="bubble-field"] .bubble')).toHaveCount(3);
   for (let stage = 1; stage <= 3; stage++) {
     await page.clock.runFor(65_000);
@@ -146,6 +147,7 @@ test('漂浮泡泡雙人：兩人存檔失敗後離開，兩筆都留著', async
   await page.evaluate(() => localStorage.clear());
   await page.clock.install();
   await page.goto('EFT/double.html');
+  await pressStart(page);
   await expect(page.locator('.player-1 [data-ui="bubble-field"] .bubble')).toHaveCount(3);
   await expect(page.locator('.player-2 [data-ui="bubble-field"] .bubble')).toHaveCount(3);
   for (let stage = 1; stage <= 3; stage++) {

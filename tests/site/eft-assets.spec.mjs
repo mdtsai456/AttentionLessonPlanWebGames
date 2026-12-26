@@ -2,7 +2,7 @@
 // 素材 API 或圖片卡住時，逾時改用內建箭頭，遊戲照樣開始。
 import fs from 'node:fs';
 import { test, expect } from '@playwright/test';
-import { DOUBLE, STUDENT, gamePlayers, loginAs, recordWrites, sessionsOf } from '../support/helpers.mjs';
+import { DOUBLE, STUDENT, gamePlayers, loginAs, recordWrites, sessionsOf, pressStart } from '../support/helpers.mjs';
 import { SITE_ROOT } from '../support/site.mjs';
 import { ASSET_ORIGIN as ASSET_HOST } from '../support/csp.mjs';
 
@@ -35,6 +35,7 @@ for (const game of [
     await page.route('**/api/assets/me', hang);
     await loginAs(page, game.session);
     await page.goto(game.path);
+    await pressStart(page);
     await expect(page.locator(game.field)).toHaveCount(3, { timeout: 9000 });
   });
 }
@@ -45,6 +46,7 @@ test('#15 上傳的箭頭圖卡住時，逾時改用本機箭頭', async ({ page
   await loginAs(page, STUDENT);
   // 懸著的圖片會讓 load 事件一直不觸發（遊戲本身不受影響），所以只等 DOM 就緒。
   await page.goto('EFT/single.html', { waitUntil: 'domcontentloaded' });
+  await pressStart(page);
   await expect(page.locator('[data-ui="bubble-field"] .bubble')).toHaveCount(3, { timeout: 9000 });
   const loaded = await page.evaluate(async () => {
     const { loadArrows } = await import('/shared/eft-assets.js');
@@ -64,6 +66,7 @@ test('#116 單人用自己的登入要素材，上傳的箭頭載入素材服務
   await page.route(`${ASSET_HOST}/uploads/**`, (route) => route.fulfill({ status: 200, contentType: 'image/webp', body: ARROW_IMAGE }));
   await loginAs(page, STUDENT);
   await page.goto('EFT/single.html');
+  await pressStart(page);
   await expect(page.locator('[data-ui="bubble-field"] .bubble')).toHaveCount(3, { timeout: 9000 });
 
   const loaded = await page.evaluate(async () => {
@@ -82,6 +85,7 @@ test('#116 雙人各用自己的登入要素材，拿到各自的箭頭', async 
   await page.route(`${ASSET_HOST}/uploads/**`, (route) => route.fulfill({ status: 200, contentType: 'image/webp', body: ARROW_IMAGE }));
   await loginAs(page, DOUBLE);
   await page.goto('EFT/double.html');
+  await pressStart(page);
   await expect(page.locator('.player-1 [data-ui="bubble-field"] .bubble')).toHaveCount(3, { timeout: 9000 });
 
   const loaded = await page.evaluate(async () => {
@@ -107,6 +111,7 @@ test('#154 單人成績帶看到的箭頭，載不到的上傳圖記在 failed',
     : route.fulfill({ status: 404, body: '' })));
   await loginAs(page, STUDENT);
   await page.goto('EFT/single.html');
+  await pressStart(page);
   await expect(arrowBubbles(page, '[data-ui="bubble-field"]')).toHaveCount(3, { timeout: 9000 });
 
   await (await gamePlayers(page)).evaluate((players) => { void players[0].save(3); });
@@ -122,6 +127,7 @@ test('#154 單人素材 API 不回應，成績記 asset-timeout', async ({ page 
   await page.route('**/api/assets/me', hang);
   await loginAs(page, STUDENT);
   await page.goto('EFT/single.html');
+  await pressStart(page);
   await expect(arrowBubbles(page, '[data-ui="bubble-field"]')).toHaveCount(3, { timeout: 9000 });
 
   await (await gamePlayers(page)).evaluate((players) => { void players[0].save(3); });
@@ -137,6 +143,7 @@ test('#154 雙人兩位玩家的成績各記各的', async ({ page }) => {
   await page.route(`${ASSET_HOST}/uploads/**`, (route) => route.fulfill({ status: 404, body: '' }));
   await loginAs(page, DOUBLE);
   await page.goto('EFT/double.html');
+  await pressStart(page);
   for (const field of ['.player-1 [data-ui="bubble-field"]', '.player-2 [data-ui="bubble-field"]']) {
     await expect(arrowBubbles(page, field)).toHaveCount(3, { timeout: 9000 });
   }

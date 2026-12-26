@@ -3,7 +3,7 @@
 // 勇闖迷宮的同一組情境在 tests/tgame/leave.spec.mjs。
 /* global passStage, state -- IM/app.js 的頂層變數與函式，在 page.evaluate 裡讀 */
 import { test, expect } from '@playwright/test';
-import { DOUBLE, STUDENT, loginAs, recordWrites, saveFailedDialog as failedDialog, leaveDialog, sessionsOf } from '../support/helpers.mjs';
+import { DOUBLE, STUDENT, loginAs, recordWrites, saveFailedDialog as failedDialog, leaveDialog, sessionsOf, pressStart } from '../support/helpers.mjs';
 
 const STAGE_RUN_MS = 65_000;
 
@@ -45,6 +45,7 @@ async function openEft(page, mode) {
   await loginAs(page, STUDENT);
   await page.clock.install();
   await page.goto('EFT/single.html');
+  await pressStart(page);
   await expect(page.locator('[data-ui="bubble-field"] .bubble')).toHaveCount(3);
   return { writes, control };
 }
@@ -188,6 +189,7 @@ test('EFT 雙人：離開時兩人存檔失敗會提示，再試一次成功才�
   await loginAs(page, DOUBLE);
   await page.clock.install();
   await page.goto('EFT/double.html');
+  await pressStart(page);
   await expect(page.locator('.player-1 [data-ui="bubble-field"] .bubble')).toHaveCount(3);
   await expect(page.locator('.player-2 [data-ui="bubble-field"] .bubble')).toHaveCount(3);
   for (let stage = 1; stage <= 3; stage++) {

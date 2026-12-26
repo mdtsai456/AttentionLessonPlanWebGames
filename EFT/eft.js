@@ -73,12 +73,14 @@ export function createGame({ mode, sides }) {
     // 還沒打完六關就關掉頁面時，先跳瀏覽器的離開詢問。
     window.guardUnload(() => players.some((player) => !['intro', 'finished'].includes(player.getState().phase)));
 
-    // 圖全部載完、起始關也查到了才同時開始第一題；兩件事同時進行，載入畫面等到都好了才收。
+    // 圖全部載完、起始關也查到了才請學生按「開始」，按了才同時出第一題；兩件事同時進行，載入畫面等到都好了才收。
     const slots = players.map((_, index) => index + 1);
     const startStage = session.startStage();
     preloadEftAssets(slots, ['assets/background.webp', startStage.then(() => [])]).then(async (reports) => {
         players.forEach((player, index) => player.setArrowAssets(reports[index]));
-        startSession(await startStage);
+        const stage = await startStage;
+        await window.showStageStart(stage);
+        startSession(stage);
     }).catch((error) => {
         // 載入畫面已改成錯誤訊息與「重新載入」，這裡不開局。
         console.error('漂浮泡泡沒有開局：', error);
