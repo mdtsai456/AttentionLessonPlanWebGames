@@ -130,6 +130,21 @@ def test_post_session_missing_core_stat_returns_400_without_writing(monkeypatch)
     assert response.json() == {"detail": "缺少必要統計：DCCS_wrong"}
 
 
+@pytest.mark.parametrize("suffix", ["correct", "wrong", "accuracy", "duration", "stage"])
+def test_post_session_null_core_stat_is_missing_not_zero(write_calls, suffix):
+    payload = dccs_payload()
+    for stat in payload["data"]["stats"]:
+        if stat["apiname"] == f"DCCS_{suffix}":
+            stat["value"] = None
+
+    with TestClient(main.app) as client:
+        response = client.post("/api/sessions", json=with_ticket(payload))
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": f"缺少必要統計：DCCS_{suffix}"}
+    assert write_calls == []
+
+
 @pytest.mark.parametrize(
     ("game_name", "db_game_type"),
     [
@@ -185,7 +200,7 @@ def test_post_session_applies_reference_conversion_rules(write_calls):
     payload["data"]["stats"] = [
         {"apiname": "DCCS_correct", "value": 1},
         {"apiname": "DCCS_correct", "value": "10"},
-        {"apiname": "DCCS_wrong", "value": None},
+        {"apiname": "DCCS_wrong", "value": "0"},
         {"apiname": "DCCS_accuracy", "value": "0.83"},
         {"apiname": "DCCS_duration", "value": "1"},
         {"apiname": "DCCS_stage", "value": "5"},
