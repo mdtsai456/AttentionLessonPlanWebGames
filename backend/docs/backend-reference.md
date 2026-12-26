@@ -230,7 +230,7 @@ uv run python manage_passwords.py teacher <school> <老師姓名>
 uv run python manage_passwords.py student <school> <studentKey> --ask
 ```
 
-`manage_passwords.py` 換密碼時，會一併登出該帳號所有現有的登入。兩支腳本都用管理帳號 `DB_ADMIN_USER` 連線；
+`manage_passwords.py` 換密碼時，會一併登出該帳號所有現有的登入；重設當下剛好有人用舊密碼登入，那次登入也不會成立（回 `401`）。兩支腳本都用管理帳號 `DB_ADMIN_USER` 連線；
 在 Railway 上怎麼執行見 [`README.md`「在 Railway 執行名錄與密碼腳本」](../README.md#在-railway-執行名錄與密碼腳本)。
 
 帳號不出現在 API 回應裡（避免順手洩漏登入憑證的一半），要查只能看 DB 的

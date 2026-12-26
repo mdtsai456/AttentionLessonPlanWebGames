@@ -76,11 +76,11 @@ def test_both_correct_takes_over_both_in_one_call(api, fake_db):
     assert (first["studentKey"], second["studentKey"]) == ("G1_C001", "G1_C002")
     assert first["token"] and second["token"] and first["token"] != second["token"]
     assert first["expiresIn"] == second["expiresIn"] > 0
-    # 一次呼叫、兩位一起：(token, grade, case_id, school)。
+    # 一次呼叫、兩位一起：(token, grade, case_id, school, password_hash)。
     [grants] = fake_db["replaced"]
     assert grants == [
-        (first["token"], "G1", "C001", "A"),
-        (second["token"], "G1", "C002", "A"),
+        (first["token"], "G1", "C001", "A", HASH),
+        (second["token"], "G1", "C002", "A", HASH),
     ]
 
 

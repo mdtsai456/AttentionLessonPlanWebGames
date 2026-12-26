@@ -88,6 +88,9 @@ def install_cli(monkeypatch, *args, row=None):
     monkeypatch.setattr(db, "get_admin_connection", admin_connection)
     monkeypatch.setattr(db, "get_connection", other_connection)
     monkeypatch.setenv("TEST_DB_NAME", "AttentionLessonPlan_test")
+    # main() 會把 DB_NAME 指向 TEST_DB_NAME（cli_db.py）：先用 monkeypatch 設一次，測試結束才會還原，
+    # 不然後面用真資料庫的測試會連到這個不存在的庫。
+    monkeypatch.setenv("DB_NAME", "AttentionLessonPlan_test")
     monkeypatch.setattr(manage_passwords.sys, "argv", ["manage_passwords.py", *args])
     return connection
 

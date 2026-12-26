@@ -413,6 +413,9 @@ class TakeoverConnection:
     def fetchall(self) -> list[dict]:
         return [{"token": "old-digest"}]
 
+    def fetchone(self) -> dict:
+        return {"password_hash": "stored-hash"}
+
     def commit(self) -> None:
         self.commits += 1
 
@@ -424,7 +427,8 @@ def take_over_with(monkeypatch, errors: list[Exception]) -> TakeoverConnection:
 
 
 def log_in_as_student() -> None:
-    writes.replace_login_session("new-token", "student", END, grade="G1", case_id="S03", school=SCHOOL)
+    writes.replace_login_session("new-token", "student", END, grade="G1", case_id="S03", school=SCHOOL,
+                                 password_hash="stored-hash")
 
 
 def test_takeover_reruns_once_on_record_changed(monkeypatch):
