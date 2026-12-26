@@ -51,11 +51,10 @@ html, body {
   position: absolute;
   top: 2.2vh;
   right: 2vw;
-  z-index: 40;
   min-width: 7.2rem;
 }
 
-/* 提示畫面（js/ui/screens.js）蓋在賽道上，離開鈕（40）與過關畫面（200）下面。 */
+/* 提示畫面（js/ui/screens.js）蓋在賽道上，過關畫面（200）與離開鈕（210）下面。 */
 .dccs-screen {
   position: absolute;
   z-index: 10;

@@ -225,7 +225,7 @@ body {
   text-shadow: 0 2px 0 rgba(20, 70, 80, 0.25);
 }
 
-/* 結算蓋在遊戲上，等待圖片的畫面（15）與離開鈕（20）下面。 */
+/* 結算蓋在遊戲上，等待圖片的畫面（15）與離開鈕（210）下面。 */
 .result {
   z-index: 12;
 }
@@ -234,5 +234,12 @@ body {
   .item {
     top: 38.5%;
     --near-y: 4.5vh;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
   }
 }

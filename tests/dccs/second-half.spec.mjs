@@ -146,7 +146,7 @@ test.describe('單人版 同一個課次已完成前半：從第 4 關開始', (
     expect(pageErrors).toEqual([]);
   });
 
-  test('打完第 6 關、成績送出中確定離開：等送完才回大廳，只有一筆 stage 6', async ({ page }) => {
+  test('打完第 6 關、成績送出中按離開：不再問，等送完才回大廳，只有一筆 stage 6', async ({ page }) => {
     const { posts, pageErrors } = await setup(page, 'single', { delayMs: 3000 });
     await mockReports(page, { 1: [firstHalf('single')] });
     await page.goto(`/DCCS/single.html${QUERY}`);
@@ -156,7 +156,6 @@ test.describe('單人版 同一個課次已完成前半：從第 4 關開始', (
     const dialogs = recordNativeDialogs(page);
 
     await page.locator('#leave-btn').click();
-    await answerLeave(page, 'leave');
     // 送出中不能導頁。
     await page.waitForTimeout(1000);
     expect(new URL(page.url()).pathname).toBe('/DCCS/single.html');

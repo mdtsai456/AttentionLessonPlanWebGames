@@ -1,7 +1,7 @@
 // 勇闖迷宮：暫停只換一題、PNG 404 文字卡、中場離開、六關存檔與重玩、雙人共用 submissionId。
 // 測試名稱開頭的 round／images／viewport／flow／leave／second-half 可用 -g 篩選，例如 npx playwright test --project=tgame -g viewport。
 import assert from 'node:assert/strict';
-import { test, setFirstRule, until, TEST_CSV } from './helpers.mjs';
+import { test, setFirstRule, until, TEST_CSV, PLAYER1, PLAYER2, firstHalfRecord } from './helpers.mjs';
 import { UUID_V4 } from '../support/helpers.mjs';
 for(const game of ['single','double']){
   test(`viewport ${game} near／turn／decode／arrive 暫停均只換一題`, async ({ gamePage }) => {
@@ -33,6 +33,17 @@ for(const game of ['single','double']){
       assert.ok(await t.page.locator('#result').isVisible());assert.deepEqual(t.saves.map(s=>s.data.stats.find(x=>x.apiname==='TGame_stage').value),[...Array(n).fill(3),...Array(n).fill(6)]);
       assert.deepEqual(t.saves.slice(n).map(s=>s.data.submissionId),t.saves.slice(0,n).map(s=>s.data.submissionId),'第 6 關要沿用中場的 submissionId');
       await t.page.click('[data-action="restart"]');await t.ready();const s=await t.snapshot();assert.equal(s.level,1);assert.ok(s.players.every(p=>p.score===0&&p.answers.length===0));
+    }finally{await t.close();}
+  });
+}
+for(const game of ['single','double']){
+  test(`flow ${game} 結算出現時焦點在結算上；按「離開」不再問，也不重送`, async ({ gamePage }) => {
+    const t=await gamePage(game,{report:game==='single'?{[PLAYER1.key]:[firstHalfRecord('TGame')]}:{[PLAYER1.key]:[firstHalfRecord('TGame',{mode:'double'})],[PLAYER2.key]:[firstHalfRecord('TGame',{mode:'double',day:PLAYER2.day})]}});try{
+      await t.ready();for(let level=4;level<=6;level++){await t.answer();await t.advance(60100);if(level<6){await t.page.click('#stage-continue');await t.ready();}}
+      assert.equal(await t.page.evaluate(()=>document.activeElement.id),'result');
+      assert.ok(await t.page.getByRole('dialog',{name:'挑戰完成！'}).isVisible());
+      await Promise.all([t.page.waitForURL('**/Select/index.html',{timeout:5000}),t.page.click('#leave-btn')]);
+      assert.equal(t.saves.length,game==='single'?1:2);
     }finally{await t.close();}
   });
 }

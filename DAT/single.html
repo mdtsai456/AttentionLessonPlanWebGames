@@ -47,7 +47,7 @@
     </section>
     <div class="animal-field" data-ui="field" aria-label="動物與玩家準心">
       <div class="animal" data-ui="animal">
-        <img class="animal-image" data-ui="animal-image" alt="兔子" draggable="false">
+        <img class="animal-image" data-ui="animal-image" alt="動物" draggable="false">
         <span class="aim-ring" aria-hidden="true"></span>
       </div>
       <img class="crosshair" data-ui="crosshair" alt="玩家準心" draggable="false">
@@ -65,7 +65,7 @@
       <button data-move="down" aria-label="準心向下">↓</button>
       <button data-move="right" aria-label="準心向右">→</button>
     </div>
-    <section class="scene-screen" data-ui="results" role="dialog" aria-modal="true" aria-labelledby="result-title" hidden>
+    <section class="scene-screen" data-ui="results" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="result-title" hidden>
       <h1 class="scene-title" id="result-title" data-ui="result-title">挑戰完成！</h1>
       <strong class="scene-score" data-ui="final-score"></strong>
       <p class="scene-text" data-ui="summary"></p>

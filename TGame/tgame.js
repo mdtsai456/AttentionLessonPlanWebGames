@@ -152,6 +152,7 @@ export function createGame({ mode, viewport, sides }) {
       element.textContent = `${label ? `${label}：` : ""}${score} / ${answers.length} 分`;
     });
     result.hidden = false;
+    result.focus();
     window.WebGameAudio?.playComplete();
   }
 
@@ -207,7 +208,8 @@ export function createGame({ mode, viewport, sides }) {
     const { left, width } = root.getBoundingClientRect();
     choose(index, event.clientX < left + width / 2 ? "left" : "right");
   }));
-  document.getElementById("leave-btn").addEventListener("click", session.leave);
+  // 結果畫面上不必再問。
+  document.getElementById("leave-btn").addEventListener("click", () => (result.hidden ? session.leave() : session.exit()));
   // 結果畫面的「返回」不必再問。
   document.querySelector('[data-action="lobby"]').addEventListener("click", session.exit);
   document.querySelector('[data-action="restart"]').addEventListener("click", async ({ currentTarget }) => {
@@ -244,7 +246,7 @@ export function createGame({ mode, viewport, sides }) {
 
   /**
    * 開局前等圖（共用的等待畫面）：sources 是場景圖的網址，加上開局前還要等的事（讀題庫、查起始關、第一關的物品圖）。慢就一直等，
-   * 場景圖載入失敗或題庫讀不到才顯示錯誤與「重新載入」。蓋在結果畫面（12）上、離開鈕下面，載入時仍按得到離開。
+   * 場景圖載入失敗或題庫讀不到才顯示錯誤與「重新載入」。蓋在結果畫面（12）上、離開鈕（210）下面，載入時仍按得到離開。
    * 收起等待畫面前把場景與角色的每一格解碼好：開局後才解碼會和第一題的物品圖搶，物品圖趕不上 0.3 秒就變文字卡。
    */
   const scenes = [...SCENE_IMAGES, ...sides.flatMap(({ character }) => characterImages(character))];

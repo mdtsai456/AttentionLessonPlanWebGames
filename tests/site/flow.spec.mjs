@@ -23,7 +23,7 @@ for (const game of GAMES) {
     await page.click("#enter-btn");
     await expect(page).toHaveURL(new RegExp(`${game.tutorial}$`));
 
-    // 綠色按鈕是「開始遊戲」或「不練習，直接挑戰」；兩種模式共用的說明頁各有一個，指令出擊只有一個。
+    // 綠色按鈕是「開始遊戲」，動物追擊令是「先練習」；兩種模式共用的說明頁各有一個，指令出擊只有一個。
     await page.click('a.btn-green:not([data-only="double"])');
     await page.waitForURL((url) => url.pathname === game.game);
     await page.waitForTimeout(1000);

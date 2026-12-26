@@ -188,7 +188,6 @@ body {
   position: absolute;
   left: 2vw;
   bottom: 2.2vh;
-  z-index: 12;
   min-width: 7.2rem;
 }
 
@@ -402,7 +401,7 @@ body {
   min-width: 12rem;
 }
 
-/* 結算蓋在遊戲上，離開鈕（12）排在它前面，結算時一樣蓋住。 */
+/* 結算蓋在遊戲上，離開鈕（210）下面。 */
 .result {
   z-index: 12;
 }
@@ -425,4 +424,11 @@ body {
     width: min(22vw, 29.33vh);
   }
 
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

@@ -39,11 +39,14 @@
   top: 2.2vh;
   left: 2vw;
   right: 2vw;
-  /* 裡面有離開鈕：要在結果畫面（12）與圖片等待畫面（15）上面，和雙人的離開鈕同一層。 */
-  z-index: 20;
   display: flex;
   align-items: center;
   gap: 0.8rem;
+}
+
+/* 層級給每一格、不給整條：給整條的話，裡面的離開鈕就出不了這一層，會被過關畫面蓋住。 */
+.hud-bar .hud-pill {
+  z-index: 8;
 }
 
 .btn-leave {

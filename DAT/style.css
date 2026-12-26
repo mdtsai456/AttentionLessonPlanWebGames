@@ -109,8 +109,6 @@ button:focus-visible {
 
 .btn-leave {
   position: fixed;
-  /* 過關與中場畫面掛在 body（z-index 200），離開鈕要在它們上面，那時才按得到。 */
-  z-index: 201;
 }
 
 /* 題目卡：並排顯示色名、字色與算式。 */

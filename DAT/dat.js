@@ -37,6 +37,7 @@ export function createGame({ mode, background, startHint, sides }) {
 
   // --- 換關 ---
 
+  const results = document.querySelector('[data-ui="results"]');
   const restartButtons = document.querySelectorAll('[data-action="restart"]');
   const startGameButtons = document.querySelectorAll('[data-action="start-game"]');
 
@@ -47,6 +48,7 @@ export function createGame({ mode, background, startHint, sides }) {
       player.finish();
       if (!practice) void session.save(index, STAGE_COUNT);
       // 都打完才開放「再玩一次」，免得把還在玩的搭檔一起重設。
+      if (mode === 'single') results.focus();
       if (allFinished()) restartButtons.forEach((button) => { button.disabled = false; });
       return;
     }
@@ -79,7 +81,7 @@ export function createGame({ mode, background, startHint, sides }) {
     // 查起始關和載圖同時進行。
     const startStage = practice ? Promise.resolve(1) : session.startStage();
     // 背景、準心與內建兔子載完才開局，慢也一直等（共用的等待畫面）。
-    // 蓋在場景上、離開鈕（201）下面，載入時仍按得到離開。
+    // 蓋在場景上、離開鈕（210）下面，載入時仍按得到離開。
     await window.WebGameImageWait.waitFor([background, CROSSHAIR, window.DatAssets.FALLBACK_ANIMAL], {
       zIndex: 200,
       // 內建的圖好了才換上每位玩家的第一張動物：老師上傳的圖 5 秒內載不到就換成內建兔子（player.loadAnimals）。
