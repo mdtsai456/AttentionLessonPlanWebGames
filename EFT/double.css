@@ -24,55 +24,6 @@ body {
   border-left: 4px dashed #fffbed;
 }
 
-.progress-panel {
-  width: 4.2%;
-  border-radius: 0 2cqw 2cqw 0;
-  gap: 1.2cqw;
-}
-
-/* 玩家二進度條放在最右側，圓角朝向遊戲區。 */
-.player-2 .progress-panel {
-  inset: 0 0 0 auto;
-  border-radius: 3cqw 0 0 3cqw;
-}
-
-.progress-label {
-  font-size: max(2.1cqw, 12px);
-  letter-spacing: .12em;
-}
-
-.score {
-  left: 7%;
-  top: 2.2%;
-  width: 46%;
-  height: 6.6%;
-  border-radius: 999px;
-  box-shadow: var(--lift-small);
-  font-size: max(2.2cqw, 14px);
-}
-
-.score span {
-  height: 100%;
-  width: 34%;
-  border-radius: 999px 0 0 999px;
-}
-
-.btn-leave {
-  top: 2%;
-  padding: 0.55rem 1.2rem;
-  min-width: 6.4rem;
-  min-height: var(--tap);
-}
-
-.round {
-  left: 7%;
-  top: 10%;
-  right: auto;
-  width: max-content;
-  font-size: max(1.85cqw, 13px);
-  padding: .35em .8em;
-}
-
 .bubble-field {
   left: 12%;
   top: 16%;
@@ -86,15 +37,13 @@ body {
 
 .answer-panel {
   left: 30%;
-  bottom: 2%;
   width: 40%;
-  height: 28%;
+  min-height: 16cqw;
   border-radius: 2cqw;
-  padding: .4cqw;
+  padding: 1cqw .4cqw;
 }
 
 .answer-panel h1 {
-  top: -4.9cqw; /* 整個標題在面板外：面板是深色，壓到就看不清楚 */
   font-size: 3.8cqw;
 }
 
@@ -127,9 +76,8 @@ body {
   right: 8%;
 }
 
-/* 音效鈕放在「離開」左邊，不蓋住玩家二的向右鍵與進度條。 */
+/* 在「離開」下面，不蓋住玩家二的向右鍵。 */
 body .webgame-audio-toggle {
-  top: 2%;
-  right: calc(2% + 7.4rem);
+  top: calc(var(--hud-top) + 3.4rem);
   bottom: auto;
 }

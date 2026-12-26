@@ -182,12 +182,12 @@ test('雙人版遊戲開始後，兩側面板各自顯示該玩家的個案編�
   await page.locator('.dccs-level-continue').click({ timeout: 30_000 });
   await expectNoScreen(page);
 
-  const player1 = page.locator('#player1-case');
-  const player2 = page.locator('#player2-case');
+  const player1 = page.locator('#player1-game .hud-chip-gold');
+  const player2 = page.locator('#player2-game .hud-chip-gold');
   await expect(player1).toBeVisible();
   await expect(player2).toBeVisible();
-  await expect(player1).toHaveText('玩家 1：S99');
-  await expect(player2).toHaveText('玩家 2：S88');
+  await expect(player1).toHaveText('玩家一 S99');
+  await expect(player2).toHaveText('玩家二 S88');
 
   // 編號要落在各自那一側的面板裡。
   const inside = async (label, panel) => {

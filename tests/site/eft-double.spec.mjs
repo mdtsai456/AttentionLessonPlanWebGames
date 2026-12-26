@@ -79,13 +79,13 @@ test('#41 離開→繼續遊戲不多送、遊戲照常；再離開並確定也�
   await playStages(page, 1, 3);
   await page.click('#mid-continue');
   await page.clock.runFor(10_000);
-  const round = page.locator('.player-1 [data-ui="round"]');
+  const remaining = page.locator('.player-1 [data-ui="remaining"]');
   await page.click('#leave-btn');
   await expect(leaveDialog(page)).toBeVisible();
   // 確認框開著時本關時間不走。
-  const frozen = await round.textContent();
+  const frozen = await remaining.textContent();
   await page.clock.runFor(10_000);
-  await expect(round).toHaveText(frozen);
+  await expect(remaining).toHaveText(frozen);
   await leaveDialog(page).getByRole('button', { name: '繼續遊戲', exact: true }).click();
   await expect(leaveDialog(page)).toHaveCount(0);
   await page.waitForTimeout(300);
@@ -96,7 +96,7 @@ test('#41 離開→繼續遊戲不多送、遊戲照常；再離開並確定也�
   await expect(page.locator('#leave-btn')).toBeEnabled();
   // 取消後第 4 關照常進行。
   await page.clock.runFor(10_000);
-  await expect(round).not.toHaveText(frozen);
+  await expect(remaining).not.toHaveText(frozen);
 
   await leaveAndConfirm(page);
   expect(sessionsOf(writes).map((request) => stat(request.body, 'EFT_stage'))).toEqual([3, 3]);

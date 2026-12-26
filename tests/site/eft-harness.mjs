@@ -4,7 +4,7 @@
 const HARNESS = `<!doctype html><html><body>
 <div id="root">
   <div role="progressbar"><div data-ui="progress-fill"></div></div>
-  <div data-ui="round"></div><strong data-ui="score"></strong>
+  <span data-ui="level"></span><span data-ui="remaining"></span><strong data-ui="score"></strong>
   <div data-ui="bubble-field"></div>
   <section class="answer-panel"><p data-ui="feedback"></p></section>
   <button data-direction="left" disabled></button><button data-direction="right" disabled></button>

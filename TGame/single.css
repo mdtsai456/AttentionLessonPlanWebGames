@@ -25,36 +25,6 @@
   --zoom: 1.34;
 }
 
-.hud-bar {
-  position: absolute;
-  top: 2.2vh;
-  left: 2vw;
-  right: 2vw;
-  display: flex;
-  align-items: center;
-  gap: 0.8rem;
-}
-
-/* 層級給每一格、不給整條：給整條的話，裡面的離開鈕就出不了這一層，會被過關畫面蓋住。 */
-.hud-bar .hud-pill {
-  z-index: 8;
-}
-
-.btn-leave {
-  margin-left: auto;
-}
-
-.hud-chip {
-  padding: 0.45rem 0.95rem;
-  font-size: 1.05rem;
-}
-
-.hud-box {
-  min-width: 7.2rem;
-  padding: 0.45rem 1.05rem 0.45rem 0.85rem;
-  font-size: 1.05rem;
-}
-
 .prompt {
   bottom: 3.6vh;
   width: min(760px, 86vw);

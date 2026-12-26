@@ -59,7 +59,7 @@ API 超過 5 秒沒回應就當作失敗。清單是「本機 `箭頭00`，後�
 | `single.js`、`double.js` | 兩頁的入口：每位玩家的畫面與按鍵 |
 | `eft.js` | 一局的流程：載入、換關、中場、存檔、離開 |
 | `style.css`、`single.css`、`double.css` | 共用的樣式，與兩種版面的差異 |
-| `tutorial.html` | 說明頁，兩種模式共用 |
+| `tutorial.html`、`tutorial.css` | 說明頁，兩種模式共用；`tutorial.css` 是操作示範的動畫 |
 | `assets/arrow/` | 預設泡泡與箭頭 |
 
 一位玩家的出題、計時與計分在 `shared/eft-player.js`、`shared/eft-game-logic.js`，圖片在 `shared/eft-assets.js`。

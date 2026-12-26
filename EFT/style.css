@@ -5,6 +5,7 @@
 
 html,
 body {
+  --progress: #60acd1;
   height: 100%;
   overflow: hidden;
 }
@@ -37,75 +38,6 @@ button:focus-visible {
   touch-action: none;
 }
 
-/* 左側進度條 */
-.progress-panel {
-  position: absolute;
-  inset: 0 auto 0 0;
-  background: #fffbedee;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 2% 0;
-}
-
-.progress-label {
-  writing-mode: vertical-rl;
-  font-weight: 800;
-}
-
-.progress-track {
-  position: relative;
-  flex: 1;
-  width: 43%;
-  overflow: hidden;
-  border-radius: 3cqw;
-  background: #c6dce0;
-  box-shadow: inset 0 2px 4px #245b6840;
-}
-
-[data-ui="progress-fill"] {
-  position: absolute;
-  inset: 0;
-  background: #60acd1;
-  transform: scaleY(0);
-  transform-origin: bottom;
-}
-
-/* 分數與題數 */
-.score {
-  position: absolute;
-  display: flex;
-  align-items: center;
-  background: #fff;
-  color: var(--ink);
-}
-
-.score span {
-  display: grid;
-  place-items: center;
-  background: var(--sun);
-  color: var(--ink);
-  font-weight: 900;
-}
-
-.score strong {
-  flex: 1;
-  text-align: center;
-}
-
-.btn-leave {
-  position: fixed;
-  right: 2%;
-}
-
-.round {
-  position: absolute;
-  font-weight: bold;
-  background: #fff;
-  color: var(--ink);
-  border-radius: 2em;
-}
-
 /* 泡泡區域：left／top 設定位置，width／height 設定範圍。 */
 .bubble-field {
   position: absolute;
@@ -128,23 +60,22 @@ button:focus-visible {
 }
 
 /* 中央作答區與提示文字 */
+/* 和兩邊的按鈕一樣高、底部對齊。 */
 .answer-panel {
   position: absolute;
+  bottom: 5%;
   background: #1f6a94e6;
   border: .2cqw solid #c0faff66;
   display: flex;
   flex-direction: column;
   justify-content: center;
   text-align: center;
+  text-wrap: balance;
   color: white;
 }
 
 .answer-panel h1 {
-  position: absolute;
-  left: 0;
-  width: 100%;
   margin: 0;
-  color: var(--ink);
 }
 
 [data-ui="feedback"] {

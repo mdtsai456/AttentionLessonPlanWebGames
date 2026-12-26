@@ -2,10 +2,8 @@
 
 import { startGame } from './dccs.js';
 
-// 雙人版沒有標題畫面，所以兩側面板各自標出是哪位學生。
-window.WebGameAuth.players().forEach(({ caseId }, index) => {
-  document.getElementById(`player${index + 1}-case`).textContent = `玩家 ${index + 1}：${caseId}`;
-});
+// 雙人版沒有標題畫面，資訊列的名稱帶個案編號，避免兩位學生坐錯邊。
+const [player1, player2] = window.WebGameAuth.players();
 
 startGame({
   mode: 'double',
@@ -13,10 +11,12 @@ startGame({
   sides: [
     {
       container: document.getElementById('player1-game'),
+      who: `玩家一 ${player1.caseId}`,
       bindings: { rotateShape: ['KeyA'], rotateObject: ['KeyD'] },
     },
     {
       container: document.getElementById('player2-game'),
+      who: `玩家二 ${player2.caseId}`,
       bindings: { rotateShape: ['ArrowLeft'], rotateObject: ['ArrowRight'] },
       // 進度條放右側，與玩家 1 左右對稱。
       progressSide: 'right',

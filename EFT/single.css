@@ -12,46 +12,6 @@ body {
   background-image: url("assets/background.webp");
 }
 
-.progress-panel {
-  width: 4.8%;
-  border-radius: 0 3cqw 3cqw 0;
-  gap: 2cqw;
-}
-
-.progress-label {
-  font-size: 1.7cqw;
-  letter-spacing: .15em;
-}
-
-.score {
-  left: 7.4%;
-  top: 3%;
-  width: 31%;
-  height: 8%;
-  border-radius: 999px;
-  box-shadow: var(--lift-small);
-  font-size: max(2.2cqw, 16px);
-}
-
-.score span {
-  height: 100%;
-  width: 35%;
-  border-radius: 999px 0 0 999px;
-}
-
-.btn-leave {
-  top: 3%;
-  padding: 0.72rem 1.4rem;
-  min-width: 7.2rem;
-}
-
-.round {
-  right: max(18%, calc(2% + 8.2rem));
-  top: 5%;
-  font-size: max(1.5cqw, 14px);
-  padding: .5em 1em;
-}
-
 .bubble-field {
   left: 10%;
   top: 17%;
@@ -65,16 +25,14 @@ body {
 
 .answer-panel {
   left: 38.5%;
-  bottom: 3%;
   width: 23%;
-  height: 31%;
+  min-height: 12cqw;
   border-radius: 3cqw;
   padding: 1cqw;
 }
 
 .answer-panel h1 {
-  top: -4.2cqw;
-  font-size: 3.4cqw;
+  font-size: 2.6cqw;
 }
 
 /* 最長的提示有 9 個字（「回答剛才位置的泡泡」），要在 21cqw 寬的框裡排成一行。 */

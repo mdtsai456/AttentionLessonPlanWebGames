@@ -22,51 +22,6 @@ body {
   --key: max(4cqw, var(--tap));
 }
 
-/* 玩家二的進度條靠右對齊，保留背景中央的分隔線。 */
-.player-2 .progress-panel {
-  inset: 0 0 0 auto;
-  border-radius: 3cqw 0 0 3cqw;
-}
-
-.progress-label {
-  font-size: max(2.6cqw, 12px);
-}
-
-.score {
-  top: 2.2%;
-  width: 38%;
-  height: 5.2%;
-  border-radius: 999px;
-  box-shadow: var(--lift-small);
-  font-size: max(1.8cqw, 14px);
-}
-
-.score span {
-  width: 34%;
-  height: 100%;
-  border-radius: 999px 0 0 999px;
-}
-
-.round {
-  top: 2.6%;
-  padding: .28em .55em;
-  font-size: max(1.45cqw, 12px);
-  right: 3%;
-  white-space: nowrap;
-}
-
-.player-2 .round {
-  right: 7%;
-}
-
-.btn-leave {
-  right: 3.4%;
-  bottom: 3%;
-  padding: 0.55rem 1.2rem;
-  min-width: 6.4rem;
-  min-height: var(--tap);
-}
-
 .question-panel {
   top: 10%;
   left: 10%;
@@ -101,8 +56,8 @@ body {
 }
 
 .answer-panel {
-  left: 7%;
-  right: 7%;
+  left: max(7%, var(--panel-w) + 0.4rem);
+  right: max(7%, var(--panel-w) + 0.4rem);
   bottom: 2%;
   width: auto;
 }
@@ -152,34 +107,10 @@ body {
   min-height: calc(max(2 * var(--key), 88px) + 1.25rem);
 }
 
-/* 音效鈕放在兩位玩家中間的空位，不蓋住玩家二的進度條與「離開」。 */
-body .webgame-audio-toggle {
-  right: calc(50% + 12px);
-}
-
-/* 平板：每人的半邊較窄，分數框讓出位置給題數。 */
-@container (max-width: 640px) {
-  .player .score {
-    width: 28%;
-  }
-
-  .player .score span {
-    width: 46%;
-    white-space: nowrap;
-  }
-}
-
 /* 平板直放：半邊放不下方向鍵和作答鈕並排，作答鈕移到方向鍵上方。 */
 @container (max-width: 480px) {
   .player .answer-buttons {
     min-height: 0;
     margin-bottom: calc(2 * var(--key) + 1.75rem);
-  }
-
-  /* 題數與剩餘秒數放到分數下面一行。 */
-  .player .round {
-    top: 7.7%;
-    left: 8%;
-    right: auto;
   }
 }

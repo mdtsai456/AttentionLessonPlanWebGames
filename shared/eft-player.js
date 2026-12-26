@@ -67,11 +67,10 @@ export function createEftPlayer({ root, keys = {}, onStageEnd }) {
 
     let stage = 1;
     let stageStartedAt = 0;
-    let stageQuestion = 0;
     let stageOutcomes = [];
 
     let shownHeight = '';
-    let shownRound = '';
+    let shownClock = '';
 
     let arrows = [...DEFAULT_ARROW_STYLE];
     let arrowStyleIndex = 0;
@@ -99,10 +98,12 @@ export function createEftPlayer({ root, keys = {}, onStageEnd }) {
             ui('progress-fill').style.transform = `scaleY(${height})`;
             progressBar.setAttribute('aria-valuenow', Math.round(percent));
         }
-        const text = `第 ${stageQuestion} 題・剩餘 ${Math.ceil(remaining / 1000)} 秒（第 ${stage} / ${STAGE_COUNT} 關）`;
-        if (text !== shownRound) {
-            shownRound = text;
-            ui('round').textContent = text;
+        const seconds = Math.ceil(remaining / 1000);
+        const clock = `${stage}-${seconds}`;
+        if (clock !== shownClock) {
+            shownClock = clock;
+            ui('level').textContent = `${stage} / ${STAGE_COUNT}`;
+            ui('remaining').textContent = `${seconds} 秒`;
         }
     }
 
@@ -153,7 +154,6 @@ export function createEftPlayer({ root, keys = {}, onStageEnd }) {
         }
         phase = 'memory';
         seenUntimed = false;
-        stageQuestion += 1;
         question = createQuestion();
         delete panel.dataset.result;
         setFeedback('記住黃色泡泡的位置');
@@ -249,7 +249,6 @@ export function createEftPlayer({ root, keys = {}, onStageEnd }) {
         clearTimeout(timer);
         clearInterval(clockId);
         stage = nextStage;
-        stageQuestion = 0;
         stageOutcomes = [];
         stageStartedAt = now();
         clockId = setInterval(updateProgress, 200);

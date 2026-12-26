@@ -80,14 +80,14 @@ async function assertReset(session, game) {
   const state = await session.page.evaluate(() => {
     return [...document.querySelectorAll('.player')].map((root) => {
       const q = (id) => root.querySelector(`[data-ui="${id}"]`);
-      return { resultsHidden: q('results').hidden, score: q('score').textContent, round: q('round').textContent, image: q('animal-image').getAttribute('src') };
+      return { resultsHidden: q('results').hidden, score: q('score').textContent, round: q('level').textContent, image: q('animal-image').getAttribute('src') };
     });
   });
   assert.equal(state.length, game === 'double' ? 2 : 1);
   for (const player of state) {
     assert.equal(player.resultsHidden, true, '雙方結算畫面都關閉');
     assert.equal(player.score, '0 分');
-    assert.match(player.round, /第 1 \/ 6 關/);
+    assert.match(player.round, /^1 \/ 6$/);
     assert.match(player.image, /rabbit\.webp$/);
   }
 }

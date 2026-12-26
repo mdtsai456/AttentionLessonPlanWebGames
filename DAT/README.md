@@ -73,7 +73,7 @@
 | `dat.js` | 一局的流程：載入、練習、換關、中場、存檔、離開 |
 | `player.js` | 一位玩家：移動、作答、變身、計時與計分 |
 | `style.css`、`single.css`、`double.css` | 共用的樣式，與兩種版面的差異 |
-| `tutorial.html` | 說明頁，兩種模式共用 |
+| `tutorial.html`、`tutorial.css` | 說明頁，兩種模式共用；`tutorial.css` 是操作示範的動畫 |
 | `assets/background.webp`、`assets/background-double.webp` | 單人、雙人的背景：同一張圖，雙人版底部中間改過 |
 | `assets/animals/` | 預設動物圖（512×512；命中遮罩在執行時從圖的透明度算，見 `shared/dat-assets.js`） |
 | `assets/crosshair.webp` | 準心 |

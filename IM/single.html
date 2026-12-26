@@ -26,14 +26,19 @@
         <div class="player-sprite" id="player-sprite"></div>
       </div>
 
-      <div class="hud-pill hud-score" aria-live="polite">
-        <span class="hud-chip hud-chip-gold">得分</span>
-        <span class="hud-box" id="score-box">0 分</span>
-      </div>
-
-      <div class="hud-pill hud-timer">
-        <span class="hud-chip">剩餘</span>
-        <span class="hud-box" id="timer-box">60 秒</span>
+      <div class="hud-bar">
+        <div class="hud-pill" aria-live="polite">
+          <span class="hud-chip hud-chip-gold">得分</span>
+          <span class="hud-box" id="score-box">0 分</span>
+        </div>
+        <div class="hud-pill" aria-live="polite">
+          <span class="hud-chip">關卡</span>
+          <span class="hud-box" id="level-box">1 / 6</span>
+        </div>
+        <div class="hud-pill">
+          <span class="hud-chip">剩餘</span>
+          <span class="hud-box" id="timer-box">60 秒</span>
+        </div>
       </div>
 
       <section class="backpack" aria-label="背包">

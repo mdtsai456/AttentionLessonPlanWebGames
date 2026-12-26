@@ -70,8 +70,8 @@ test.describe('動物追擊令成績統計', () => {
         // 第 19 題起進入第 4 關（driver 會自動按中場「繼續」），故意答錯兩題
         await session.driver.playQuestion('miss', 'miss');
         await session.driver.playQuestion('miss', 'miss');
-        const round = await session.page.locator('.player [data-ui="round"] >> nth=0').textContent();
-        assert.match(round, /第 4 \/ 6 關/);
+        const round = await session.page.locator('.player [data-ui="level"] >> nth=0').textContent();
+        assert.match(round, /^4 \/ 6$/);
         // 假時鐘停住，確認框開著時頁面時間不變；離開時刻即為此刻
         const leaveAt = await session.page.evaluate(() => Date.now());
         await session.page.locator('#leave-btn').click();

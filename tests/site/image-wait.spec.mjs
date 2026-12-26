@@ -28,8 +28,8 @@ const overlay = (page) => page.locator('.webgame-image-wait');
 const pressStart = (page) => page.getByRole('button', { name: '開始', exact: true }).click();
 
 for (const game of [
-  { name: 'EFT_single', session: STUDENT, path: 'EFT/single.html', field: '[data-ui="bubble-field"] .bubble', round: '[data-ui="round"]' },
-  { name: 'EFT_double', session: DOUBLE, path: 'EFT/double.html', field: '.player-1 [data-ui="bubble-field"] .bubble', round: '.player-1 [data-ui="round"]' },
+  { name: 'EFT_single', session: STUDENT, path: 'EFT/single.html', field: '[data-ui="bubble-field"] .bubble', remaining: '[data-ui="remaining"]' },
+  { name: 'EFT_double', session: DOUBLE, path: 'EFT/double.html', field: '.player-1 [data-ui="bubble-field"] .bubble', remaining: '.player-1 [data-ui="remaining"]' },
 ]) {
   test(`${game.name}：泡泡圖還沒載完不開局，載完按「開始」才出第一題`, async ({ page }) => {
     const bubble = await holdRequests(page, '**/assets/arrow/%E7%A9%BA%E6%B3%A1%E6%B3%A1.webp*');
@@ -42,15 +42,15 @@ for (const game of [
     // 超過舊版的 5 秒逾時仍不開局。
     await page.waitForTimeout(6000);
     await expect(page.locator(game.field)).toHaveCount(0);
-    const roundBefore = await page.locator(game.round).textContent();
+    const remainingBefore = await page.locator(game.remaining).textContent();
 
     bubble.release();
     await expect(overlay(page)).toHaveCount(0);
     await pressStart(page);
     await expect(page.locator(game.field)).toHaveCount(3);
     // 計時是按「開始」才起算：剩餘秒數從 60 起算。
-    await expect(page.locator(game.round)).toContainText('60 秒');
-    expect(roundBefore).toBeTruthy();
+    await expect(page.locator(game.remaining)).toContainText('60 秒');
+    expect(remainingBefore).toBeTruthy();
   });
 }
 

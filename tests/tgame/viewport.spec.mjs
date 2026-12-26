@@ -7,7 +7,7 @@ test('viewport double 所有支援寬度的 HUD／回饋／提示／進度條不
     await t.ready();await t.page.evaluate(()=>document.fonts.ready);await t.answer();
     for(const width of [700,721,768,820,900,1024,1440])for(const height of [500,620]){
       await t.resize({width,height});
-      const clashes=await t.page.evaluate(()=>{const found=[];for(const lane of document.querySelectorAll('.lane')){const sels=['.hud-score','.round','.prompt','.feedback','.progress-panel'];const rects=sels.map(s=>lane.querySelector(s).getBoundingClientRect());for(let i=0;i<rects.length;i++)for(let j=i+1;j<rects.length;j++){const a=rects[i],b=rects[j];if(Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1)found.push([sels[i],sels[j]]);}const lr=lane.getBoundingClientRect();rects.forEach((r,i)=>{if(r.left<lr.left||r.right>lr.right)found.push(['clipped',sels[i]]);});}return found;});
+      const clashes=await t.page.evaluate(()=>{const found=[];for(const lane of document.querySelectorAll('.lane')){const sels=['.hud-bar','.prompt','.feedback','.progress-panel'];const rects=sels.map(s=>lane.querySelector(s).getBoundingClientRect());for(let i=0;i<rects.length;i++)for(let j=i+1;j<rects.length;j++){const a=rects[i],b=rects[j];if(Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1)found.push([sels[i],sels[j]]);}const lr=lane.getBoundingClientRect();rects.forEach((r,i)=>{if(r.left<lr.left||r.right>lr.right)found.push(['clipped',sels[i]]);});}return found;});
       assert.deepEqual(clashes,[],`${width}×${height} 元件遮擋`);
     }
   }finally{await t.close();}

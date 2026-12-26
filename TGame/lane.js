@@ -71,11 +71,10 @@ export function createLane(root, character) {
     if (element) element.textContent = text;
   }
 
-  /** 更新關卡、題數與剩餘時間；兩種模式的版面不同，只更新畫面上有的那幾格。remaining 是這一關還剩的比例。 */
+  /** 更新關卡、剩餘時間與進度條（只有雙人有）。remaining 是這一關還剩的比例。 */
   function showClock({ level, seconds, remaining }) {
     setText(".level-box", `${level} / ${STAGE_COUNT}`);
     setText(".timer-box", `${seconds} 秒`);
-    setText(".round", `第 ${questionCount + 1} 題・剩餘 ${seconds} 秒（第 ${level} / ${STAGE_COUNT} 關）`);
     if (!track) return;
     const height = ((level - remaining) / STAGE_COUNT).toFixed(3);
     if (height === shownHeight) return;

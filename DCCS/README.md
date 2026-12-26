@@ -47,10 +47,10 @@
 | `js/config.js` | 時間、速度、閥門動畫等常數。 |
 | `js/debugParams.js` | 開發用的場次秒數與亂數種子覆寫，只在本機開發時生效。 |
 | `js/game/` | 出題、賽道、閥門、計分。 |
-| `js/render/` | 道路、投影、分數。 |
+| `js/render/` | 道路與投影畫在畫布上；分數、關卡、剩餘時間與進度條是蓋在上面的元素（`hud.js`），樣式在 `shared/ui.css`。 |
 | `js/net/` | 組一位玩家的成績內容（`buildResult`：起訖時間與 `DCCS_*` 統計）；學生身分與 `submissionId` 由 `shared/game-session.js` 加上，送出、留底與補送交給 `shared/score-outbox.js`。 |
 | `js/core/`、`js/ui/` | 輸入、迴圈、素材載入與提示畫面。`core/assets.js` 讀 `manifest.json`（10 秒逾時、重試一次）並等它列的圖全部載完；等待畫面、重試與「重新載入」五款遊戲共用，規則見 [`shared/README.md`](../shared/README.md) 的 `image-wait.js`。 |
-| `css/style.css`、`css/double.css` | 單人頁、雙人頁的外殼樣式。提示畫面的共用樣式在 `shared/ui.css`（`.scene-screen`），賽道攔截自己的部分在 `css/style.css`。賽道背景 `assets/Single.webp` 是畫布（`.dccs-canvas`）的 CSS 背景，拉滿畫布，和引擎用畫布寬高比例算的投影對齊；引擎只畫選項、目標與 HUD。 |
+| `css/style.css`、`css/double.css` | 單人頁、雙人頁的外殼樣式。提示畫面的共用樣式在 `shared/ui.css`（`.scene-screen`），賽道攔截自己的部分在 `css/style.css`。賽道背景 `assets/Single.webp` 是畫布（`.dccs-canvas`）的 CSS 背景，拉滿畫布，和引擎用畫布寬高比例算的投影對齊；引擎只畫選項與目標。 |
 | `levels.json` | 人工維護的關卡表。 |
 | `manifest.json` | 由關卡表與 `assets/` 產生，遊戲實際讀這份。 |
 | `assets/` | 形狀與物件圖。產生 manifest 時只讀，不在遊戲裡改。 |

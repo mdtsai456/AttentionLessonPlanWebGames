@@ -5,6 +5,7 @@
 
 html,
 body {
+  --progress: #e3a344;
   height: 100%;
   overflow: hidden;
 }
@@ -36,79 +37,6 @@ button:focus-visible {
   container-type: inline-size;
   /* 遊戲畫面不捲動也不縮放：雙人各按一指、稍微滑開不會把整頁放大。 */
   touch-action: none;
-}
-
-/* 進度條 */
-.progress-panel {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 4.8%;
-  padding: 2% 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2cqw;
-  border-radius: 0 3cqw 3cqw 0;
-  background: #fffbeeee;
-}
-
-.progress-label {
-  writing-mode: vertical-rl;
-  font-weight: bold;
-  letter-spacing: .15em;
-}
-
-.progress-track {
-  position: relative;
-  width: 40%;
-  flex: 1;
-  overflow: hidden;
-  border-radius: 2cqw;
-  background: #e0d4bd;
-}
-
-/* 每一格畫面都在長高：用 transform 縮放，不必重新排版。 */
-[data-ui="progress-fill"] {
-  position: absolute;
-  inset: 0;
-  background: #e3a344;
-  transform: scaleY(0);
-  transform-origin: bottom;
-}
-
-/* 分數與題數 */
-.score {
-  position: absolute;
-  left: 8%;
-  display: flex;
-  align-items: center;
-  background: #fff;
-  color: var(--ink);
-}
-
-.score span {
-  display: grid;
-  place-items: center;
-  background: var(--sun);
-  color: var(--ink);
-  font-weight: bold;
-}
-
-.score strong {
-  flex: 1;
-  text-align: center;
-}
-
-.round {
-  position: absolute;
-  border: 0;
-  border-radius: 2em;
-  background: #fff;
-  color: var(--ink);
-}
-
-.btn-leave {
-  position: fixed;
 }
 
 /* 題目卡：並排顯示色名、字色與算式。 */
@@ -315,7 +243,7 @@ button:disabled {
 /* 觸控方向鍵：按住時持續移動。可同時按作答按鈕。 */
 .movement {
   position: absolute;
-  left: 7%;
+  left: max(7%, var(--panel-w) + 0.4rem);
   display: grid;
 }
 

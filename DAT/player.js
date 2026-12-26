@@ -101,14 +101,18 @@ export function createPlayer({ root, moveKeys, answerKeys, answerLabel, startHin
 
   function updateProgress() {
     setText('score', `${score} 分`);
+    // 練習不分關、不倒數，只數到第幾題。
+    setText('level-label', practice ? '練習' : '關卡');
+    ui('remaining').parentElement.hidden = practice;
     let done;
     if (practice) {
       const shown = Math.min(stageQuestion + 1, PRACTICE_QUESTIONS);
-      setText('round', `第 ${shown} / ${PRACTICE_QUESTIONS} 題 (練習關卡)`);
+      setText('level', `${shown} / ${PRACTICE_QUESTIONS}`);
       done = stageQuestion / PRACTICE_QUESTIONS;
     } else {
       const remaining = STAGE_MS - stageQuestion * ROUND_MS - elapsed;
-      setText('round', `第 ${stageQuestion + 1} 題・剩餘 ${Math.ceil(remaining / 1000)} 秒（第 ${stage} / ${STAGE_COUNT} 關）`);
+      setText('level', `${stage} / ${STAGE_COUNT}`);
+      setText('remaining', `${Math.ceil(remaining / 1000)} 秒`);
       done = (stage - remaining / STAGE_MS) / STAGE_COUNT;
     }
     // 進度條整局才長滿一次，取到千分之一就看不出一格一格。

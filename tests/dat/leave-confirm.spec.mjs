@@ -21,8 +21,8 @@ test.describe('動物追擊令離開確認', () => {
       session.page.setDefaultTimeout(5000);
       try {
         for (let i = 0; i < 19; i++) await session.driver.playQuestion('correct', 'correct');
-        const round = await session.page.locator('.player [data-ui="round"] >> nth=0').textContent();
-        assert.match(round, /第 4 \/ 6 關/);
+        const round = await session.page.locator('.player [data-ui="level"] >> nth=0').textContent();
+        assert.match(round, /^4 \/ 6$/);
         // 到中場時每位玩家已先送一筆第 3 關。
         assert.equal(session.sessionPosts.length, players, '中場先送第 3 關');
 

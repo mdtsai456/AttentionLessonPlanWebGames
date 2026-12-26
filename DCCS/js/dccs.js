@@ -11,7 +11,7 @@ import { createStats } from './game/stats.js';
 import { Track } from './game/track.js';
 import { buildResult } from './net/payload.js';
 import { createCanvas } from './render/canvas.js';
-import { createHudPainter } from './render/hud.js';
+import { createHud } from './render/hud.js';
 import { createScreens } from './ui/screens.js';
 
 // 網址一律相對頁面，不要寫死以 / 開頭的路徑：遊戲可能掛在子目錄下。也不用 import.meta.url：
@@ -33,8 +33,8 @@ function createRng(seed) {
 /**
  * 開始一局。學生是登入的那幾位（WebGameAuth.players()），順序和 sides 相同。
  * @param {{mode: 'single'|'double', root: HTMLElement, sides: Array<{
- *   container: HTMLElement, bindings: object, progressSide?: 'left'|'right'}>}} options
- *   root：提示畫面蓋住的範圍。sides：每位玩家的畫面位置、按鍵與版面（後兩項見 Track）。
+ *   container: HTMLElement, bindings: object, who?: string, progressSide?: 'left'|'right'}>}} options
+ *   root：提示畫面蓋住的範圍。sides：每位玩家的畫面位置、按鍵，與資訊列的名稱、進度條的位置（後兩項見 createHud）。
  */
 export async function startGame({ mode, root, sides }) {
   // 第幾天是登入時填的，Home 不讓沒填的人登入；缺了就回登入頁，不猜（#198）。
@@ -128,7 +128,7 @@ export async function startGame({ mode, root, sides }) {
     await screens.promptLevel(startLevel);
 
     const inputs = sides.map(({ bindings }, index) => createInput(bindings, canvases[index].canvas));
-    const tracks = sides.map(({ progressSide }, index) => new Track({
+    const tracks = sides.map((side, index) => new Track({
       manifest,
       images,
       input: inputs[index],
@@ -138,8 +138,7 @@ export async function startGame({ mode, root, sides }) {
       stats: stats[index],
       sessionSeconds,
       startLevelIdx: startLevel - 1,
-      progressSide,
-      paintHud: createHudPainter(),
+      updateHud: createHud(side.container, side),
     }));
 
     function draw() {

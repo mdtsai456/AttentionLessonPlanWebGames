@@ -51,11 +51,11 @@ function backend(reports, { failFirstStage6 = null } = {}) {
 
 async function rounds(session, game) {
   const players = game === 'double' ? [0, 1] : [0];
-  return Promise.all(players.map((p) => session.page.locator(selector(game, 'round', p)).textContent()));
+  return Promise.all(players.map((p) => session.page.locator(selector(game, 'level', p)).textContent()));
 }
 
 async function assertStage(session, game, stage, label) {
-  for (const round of await rounds(session, game)) assert.match(round, new RegExp(`第 ${stage} / 6 關`), label);
+  for (const round of await rounds(session, game)) assert.match(round, new RegExp(`^${stage} / 6$`), label);
 }
 
 // 從第 4 關打到第 6 關結束：每關 6 題，共 18 題全部答對。
@@ -191,7 +191,7 @@ test.describe('動物追擊令後半那一局', () => {
     const { reportRequests, report, routeOverride, assertOwnTokens } = backend({ [P1]: [firstHalf(P1, 'single')] });
     const session = await openGame({ game: 'single', mode: 'practice', report, routeOverride });
     try {
-      assert.match(await session.page.locator('[data-ui="round"]').textContent(), /練習關卡/);
+      assert.equal(await session.page.locator('[data-ui="level-label"]').textContent(), '練習');
       assert.deepEqual(reportRequests, []);
       expectNoErrors(session);
       assertOwnTokens();
