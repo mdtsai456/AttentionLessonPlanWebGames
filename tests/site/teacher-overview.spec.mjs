@@ -263,3 +263,89 @@ test("點學生小卡後焦點移到學生標題", async ({ page }) => {
   await studentCard(page, "G9_A01").click();
   await expect(page.locator("#view-student-key")).toBeFocused();
 });
+
+test("名單還沒回來就先讀全場域的成績，兩個一起等", async ({ page }) => {
+  const roster = deferred();
+  await page.route("**/api/me/students", async (route) => {
+    await roster.promise;
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ students: STUDENTS }) });
+  });
+  const requests = [];
+  await page.route("**/api/me/students/records", (route) => {
+    requests.push("records");
+    return route.fulfill({
+      status: 200, contentType: "application/json",
+      body: JSON.stringify({ school: "TEST", students: STUDENTS.map(({ studentKey }) => ({ studentKey, records: RECORDS[studentKey] })) }),
+    });
+  });
+  await loginAs(page, TEACHER);
+  await page.goto(TEACHER_PAGE);
+
+  await expect.poll(() => requests).toEqual(["records"]);
+  await expect(overview(page)).toBeHidden();
+  roster.resolve();
+  await expect(page.locator("#overview-headline")).toContainText("第一個月 55.0%");
+  expect(requests).toEqual(["records"]);
+});
+
+test("切換趨勢圖的遊戲或指標只重畫趨勢圖，學生小卡與五款遊戲不動", async ({ page }) => {
+  await openTeacher(page);
+  await expect(studentCard(page, "G9_A01")).toContainText("第二個月正確率");
+  await page.evaluate(() => {
+    document.querySelector(".ov-student").marked = true;
+    document.querySelector(".ov-game").marked = true;
+  });
+
+  await page.selectOption("#overview-game", "DCCS");
+  await page.locator('#overview-metric [data-metric="reactionMs"]').click();
+  await expect(page.locator("#overview-headline")).toContainText("賽道攔截 · 平均反應時間");
+  expect(await page.evaluate(() =>
+    [".ov-student", ".ov-game"].map((selector) => document.querySelector(selector).marked))).toEqual([true, true]);
+});
+
+test("頁面有一個大標題（h1），報讀軟體可以直接跳過去", async ({ page }) => {
+  await openTeacher(page);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("學生進度");
+});
+
+test("滑鼠移到學生小卡上時，「退步」的字和底色對比至少 4.5", async ({ page }) => {
+  await openTeacher(page, { records: { ...RECORDS, G9_A01: [play("DCCS", 1, 0.8), play("DCCS", 13, 0.6)] } });
+  const card = studentCard(page, "G9_A01");
+  await expect(card.locator(".is-down")).toBeVisible();
+  await card.hover();
+  // 底色有 0.15 秒的漸變，等它停在滑過的顏色再量。
+  await expect(card).toHaveCSS("background-color", "rgb(230, 239, 232)");
+  const ratio = await card.evaluate((element) => {
+    const luminance = (color) => {
+      const [r, g, b] = color.match(/[\d.]+/g).slice(0, 3).map((value) => {
+        const channel = value / 255;
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const text = luminance(getComputedStyle(element.querySelector(".is-down")).color);
+    const back = luminance(getComputedStyle(element).backgroundColor);
+    return (Math.max(text, back) + 0.05) / (Math.min(text, back) + 0.05);
+  });
+  expect(ratio).toBeGreaterThanOrEqual(4.5);
+});
+
+test("成績比名單先失敗：不留下未處理的錯誤，名單回來後顯示讀取失敗與重試", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const roster = deferred();
+  await page.route("**/api/me/students", async (route) => {
+    await roster.promise;
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ students: STUDENTS }) });
+  });
+  await page.route("**/api/me/students/records", (route) => route.abort("failed"));
+  await loginAs(page, TEACHER);
+  const failed = page.waitForEvent("requestfailed", (request) => request.url().endsWith("/me/students/records"));
+  await page.goto(TEACHER_PAGE);
+  await failed;
+  await page.waitForTimeout(200); // 未處理的錯誤要等一輪事件才會報出來
+  roster.resolve();
+
+  await expect(page.locator("#overview-status")).toContainText("成績讀取失敗，請檢查網路後重試。");
+  expect(errors).toEqual([]);
+});

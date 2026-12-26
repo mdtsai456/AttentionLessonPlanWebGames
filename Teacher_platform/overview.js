@@ -70,8 +70,11 @@
   // ---------------------------------------------------------------------------
   // 讀取
 
-  /** 一次讀完全場域的成績。整批失敗時每位都標成讀取失敗，畫面顯示重試。 */
-  async function load(students) {
+  /**
+   * 一次讀完全場域的成績。整批失敗時每位都標成讀取失敗，畫面顯示重試。
+   * records 是呼叫端和名單同時送出的那個請求；按「重試」時沒有，這裡自己讀。
+   */
+  async function load(students, records = options.fetchSchoolRecords()) {
     const loadId = ++state.loadId;
     state.students = students.slice();
     state.reports = new Map(students.map((student) => [student.id, { status: "loading", summary: null }]));
@@ -80,7 +83,7 @@
 
     let recordsById = new Map();
     try {
-      recordsById = await options.fetchSchoolRecords();
+      recordsById = await records;
     } catch {
       // 留空：下面每位都會標成讀取失敗。
     }
@@ -112,12 +115,10 @@
     renderStatus();
     const summaries = readySummaries();
     const loading = countByStatus("loading");
-    const hasData = summaries.some((summary) => summary.lastDay != null);
     dom.body.hidden = !summaries.length;
     dom.refresh.disabled = loading > 0;
     if (!summaries.length) return;
-    renderControls();
-    renderTrend(summaries, hasData);
+    renderTrend(summaries);
     renderStudents();
     renderGames(summaries);
   }
@@ -165,7 +166,10 @@
     });
   }
 
-  function renderTrend(summaries, hasData) {
+  /** 趨勢圖這一塊：選單、按鈕、標題與圖。切換遊戲或指標時只重畫這裡。 */
+  function renderTrend(summaries) {
+    renderControls();
+    const hasData = summaries.some((summary) => summary.lastDay != null);
     const metric = state.metric;
     const query = { game: state.game, metric };
     const weeks = Stats.schoolWeekly(summaries, query);
@@ -414,11 +418,11 @@
       state.game = dom.game.value;
       // 切回全部遊戲時，反應時間不適用，回到正確率。
       if (state.game === ALL_GAMES) state.metric = "accuracy";
-      render();
+      renderTrend(readySummaries());
     });
     dom.metricButtons.forEach((button) => button.addEventListener("click", () => {
       state.metric = button.dataset.metric;
-      render();
+      renderTrend(readySummaries());
     }));
     dom.refresh.addEventListener("click", () => {
       // 名單重讀期間也不能再按；讀完由 load() 的 render() 接手。
@@ -446,7 +450,7 @@
    *           fetchSchoolRecords: () => Promise<Map<string, object[]>>,
    *           onRefresh: () => void,
    *           onPickStudent: (studentId: string) => void }} config
-   *   onRefresh：按了「重新整理」；呼叫端重讀名單後再呼叫 load(students)。
+   *   onRefresh：按了「重新整理」；呼叫端重讀名單與成績後再呼叫 load(students, records)。
    */
   function init(config) {
     options = config;
@@ -468,7 +472,7 @@
     // 視窗縮放、平板轉向，或從學生的頁面回到總覽後，放圖的框寬度變了就照新的寬度重畫。
     new ResizeObserver(() => {
       const svg = dom.trend.querySelector("svg");
-      if (svg && svg.viewBox.baseVal.width !== trendWidth()) renderTrend(readySummaries(), true);
+      if (svg && svg.viewBox.baseVal.width !== trendWidth()) renderTrend(readySummaries());
     }).observe(dom.trend);
   }
 
