@@ -116,6 +116,8 @@ export class Track {
 
     // 不記 rtMs（目標出生到判定）：它由 Z_SPAWN／TARGET_SPEED 決定，每題都一樣。
     const firstInputMs = firstPressAgeMs === null ? null : Math.round(firstPressAgeMs);
+    // 漏答：該轉而沒轉過，記這道閥給的整段時間。一開始就停在正確選項、不必轉的不算漏答。
+    const missedMs = firstInputMs === null && !correct && !this._seenUntimed ? Math.round(target.ageMs) : null;
 
     this.stats.record({
       trialIndex: this._currentTrialIndex,
@@ -125,6 +127,7 @@ export class Track {
       answerId: answer.id,
       correct,
       firstInputMs,
+      missedMs,
     });
 
     if (!correct) this._trialAllCorrect = false;

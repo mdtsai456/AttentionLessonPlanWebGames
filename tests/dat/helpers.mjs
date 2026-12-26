@@ -336,6 +336,7 @@ export class GameDriver {
    * 執行一題。actions 依玩家順序指定。
    * 'correct'：正確作答。正確題按鍵，不正確題不按鍵。
    * 'miss'：錯誤作答。正確題漏答，不正確題誤按。
+   * 'wait'：都不按。正確題漏答，不正確題正確等待。
    * 'offTarget'：正確作答，但準心未瞄準動物。
    * 回傳各玩家的判定訊息、紅綠光、動物圖片與判定後的畫面回饋文字。
    */
@@ -356,7 +357,7 @@ export class GameDriver {
       const action = actions[p] ?? 'correct';
       const answer = await this.solve(p);
       if (action === 'offTarget') await this.page.evaluate((i) => { window.__qa.offTarget[i] = true; }, p);
-      const press = action === 'miss' ? !answer : answer;
+      const press = action === 'wait' ? false : action === 'miss' ? !answer : answer;
       if (press) await this.page.keyboard.press(this.keys[p]);
     }
 

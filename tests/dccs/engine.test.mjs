@@ -136,6 +136,36 @@ test('判定當幀的按鍵不影響答案，也不得算進該題的 firstInput
   }
 });
 
+// 該轉而沒轉（漏答）記這道閥給的整段時間；一開始就停在正確選項、不必轉的不算漏答。
+test('沒轉過而答錯的閥，用目標出現到判定的時間算進 avgReactionMs；不必轉的不算', async () => {
+  const manifest = await readJson('manifest.json');
+  const engine = await loadEngine();
+  const { track, stats } = makeTrack(engine, manifest, fakeInput(), engine.CONFIG.SESSION_SECONDS);
+  const { FIXED_DT, TARGET_SPEED, Z_SPAWN, Z_VALVE_SHAPE, Z_VALVE_OBJECT } = engine.CONFIG;
+  while (stats.trials().length < 10) track.update(FIXED_DT);
+
+  const rows = stats.rows();
+  const missed = rows.filter((row) => !row.correct);
+  assert.ok(missed.length > 0 && missed.length < rows.length, '不轉時要有對有錯，兩種情況才都測到');
+  const limits = missed.map(({ valveKind }) =>
+    (Z_SPAWN - (valveKind === 'shape' ? Z_VALVE_SHAPE : Z_VALVE_OBJECT)) / TARGET_SPEED * 1000);
+  const expected = limits.reduce((sum, value) => sum + value, 0) / limits.length;
+  const { avgReactionMs } = stats.summary();
+  assert.ok(Math.abs(avgReactionMs - expected) <= FIXED_DT * 1000 + 1, `${avgReactionMs}，預期約 ${expected}`);
+});
+
+test('漏答的那道閥跳過離開詢問時不算進 avgReactionMs', async () => {
+  const manifest = await readJson('manifest.json');
+  const engine = await loadEngine();
+  const { track, stats } = makeTrack(engine, manifest, fakeInput(), engine.CONFIG.SESSION_SECONDS);
+  while (stats.trials().length < 10) {
+    track.markSeenUntimed();
+    track.update(engine.CONFIG.FIXED_DT);
+  }
+  assert.ok(stats.rows().some((row) => !row.correct));
+  assert.equal(stats.summary().avgReactionMs, null);
+});
+
 // 同一個課次已完成前半：從第 4 關開始，只玩第 4～6 關。
 test('Track 從第 4 關開始（startLevelIdx），時間從第 3 關結束接著算，levelAccuracy 只有第 4～6 關', async () => {
   const manifest = await readJson('manifest.json');
