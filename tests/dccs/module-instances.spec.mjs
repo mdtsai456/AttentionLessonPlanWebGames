@@ -2,7 +2,7 @@
 // 同一個檔案用兩種網址 import（例如一邊帶 ?v=、一邊不帶），瀏覽器會當成兩個模組各執行一次，
 // 模組裡的狀態也變成兩份。
 
-import { QUERY, gameScreen, setup, expect, test } from './helpers.mjs';
+import { QUERY, setup, expect, test } from './helpers.mjs';
 
 const PAGES = [
   { mode: 'single', path: '/DCCS/single.html' },
@@ -22,7 +22,7 @@ for (const { mode, path } of PAGES) {
     });
 
     await page.goto(`${path}${QUERY}`);
-    await expect(gameScreen(page, 'level')).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('#stage-clear')).toBeVisible({ timeout: 30_000 });
 
     expect(urlsByFile.has('/DCCS/js/ui/screens.js')).toBe(true);
     const loadedTwice = [...urlsByFile.values()].filter((urls) => urls.size > 1).map((urls) => [...urls]);

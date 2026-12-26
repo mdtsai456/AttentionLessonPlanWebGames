@@ -3,7 +3,7 @@
 // 圖片請求由 page.route 攔截，決定要正常回應、失敗還是永遠不回應。
 
 import { paintedColors } from '../support/helpers.mjs';
-import { QUERY, gameScreen, setup, expect, test } from './helpers.mjs';
+import { QUERY, setup, expect, test } from './helpers.mjs';
 
 const GAMES = [
   { mode: 'single', path: '/DCCS/single.html' },
@@ -25,7 +25,7 @@ const open = (page, url) => page.goto(url, { waitUntil: 'domcontentloaded' });
 
 /** 載入完成：出現開始畫面，等待畫面已消失。 */
 async function expectLoaded(page) {
-  await expect(gameScreen(page, 'level')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('#stage-clear')).toBeVisible({ timeout: 30_000 });
   await expect(waiting(page)).toHaveCount(0);
 }
 
@@ -94,7 +94,7 @@ for (const { mode, path } of GAMES) {
       await expect(backButton(page)).toBeVisible();
       // 只用鍵盤也能直接按 Enter 重來。
       await expect(reloadButton(page)).toBeFocused();
-      await expect(gameScreen(page, 'level')).toBeHidden();
+      await expect(page.locator('#stage-clear')).toBeHidden();
       expect(state.requests).toBe(3);
       expect(consoleErrors.some((text) => /Single\.webp/.test(text))).toBe(true);
       expect(pageErrors).toEqual([]);
@@ -201,7 +201,7 @@ for (const { name, response } of [
     await expect(waiting(page)).not.toContainText('圖片載入失敗');
     await expect(reloadButton(page)).toBeVisible();
     await expect(backButton(page)).toBeVisible();
-    await expect(gameScreen(page, 'level')).toBeHidden();
+    await expect(page.locator('#stage-clear')).toBeHidden();
     // 沒有漏接的 promise rejection。
     expect(pageErrors).toEqual([]);
   });
