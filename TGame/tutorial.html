@@ -10,10 +10,25 @@
   <link rel="stylesheet" href="../shared/theme.css">
   <link rel="stylesheet" href="../shared/ui.css">
   <link rel="stylesheet" href="../shared/tutorial.css">
+  <link rel="stylesheet" href="tutorial.css">
 </head>
 <body>
   <main class="tutorial">
-    <img class="tutorial-poster" src="../shared/posters/TGame.cfa01f49.webp" alt="" width="560" height="720">
+    <div class="tutorial-side">
+      <img class="tutorial-poster" src="../shared/posters/TGame.cfa01f49.webp" alt="" width="560" height="720">
+      <!-- 操作示範，內容和右邊的文字相同，樣式在 tutorial.css -->
+      <div class="demo" aria-hidden="true">
+        <div class="demo-stage">
+          <img class="demo-item item-left" src="img/items/%E5%B8%BD%E5%AD%90.webp" alt="">
+          <img class="demo-item item-right" src="img/items/%E6%96%91%E9%A6%AC.webp" alt="">
+          <img class="demo-player" src="img/player1-back.webp" alt="">
+          <p class="demo-question">動物園會看到的東西</p>
+          <div class="demo-keys">
+            <kbd class="demo-key key-left">A ／ ←</kbd><kbd class="demo-key key-right">D ／ →</kbd>
+          </div>
+        </div>
+      </div>
+    </div>
     <section class="tutorial-body">
       <h1><span>勇闖迷宮</span>遊戲說明</h1>
       <div class="tutorial-text">

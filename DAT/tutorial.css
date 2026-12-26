@@ -1,0 +1,49 @@
+/* 說明頁的操作示範：準心移到動物身上，題目對就按作答鍵。 */
+
+.demo-stage {
+  background-color: #ffc48f;
+}
+
+.demo-rabbit {
+  position: absolute;
+  top: 16cqw;
+  left: 50cqw;
+  width: 26cqw;
+}
+
+.demo-crosshair {
+  position: absolute;
+  top: 20cqw;
+  left: 54cqw;
+  width: 17cqw;
+  animation-name: demo-aim;
+}
+
+.demo-question { animation-name: demo-question; }
+.key-move { animation-name: key-move; }
+.key-answer { animation-name: key-answer; }
+
+@keyframes demo-aim {
+  0%, 14% { transform: translateX(-40cqw); }
+  38%, 100% { transform: none; }
+}
+
+@keyframes demo-question {
+  0%, 40% { opacity: 0; }
+  44%, 100% { opacity: 1; }
+}
+
+@keyframes key-move {
+  0%, 12%, 40%, 100% { background: #fff; transform: none; }
+  14%, 38% { background: var(--sun); transform: translateY(1cqw); }
+}
+
+@keyframes key-answer {
+  0%, 64%, 78%, 100% { background: #fff; transform: none; }
+  66%, 76% { background: var(--sun); transform: translateY(1cqw); }
+}
+
+/* 海報裁成直條時對準主角的臉，和選遊戲頁相同。 */
+.tutorial-poster {
+  object-position: 87% 50%;
+}

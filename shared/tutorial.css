@@ -19,12 +19,100 @@ body {
   min-height: 100vh;
 }
 
-.tutorial-poster {
+.tutorial-side {
   position: sticky;
   top: 0;
-  width: 100%;
   height: 100vh;
+}
+
+.tutorial-poster {
+  display: block;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
+}
+
+/* 操作示範：疊在海報下緣，六秒一輪。畫面與每個動作的時間在各遊戲的 tutorial.css，長度一律用 cqw。 */
+.demo {
+  position: absolute;
+  right: 1rem;
+  bottom: 1rem;
+  left: 1rem;
+  aspect-ratio: 16 / 10;
+  max-width: 34rem;
+  margin: 0 auto;
+  overflow: hidden;
+  border: 4px solid #fff;
+  border-radius: 22px;
+  background: var(--sky);
+  box-shadow: 0 10px 28px rgba(18, 52, 31, 0.3);
+  container-type: inline-size;
+}
+
+.demo-stage {
+  position: absolute;
+  inset: 0;
+  background: center / cover no-repeat;
+}
+
+.demo-stage,
+.demo-stage * {
+  animation: 6s linear infinite;
+}
+
+/* 一輪結束時淡出，看不到東西跳回原位。 */
+.demo-stage {
+  animation-name: demo-loop;
+}
+
+@keyframes demo-loop {
+  0%, 100% { opacity: 0; }
+  5%, 94% { opacity: 1; }
+}
+
+.demo-question {
+  position: absolute;
+  top: 4cqw;
+  left: 50%;
+  margin: 0;
+  padding: 1cqw 4cqw;
+  border-radius: 99px;
+  background: #fff;
+  font-size: 5cqw;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.demo-keys {
+  position: absolute;
+  right: 0;
+  bottom: 3cqw;
+  left: 0;
+  display: flex;
+  justify-content: center;
+  gap: 4cqw;
+}
+
+.demo-keys > span {
+  display: flex;
+  gap: 4cqw;
+}
+
+html:not([data-game-mode="single"]) .demo-keys > [data-only="single"],
+html:not([data-game-mode="double"]) .demo-keys > [data-only="double"] {
+  display: none;
+}
+
+.demo-key {
+  padding: 1.4cqw 4cqw;
+  border-radius: 2.4cqw;
+  background: #fff;
+  box-shadow: 0 1.2cqw 0 #b9c6bd;
+  color: var(--ink);
+  font: 700 4.6cqw / 1.4 var(--font-text);
+  white-space: nowrap;
 }
 
 .tutorial-body {
@@ -135,10 +223,20 @@ html:not([data-game-mode="double"]) [data-only="double"] {
     grid-template-rows: auto 1fr;
   }
 
-  .tutorial-poster {
-    position: static;
+  .tutorial-side {
+    position: relative;
     height: 34vh;
+  }
+
+  .tutorial-poster {
     object-position: 50% 45%;
+  }
+
+  /* 橫的海報：示範放右邊，主角留在左邊看得到。 */
+  .demo {
+    top: 1rem;
+    left: auto;
+    max-width: 58%;
   }
 
   .tutorial-body {
@@ -155,5 +253,13 @@ html:not([data-game-mode="double"]) [data-only="double"] {
     padding: 1rem 0 0;
     border-top: 2px solid var(--line);
     border-left: 0;
+  }
+}
+
+/* 不要動畫的裝置：停在操作前的樣子，做法看右邊的文字。 */
+@media (prefers-reduced-motion: reduce) {
+  .demo-stage,
+  .demo-stage * {
+    animation: none;
   }
 }

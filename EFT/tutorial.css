@@ -1,0 +1,49 @@
+/* 說明頁的操作示範：泡泡亮起，記住位置；同一個位置出現實線箭頭，按那個方向。 */
+
+.demo-stage {
+  background-color: #2cbfd3;
+}
+
+.demo-bubble {
+  position: absolute;
+  width: 22cqw;
+}
+
+.bubble-1 {
+  top: 16cqw;
+  left: 16cqw;
+}
+
+.bubble-2 {
+  top: 8cqw;
+  left: 56cqw;
+}
+
+.demo-target {
+  opacity: 0;
+  animation-name: demo-target;
+}
+
+.demo-arrow { animation-name: demo-arrow; }
+.key-left { animation-name: key-left; }
+
+@keyframes demo-target {
+  0%, 10% { opacity: 0; }
+  14%, 36% { opacity: 1; }
+  40%, 100% { opacity: 0; }
+}
+
+@keyframes demo-arrow {
+  0%, 48% { opacity: 0; }
+  52%, 100% { opacity: 1; }
+}
+
+@keyframes key-left {
+  0%, 68%, 82%, 100% { background: #fff; transform: none; }
+  70%, 80% { background: var(--sun); transform: translateY(1cqw); }
+}
+
+/* 海報裁成直條時對準主角的臉，和選遊戲頁相同。 */
+.tutorial-poster {
+  object-position: 28% 50%;
+}

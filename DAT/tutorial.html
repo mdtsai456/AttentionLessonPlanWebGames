@@ -10,10 +10,24 @@
   <link rel="stylesheet" href="../shared/theme.css">
   <link rel="stylesheet" href="../shared/ui.css">
   <link rel="stylesheet" href="../shared/tutorial.css">
+  <link rel="stylesheet" href="tutorial.css">
 </head>
 <body>
   <main class="tutorial">
-    <img class="tutorial-poster" src="../shared/posters/DAT.37a4fd6c.webp" alt="" width="560" height="720">
+    <div class="tutorial-side">
+      <img class="tutorial-poster" src="../shared/posters/DAT.37a4fd6c.webp" alt="" width="560" height="720">
+      <!-- 操作示範，內容和右邊的文字相同，樣式在 tutorial.css -->
+      <div class="demo" aria-hidden="true">
+        <div class="demo-stage">
+          <img class="demo-rabbit" src="assets/animals/rabbit.webp" alt="">
+          <img class="demo-crosshair" src="assets/crosshair.webp" alt="">
+          <p class="demo-question">這是兔子</p>
+          <div class="demo-keys">
+            <kbd class="demo-key key-move">D ／ →</kbd><span data-only="single"><kbd class="demo-key key-answer">空白鍵</kbd></span><span data-only="double"><kbd class="demo-key key-answer">空白鍵 ／ Enter</kbd></span>
+          </div>
+        </div>
+      </div>
+    </div>
     <section class="tutorial-body">
       <h1><span>動物追擊令</span>遊戲說明</h1>
       <div class="tutorial-text">
