@@ -201,13 +201,13 @@ def build_levels(levels_config: list[dict], categories: list[dict], num_shapes: 
         if num_shapes < level["shapeCount"]:
             problems.append(f"第 {level_no} 關要 {level['shapeCount']} 個形狀，只有 {num_shapes} 個")
 
-        # category 關每一類至少要有一張圖，當閥上的代表圖。
+        # category 關每一類至少要兩張圖：第一張是閥上的代表圖，其他的當目標。
         if level["objectRule"] == "model":
             source = {"sourceCategory": level["sourceCategory"]}
             needed = {level["sourceCategory"]: level["objectCount"]}
         else:
             source = {"sourceCategories": level["sourceCategories"]}
-            needed = dict.fromkeys(level["sourceCategories"], 1)
+            needed = dict.fromkeys(level["sourceCategories"], 2)
         for category_id, count in needed.items():
             if image_counts.get(category_id, 0) < count:
                 problems.append(

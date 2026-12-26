@@ -86,6 +86,30 @@ test('manifest.json 的關卡與 levels.json 一致，且六關都可出題', as
   }
 });
 
+test('類別關：閥上固定是各類別的代表圖，目標是代表圖以外的圖，整袋出完前不重複', async () => {
+  const manifest = await readJson('manifest.json');
+  const { trialGen } = await loadEngine();
+  const levels = manifest.levels.filter((level) => level.objectRule === 'category');
+  assert.equal(levels.length, 2);
+  for (const level of levels) {
+    const images = level.sourceCategories.map((id) => manifest.categories.find((category) => category.id === id).images);
+    const representatives = images.map(([first]) => first.id).sort();
+    const targets = images.flatMap(([, ...rest]) => rest.map((image) => image.id)).sort();
+    const deck = trialGen.buildLevelDeck(manifest, level);
+    const generator = trialGen.createTrialGenerator(seededRng(7));
+    for (let round = 0; round < 3; round += 1) {
+      const seen = targets.map(() => {
+        const { target, objectItems } = generator.next(level, deck);
+        assert.deepEqual(objectItems.map((item) => item.id).sort(), representatives);
+        // 恰好一個選項和目標同類別。
+        assert.equal(objectItems.filter((item) => item.categoryId === target.content.categoryId).length, 1);
+        return target.content.id;
+      });
+      assert.deepEqual(seen.sort(), targets);
+    }
+  }
+});
+
 test('整場跑完會到第 6 關，最後一關有題目且有記錄', async () => {
   const manifest = await readJson('manifest.json');
   const engine = await loadEngine();
