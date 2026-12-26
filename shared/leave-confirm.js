@@ -13,18 +13,23 @@
    */
   const notifyLeavePrompt = () => window.dispatchEvent(new Event('webgame:leave-prompt'));
 
+  // 開著的對話框，後開的疊在上面：只有最上面那個管焦點與按鍵。
+  const opened = [];
+
   /**
    * 蓋住整頁的對話框：stay、leave 兩個按鈕，焦點先放在 stay。開著時暫停遊戲時鐘並攔下按鍵。
+   * 「無法繼續」（game-lock.js）也用它：會在作答中途自己跳出來的，focusDialog 把焦點放在對話框本身，
+   * 正在按的作答鍵才不會按下按鈕。
    * reason 是暫停的原因：別處的 resume() 不會解除它，要恢復時也只解除自己的，
    * 例如視窗太小造成的暫停會維持。onEscape 有給時，按 Esc 會呼叫它。
    * 回傳 { text, stay, leave, close }；close() 只收起對話框，要不要恢復遊戲由呼叫端決定。
    */
-  function openDialog({ reason, role, title, onEscape }) {
+  function openDialog({ reason, role, title, onEscape, focusDialog = false }) {
     window.WebGameRuntime?.pause(reason);
     const overlay = document.createElement('div');
     overlay.className = `veil webgame-leave-confirm webgame-${reason}`;
     overlay.innerHTML = `
-      <div class="dialog" role="${role}" aria-modal="true"
+      <div class="dialog" role="${role}" aria-modal="true" tabindex="-1"
            aria-labelledby="webgame-${reason}-title" aria-describedby="webgame-${reason}-text">
         <h2 id="webgame-${reason}-title"></h2>
         <p id="webgame-${reason}-text"></p>
@@ -35,9 +40,12 @@
       </div>`;
     overlay.querySelector('h2').textContent = title;
     const [stay, leave] = overlay.querySelectorAll('button');
+    const firstFocus = focusDialog ? overlay.querySelector('.dialog') : stay;
+    const onTop = () => opened.at(-1) === overlay;
 
     // 擷取階段攔下按鍵：方向鍵、空白鍵等不能傳到遊戲；按鈕本身的 Enter／空白鍵照常觸發。
     function onKeydown(event) {
+      if (!onTop()) return;
       event.stopPropagation();
       if (event.key === 'Escape' && onEscape) {
         event.preventDefault();
@@ -49,12 +57,13 @@
     }
     // 遊戲自己的畫面（例如關卡提示）可能在對話框開著時搶焦點；拉回對話框。
     function onFocusin(event) {
-      if (!overlay.contains(event.target)) stay.focus();
+      if (onTop() && !overlay.contains(event.target)) firstFocus.focus();
     }
     window.addEventListener('keydown', onKeydown, true);
     document.addEventListener('focusin', onFocusin, true);
     document.body.appendChild(overlay);
-    stay.focus();
+    opened.push(overlay);
+    firstFocus.focus();
 
     return {
       text: overlay.querySelector('p'),
@@ -65,10 +74,12 @@
       close() {
         window.removeEventListener('keydown', onKeydown, true);
         document.removeEventListener('focusin', onFocusin, true);
+        opened.splice(opened.indexOf(overlay), 1);
         overlay.remove();
       },
     };
   }
+  window.openGameDialog = openDialog;
 
   /**
    * 顯示確認框，回傳 Promise<boolean>：確定離開為 true，繼續遊戲／Esc 為 false。
