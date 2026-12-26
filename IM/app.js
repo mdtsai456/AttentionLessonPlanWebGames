@@ -241,8 +241,7 @@ const state = {
   cols: 2,
   row: 0, // 目前房間的列與欄。場次固定從 (0,0) 開始。
   col: 0,
-  bag: [], // [{ id, from }]。from 表示拿取物品時所在的房間類型。
-  completedItems: [], // 本關已正確完成的目標物品 id
+  bag: [], // 背包裡的物品 [{ id }]
   stageResults: [], // 每關一筆成績記錄（後半局只有第 4–6 關），用於送出結果。
   lastTime: 0, // requestAnimationFrame 上一幀時間戳
   feedbackTimer: null, // 短提示自動收起的 timeout
@@ -363,7 +362,6 @@ function startGame(fromStage = 1) {
   state.busy = false;
   state.startedAt = window.WebGameRuntime.now();
   state.bag = [];
-  state.completedItems = [];
   state.stageResults = [];
   state.finishedStages = 0;
   session.begin(fromStage);
@@ -381,7 +379,6 @@ function startStage(stageNumber) {
   state.remaining = TIME_LIMIT_SEC;
   state.stageLive = false;
   state.busy = true;
-  state.completedItems = [];
   state.bag = [];
   state.playerX = 50;
   state.facing = "right";
@@ -886,7 +883,7 @@ function useZone(zoneId) {
     renderZones(currentRoom());
     renderBackpack();
     updateNearHints();
-    handleProcess("Place", first.id, first.from);
+    checkItemTask();
     return;
   }
 
@@ -894,13 +891,12 @@ function useZone(zoneId) {
     showFeedback("背包滿了", false, HINT_MS);
     return;
   }
-  const taken = zone.item;
-  state.bag.push({ id: taken, from: currentRoom().type });
+  state.bag.push({ id: zone.item });
   zone.item = null;
   renderZones(currentRoom());
   renderBackpack();
   updateNearHints();
-  handleProcess("Take", taken);
+  checkItemTask();
 }
 
 // -----------------------------------------------------------------------------
@@ -908,41 +904,15 @@ function useZone(zoneId) {
 // -----------------------------------------------------------------------------
 
 /**
- * 拿起（Take）或放下（Place）物品 id 後，更新已完成的目標物品，全部完成就過關。GoTo 由 useDoor 判定。
- * 題型、目標物品與目前房間皆符合時，將物品加入 completedItems。
- * targetRoom 為 None 時，不限制房間。Take 題須將物品留在背包，放下後取消完成狀態。
- * Place 題從目標房間再次拿起目標物品時，取消完成狀態。
- * Take 題放回物品且 from 符合指定房間時，取消完成狀態。指定房間為 None 時，放回即取消。
+ * 拿起或放下物品後看題目完成了沒，完成就過關。前往題（GoTo）由 useDoor 判定。
+ * 拿取題（Take）：目標物品都在背包裡。放置題（Place）：目標物品都在指定的房間裡。
  */
-function handleProcess(type, id, from) {
-  const problem = state.task;
-  if (type === problem.problemType) {
-    if (isTargetItem(id) && roomMatches(problem.targetRoom, currentRoom().type)) {
-      if (!state.completedItems.includes(id)) state.completedItems.push(id);
-    }
-  } else if (isTargetItem(id)) {
-    if (type === "Take" && roomMatches(problem.targetRoom, currentRoom().type)) {
-      state.completedItems = state.completedItems.filter((item) => item !== id);
-    } else if (type === "Place" && roomMatches(problem.targetRoom, from)) {
-      state.completedItems = state.completedItems.filter((item) => item !== id);
-    }
-  }
-
-  if (type === problem.problemType) completedItemTask();
-}
-
-function isTargetItem(id) {
-  return state.task.targetItems.includes(id);
-}
-
-/** targetRoom 為空或 "None" 時，所有房間皆符合條件。 */
-function roomMatches(targetRoom, roomType) {
-  return !targetRoom || targetRoom === "None" || targetRoom === roomType;
-}
-
-/** Take／Place 題的所有目標物品皆加入 completedItems 時，判定過關。 */
-function completedItemTask() {
-  if (state.completedItems.length === state.task.targetItems.length) passStage();
+function checkItemTask() {
+  const { problemType, targetItems, targetRoom } = state.task;
+  const items = problemType === "Take"
+    ? state.bag.map((entry) => entry.id)
+    : state.rooms.flat().filter((room) => room.type === targetRoom).flatMap((room) => room.zones.map((zone) => zone.item));
+  if (problemType !== "GoTo" && targetItems.every((item) => items.includes(item))) passStage();
 }
 
 /** holdMs：記完成績後多停一下再換關（GoTo 抵達時用）。 */
@@ -1031,14 +1001,14 @@ function resultUpTo(stage) {
     accuracy: passed / records.length,
     duration,
     stage,
-    levelAccuracy: records.map((item) => (item.passed ? 1 : 0)).join(","),
+    levelAccuracy: records.map((item) => (item.passed ? 1 : 0)),
     avgReactionMs: averageReaction(records),
   };
   return {
     startTime: toWallTime(state.startedAt),
     // 第 stage 關結束當下，endTime − startTime 才會等於 IM_duration。
     endTime: toWallTime(state.startedAt + duration),
-    stats: Object.entries(stats).map(([name, value]) => ({ apiname: `IM_${name}`, value })),
+    stats,
   };
 }
 

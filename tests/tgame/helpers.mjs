@@ -26,9 +26,9 @@ export const test = base.extend({
  * 測試用的題庫：六個主題照檔案順序就是第 1～6 關（剛好 6 個時不洗牌），物品都有圖檔。
  * 白飯、麵包沒有用到，留給 setRule 當「還沒要過圖」的物品。
  */
-export const TEST_CSV = ['主題,類型,項目1',
+export const TEST_CSV = ['主題,主題描述,類型,項目1',
   ...[['蘋果', '鉛筆'], ['香蕉', '鞋子'], ['雞蛋', '課本'], ['青菜', '玩具車'], ['地瓜', '籃球'], ['剪刀', '陀螺']]
-    .flatMap(([correct, wrong], index) => [`測試主題${index + 1},正確,${correct}`, `測試主題${index + 1},錯誤,${wrong}`]),
+    .flatMap(([correct, wrong], index) => [`測試主題${index + 1},測試主題${index + 1},正確,${correct}`, `測試主題${index + 1},測試主題${index + 1},錯誤,${wrong}`]),
 ].join('\n');
 
 // csv：題庫怎麼回。沒給就用 repo 裡真的那一份；給字串就回那份內容；給函式 (第幾次請求) => 字串、HTTP 狀態碼或 'abort'（斷線）。

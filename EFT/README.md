@@ -34,7 +34,7 @@ API 超過 5 秒沒回應就當作失敗。清單是「本機 `箭頭00`，後�
 
 ## 成績
 
-`lessonId` 是 `1140908_EFT`。欄位由 `shared/eft-game-logic.js` 的 `buildEftStats()` 組成，前綴是 `EFT_`。
+`lessonId` 是 `1140908_EFT`。欄位由 `shared/eft-player.js` 的 `checkpointStats()` 組成；前綴 `EFT_` 與各關正確率的格式由 `shared/game-session.js` 加上。
 
 每筆成績另帶 `data.assets`，記這一局答題畫面出現過的箭頭（`shared/assets-used.js`，#154），泡泡與反向提示不記：`shown` 依出現順序列檔名，上傳圖是網址最後一段，內建圖片是 `builtin:箭頭00.webp` 這種；`fallback` 是改用內建箭頭的原因（`asset-timeout`、`asset-unavailable`、`image-failed`，老師沒上傳是 `null`）；`failed` 是載不到而換掉的上傳箭頭。後端存進 `eft_result.assets_used`，只供分析，格式不對存 NULL，成績照收。
 

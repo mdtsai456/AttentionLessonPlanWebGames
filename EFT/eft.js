@@ -3,7 +3,6 @@
 // 起始關、存檔點與離開五款遊戲共用（shared/game-session.js）。
 
 import { preloadEftAssets } from '../shared/eft-assets.js';
-import { buildEftStats } from '../shared/eft-game-logic.js';
 import { STAGE_COUNT, createEftPlayer } from '../shared/eft-player.js';
 
 const { MID_STAGE } = window.WebGameSession;
@@ -24,10 +23,7 @@ export function createGame({ mode, sides }) {
         mode,
         completedStages: (index) => players[index].completedStages(),
         // 成績只算到那一關結束為止。
-        result(index, stage) {
-            const { startTime, endTime, ...stats } = players[index].checkpointStats(stage);
-            return { startTime, endTime, stats: buildEftStats(stats), assets: players[index].assetsSnapshot() };
-        },
+        result: (index, stage) => ({ ...players[index].checkpointStats(stage), assets: players[index].assetsSnapshot() }),
     });
 
     const restartButtons = document.querySelectorAll('[data-action="restart"]');

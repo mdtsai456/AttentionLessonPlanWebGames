@@ -12,7 +12,7 @@ const painted = (page) => page.evaluate(() => {
 test('遊戲進行中與離開確認開著時改視窗大小，賽道都不會變成空白', async ({ page }) => {
   await loginAs(page, STUDENT);
   await page.goto('DCCS/single.html');
-  await page.click('.dccs-level-continue');
+  await page.click('#stage-continue');
   await expect.poll(() => painted(page)).toBe(true);
   await page.setViewportSize({ width: 1100, height: 720 });
   await expect.poll(() => painted(page)).toBe(true);

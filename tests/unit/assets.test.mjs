@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { SITE_ROOT } from '../support/site.mjs';
+import { webGameTimers } from '../support/timers.mjs';
 
 const API = fs.readFileSync(`${SITE_ROOT}/shared/api.js`, 'utf8');
 
@@ -25,8 +26,10 @@ function harness(fetchImpl = async () => ok({}), { tokens = ['one', 'two'], auth
   let invalidated = false;
   const window = {
     location: { hostname: 'example.test', protocol: 'https:', pathname: '/app/DAT/single.html', origin: 'https://example.test' },
-    setTimeout(fn) { const id = ++nextTimer; timers.set(id, fn); return id; },
-    clearTimeout(id) { timers.delete(id); },
+    WebGameTimers: webGameTimers({
+      setTimeout(fn) { const id = ++nextTimer; timers.set(id, fn); return id; },
+      clearTimeout(id) { timers.delete(id); },
+    }),
   };
   if (auth) {
     window.WebGameAuth = {

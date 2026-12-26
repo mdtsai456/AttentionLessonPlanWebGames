@@ -55,7 +55,7 @@ async function mockReports(page, recordsBySlot, { gate } = {}) {
 
 /** 畫面上的關卡提示文字。 */
 function levelMessage(page) {
-  return page.locator('[data-screen="level"]:visible .dccs-level-message');
+  return page.locator('#stage-clear:visible .stage-prompt-text');
 }
 
 /** 後半那一局的成績：stage 6、只含第 4～6 關、題數只算後半。 */
@@ -89,7 +89,7 @@ test.describe('單人版 同一個課次已完成前半：從第 4 關開始', (
     await expect(levelMessage(page)).toHaveText('準備開始第 4 關！', { timeout: 30_000 });
     // 選遊戲頁之後也會讀報表，所以在這裡就先核對。
     expect(reports).toEqual([{ key: PLAYER1.key, token: PLAYER1.token, school: PLAYER1.school }]);
-    await page.locator('.dccs-level-continue').click();
+    await page.locator('#stage-continue').click();
     await watchTracks(page, 'single');
     // 賽道時間從第 3 關結束接著算，進度條從一半開始。
     const [state] = await trackStates(page);
@@ -112,7 +112,7 @@ test.describe('單人版 同一個課次已完成前半：從第 4 關開始', (
     await mockReports(page, { 1: [firstHalf('single')] });
     await page.goto(`/DCCS/single.html${QUERY}`);
     await expect(levelMessage(page)).toHaveText('準備開始第 4 關！', { timeout: 30_000 });
-    await page.locator('.dccs-level-continue').click();
+    await page.locator('#stage-continue').click();
     await page.waitForTimeout(1000);
     const dialogs = recordNativeDialogs(page);
 
@@ -227,7 +227,7 @@ test.describe('雙人版 同一個課次已完成前半：兩人都符合才從�
     // 第 2 位用自己的 token 讀自己的報表。選遊戲頁之後也會讀報表，所以在這裡就先核對。
     expect(reports.map(({ key, token }) => `${key}:${token}`).sort())
       .toEqual([`${PLAYER1.key}:${PLAYER1.token}`, `${PLAYER2.key}:${PLAYER2.token}`].sort());
-    await page.locator('.dccs-level-continue').click();
+    await page.locator('#stage-continue').click();
     await watchTracks(page, 'double');
     for (const state of await trackStates(page)) {
       expect(state.level).toBe(4);

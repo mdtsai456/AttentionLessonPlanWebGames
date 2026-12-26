@@ -47,7 +47,7 @@ for (const { prompt, askAndStay } of LEAVE_PROMPTS) {
     const players = await startedPlayers(page, 'DAT');
     const state = () => players.evaluate(([player]) => player.getState());
     const average = () => players.evaluate(([player]) =>
-      player.checkpoint(1).stats.find(({ apiname }) => apiname === 'DAT_avgReactionMs').value);
+      player.checkpoint(1).stats.avgReactionMs);
 
     // 準心往右移到動物身上才開始出題。
     await page.keyboard.down('ArrowRight');
@@ -115,13 +115,12 @@ for (const { prompt, askAndStay } of LEAVE_PROMPTS) {
       await page.locator('#start-stage-btn').press('Enter');
       await page.waitForFunction(() => state.stageLive && !state.busy);
     };
-    const stats = (stage) => page.evaluate((upTo) =>
-      Object.fromEntries(resultUpTo(upTo).stats.map(({ apiname, value }) => [apiname, value])), stage);
+    const stats = (stage) => page.evaluate((upTo) => resultUpTo(upTo).stats, stage);
 
     await begin(1);
     await askAndStay(page);
     await page.evaluate(() => passStage());
-    expect(await stats(1)).toMatchObject({ IM_correct: 1, IM_avgReactionMs: null });
+    expect(await stats(1)).toMatchObject({ correct: 1, avgReactionMs: null });
     await page.locator('#stage-continue').click();
 
     await expect(page.locator('#problem-title')).toHaveText('第 2 關');
@@ -132,7 +131,7 @@ for (const { prompt, askAndStay } of LEAVE_PROMPTS) {
     const second = await page.evaluate(() => state.stageResults[1].timeUsage * 1000);
     expect(second).toBeGreaterThan(0);
     const both = await stats(2);
-    expect(both.IM_correct).toBe(2);
-    expect(both.IM_avgReactionMs).toBeCloseTo(second, 3);
+    expect(both.correct).toBe(2);
+    expect(both.avgReactionMs).toBeCloseTo(second, 3);
   });
 }

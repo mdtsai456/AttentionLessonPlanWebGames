@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { SITE_ROOT } from '../support/site.mjs';
+import { webGameTimers } from '../support/timers.mjs';
 
 const API = fs.readFileSync(`${SITE_ROOT}/shared/api.js`, 'utf8');
 const V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -57,7 +58,7 @@ function api({
     WEBGAME_GAME_ID: gameId,
     navigator: { onLine: true },
     // 頁面上 require-student.js 給的原生計時器（拿票的等待與重試用它）。
-    WebGameTimers: { setTimeout: fast ? (fn, ms) => setTimeout(fn, ms / 100) : setTimeout, clearTimeout },
+    WebGameTimers: webGameTimers({ setTimeout: fast ? (fn, ms) => setTimeout(fn, ms / 100) : setTimeout }),
     addEventListener: events.addEventListener.bind(events),
     removeEventListener: events.removeEventListener.bind(events),
     dispatchEvent: events.dispatchEvent.bind(events),

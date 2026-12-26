@@ -31,7 +31,7 @@ test.describe('單人版 離開：先確認，確定後才存檔', () => {
   test('第 1 關：取消後遊戲照常、什麼都不送；確定後直接回大廳，不跳瀏覽器離開詢問', async ({ page }) => {
     const { posts, pageErrors } = await setup(page, 'single');
     await page.goto(`/DCCS/single.html${QUERY}`);
-    await page.locator('.dccs-level-continue').click({ timeout: 30_000 });
+    await page.locator('#stage-continue').click({ timeout: 30_000 });
     const dialogs = recordNativeDialogs(page);
 
     const leave = page.locator('#leave-btn');
@@ -150,7 +150,7 @@ test.describe('單人版 離開：先確認，確定後才存檔', () => {
       if (new URL(request.url()).pathname === SUBMIT_PATH) aborted.push(request.failure()?.errorText);
     });
     await page.goto('/DCCS/single.html?sessionSeconds=5');
-    await page.locator('.dccs-level-continue').click();
+    await page.locator('#stage-continue').click();
     // 結算畫面出現、最終成績已在送。
     await expect.poll(() => posts.length, { timeout: LEVEL_TIMEOUT }).toBe(1);
     await expect(page.locator('.dccs-result-lobby')).toBeDisabled();

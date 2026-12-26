@@ -130,10 +130,6 @@
     return res;
   }
 
-  function authGet(path, token) {
-    return authFetch(path, token);
-  }
-
   /**
    * 帶登入 token 讀一份 JSON。連不上、回應不是 2xx，或 TIMEOUT_MS 內沒讀完（含回應內容）都丟出錯誤，
    * 呼叫端一律當成讀取失敗。
@@ -144,6 +140,14 @@
       if (!res.ok) throw new Error(`讀取失敗（HTTP ${res.status}）`);
       return res.json();
     });
+  }
+
+  /** 一位學生的成績紀錄（後端的 records）。讀取失敗丟出錯誤，同 authGetJson。 */
+  async function fetchRecords({ studentKey, school, token }) {
+    const { records } = await authGetJson(
+      `/students/${encodeURIComponent(studentKey)}/report?school=${encodeURIComponent(school)}`, token
+    );
+    return Array.isArray(records) ? records : [];
   }
 
   /** 老師平台的按鈕：TIMEOUT_MS 內沒有回應就丟出錯誤，按鈕才不會一直停在不能按。 */
@@ -164,7 +168,7 @@
   /** 手錶專心判定回傳 1 或 0。1 表示專心。失敗時回傳 0，不阻止畫面顯示。 */
   async function fetchAttention(token) {
     try {
-      const res = await authGet("/attention/me", token);
+      const res = await authFetch("/attention/me", token);
       if (!res.ok) return 0;
       const body = await res.json();
       return body && body.result === 1 ? 1 : 0;
@@ -203,13 +207,6 @@
     const token = login ? login.token : "";
     if (!token) return unavailable;
     const controller = new AbortController();
-    let timer;
-    const deadline = new Promise((resolve) => {
-      timer = global.setTimeout(() => {
-        resolve({ files: [], fallback: "asset-timeout" });
-        controller.abort();
-      }, timeoutMs);
-    });
     const request = (async () => {
       try {
         const res = await authFetch("/assets/me", token, { signal: controller.signal });
@@ -221,11 +218,9 @@
         return unavailable;
       }
     })();
-    try {
-      return await Promise.race([request, deadline]);
-    } finally {
-      global.clearTimeout(timer);
-    }
+    const result = await global.WebGameTimers.within(request, timeoutMs, { files: [], fallback: "asset-timeout" });
+    controller.abort(); // 逾時的請求不再等；已經做完的不受影響
+    return result;
   }
 
   /** 中場返回時，五款遊戲完成前 3 關的進度皆為 50%，完成 6 關為 100%。 */
@@ -450,20 +445,6 @@
     return entry && entry.ticket ? { ...payload, ticket: entry.ticket } : payload;
   }
 
-  /** promise 最多等 ms，逾時回 null。用原生計時器：確定離開後遊戲時鐘是暫停的，包過的 setTimeout 不會走。 */
-  async function within(promise, ms) {
-    const timers = global.WebGameTimers;
-    let timer = null;
-    const deadline = new Promise((resolve) => {
-      timer = timers.setTimeout(() => resolve(null), ms);
-    });
-    try {
-      return await Promise.race([promise, deadline]);
-    } finally {
-      timers.clearTimeout(timer);
-    }
-  }
-
   /**
    * 重試前的等待：wait(ms) 等 ms，網路恢復（online 事件）就提早結束；上一次 wait 之後（例如請求還在路上時）
    * 網路已經恢復過，就不等。用完要 stop()。
@@ -511,7 +492,7 @@
     const index = sessionPlayer(payload);
     if (index < 0 || !payload.data.submissionId) return payload;
     const request = requestTicket(index, gameOfLesson(payload.lessonId), payload.data.submissionId, timeoutMs);
-    const ticket = await within(request, timeoutMs);
+    const ticket = await global.WebGameTimers.within(request, timeoutMs);
     return ticket ? { ...payload, ticket } : null;
   }
 
@@ -576,8 +557,8 @@
     loginStudent,
     loginStudentPair,
     loginTeacher,
-    authGet,
     authGetJson,
+    fetchRecords,
     authPost,
     authPostTimed,
     fetchAttention,

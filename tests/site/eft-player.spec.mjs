@@ -50,9 +50,9 @@ test('#14 10 秒內完全沒作答仍算錯', async ({ page }) => {
 
 test('一題都還沒作答時，成績的錯題數是 0（不是 1）', async ({ page }) => {
   await openHarness(page);
-  const stats = await page.evaluate(() => window.player.checkpointStats(3));
+  const { stats } = await page.evaluate(() => window.player.checkpointStats(3));
   expect(stats.questionCount).toBe(0);
-  expect(stats.score).toBe(0);
+  expect(stats.correct).toBe(0);
   expect(stats.wrong).toBe(0);
 });
 

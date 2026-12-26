@@ -28,7 +28,7 @@ for (const game of GAMES) for (const mode of game === 'IM' ? ['single'] : ['sing
     await page.goto(`${game}/${mode}.html`);
     await waitForPageScripts(page);
     // 賽道攔截的資訊列在按了開始之後才有。
-    if (game === 'DCCS') await page.click('.dccs-level-continue');
+    if (game === 'DCCS') await page.click('#stage-continue');
 
     const bars = page.locator('.hud-bar');
     await expect(bars).toHaveCount(mode === 'double' ? 2 : 1);
@@ -53,7 +53,7 @@ for (const game of GAMES) for (const mode of game === 'IM' ? ['single'] : ['sing
 test('賽道攔截：玩家二的進度條在右側，和玩家一左右對稱', async ({ page }) => {
   await loginAs(page, DOUBLE);
   await page.goto('DCCS/double.html');
-  await page.click('.dccs-level-continue');
+  await page.click('#stage-continue');
   const left = await page.locator('#player1-game .progress-panel').boundingBox();
   const right = await page.locator('#player2-game .progress-panel').boundingBox();
   const { width } = page.viewportSize();

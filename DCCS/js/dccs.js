@@ -9,7 +9,6 @@ import { startLoop } from './core/loop.js';
 import { markDebugSession, readSeedOverride, readSessionSecondsOverride } from './debugParams.js';
 import { createStats } from './game/stats.js';
 import { Track } from './game/track.js';
-import { buildResult } from './net/payload.js';
 import { createCanvas } from './render/canvas.js';
 import { createHud } from './render/hud.js';
 import { createScreens } from './ui/screens.js';
@@ -78,12 +77,18 @@ export async function startGame({ mode, root, sides }) {
     result(index, level) {
       const { toWallTime } = window.WebGameRuntime;
       const endedAt = levelEndedAt.get(level);
-      return buildResult({
+      const { levelAccuracy, avgReactionMs, ...counts } = stats[index].summary(level);
+      return {
         startTime: toWallTime(startedAt),
         endTime: toWallTime(endedAt),
-        duration: endedAt - startedAt,
-        summary: stats[index].summary(level),
-      });
+        stats: {
+          ...counts,
+          duration: endedAt - startedAt,
+          // 一題都沒結算、整局都沒轉過閥門時，這兩項不送。
+          ...(levelAccuracy.length > 0 && { levelAccuracy }),
+          ...(avgReactionMs !== null && { avgReactionMs }),
+        },
+      };
     },
   });
 
@@ -125,7 +130,8 @@ export async function startGame({ mode, root, sides }) {
     // 圖片載好才算開局：這時產生 submissionId，並在背景替每位學生拿成績票（#147）。
     session.begin(startLevel);
     unsaved = true;
-    await screens.promptLevel(startLevel);
+    screens.hide();
+    await window.showStageStart(startLevel);
 
     const inputs = sides.map(({ bindings }, index) => createInput(bindings, canvases[index].canvas));
     const tracks = sides.map((side, index) => new Track({

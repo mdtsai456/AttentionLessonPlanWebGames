@@ -13,7 +13,16 @@
   const nativeClear = global.clearTimeout.bind(global);
   // 原生計時器。這支在 <head> 同步執行，比 game-runtime.js 換掉 setTimeout 早：
   // 網路請求的逾時、遊戲鎖的心跳這些遊戲暫停時也要照走的計時，都用這一份。
-  global.WebGameTimers = { setTimeout: nativeTimeout, clearTimeout: nativeClear };
+  global.WebGameTimers = {
+    setTimeout: nativeTimeout,
+    clearTimeout: nativeClear,
+    /** promise 最多等 ms 毫秒，逾時回 fallback。 */
+    within(promise, ms, fallback = null) {
+      let timer;
+      const expired = new Promise((resolve) => { timer = nativeTimeout(() => resolve(fallback), ms); });
+      return Promise.race([promise, expired]).finally(() => nativeClear(timer));
+    },
+  };
   const realNow = Date.now.bind(Date);
   let authenticated = null;
   // 這個分頁登入用的 token（雙人兩個）。登入失效時要向後端登出它們。

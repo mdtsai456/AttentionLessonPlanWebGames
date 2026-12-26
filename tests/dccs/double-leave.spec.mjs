@@ -112,7 +112,7 @@ test.describe('雙人版 離開：先確認，確定後才存檔', () => {
   test('第 1 關就確定離開：不送成績，直接回大廳，不跳瀏覽器離開詢問', async ({ page }) => {
     const { posts, pageErrors } = await setup(page, 'double');
     await page.goto(`/DCCS/double.html${QUERY}`);
-    await page.locator('.dccs-level-continue').click({ timeout: 30_000 });
+    await page.locator('#stage-continue').click({ timeout: 30_000 });
     await expectNoScreen(page);
     expect(await unloadBlocked(page)).toBe(true);
     const dialogs = recordNativeDialogs(page);
@@ -179,7 +179,7 @@ test.describe('雙人版 離開：先確認，確定後才存檔', () => {
 test('雙人版遊戲開始後，兩側面板各自顯示該玩家的個案編號', async ({ page }) => {
   const { pageErrors } = await setup(page, 'double');
   await page.goto(`/DCCS/double.html${QUERY}`);
-  await page.locator('.dccs-level-continue').click({ timeout: 30_000 });
+  await page.locator('#stage-continue').click({ timeout: 30_000 });
   await expectNoScreen(page);
 
   const player1 = page.locator('#player1-game .hud-chip-gold');

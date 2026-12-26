@@ -4,7 +4,6 @@
 import {
     createQuestion,
     getExpectedDirection,
-    levelAccuracyText,
     randomDirection,
     shuffleCopy,
 } from './eft-game-logic.js';
@@ -301,7 +300,7 @@ export function createEftPlayer({ root, keys = {}, onStageEnd }) {
     }
 
     /**
-     * 到第 stageCount 關為止的成績（buildEftStats 的輸入，加上這段的牆上時間 startTime、endTime）。
+     * 到第 stageCount 關為止的成績：stats 與這段的牆上時間 startTime、endTime。
      * 用那一關結束時的快照：第 4、5 關中途離開送第 3 關時，不混入後面的題目與時間，
      * endTime − startTime 也等於 duration。那一關還沒結束就算到現在。
      */
@@ -309,19 +308,18 @@ export function createEftPlayer({ root, keys = {}, onStageEnd }) {
         const snapshot = stageSnapshots[stageCount] ?? takeSnapshot();
         const samples = snapshot.reactionSamples;
         const { toWallTime } = window.WebGameRuntime;
-        return {
-            score: snapshot.score,
+        const stats = {
+            correct: snapshot.score,
             wrong: snapshot.index - snapshot.score,
             accuracy: snapshot.score / Math.max(snapshot.index, 1),
             duration: snapshot.endedAt - startedAt,
             stage: stageCount,
-            levelAccuracy: levelAccuracyText(snapshot.levelAccuracies, stageCount),
+            levelAccuracy: snapshot.levelAccuracies.slice(0, stageCount),
             // 沒有任何作答記錄時是 null（而不是 0），讓老師後台顯示「—」而非「0.0秒」。
             avgReactionMs: samples.length ? samples.reduce((sum, value) => sum + value, 0) / samples.length : null,
             questionCount: snapshot.index,
-            startTime: toWallTime(startedAt),
-            endTime: toWallTime(snapshot.endedAt),
         };
+        return { startTime: toWallTime(startedAt), endTime: toWallTime(snapshot.endedAt), stats };
     }
 
     return {

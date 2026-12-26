@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { SITE_ROOT } from '../support/site.mjs';
+import { webGameTimers } from '../support/timers.mjs';
 
 // WebGameAuth.players()（require-student.js）裡 game-session.js 用到的欄位。
 const SINGLE = [{ slot: 1, token: 'one', studentKey: 'G9_S99', grade: 'G9', caseId: 'S99', school: 'TEST', currentDay: 3 }];
@@ -24,8 +25,10 @@ function load({ players = SINGLE, reports = {}, outbox = { settled: async () => 
   const window = {
     location: { hostname: 'localhost', protocol: 'http:', pathname: '/app/EFT/single.html', origin: 'http://localhost:5001' },
     WebGameAuth: { players: () => players },
+    setTimeout: (fn, ms) => setTimeout(fn, ms).unref(),
+    clearTimeout,
   };
-  window.WebGameTimers = { setTimeout: (fn, delay) => { timers.push({ fn, delay }); return timers.length; } };
+  window.WebGameTimers = webGameTimers({ setTimeout: (fn, delay) => { timers.push({ fn, delay }); return timers.length; }, clearTimeout() {} });
   window.WebGameOutbox = outbox;
   const fetch = async (url, opts) => {
     calls.push({ url, headers: opts && opts.headers });
@@ -37,7 +40,7 @@ function load({ players = SINGLE, reports = {}, outbox = { settled: async () => 
     const body = report.body ?? JSON.stringify(Array.isArray(report) ? { records: report } : {});
     return { status, ok: status >= 200 && status < 300, json: async () => JSON.parse(body) };
   };
-  const context = vm.createContext({ window, fetch });
+  const context = vm.createContext({ window, fetch, AbortController });
   vm.runInContext(fs.readFileSync(`${SITE_ROOT}/shared/api.js`, 'utf8'), context);
   vm.runInContext(fs.readFileSync(`${SITE_ROOT}/shared/game-session.js`, 'utf8'), context);
   const startStage = (gameId, mode) => window.WebGameSession.create({ gameId, mode }).startStage();
@@ -171,7 +174,7 @@ function play({ mode = 'single', progress = [0], saved = [], finished } = {}) {
     mode,
     completedStages: (index) => progress[index],
     finished,
-    result: (index, stage) => ({ startTime: 1000, endTime: 2000 + index, stats: [{ apiname: 'EFT_stage', value: stage }] }),
+    result: (index, stage) => ({ startTime: 1000, endTime: 2000 + index, stats: { stage } }),
   });
   return { window, session, posts, ids, progress };
 }
@@ -319,4 +322,26 @@ test('intermission：第 3 關後是中場休息（可以回大廳），其他�
   window.showMidBreak = async (exit) => { shown.push(['break', exit === session.exit]); };
   for (const stage of [1, 2, 3, 4, 5]) await session.intermission(stage);
   assert.deepEqual(shown, [['clear', 1], ['clear', 2], ['break', true], ['clear', 4], ['clear', 5]]);
+});
+
+test('save：各關正確率轉成逗號分隔、到小數 4 位；沒玩的關卡略過，0 保留；其他欄位原樣送', async () => {
+  const { window, Session } = load();
+  const sent = [];
+  window.WebGameApi.newSubmissionId = () => 'play';
+  window.WebGameOutbox.submit = async (payload) => { sent.push(payload.data.stats); return true; };
+  const send = async (stats) => {
+    const session = Session.create({ gameId: 'DAT', lessonId: 'L', mode: 'single', completedStages: () => 6, result: () => ({ stats }) });
+    session.begin();
+    await session.save(0, 6);
+    return Object.fromEntries(sent.at(-1).map(({ apiname, value }) => [apiname, value]));
+  };
+  const secondHalf = [];
+  secondHalf[3] = 0;
+  secondHalf[4] = 1 / 3;
+  secondHalf[5] = 1;
+  // 遊戲複製陣列後，空位會變成 undefined；兩種都要略過。
+  assert.equal((await send({ levelAccuracy: secondHalf })).DAT_levelAccuracy, '0,0.3333,1');
+  assert.equal((await send({ levelAccuracy: [...secondHalf] })).DAT_levelAccuracy, '0,0.3333,1');
+  assert.deepEqual(await send({ accuracy: 1 / 3, avgReactionMs: null, levelsPlayed: '4,5,6' }),
+    { DAT_accuracy: 1 / 3, DAT_avgReactionMs: null, DAT_levelsPlayed: '4,5,6' });
 });

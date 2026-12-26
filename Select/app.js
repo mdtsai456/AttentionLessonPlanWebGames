@@ -279,16 +279,12 @@ function goToGame(gameId) {
 async function fetchStudentProgress(slot) {
   await WebGameOutbox.settled();
   const games = isDouble ? DUO_GAMES : GAMES;
-  const { token, studentKey, school, currentDay: day } = loggedIn[slot - 1];
   const errorText = (isDouble ? dualStage : singleStage).querySelector(`[data-progress-error="${slot}"]`);
 
   try {
-    const body = await WebGameApi.authGetJson(
-      `/students/${encodeURIComponent(studentKey)}/report?school=${encodeURIComponent(school)}`,
-      token
-    );
+    const records = await WebGameApi.fetchRecords(loggedIn[slot - 1]);
     errorText.textContent = "";
-    return dayProgress(body.records || [], day, games);
+    return dayProgress(records, loggedIn[slot - 1].currentDay, games);
   } catch {
     // 讀取失敗時說明，免得 0% 看起來像沒玩過；進度仍以 0 顯示，可以選遊戲。
     errorText.textContent =

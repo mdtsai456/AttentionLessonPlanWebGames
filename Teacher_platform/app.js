@@ -447,13 +447,9 @@ function teacherSchool() {
   return WebGameAuth.teacher().school;
 }
 
-/** 這位學生的成績。讀取失敗或逾時（WebGameApi.authGetJson）丟出錯誤。 */
-async function fetchStudentReport(studentKey) {
-  const body = await WebGameApi.authGetJson(
-    `/students/${encodeURIComponent(studentKey)}/report?school=${encodeURIComponent(teacherSchool())}`,
-    teacherToken()
-  );
-  return Array.isArray(body.records) ? body.records : [];
+/** 這位學生的成績。讀取失敗或逾時（WebGameApi.fetchRecords）丟出錯誤。 */
+function fetchStudentReport(studentKey) {
+  return WebGameApi.fetchRecords({ studentKey, school: teacherSchool(), token: teacherToken() });
 }
 
 /** 全場域每位學生的成績：Map（studentKey → records）。讀取失敗或逾時丟出錯誤。 */
