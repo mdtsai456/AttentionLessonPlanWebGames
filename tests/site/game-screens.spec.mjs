@@ -179,3 +179,20 @@ for (const stopped of ['suspended', 'interrupted']) {
     expect(await audio()).toEqual([0, 0]);
   });
 }
+
+test("點過聲音鈕之後，空白鍵與 Enter 照常作答，不會又切換聲音；用鍵盤按的焦點留著", async ({ page }) => {
+  await loginAs(page, STUDENT);
+  await page.goto("DAT/single.html");
+  const toggle = page.locator(".webgame-audio-toggle");
+  await toggle.click();
+  await expect(toggle).toHaveText("🔇");
+  await expect(toggle).not.toBeFocused();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Enter");
+  await expect(toggle).toHaveText("🔇");
+
+  await toggle.focus();
+  await page.keyboard.press("Enter");
+  await expect(toggle).toHaveText("🔊");
+  await expect(toggle).toBeFocused();
+});

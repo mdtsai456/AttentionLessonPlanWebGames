@@ -172,13 +172,14 @@ dualStage.addEventListener("click", (event) => {
   if (event.target.closest("[data-enter]")) confirmPlayer(slot);
 });
 
-// 按上一頁回來（bfcache）時，畫面停在離開前的樣子：清掉「準備進入遊戲…」讓兩人重新確認，
-// 進度與沒存進系統的成績重讀，不留著玩那一局之前的。
+// 按上一頁回來（bfcache）時，畫面停在離開前的樣子：清掉「準備進入遊戲…」讓兩人重新確認。
 window.addEventListener("pageshow", (event) => {
-  if (!event.persisted) return;
-  if (isDouble) [1, 2].forEach(cancelConfirm);
+  if (event.persisted && isDouble) [1, 2].forEach(cancelConfirm);
+});
+// 登入重新驗證過後（require-student.js），補送玩那一局留下的成績，進度也重讀。
+window.addEventListener("webgame:restored", () => {
+  flushUnsentScores();
   loadProgress();
-  renderUnsentScores();
 });
 
 logoutBtn.addEventListener("click", async () => {
@@ -404,6 +405,15 @@ function downloadUnsentScores() {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
+/** 補送可能把成績送出去或移到被退回區；補送完才列待送。 */
+function flushUnsentScores() {
+  const afterFlush = () => {
+    pendingChecked = true;
+    renderUnsentScores();
+  };
+  WebGameOutbox.flush().then(afterFlush, afterFlush);
+}
+
 function watchUnsentScores() {
   const dialog = document.getElementById("unsent-dialog");
   const open = document.getElementById("unsent-open");
@@ -424,12 +434,7 @@ function watchUnsentScores() {
     if (event.key === "Escape" && !dialog.hidden) close();
   });
   renderUnsentScores();
-  // 載入時的補送可能剛把成績送出去或移到被退回區；補送完才列待送。
-  const afterFlush = () => {
-    pendingChecked = true;
-    renderUnsentScores();
-  };
-  WebGameOutbox.flush().then(afterFlush, afterFlush);
+  flushUnsentScores();
   // 別的分頁（例如遊戲頁）留下、送出或退回成績時跟著更新。
   window.addEventListener("storage", (event) => {
     if (event.key === null || /^webgame_(pending|rejected|sending)_/.test(event.key)) renderUnsentScores();

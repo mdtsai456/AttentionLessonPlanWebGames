@@ -92,7 +92,12 @@
     button = document.createElement("button");
     button.type = "button";
     button.className = "webgame-audio-toggle"; // 樣式在 ui.css
-    button.addEventListener("click", () => setMuted(!isMuted()));
+    button.addEventListener("click", (event) => {
+      setMuted(!isMuted());
+      // 用滑鼠或手指點過就放掉焦點：遊戲用空白鍵、Enter 作答，焦點留著的話下一次作答會變成切換聲音。
+      // 用鍵盤按的（detail 是 0）不動，才能接著再按一次。
+      if (event.detail > 0) button.blur();
+    });
     document.body.appendChild(button);
     updateButton();
   }

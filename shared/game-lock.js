@@ -1,6 +1,6 @@
 // 同帳號雙分頁玩同一款遊戲的鎖定：見 docs/adr/0006-game-lock.md。
 // 每個遊戲頁載入後自動呼叫 start()（讀取 window.WEBGAME_GAME_ID），
-// 之後每 10 秒送心跳；shared/leave-confirm.js 的 window.leaveTo 會呼叫 release()，
+// 之後每 10 秒送心跳；提示框用 shared/leave-confirm.js 的 openGameDialog（要先載入），它的 window.leaveTo 會呼叫 release()，
 // 分頁直接關閉時靠心跳逾時（後端預設 30 秒）讓鎖自動換人，不依賴 release 一定送達。
 (function (global) {
   const HEARTBEAT_MS = 10000;
@@ -24,40 +24,24 @@
     });
   }
 
-  /** 顯示無法繼續的提示並暫停遊戲。一次只顯示一個，不會疊出多個提示框。樣式在 ui.css。 */
+  // 「無法繼續」的提示；顯示後只能重新載入或離開，不會收起來。
+  let blocked = null;
+
+  /** 顯示無法繼續的提示並暫停遊戲。一次只顯示一個，不會疊出多個提示框。 */
   function showBlocked(message) {
-    if (global.WebGameRuntime) global.WebGameRuntime.pause("game-lock");
-    let overlay = document.getElementById("webgame-lock-blocked");
-    if (!overlay) {
-      overlay = document.createElement("div");
-      overlay.id = "webgame-lock-blocked";
-      overlay.className = "veil";
-      overlay.innerHTML =
-        '<div class="dialog" role="alertdialog" aria-modal="true" tabindex="-1">' +
-        "<h2>無法繼續</h2><p></p>" +
-        '<div class="dialog-actions">' +
-        '<button type="button" class="btn" data-action="reload">重新載入</button>' +
-        '<button type="button" class="btn btn-quiet" data-action="back">返回選遊戲</button>' +
-        "</div></div>";
+    if (!blocked) {
+      blocked = global.openGameDialog({ reason: "game-lock", role: "alertdialog", title: "無法繼續", focusDialog: true });
       // 另一個分頁已關閉、或上一個分頁當掉後鎖逾時，重新載入就能再取鎖；不留在沒有出口的畫面。
-      overlay.querySelector('[data-action="reload"]').addEventListener("click", function () {
+      blocked.stay.textContent = "重新載入";
+      blocked.stay.addEventListener("click", function () {
         global.location.reload();
       });
-      overlay.querySelector('[data-action="back"]').addEventListener("click", function () {
+      blocked.leave.textContent = "返回選遊戲";
+      blocked.leave.addEventListener("click", function () {
         global.leaveTo("../Select/index.html");
       });
-      // 後面的遊戲已經停住：Tab 只在這兩顆按鈕之間走。
-      overlay.addEventListener("keydown", function (event) {
-        if (event.key !== "Tab") return;
-        event.preventDefault();
-        const buttons = [...overlay.querySelectorAll("button")];
-        buttons[(buttons.indexOf(document.activeElement) + 1) % buttons.length].focus();
-      });
-      document.body.appendChild(overlay);
     }
-    overlay.querySelector("p").textContent = message;
-    // 焦點放在對話框，不放在按鈕：遊戲中途跳出來時，學生正在按的作答鍵不能直接按下「重新載入」。
-    overlay.querySelector(".dialog").focus();
+    blocked.text.textContent = message;
   }
 
   function stopHeartbeat(holder) {
@@ -146,7 +130,7 @@
     release();
   });
   global.addEventListener("pageshow", function (event) {
-    if (!event.persisted || !global.WEBGAME_GAME_ID || document.getElementById("webgame-lock-blocked")) return;
+    if (!event.persisted || !global.WEBGAME_GAME_ID || blocked) return;
     start(global.WEBGAME_GAME_ID);
   });
 

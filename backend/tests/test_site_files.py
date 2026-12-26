@@ -155,7 +155,6 @@ def test_every_tracked_game_file_is_served():
         "Home/index.html",
         "shared/api.js",
         "Home/style.css",
-        "Home/img/HomeBack.webp",
         "DCCS/manifest.json",
     ],
 )
@@ -270,9 +269,53 @@ def test_pages_reference_styles_and_scripts_by_content_version(versioned_site):
     assert response.headers["content-type"] == "text/html; charset=utf-8"
     assert f'href="style.css?v={_version(home / "style.css")}"' in response.text
     assert f'data-src="../Home/app.js?v={_version(home / "app.js")}"' in response.text
-    # 模組不加：模組之間 import 的網址加不到，加了會變成兩個模組。圖示、找不到的檔案、一般連結也不動。
-    for untouched in ('data-src="game.js"', 'data-imports="player.js"', 'href="icon.png"', 'src="missing.js"', '<a href="style.css">'):
+    # 圖示、找不到的檔案、一般連結不動。
+    for untouched in ('href="icon.png"', 'src="missing.js"', '<a href="style.css">'):
         assert untouched in response.text
+
+
+def _module_urls(html: str) -> list[str]:
+    tag = re.search(r'<script[^>]*data-type="module"[^>]*>', html)[0]
+    return [url for value in re.findall(r'data-(?:src|imports)="([^"]+)"', tag) for url in value.split()]
+
+
+# 模組之間用相對路徑 import：版號放在路徑，瀏覽器算出來的網址才和頁面先抓的（data-imports）是同一個。
+def test_modules_carry_the_version_in_their_path(versioned_site):
+    home, client = versioned_site
+    page = client.get("/app/Home/index.html")
+    entry, imported = _module_urls(page.text)
+    version = re.fullmatch(r"\.\./~([0-9a-f]{8})/Home/game\.js", entry)[1]
+    address = urljoin("/app/Home/index.html", entry)
+    assert urljoin(address, "./player.js") == urljoin("/app/Home/index.html", imported) == f"/app/~{version}/Home/player.js"
+    response = client.get(address)
+    assert response.text == "import './player.js'"
+    assert "immutable" in response.headers["cache-control"]
+    again = client.get(address, headers={"If-None-Match": response.headers["etag"]})
+    assert again.status_code == 304 and "immutable" in again.headers["cache-control"]
+
+    # 只改被 import 的那一支：整組網址都要換，舊網址不再當成可以放一年。
+    (home / "player.js").write_text("export const speed = 2", encoding="utf-8")
+    changed = client.get("/app/Home/index.html", headers={"If-None-Match": page.headers["etag"]})
+    assert changed.status_code == 200
+    assert _module_urls(changed.text)[0] != entry
+    assert client.get(address).headers["cache-control"] == "no-cache"
+
+
+def test_module_path_serves_only_site_files(versioned_site):
+    home, client = versioned_site
+    (home / "notes.md").write_text("筆記", encoding="utf-8")
+    version = _module_urls(client.get("/app/Home/").text)[0].split("/")[1]
+    assert client.get(f"/app/{version}/Home/notes.md").status_code == 404
+    # 版號只算 .js：其他檔案換了內容網址也不會變，不能放一年。
+    assert client.get(f"/app/{version}/Home/style.css").headers["cache-control"] == "no-cache"
+
+
+def test_images_are_kept_for_a_day():
+    with TestClient(main.app) as client:
+        for path in ("Home/img/HomeBack.webp", "shared/itri-mark.png"):
+            response = client.get("/app/" + path)
+            assert response.status_code == 200
+            assert response.headers["cache-control"] == "public, max-age=86400"
 
 
 def test_only_the_current_version_is_cached_without_revalidation(versioned_site):
@@ -307,9 +350,13 @@ def test_every_page_references_versions_that_exist():
             for url in urls:
                 response = client.get(urljoin(f"/app/{page.as_posix()}", url))
                 assert "immutable" in response.headers["cache-control"], (page, url)
+            if 'data-type="module"' in html:
+                for url in _module_urls(html):
+                    response = client.get(urljoin(f"/app/{page.as_posix()}", url))
+                    assert (response.status_code, "immutable" in response.headers["cache-control"]) == (200, True), (page, url)
 
 
-# 檔名帶內容雜湊的檔案（目前是字型）內容永遠不變，瀏覽器可以一直用快取，換頁時不必每次重新問（main.SiteFiles）。
+# 檔名帶內容雜湊的檔案（字型與海報）內容永遠不變，瀏覽器可以一直用快取，換頁時不必每次重新問（main.SiteFiles）。
 def test_hashed_files_are_cached_without_revalidation():
     with TestClient(main.app) as client:
         response = client.get("/app/" + _CORE_FONT)

@@ -36,6 +36,7 @@ const pageGlobals = {
   // shared/game-lock.js
   WebGameLock: 'readonly',
   // shared/leave-confirm.js
+  openGameDialog: 'readonly',
   confirmLeave: 'readonly',
   cancelLeave: 'readonly',
   saveAndExit: 'readonly',

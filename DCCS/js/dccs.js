@@ -14,8 +14,9 @@ import { createCanvas } from './render/canvas.js';
 import { createHudPainter } from './render/hud.js';
 import { createScreens } from './ui/screens.js';
 
-// 網址一律相對 import.meta.url，不要寫死以 / 開頭的路徑：遊戲可能掛在子目錄下。
-const BASE_URL = new URL('../', import.meta.url).href;
+// 網址一律相對頁面，不要寫死以 / 開頭的路徑：遊戲可能掛在子目錄下。也不用 import.meta.url：
+// 正式站的模組網址多一段版號（backend/main.py），相對它的圖片網址會和頁面先抓的（data-images）不同，同一張抓兩次。
+const BASE_URL = new URL('./', document.baseURI).href;
 const { MID_STAGE } = window.WebGameSession;
 
 function createRng(seed) {

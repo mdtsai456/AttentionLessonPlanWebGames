@@ -274,6 +274,16 @@ button:focus-visible {
   font-weight: bold;
 }
 
+/* 說明與回饋的字疊在草地上：墊一層淺底才看得清楚。 */
+.answer-panel > p:not(:empty) {
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  padding: .1em .9em;
+  border-radius: 1em;
+  background: #fffaf1e6;
+}
+
 .capture {
   border: .55cqw solid #fffaf2;
   border-radius: 2cqw;
