@@ -20,6 +20,9 @@
   // 過關、中場與賽道攔截提示畫面的背景（ui.css 的 .scene-screen）。只是裝飾，載不到畫面剩底色，所以不擋開局。
   const BACKDROP = '../Home/img/HomeBack.webp';
   let backdrop = null;
+  // 載好的圖（網址 → Image）留到離開頁面：沒人拿著的圖會被瀏覽器回收，之後才用到的（例如漂浮泡泡升級後的箭頭）得再向
+  // 伺服器要一次，題目已經開始計時、圖卻還沒出現，斷網就缺圖。
+  const kept = new Map();
 
   function createOverlay(zIndex) {
     const overlay = document.createElement('div');
@@ -196,7 +199,9 @@
     backdrop ??= loadOne(BACKDROP).done.catch(() => null);
     document.documentElement.classList.add('webgame-images-ready');
     overlay.remove();
-    return new Map([...loaders.keys()].map((src, index) => [src, images[index]]));
+    const result = new Map([...loaders.keys()].map((src, index) => [src, images[index]]));
+    result.forEach((image, src) => kept.set(src, image));
+    return result;
   }
 
   global.WebGameImageWait = Object.freeze({ waitFor });

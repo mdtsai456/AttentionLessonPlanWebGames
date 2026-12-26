@@ -52,3 +52,28 @@ test('指令出擊：注音輸入法下按住 A／D 也會走動，放開就停'
   await up('ㄎ', 'KeyD');
   expect(await page.evaluate(() => keys.right)).toBe(false);
 });
+
+// 瀏覽器的快捷鍵（Alt＋← 上一頁、Ctrl＋A、Ctrl＋D）不是作答。賽道攔截的在 tests/dccs/touch.spec.mjs。
+const MODIFIERS = ['ctrlKey', 'altKey', 'metaKey'];
+const pressWith = (page, code) => page.evaluate(([code, modifiers]) => modifiers.map((modifier) =>
+  document.dispatchEvent(new KeyboardEvent('keydown', { code, [modifier]: true, bubbles: true, cancelable: true }))), [code, MODIFIERS]);
+
+test('勇闖迷宮：同時按著 Ctrl、Alt、Command 的方向鍵不算作答，也不攔住瀏覽器', async ({ page }) => {
+  await recordWrites(page);
+  await loginAs(page, STUDENT);
+  await page.goto('TGame/single.html');
+  const players = await startedPlayers(page, 'TGame');
+  // dispatchEvent 回 true：沒有 preventDefault。
+  expect(await pressWith(page, 'ArrowLeft')).toEqual([true, true, true]);
+  expect(await players.evaluate(([player]) => player.getState().answers)).toEqual([]);
+});
+
+test('指令出擊：同時按著 Ctrl、Alt、Command 的方向鍵不會走動，也不攔住瀏覽器', async ({ page }) => {
+  await recordWrites(page);
+  await loginAs(page, STUDENT);
+  await page.goto('IM/single.html');
+  await page.locator('#start-stage-btn').click();
+  await page.waitForFunction(() => state.stageLive && !state.busy);
+  expect(await pressWith(page, 'ArrowLeft')).toEqual([true, true, true]);
+  expect(await page.evaluate(() => keys.left)).toBe(false);
+});

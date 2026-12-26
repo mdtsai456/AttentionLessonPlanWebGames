@@ -1,4 +1,4 @@
-// 勇闖迷宮：支援寬度不遮擋、縮小暫停與恢復時的計時。
+// 勇闖迷宮：支援寬度不遮擋、縮小暫停與恢復時的計時。暫停畫面是半透明的，後面的題目看得到，所以暫停過的那一題不算反應時間。
 // 測試名稱開頭的 round／images／viewport／flow／leave／second-half 可用 -g 篩選，例如 npx playwright test --project=tgame -g viewport。
 import assert from 'node:assert/strict';
 import { test } from './helpers.mjs';
@@ -32,28 +32,26 @@ for(const game of ['single','double']){
       await t.page.getByRole('button',{name:'繼續',exact:true}).click();
       for(let i=0;i<20&&(await t.snapshot()).paused;i++)await t.advance(50);
       assert.equal((await t.snapshot()).paused,false);
-      await t.advance(500);await t.answer();const samples=(await t.snapshot()).players.map(p=>p.reactionSamples[0]);
-      assert.ok(samples.every(ms=>ms>=5500&&ms<=5800),`重新恢復有效反應時間：${samples}`);
+      await t.advance(500);await t.answer();
+      assert.ok((await t.snapshot()).players.every(p=>p.answers.length===1&&p.reactionSamples.length===0));
     }finally{await t.close();}
   });
-  test(`viewport ${game} 錯答重試保留思考時間，多次暫停仍累計有效時間`, async ({ gamePage }) => {
+  test(`viewport ${game} 錯答後重試時暫停：重試不算反應時間，暫停前記下的照算`, async ({ gamePage }) => {
     const t=await gamePage(game);try{
       await t.ready();await t.answer({wrong:true});
       await t.advance(1080);await t.advance(5000);await t.resize({width:320,height:400});await t.advance(20000);
-      await t.resize({width:900,height:620});await t.resume();await t.advance(1000);
-      await t.resize({width:320,height:400});await t.advance(20000);await t.resize({width:900,height:620});
-      await t.resume();await t.advance(500);await t.answer();
-      const samples=(await t.snapshot()).players.map(p=>p.reactionSamples[1]);
-      assert.ok(samples.every(ms=>ms>=6400&&ms<=6700),`重試有效反應時間應約 6500 ms：${samples}`);
+      await t.resize({width:900,height:620});await t.resume();await t.advance(500);await t.answer();
+      assert.ok((await t.snapshot()).players.every(p=>p.answers.length===2&&p.reactionSamples.length===1));
     }finally{await t.close();}
   });
-  test(`viewport ${game} 同題保留暫停前思考時間並排除暫停時間`, async ({ gamePage }) => {
+  test(`viewport ${game} 暫停過的那一題不算反應時間、對錯照算，下一題起照算`, async ({ gamePage }) => {
     const t=await gamePage(game);try{
       await t.ready();await t.advance(5000);await t.resize({width:320,height:400});await t.advance(20000);
       await t.resize({width:900,height:620});await t.advance(5000);await t.resume();
       await t.advance(1000);await t.answer();
-      const samples=(await t.snapshot()).players.map(p=>p.reactionSamples[0]);
-      assert.ok(samples.every(ms=>ms>=5900&&ms<=6200),`有效反應時間應約 6000 ms：${samples}`);
+      assert.ok((await t.snapshot()).players.every(p=>p.score===1&&p.reactionSamples.length===0));
+      await t.advance(2600);await t.answer();
+      assert.ok((await t.snapshot()).players.every(p=>p.score===2&&p.reactionSamples.length===1));
     }finally{await t.close();}
   });
   test(`viewport ${game} 縮小時保留時間與分數、恢復尺寸不能自動繼續`, async ({ gamePage }) => {

@@ -38,6 +38,7 @@ export function createInput(bindings, surface) {
   }
 
   window.addEventListener('keydown', (event) => {
+    if (event.ctrlKey || event.altKey || event.metaKey) return; // 瀏覽器的快捷鍵不是作答
     const action = actionOf.get(event.code);
     if (!action) return;
     event.preventDefault();

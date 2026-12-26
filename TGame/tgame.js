@@ -161,7 +161,7 @@ export function createGame({ mode, viewport, sides }) {
     tick(); // 時間剛到、畫面還沒更新時，先結束這一關，不停在剩 0 秒
     if (!playing) return false;
     if (paused) {
-      // 按了「繼續」、圖片還沒好又縮小：重新顯示題目會取消那一次恢復，剩餘時間與想了多久都留著。
+      // 按了「繼續」、圖片還沒好又縮小：重新顯示題目會取消那一次恢復，剩餘時間留著。
       lanes.forEach((lane) => void lane.showQuestion());
       return true;
     }
@@ -177,7 +177,6 @@ export function createGame({ mode, viewport, sides }) {
     if (!shown.every(Boolean) || !viewportGuard.isUsable()) return false;
     paused = false;
     deadline = now() + pausedMs;
-    lanes.forEach((lane) => lane.resume());
     return true;
   }
 
@@ -194,6 +193,7 @@ export function createGame({ mode, viewport, sides }) {
   }
 
   document.addEventListener("keydown", (event) => {
+    if (event.ctrlKey || event.altKey || event.metaKey) return; // 瀏覽器的快捷鍵不是作答
     // 用 event.code 判斷實體按鍵：開著注音等輸入法時，按 A 的 event.key 不是 "a"（例如「ㄇ」），用 key 會收不到。
     const index = sides.findIndex(({ keys }) => event.code in keys);
     if (index < 0 || event.repeat || !canChoose()) return;
