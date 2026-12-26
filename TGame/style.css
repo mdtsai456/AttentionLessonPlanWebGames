@@ -86,7 +86,10 @@ body {
   background-image: url("img/TGameTurnRight.webp");
 }
 
+/* 走近時放大到 min(12.5vw, 168px)：CSS 不能拿兩個長度相除，倍數照兩邊的寬度上限寫。 */
 .item {
+  width: min(8.6vw, 112px);
+  --near-scale: 1.4535;
   --near-y: 6vh;
   position: absolute;
   top: 42%;
@@ -100,6 +103,12 @@ body {
   transition:
     opacity 0.22s ease,
     transform 0.42s ease;
+}
+
+@media (min-width: 1323px) {
+  .item {
+    --near-scale: 1.5;
+  }
 }
 
 .item-left {
