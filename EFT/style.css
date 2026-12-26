@@ -185,7 +185,7 @@ button:focus-visible {
 
 /* 答題結果的背景顏色 */
 .answer-panel[data-result="correct"] {
-  background: #147b65dc;
+  background: #0f6b57e8;
 }
 
 .answer-panel[data-result="wrong"] {
