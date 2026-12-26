@@ -263,7 +263,7 @@ def submission_session_id(data: UnityGamePayload) -> str:
 
     不直接拿 submissionId 當 uuid：assessment_result 主鍵是 (grade, case_id, school, uuid)，
     別的學生送同一個 submissionId 不會撞主鍵，會出現兩列同 uuid；而報表
-    （queries.fetch_game_stats_by_uuids）把 uuid 當全域唯一，會配錯學生的成績。
+    （queries.fetch_stats_for_rows）把 uuid 當全域唯一，會配錯學生的成績。
     uuid5 是確定性的：同一位學生重送得到同一個 UUID（撞主鍵 → 冪等），
     不同學生得到不同 UUID。用 JSON 陣列編碼身分欄位，欄位內容含分隔符也不會混淆。
     """

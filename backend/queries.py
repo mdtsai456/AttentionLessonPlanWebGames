@@ -121,65 +121,30 @@ def fetch_school_session_rows(school: str, connection: Any = None) -> list[dict[
         return list(cursor.fetchall())
 
 
-def fetch_game_stats_by_uuids(
-    table_name: str,
-    uuids: list[str],
-    connection: Any = None,
-    student: tuple[str, str, str] | None = None,
-) -> dict[str, dict[str, Any]]:
-    """依 uuid 批次查詢遊戲明細表。
-
-    student 是 (grade, case_id, school)，只查一位學生時要給：主鍵是
-    (grade, case_id, school, uuid)，單用 uuid 查用不到索引，每次都會掃完整張表。
-    查整個場域（分析匯出、場域總覽）時不給，一次掃完各表就夠。
-
-    table_name 以 f-string 加入 SQL，來源僅限 games.GAME_RESULT_TABLES 白名單，不接受外部輸入。
-    uuids 使用參數化查詢。
-    """
-    if not uuids:
-        return {}
-
-    placeholders = ", ".join(["%s"] * len(uuids))
-    sql = f"""
-        SELECT uuid, {", ".join(CORE_STAT_COLUMNS)}
-        FROM {table_name}
-        WHERE uuid IN ({placeholders})
-    """
-    params: list[Any] = list(uuids)
-    if student is not None:
-        sql += " AND grade = %s AND case_id = %s AND school = %s"
-        params += student
-
-    with _read_cursor(connection) as cursor:
-        cursor.execute(sql, params)
-        rows = cursor.fetchall()
-
-    return {row["uuid"]: row for row in rows}
-
-
 def fetch_stats_for_rows(
     rows: list[dict[str, Any]],
+    school: str,
+    student: tuple[str, str] | None = None,
     connection: Any = None,
-    student: tuple[str, str, str] | None = None,
 ) -> dict[str, dict[str, Any]]:
-    """依 game_type 將場次分組，再逐表查詢統計，建立 uuid 與統計列的對應關係。
+    """rows（assessment_result 的場次）各場的統計：uuid → 統計列。沒有統計的場次不在裡面。
 
-    此函式負責 build_play_records 所需的資料庫查詢。
-    合併邏輯使用純函式，可直接以 dict 測試。
-    rows 都是同一位學生的場次時給 student，見 fetch_game_stats_by_uuids。
+    每款有場次的遊戲查一次它的明細表，範圍和 rows 相同：給 student（grade, case_id）就只查這位學生，
+    走主鍵 (grade, case_id, school, uuid) 的前段；沒給就查整個場域（分析匯出、場域總覽）。
+    資料表名稱以 f-string 加入 SQL，來源僅限 games.GAME_RESULT_TABLES 白名單；不在裡面的遊戲略過。
     """
+    where, params = "school = %s", [school]
+    if student is not None:
+        where, params = "grade = %s AND case_id = %s AND school = %s", [*student, school]
+
     stats_by_uuid: dict[str, dict[str, Any]] = {}
-    uuids_by_game_type: dict[str, list[str]] = {}
-
-    for row in rows:
-        uuids_by_game_type.setdefault(row["game_type"], []).append(row["uuid"])
-
-    for db_game_type, uuids in uuids_by_game_type.items():
-        table_name = GAME_RESULT_TABLES.get(db_game_type)
-        if table_name is None:
-            continue
-        stats_by_uuid.update(fetch_game_stats_by_uuids(table_name, uuids, connection, student))
-
+    with _read_cursor(connection) as cursor:
+        for game_type in {row["game_type"] for row in rows} & GAME_RESULT_TABLES.keys():
+            cursor.execute(
+                f"SELECT uuid, {', '.join(CORE_STAT_COLUMNS)} FROM {GAME_RESULT_TABLES[game_type]} WHERE {where}",
+                params,
+            )
+            stats_by_uuid.update((row["uuid"], row) for row in cursor.fetchall())
     return stats_by_uuid
 
 

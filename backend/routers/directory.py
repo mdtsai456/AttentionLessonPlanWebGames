@@ -60,7 +60,7 @@ def list_my_students_records(
     with queries.read_snapshot() as snapshot:
         roster = queries.fetch_students(identity.school, connection=snapshot)
         rows = queries.fetch_school_session_rows(identity.school, connection=snapshot)
-        stats_by_uuid = queries.fetch_stats_for_rows(rows, connection=snapshot)
+        stats_by_uuid = queries.fetch_stats_for_rows(rows, identity.school, connection=snapshot)
 
     rows_by_student: dict[tuple[str, str], list[dict]] = {}
     for row in rows:

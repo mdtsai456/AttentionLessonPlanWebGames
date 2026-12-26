@@ -95,7 +95,7 @@ def export_records(probe_id: str, request: Request) -> AnalysisExport:
         school = teacher["school"]
         roster = queries.fetch_students(school, connection=snapshot)
         rows = queries.fetch_school_session_rows(school, connection=snapshot)
-        stats_by_uuid = queries.fetch_stats_for_rows(rows, connection=snapshot)
+        stats_by_uuid = queries.fetch_stats_for_rows(rows, school, connection=snapshot)
     grouped = group_by_student(rows, stats_by_uuid)
 
     # 名冊在前（含沒玩過的）；有場次但不在名冊的學生接在後面，不讓資料無聲消失。

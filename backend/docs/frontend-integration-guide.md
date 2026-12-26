@@ -32,7 +32,8 @@
 老師與學生都用帳號＋密碼登入，老師只能看自己場域的學生。決策脈絡見
 [`docs/adr/0004-teacher-student-password-login.md`](../../docs/adr/0004-teacher-student-password-login.md)。
 
-- 登入表單**只有「帳號＋密碼」兩欄**，老師、學生皆同，**沒有選場域這一步**。
+- 送給登入 API 的**只有「帳號＋密碼」**，老師、學生皆同，**沒有選場域這一步**。學生的表單另外填「第幾天」（1～24），
+  不送給登入 API，開局與送成績時才當成 `currentDay` 送出。
 - 帳號是後端另外指派的**全域唯一**字串（老師 `T001` 這種格式、學生 `S001` 這種
   格式），**跟老師姓名／`studentKey`（`grade_caseId`）是兩回事**——姓名只在
   `school` 內唯一、`studentKey` 每個場域都會重複，都不能拿來當登入帳號。姓名／`studentKey`／`school`
@@ -138,8 +139,7 @@ GET  /api/me/rejected-scores （帶 Authorization，§2.9）
 
 `expiresAt` 是伺服器時鐘的到期時間（格式同其他時間：ISO 8601 UTC，結尾帶 `Z`）；`expiresIn` 是剩餘秒數，登入時固定 `1800`。
 前端算自動登出時間請用**「收到回應時的 `Date.now()` + `expiresIn` × 1000」**，不要拿 `expiresAt` 直接跟裝置時鐘比：
-裝置時鐘快 N 分鐘，登入就會少 N 分鐘，快超過效期會一登入就被登出。只有舊後端沒有
-`expiresIn` 時才退回用 `expiresAt`。
+裝置時鐘快 N 分鐘，登入就會少 N 分鐘，快超過效期會一登入就被登出。
 
 `teacherName`／`school` 是**顯示用**的資訊，登入成功才知道，不是登入輸入。
 
@@ -408,11 +408,21 @@ fetch(url, { headers: { Authorization: `Bearer ${token}` } })
 | `stats.duration` | number | **毫秒** |
 | `stats.stage` | int | 打到第幾關（0–6） |
 | `stats.levelAccuracy` | number[] \| null | 第 1 關起每一關的正確率（0–1）；沒有時為 `null` |
-| `stats.avgReactionMs` | number \| null | 平均反應時間（毫秒） |
+| `stats.avgReactionMs` | number \| null | 平均反應時間（毫秒），沒有可算的題目時為 `null`。各遊戲算法不同，不能互相比較，見下 |
 | `stats.questionCount` | int \| null | 題數；指令出擊（IM）不送 |
 | `stats.aimRatio` / `stats.focusMs` | number \| null | 只有動物追擊令：準心瞄準比例（0–1）／準心與目標重疊的累計時間（毫秒） |
 
 `records` 依 `startTime` 由新到舊。
+
+**沒有作答的題目算不算進 `avgReactionMs`**（網頁版；跳過離開詢問的那一題都不算）：
+
+| 遊戲 | 量的是 | 沒有作答時 |
+|---|---|---|
+| 賽道攔截 | 目標出現到第一次轉那道閥（兩道各算一次） | 不算 |
+| 動物追擊令 | 題目出現到按下 | 不算 |
+| 漂浮泡泡 | 可以作答到按下 | 等滿 10 秒算漏答，記 10 秒，**算進平均** |
+| 勇闖迷宮 | 題目出現（答錯後是走回路口）到選方向 | 沒有漏答：每題等到選對才往下走，關卡時間到時還沒選的那題不算 |
+| 指令出擊 | 關卡開始到完成任務 | 時間到沒完成，記那一關的整段時間（約 60 秒），**算進平均** |
 
 ⚠️ **分兩次玩完的一個課次是兩列**：網頁版學生在一個課次只打完前 3 關（`stage` 3）時，下次進同一款、同一模式的
 遊戲會從第 4 關開始，打完另送一列 `stage` 6。這一列的統計只含第 4～6 關，`levelAccuracy` 只有 3 個值；
@@ -538,7 +548,7 @@ fetch(url, { headers: { Authorization: `Bearer ${token}` } })
 
 同一個學生帳號、同一款遊戲，一次只能在一個分頁玩（[ADR-0006](../../docs/adr/0006-game-lock.md)）。
 擋的是同一個 token 被兩個分頁拿去各自開同一款遊戲；擋「兩次登入」的是 ADR-0005。
-`shared/game-lock.js` 包好了：遊戲頁載入後取鎖，每 10 秒送心跳，離開或結算時放掉。
+`shared/game-lock.js` 包好了：遊戲頁載入後取鎖，每 10 秒送心跳，離開這一頁時放掉（結算畫面還留著，可能會再玩一次）。
 
 三支都帶學生的 `Authorization`（沒帶 `401`，老師 token `403`），本文是 JSON。
 鎖的單位是「這位學生（token 的身分）＋ `gameId`」；雙人模式兩個 token 各自取鎖。
@@ -812,7 +822,7 @@ Windows PowerShell 環境用 curl 傳中文/JSON body 容易被殼層引號吃�
 
 功能頁（遊戲頁、說明頁、`Select/`、`Teacher_platform/`）由 `shared/require-student.js` 先呼叫
 `GET /api/auth/me`（§2.0）驗證，成功後才載入原有腳本；雙人驗證兩個學生，老師頁僅接受老師。
-模式不符回 Select（DCCS 單人入口保留雙人轉址）。
+模式不符回 Select。
 5 秒內無法驗證回 Home 提示重試；401 清除本機登入。bfcache 返回時重新驗證並暫停遊戲排程及輸入。
 使用者還在操作時，`shared/require-student.js` 用 `POST /api/auth/heartbeat`（§2.0）延長登入。
 

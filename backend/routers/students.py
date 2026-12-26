@@ -48,7 +48,7 @@ def get_student_report(
             connection=snapshot,
         )
         stats_by_uuid = queries.fetch_stats_for_rows(
-            rows, connection=snapshot, student=(grade, case_id, school)
+            rows, school, student=(grade, case_id), connection=snapshot
         )
     records = build_play_records(rows, stats_by_uuid)
     return StudentReportResponse(

@@ -89,7 +89,8 @@ def db(monkeypatch):
         seen.setdefault("connections", []).append(connection)
         return SESSIONS
 
-    def stats(rows, connection=None):
+    def stats(rows, school, connection=None):
+        seen["stats"] = school
         seen.setdefault("connections", []).append(connection)
         return DETAILS
 
@@ -174,7 +175,7 @@ def test_exports_whole_school_roster_with_sessions(api, db):
 
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
-    assert (db["roster"], db["sessions"]) == ("KMU", "KMU")
+    assert (db["roster"], db["sessions"], db["stats"]) == ("KMU", "KMU", "KMU")
     # 老師、名冊、場次、各關統計都在同一個快照連線上查（#192）。
     assert db["connections"] == [SNAPSHOT] * 4
 
