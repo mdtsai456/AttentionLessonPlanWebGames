@@ -66,7 +66,7 @@ jobs:
           python3 tools/build_manifest.py
           git diff --exit-code -- DCCS/manifest.json
 
-  # 每個範圍一個工作，同時跑，總時間和以前一樣。全部用根目錄的 package.json 與 playwright.config.mjs，
+  # 每個範圍一個工作，同時跑；最久的兩個範圍（全站流程、賽道攔截）再各拆成兩半（--shard）。全部用根目錄的 package.json 與 playwright.config.mjs，
   # 共用 tests/support/server.mjs 這一個假後端。工作名稱不帶路徑：必要檢查（分支保護）照名稱比對，
   # 搬資料夾時才不必跟著改。
   e2e:
@@ -78,13 +78,29 @@ jobs:
       matrix:
         include:
           - project: site
-            title: 全站流程
+            title: 全站流程（1/2）
+            shard: 1/2
+            artifact: site-1
+          - project: site
+            title: 全站流程（2/2）
+            shard: 2/2
+            artifact: site-2
           - project: dccs
-            title: 賽道攔截
+            title: 賽道攔截（1/2）
+            shard: 1/2
+            artifact: dccs-1
+          - project: dccs
+            title: 賽道攔截（2/2）
+            shard: 2/2
+            artifact: dccs-2
           - project: dat
             title: 動物追擊令
+            shard: 1/1
+            artifact: dat
           - project: tgame
             title: 勇闖迷宮
+            shard: 1/1
+            artifact: tgame
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -106,12 +122,27 @@ jobs:
       # 不重試（#141）：以前靠重試遮住的時機問題已逐一修掉。再看到時好時壞的測試，
       # 要查原因修測試或遊戲，不要加回重試。
       - name: Playwright
-        run: npx playwright test --project=${{ matrix.project }}
+        run: npx playwright test --project=${{ matrix.project }} --shard=${{ matrix.shard }}
 
       - name: 上傳失敗時的 trace
         if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ matrix.project }}-test-results
+          name: ${{ matrix.artifact }}-test-results
           path: test-results
           retention-days: 7
+
+  # 拆成兩半的範圍，用原本的名稱回報結果：必要檢查照名稱比對，怎麼拆都不必改分支保護。
+  e2e-sharded:
+    name: Playwright：${{ matrix.title }}
+    needs: e2e
+    # 前面失敗或取消時也要跑、也要失敗：略過的工作在必要檢查裡算通過。
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        title: [全站流程, 賽道攔截]
+    steps:
+      - name: Playwright 全部通過
+        run: test "${{ needs.e2e.result }}" = success
