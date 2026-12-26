@@ -239,7 +239,7 @@ test('EFT_single：開局載好、還沒用到的箭頭與上傳圖，記憶體�
   for (const [uploaded, later] of [[[], ['01', '02', '03'].map((n) => `assets/arrow/箭頭${n}.webp`)], [[upload], [upload]]]) {
     files = uploaded;
     await page.goto('EFT/single.html');
-    await expect(page.locator('[data-ui="bubble-field"] .bubble')).toHaveCount(3);
+    await expect(page.locator('html')).toHaveClass(/webgame-images-ready/);
     for (let i = 0; i < 3; i += 1) {
       await page.requestGC();
       await page.waitForTimeout(300);
