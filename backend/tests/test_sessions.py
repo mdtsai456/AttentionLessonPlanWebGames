@@ -772,7 +772,7 @@ def test_post_session_writes_session_retrievable_by_existing_api(
 # 前端逾時後重送同一筆成績時帶同一個 submissionId。後端用「學生身分 + submissionId」
 # 推導出場次 UUID（uuid5）：同一位學生重送得到同一個 UUID，第二次寫入撞主鍵就當作
 # 已收過；不同學生就算帶同一個 submissionId，UUID 也不會相同（uuid 在報表查詢裡
-# 被當成全域唯一，見 queries.fetch_game_stats_by_uuids）。
+# 被當成全域唯一，見 queries.fetch_stats_for_rows）。
 SUBMISSION_ID = "0b8f5c2e-6d1a-4f3b-9c7e-2a4d6e8f1b3c"
 
 
@@ -925,7 +925,7 @@ def test_post_session_two_students_same_submission_id_store_distinct_uuids(
         "SELECT COUNT(*) AS n FROM assessment_result WHERE uuid IN (%s, %s)",
         [owner_id, other_id],
     ) == [{"n": 2}]
-    stats = queries.fetch_game_stats_by_uuids("dccs_result", [owner_id, other_id])
+    stats = queries.fetch_stats_for_rows([{"game_type": "DCCS"}], "測試場域")
     assert set(stats) == {owner_id, other_id}
 
 

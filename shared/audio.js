@@ -100,5 +100,5 @@
   if (document.body) ensureButton();
   else document.addEventListener("DOMContentLoaded", ensureButton, { once: true });
 
-  global.WebGameAudio = { playCorrect, playWrong, playComplete, isMuted, setMuted };
+  global.WebGameAudio = { playCorrect, playWrong, playComplete };
 })(window);

@@ -85,7 +85,7 @@ def test_insert_session_with_stats_stores_a_retrievable_session(db):
             "end_time": END,
         }
     ]
-    assert queries.fetch_stats_for_rows(rows)[session_id]["correct_count"] == 10
+    assert queries.fetch_stats_for_rows(rows, SCHOOL)[session_id]["correct_count"] == 10
 
 
 def test_insert_session_does_not_create_missing_student(db):
@@ -123,7 +123,7 @@ def test_insert_session_with_stats_routes_each_game_to_its_result_table(
 
     rows = queries.fetch_assessment_rows("G1", "S03", "測試場域")
     assert rows[0]["game_type"] == game_type
-    assert queries.fetch_stats_for_rows(rows)[session_id]["stage"] == 5
+    assert queries.fetch_stats_for_rows(rows, SCHOOL)[session_id]["stage"] == 5
 
 
 def test_insert_session_with_stats_stores_mode_and_pair_id(db):
@@ -141,7 +141,7 @@ def test_insert_session_with_stats_writes_missing_core_value_as_null(db):
     session_id = insert_play(stats={"correct_count": 10})
 
     rows = queries.fetch_assessment_rows("G1", "S03", "測試場域")
-    stats = queries.fetch_stats_for_rows(rows)[session_id]
+    stats = queries.fetch_stats_for_rows(rows, SCHOOL)[session_id]
     assert stats["correct_count"] == 10
     assert stats["wrong_count"] is None
     assert stats["accuracy"] is None
@@ -173,7 +173,7 @@ def test_insert_session_with_stats_ignores_stats_the_game_table_does_not_have(db
     session_id = insert_play(game_type="DAT", stats={**STATS, **DCCS_DETAILS})
 
     rows = queries.fetch_assessment_rows("G1", "S03", SCHOOL)
-    assert queries.fetch_stats_for_rows(rows)[session_id]["correct_count"] == 10
+    assert queries.fetch_stats_for_rows(rows, SCHOOL)[session_id]["correct_count"] == 10
 
 
 class FailingConnection:

@@ -7,14 +7,13 @@ import { ruleForValve, isCorrect } from './rules.js';
 import { createTrialGenerator, buildLevelDeck } from './trialGen.js';
 import { drawSprite } from '../render/road.js';
 import { targetSizeAt } from '../render/projection.js';
-import { drawHud } from '../render/hud.js';
 
 export class Track {
   /**
    * @param {{manifest: object, images: Map<string, HTMLImageElement>, input: object,
    *          viewport: {x:number,y:number,w:number,h:number}, rng: () => number, stats: object,
    *          sessionSeconds: number,
-   *          progressSide?: 'left'|'right', startLevelIdx?: number, paintHud?: typeof drawHud}} opts
+   *          progressSide?: 'left'|'right', startLevelIdx?: number, paintHud: ReturnType<import('../render/hud.js').createHudPainter>}} opts
    *   startLevelIdx：同一個課次已完成前半時從第 4 關（startLevelIdx = 3）開始，
    *   場次時間從第 3 關結束接著算；分數與題號照常從 0 開始。
    */
@@ -28,7 +27,7 @@ export class Track {
     sessionSeconds,
     progressSide = 'left',
     startLevelIdx = 0,
-    paintHud = drawHud,
+    paintHud,
   }) {
     this._paintHud = paintHud;
     this.manifest = manifest;

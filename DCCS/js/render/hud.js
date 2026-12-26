@@ -10,32 +10,10 @@ const textUnit = ({ w, h }) => Math.min(h, 1.1 * w);
 const FONT_STACK = '"Nunito", "MaokenAssortedSans", "Microsoft JhengHei", sans-serif';
 
 /**
- * @param {CanvasRenderingContext2D} ctx
- * @param {{x:number,y:number,w:number,h:number}} viewport
- * @param {{score:number, elapsed:number, total:number, level:number, showTick:boolean,
- *          progressSide?: 'left'|'right'}} state
- */
-export function drawHud(ctx, viewport, state) {
-  const { x: vx, y: vy, w, h } = viewport;
-  const {
-    score = 0, elapsed = 0, total = 1, level = 0, showTick = false, progressSide = 'left',
-  } = state || {};
-
-  ctx.save();
-
-  const scoreRight = drawScorePill(ctx, viewport, score, level);
-  drawRemaining(ctx, viewport, state.remaining, scoreRight);
-  drawVerticalTitleAndProgress(ctx, viewport, elapsed, total, progressSide);
-  if (showTick) {
-    drawTick(ctx, vx, vy, w, h);
-  }
-
-  ctx.restore();
-}
-
-/**
- * 和 drawHud 畫得一樣，但分成上方的字與旁邊的進度條兩張小圖，內容變了才重畫，其餘每一格只把圖貼上去：
- * 量字寬、畫字與圓角框每秒只做幾次，不是 60 次。用法同 drawHud。
+ * 建立一位玩家的 HUD，回傳每一格呼叫的 paint(ctx, viewport, state)。
+ * 分成上方的字與旁邊的進度條兩張小圖，內容變了才重畫，其餘每一格只把圖貼上去：
+ * 量字寬、畫字與圓角框每秒只做幾次，不是 60 次。
+ * state：{score, elapsed, total, level, remaining, showTick, progressSide: 'left'|'right'}
  */
 export function createHudPainter() {
   const top = createLayer();
