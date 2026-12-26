@@ -71,19 +71,19 @@ body {
   top: 10%;
   left: 10%;
   width: 82%;
-  height: 14%;
+  height: 17%;
 }
 
 .caption {
-  font-size: max(2cqw, 13px);
+  font-size: max(2.4cqw, 14px);
 }
 
 .question strong {
-  font-size: 3.4cqw;
+  font-size: min(6.6cqw, 4.6vh); /* 題目卡的高度跟著視窗高度，矮視窗時字也要縮 */
 }
 
 .time {
-  font-size: max(1.8cqw, 12px);
+  font-size: max(2.2cqw, 13px);
 }
 
 .animal-field {
@@ -108,14 +108,14 @@ body {
 }
 
 .rule {
-  font-size: max(1.7cqw, 13px);
+  font-size: max(2.2cqw, 16px);
   text-wrap: balance;
 }
 
 [data-ui="feedback"] {
   min-height: 1.2em;
   margin: .15em 0 .35em;
-  font-size: max(1.7cqw, 13px);
+  font-size: max(2.2cqw, 16px);
   text-wrap: balance;
 }
 
@@ -126,7 +126,7 @@ body {
 }
 
 .capture span {
-  font-size: max(1.8cqw, 12px);
+  font-size: max(1.8cqw, 13px);
 }
 
 /* 練習時隨時能進正式遊戲，也蓋在玩家二的練習結果上面。 */

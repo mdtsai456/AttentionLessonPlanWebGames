@@ -31,17 +31,17 @@
   background-size: 100% 100%;
 }
 
-/* 走近時放大到 min(12.5%, 108px)：CSS 不能拿兩個長度相除，倍數照兩邊的寬度上限寫。 */
+/* 物品和單人一樣大，半幅畫面裡左右要分開一點才不會疊在一起。 */
 .item {
-  width: min(8.6%, 72px);
   --near-x: 4vw;
-  --near-scale: 1.4535;
 }
 
-@media (min-width: 1701px) {
-  .item {
-    --near-scale: 1.5;
-  }
+.item-left {
+  left: 38%;
+}
+
+.item-right {
+  left: 62%;
 }
 
 .player {

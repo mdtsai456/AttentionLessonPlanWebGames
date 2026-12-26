@@ -2,17 +2,8 @@
   background-size: cover;
 }
 
-/* 走近時放大到 min(12.5vw, 168px)：CSS 不能拿兩個長度相除，倍數照兩邊的寬度上限寫。 */
 .item {
-  width: min(8.6vw, 112px);
   --near-x: 8vw;
-  --near-scale: 1.4535;
-}
-
-@media (min-width: 1323px) {
-  .item {
-    --near-scale: 1.5;
-  }
 }
 
 .player {
