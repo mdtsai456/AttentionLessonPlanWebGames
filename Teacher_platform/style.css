@@ -31,7 +31,7 @@ body {
   gap: 0.75rem;
 }
 
-.brand h2 {
+.brand h1 {
   font-size: 1.25rem;
 }
 
@@ -576,7 +576,7 @@ body {
 }
 
 .ov-change.is-down {
-  color: #b45309;
+  color: #9a4607; /* 學生小卡滑過時的底色上也有 4.5:1 */
 }
 
 .ov-change.is-flat,

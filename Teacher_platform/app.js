@@ -54,18 +54,19 @@ async function init() {
   // 被退回的成績（#139，rejected.js）和學生名單各自讀，誰慢都不拖住誰。
   WebGameRejected.load();
   // 名單回來前，選單與提示卡寫「學生名單載入中…」、搜尋框停用（index.html 的初始內容）。
+  const records = startSchoolRecords();
   const students = await fetchTeacherStudents();
   state.students = students || [];
   renderStudents();
   if (students) showStudentsLoaded();
   else showStudentsError();
-  if (state.students.length) startOverview();
+  if (state.students.length) startOverview(records);
   renderDays();
   renderProgress();
 }
 
-/** 場域總覽自己一次讀完全場域的成績；點學生卡等於在選單選了這位學生。 */
-function startOverview() {
+/** 場域總覽：records 是進頁面時和名單一起送出的全場域成績；點學生卡等於在選單選了這位學生。 */
+function startOverview(records) {
   WebGameOverview.init({
     games: GAMES,
     school: teacherSchool(),
@@ -81,7 +82,7 @@ function startOverview() {
   });
   state.overviewReady = true;
   renderStudents();
-  WebGameOverview.load(state.students);
+  WebGameOverview.load(state.students, records);
 }
 
 /**
@@ -90,12 +91,13 @@ function startOverview() {
  * 總覽只在沒選學生時顯示，所以這裡沒有哪位學生的畫面要跟著更新；之後點進學生會重讀他的成績。
  */
 async function refreshStudents() {
+  const records = startSchoolRecords();
   const students = await fetchTeacherStudents();
   if (students) {
     state.students = students;
     renderStudents();
   }
-  WebGameOverview.load(state.students);
+  WebGameOverview.load(state.students, records);
 }
 
 studentSelect.addEventListener("change", () => {
@@ -457,6 +459,16 @@ async function fetchStudentReport(studentKey) {
 async function fetchSchoolRecords() {
   const body = await WebGameApi.authGetJson("/me/students/records", teacherToken());
   return new Map((body.students || []).map((student) => [student.studentKey, student.records]));
+}
+
+/**
+ * 和名單同時送出全場域的成績，回傳還在等的 Promise，交給場域總覽。
+ * 失敗由總覽顯示；先接住一次，成績比名單早失敗時，瀏覽器才不會報成沒有人處理的錯誤。
+ */
+function startSchoolRecords() {
+  const records = fetchSchoolRecords();
+  records.catch(() => {});
+  return records;
 }
 
 /** 讀取登入老師的學生名單。讀取失敗或逾時回傳 null，和「沒有學生」分開。 */
