@@ -24,6 +24,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import anyio.to_thread
 from fastapi import APIRouter, Depends
 
 import queries
@@ -35,6 +36,8 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["attention"])
 
 _TIMEOUT_SECONDS = 5
+# 等手錶平台時用自己的執行緒名額，不占 FastAPI 共用的 40 條（理由同 assets.py）。
+_THREADS = anyio.CapacityLimiter(16)
 _ACCOUNT_PATTERN = re.compile(r"^([A-Za-z]+)(\d+)$")
 
 
@@ -80,8 +83,12 @@ def fetch_watch_prediction(subject: str) -> dict:
 
 
 @router.get("/api/attention/me", response_model=AttentionResponse)
-def my_attention(identity: Identity = Depends(require_student)) -> AttentionResponse:
+async def my_attention(identity: Identity = Depends(require_student)) -> AttentionResponse:
     """查詢目前登入學生的專心狀態。失敗時回傳 result=0，不阻止前端顯示。"""
+    return await anyio.to_thread.run_sync(_attention, identity, limiter=_THREADS)
+
+
+def _attention(identity: Identity) -> AttentionResponse:
     if _mock_enabled():
         return AttentionResponse(result=1, source="mock")
     account = queries.fetch_student_account(identity.grade, identity.case_id, identity.school)

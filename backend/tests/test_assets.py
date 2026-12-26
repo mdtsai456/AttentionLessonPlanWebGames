@@ -8,14 +8,16 @@ from __future__ import annotations
 import io
 import json
 import logging
+import threading
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from fastapi.testclient import TestClient
 
 import main
-from routers import assets
+from routers import assets, attention
 
 
 EMPTY = {"DAT": {"assets": {"files": []}}, "EFT": {"assets": {"files": []}}}
@@ -342,3 +344,31 @@ def test_unreachable_or_broken_service_gives_empty_lists(student_client, monkeyp
     assert response.status_code == 200
     assert response.json() == UNAVAILABLE
     assert "S001" not in caplog.text
+
+
+# 等外部服務的請求有自己的執行緒名額：素材服務或手錶平台卡住時，登入、成績、heartbeat 照常處理。
+@pytest.mark.parametrize(
+    ("path", "module", "fetch"),
+    [("/api/assets/me", assets, "fetch_asset_list"), ("/api/attention/me", attention, "fetch_watch_prediction")],
+)
+def test_a_stuck_service_does_not_block_other_requests(student_client, monkeypatch, path, module, fetch):
+    release = threading.Event()
+    waiting = threading.Semaphore(0)
+
+    def stuck(_):
+        waiting.release()
+        release.wait(20)
+        raise TimeoutError
+
+    monkeypatch.setattr(module, fetch, stuck)
+    monkeypatch.delenv("WATCH_PREDICT_MOCK", raising=False)
+    with ThreadPoolExecutor(61) as pool:
+        try:
+            requests = [pool.submit(student_client.get, path) for _ in range(60)]
+            assert waiting.acquire(timeout=10)
+            # /api/me/students 沒帶 token：檢查登入的 require_teacher 是同步的，走共用的執行緒，不碰資料庫就回 401。
+            other = pool.submit(student_client.get, "/api/me/students")
+            assert other.result(timeout=5).status_code == 401
+        finally:
+            release.set()
+        assert {request.result().status_code for request in requests} == {200}

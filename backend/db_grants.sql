@@ -61,7 +61,7 @@ GRANT INSERT, DELETE,
 
 -- 被退回的成績：回報（再回報時 INSERT ... ON DUPLICATE KEY UPDATE）、老師標記已處理。
 -- 回報時 INSERT 列出 id、resolved_at、resolved_by 以外的每一欄，再加上 SET 的 resolved_at、resolved_by，
--- 所以除了 id 都要有 UPDATE；真正會改的只有 status、reason、stage、resolved_at、resolved_by。
+-- 所以除了 id 都要有 UPDATE；真正會改的只有 status、reason、stage、played_at、reported_at、resolved_at、resolved_by。
 -- 這張表只記誰的哪一局被退回，沒有成績。
 GRANT INSERT,
       UPDATE (`grade`, `case_id`, `school`, `game_type`, `mode`, `submission_id`, `current_day`, `stage`,

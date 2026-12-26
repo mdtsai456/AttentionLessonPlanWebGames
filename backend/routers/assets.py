@@ -30,6 +30,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import anyio.to_thread
 from fastapi import APIRouter, Depends
 
 import queries
@@ -43,6 +44,9 @@ router = APIRouter(tags=["assets"])
 
 # 比前端的 5 秒短：素材服務沒回應時，前端拿到的是後端的空清單，而不是自己逾時。
 _TIMEOUT_SECONDS = 3
+# 等素材服務時占著一條執行緒。用自己的名額，不占 FastAPI 共用的 40 條：素材服務卡住、全班同時進遊戲時，
+# 登入、成績、heartbeat 照常處理。超過的在這裡排隊，前端等 5 秒就改用內建圖片。
+_THREADS = anyio.CapacityLimiter(16)
 
 
 class AssetServiceNotConfigured(Exception):
@@ -119,8 +123,12 @@ def _unavailable() -> StudentAssetsResponse:
 
 
 @router.get("/api/assets/me", response_model=StudentAssetsResponse)
-def my_assets(identity: Identity = Depends(require_student)) -> StudentAssetsResponse:
+async def my_assets(identity: Identity = Depends(require_student)) -> StudentAssetsResponse:
     """目前登入學生的素材清單。失敗時回傳空清單，不阻止遊戲開始。"""
+    return await anyio.to_thread.run_sync(_student_assets, identity, limiter=_THREADS)
+
+
+def _student_assets(identity: Identity) -> StudentAssetsResponse:
     account = queries.fetch_student_account(identity.grade, identity.case_id, identity.school)
     account = (account or "").strip()
     if not account:
