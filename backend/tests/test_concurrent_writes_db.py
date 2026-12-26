@@ -4,19 +4,24 @@
 （race_helpers.interleave_after_first），交錯的時機固定，每次都重現得出來：
 - 登入接手：同一帳號同時登入兩次、兩位學生同時登入、雙人登入和單人登入撞到同一位學生；
   接手查完舊登入之後，舊分頁的心跳剛好寫入（#239）。
+- 登入核對完密碼、還沒建立登入時，管理者剛好重設密碼；以及反過來，重設到一半時有人登入。
 - 每天每款遊戲的場次上限：差一場就滿時，兩場新的同時送來。
 """
 
 from __future__ import annotations
 
+import json
+import threading
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
 
+import manage_passwords
 import writes
 from auth import SESSION_IDLE_TIMEOUT, SESSION_MAX_LIFETIME, token_digest
+from db import get_admin_connection
 from deps import Identity
 from models import LoginRequest, SessionAcceptResponse, StudentPairLoginRequest, UnityGameDataRequest
 from race_helpers import interleave_after_first, meet_before, run_together
@@ -109,6 +114,98 @@ def test_pair_login_and_single_login_of_the_same_student_at_once(db, pair_accoun
     assert_no_errors(results)
     assert len(login_tokens(db, "G1", "S01", "A")) == 1
     assert len(login_tokens(db, "G1", "S02", "A")) == 1
+
+
+# 登入核對密碼要跑一次 PBKDF2，和建立登入不在同一個交易。管理者剛好在這之間重設密碼的話，
+# 用舊密碼的這次登入不能成立，否則會留到 8 小時上限。
+
+
+def reading_password(sql: str) -> bool:
+    """登入用帳號查出要核對的密碼雜湊。"""
+    return "password_hash" in sql and "WHERE account = %s" in sql
+
+
+def reset_student_password(grade: str, case_id: str, school: str) -> str | None:
+    with get_admin_connection() as connection:
+        return manage_passwords.set_student_password(connection, school, f"{grade}_{case_id}", "new-password")
+
+
+def test_student_login_with_the_old_password_fails_if_it_was_reset_in_between(db):
+    db.insert_student("G1", "S01", "A", password=PASSWORD, account="S001")
+
+    with interleave_after_first(reading_password, lambda: reset_student_password("G1", "S01", "A")) as interleaved:
+        with pytest.raises(HTTPException) as raised:
+            student_login("S001")()
+
+    assert interleaved == ["S001"]
+    assert (raised.value.status_code, raised.value.detail) == (401, "帳號或密碼錯誤")
+    assert login_tokens(db, "G1", "S01", "A") == []
+
+
+def test_teacher_login_with_the_old_password_fails_if_it_was_reset_in_between(db):
+    db.insert_school("A")
+    teacher_id = db.insert_teacher("吳老師", "A", password=PASSWORD, account="T001")
+
+    def reset():
+        with get_admin_connection() as connection:
+            return manage_passwords.set_teacher_password(connection, "A", "吳老師", "new-password")
+
+    with interleave_after_first(reading_password, reset) as interleaved:
+        with pytest.raises(HTTPException) as raised:
+            auth_router.teacher_login(LoginRequest(account="T001", password=PASSWORD))
+
+    assert interleaved == ["T001"]
+    assert raised.value.status_code == 401
+    assert not db.query("SELECT token FROM login_session WHERE teacher_id = %s", [teacher_id])
+
+
+def test_pair_login_fails_for_both_if_one_password_was_reset_in_between(db):
+    """第二位的密碼被重設：兩位都不接手，第一位原本的登入還在，回應指出是第 2 位。"""
+    db.insert_student("G1", "S01", "A", password=PASSWORD, account="S001")
+    db.insert_student("G1", "S02", "A", password=PASSWORD, account="S002")
+    first_old = student_login("S001")()
+    pair = StudentPairLoginRequest(students=[
+        LoginRequest(account=account, password=PASSWORD) for account in ("S001", "S002")
+    ])
+
+    def reading_second_password(sql: str) -> bool:
+        if not reading_password(sql):
+            return False
+        reads.append(sql)
+        return len(reads) == 2
+
+    reads: list[str] = []
+    with interleave_after_first(reading_second_password, lambda: reset_student_password("G1", "S02", "A")) as interleaved:
+        response = auth_router.student_pair_login(pair)
+
+    assert interleaved == ["S002"]
+    assert response.status_code == 401
+    assert json.loads(response.body) == {"detail": "帳號或密碼錯誤", "player": 2}
+    assert login_tokens(db, "G1", "S01", "A") == [token_digest(first_old.token)]
+    assert login_tokens(db, "G1", "S02", "A") == []
+
+
+def test_password_reset_survives_a_login_in_between(db):
+    """重設查完帳號之後剛好有人用舊密碼登入：重設不能失敗，舊密碼的登入也不能留著。"""
+    db.insert_student("G1", "S01", "A", password=PASSWORD, account="S001")
+    results: list = []
+
+    def log_in_meanwhile() -> threading.Thread:
+        thread = threading.Thread(target=lambda: results.extend(run_together(student_login("S001"))))
+        thread.start()
+        # 重設鎖住帳號時，這次登入要等重設做完：最多等 2 秒就讓重設往下走。
+        thread.join(timeout=2)
+        return thread
+
+    def reset_reads_account(sql: str) -> bool:
+        return sql.lstrip().startswith("SELECT student_id, account FROM student")
+
+    with interleave_after_first(reset_reads_account, log_in_meanwhile) as interleaved:
+        assert reset_student_password("G1", "S01", "A") == "S001"
+    interleaved[0].join()
+
+    assert len(results) == 1
+    assert login_tokens(db, "G1", "S01", "A") == []
 
 
 # 登入接手查完舊登入之後，舊分頁的心跳剛好寫入（#239）。

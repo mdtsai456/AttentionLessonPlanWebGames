@@ -91,9 +91,10 @@ def test_token_digest_is_sha256_hex_that_fits_the_column():
         ("student", {"grade": "G1", "case_id": "S01", "school": "A"}),
     ],
 )
-def test_replace_stores_digest(cursor, subject, identity):
+def test_replace_stores_digest(cursor, monkeypatch, subject, identity):
+    monkeypatch.setattr(RecordingCursor, "fetchone", lambda self: {"password_hash": "stored-hash"})
     expires_at = datetime.now(timezone.utc) + timedelta(minutes=30)
-    writes.replace_login_session(TOKEN, subject, expires_at, **identity)
+    writes.replace_login_session(TOKEN, subject, expires_at, password_hash="stored-hash", **identity)
 
     insert_sql, insert_params = cursor.calls[-1]
     assert insert_sql.startswith("INSERT INTO login_session")

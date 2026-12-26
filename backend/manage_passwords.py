@@ -36,10 +36,12 @@ _FLAGS = ("--prod", "--ask")
 def set_teacher_password(connection, school: str, name: str, new_password: str) -> str | None:
     """更新老師密碼。尚未有 account 時，建立帳號。
     回傳 account。查無老師時，回傳 None。
+
+    先鎖住帳號列（和登入接手鎖同一列，writes.py）：這時送來的登入等重設做完才往下走，會發現密碼變了而失敗。
     """
     with connection.cursor() as cursor:
         cursor.execute(
-            "SELECT teacher_id, account FROM teacher WHERE school = %s AND name = %s",
+            "SELECT teacher_id, account FROM teacher WHERE school = %s AND name = %s FOR UPDATE",
             [school, name],
         )
         row = cursor.fetchone()
@@ -71,7 +73,7 @@ def set_student_password(
     with connection.cursor() as cursor:
         cursor.execute(
             "SELECT student_id, account FROM student "
-            "WHERE grade = %s AND case_id = %s AND school = %s",
+            "WHERE grade = %s AND case_id = %s AND school = %s FOR UPDATE",
             [grade, case_id, school],
         )
         row = cursor.fetchone()

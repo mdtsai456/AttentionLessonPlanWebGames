@@ -14,7 +14,7 @@ import queries
 from auth import DUMMY_PASSWORD_HASH, is_usable_password_hash, verify_password
 
 
-def _login_failed() -> HTTPException:
+def login_failed() -> HTTPException:
     # 每次建新的例外物件：重複 raise 同一個模組層級實例會讓 __traceback__ 一路累加，
     # frame 還會留住登入失敗時的明碼密碼。
     return HTTPException(status_code=401, detail="帳號或密碼錯誤")
@@ -60,7 +60,7 @@ def _check_password(role: str, account_name: str, account: dict | None, password
     """密碼錯誤記一次失敗並回 401；正確就清掉失敗紀錄。鎖定檢查在查資料庫之前就做完。"""
     if not _password_matches(account, password):
         login_throttle.record_failure(role, account_name)
-        raise _login_failed()
+        raise login_failed()
     login_throttle.record_success(role, account_name)
 
 

@@ -34,17 +34,26 @@ class UpgradeTicketMismatch(Exception):
     """要覆寫已存的那一場，票卻不是那一局開局時的（#235），這一筆沒有寫入。"""
 
 
-def _lock_student(cursor, grade: str, case_id: str, school: str) -> None:
-    """鎖住這位學生的 student 列到交易結束。
+class PasswordChanged(Exception):
+    """核對完密碼、建立登入之前，密碼被重設（或帳號被刪除）。player 是第幾位（1 或 2，單人登入是 1）。"""
+
+    def __init__(self, player: int = 1) -> None:
+        super().__init__(player)
+        self.player = player
+
+
+def _lock_student(cursor, grade: str, case_id: str, school: str) -> dict | None:
+    """鎖住這位學生的 student 列到交易結束，回傳現在的 password_hash（登入接手用）。
 
     寫成績和登入接手都先鎖它，同一位學生的這些寫入一次只做一個（#192）。
     要在交易的第一個查詢之前鎖：REPEATABLE READ 的快照從第一個一般 SELECT 開始，
     鎖到之後才查，查到的是前一筆交易 commit 之後的資料。
     """
     cursor.execute(
-        "SELECT 1 FROM student WHERE grade = %s AND case_id = %s AND school = %s FOR UPDATE",
+        "SELECT password_hash FROM student WHERE grade = %s AND case_id = %s AND school = %s FOR UPDATE",
         [grade, case_id, school],
     )
+    return cursor.fetchone()
 
 
 def insert_session_with_stats(
@@ -249,6 +258,7 @@ def replace_login_session(
     subject_type: str,
     expires_at: datetime,
     *,
+    password_hash: str,
     teacher_id: int | None = None,
     grade: str | None = None,
     case_id: str | None = None,
@@ -261,6 +271,9 @@ def replace_login_session(
     學生另外清掉遊戲鎖（game_lock），新裝置不用等舊分頁的鎖逾時才能進同一款遊戲；
     舊分頁的 token 已刪除，下一次呼叫 API 會先拿到 401、回登入頁。
 
+    password_hash 是剛才核對通過的那一個。鎖住帳號後和現在的不同就丟 PasswordChanged、什麼都不改：
+    核對密碼和這個交易之間，管理者可能剛好重設了密碼，舊密碼的登入不能成立。
+
     created_at 跟 expires_at 一樣存 Python 算的 UTC 時間，不用 SQL 的 NOW()：
     NOW() 依資料庫時區而定，extend_login_session 拿兩欄一起算 8 小時上限時才不會差好幾小時。
     """
@@ -268,9 +281,12 @@ def replace_login_session(
 
     def take_over(cursor) -> None:
         if subject_type == "teacher":
-            cursor.execute("SELECT 1 FROM teacher WHERE teacher_id = %s FOR UPDATE", [teacher_id])
+            cursor.execute("SELECT password_hash FROM teacher WHERE teacher_id = %s FOR UPDATE", [teacher_id])
+            row = cursor.fetchone()
         else:
-            _lock_student(cursor, grade, case_id, school)
+            row = _lock_student(cursor, grade, case_id, school)
+        if not _same_password(row, password_hash):
+            raise PasswordChanged
         _take_over(
             cursor, token, subject_type, created_at, expires_at,
             teacher_id=teacher_id, grade=grade, case_id=case_id, school=school,
@@ -280,29 +296,34 @@ def replace_login_session(
 
 
 def replace_student_login_sessions(
-    grants: list[tuple[str, str, str, str]], expires_at: datetime
+    grants: list[tuple[str, str, str, str, str]], expires_at: datetime
 ) -> None:
     """雙人登入：替每位學生做 replace_login_session 的接手，全部在同一個交易內完成（issue #138）。
 
-    grants 是 (token, grade, case_id, school)。任何一位寫入失敗時都不 commit，
+    grants 是 (token, grade, case_id, school, password_hash)。任何一位寫入失敗、或密碼剛好被重設時都不 commit，
     連線關閉時整個交易撤銷，每位原本的登入都還在，不會只接手到一位。
     兩位學生都鎖住之後才接手（#192）：先接手第一位再鎖第二位的話，等鎖期間第二位剛好在別處登入，
     查舊登入用的是等鎖之前的快照，查不到那一個，會留下兩個登入。
     依學生排序後才鎖：每筆交易都照同一個順序鎖，兩筆雙人登入有同一位學生時不會各鎖一位、互等對方。
     """
     created_at = datetime.now(timezone.utc)
-    grants = sorted(grants, key=lambda grant: grant[1:])
+    ordered = sorted(enumerate(grants, start=1), key=lambda item: item[1][1:4])
 
     def take_over(cursor) -> None:
-        for _, grade, case_id, school in grants:
-            _lock_student(cursor, grade, case_id, school)
-        for token, grade, case_id, school in grants:
+        for player, (_, grade, case_id, school, password_hash) in ordered:
+            if not _same_password(_lock_student(cursor, grade, case_id, school), password_hash):
+                raise PasswordChanged(player)
+        for _, (token, grade, case_id, school, _hash) in ordered:
             _take_over(
                 cursor, token, "student", created_at, expires_at,
                 grade=grade, case_id=case_id, school=school,
             )
 
     _commit_takeover(take_over)
+
+
+def _same_password(row: dict | None, verified_hash: str) -> bool:
+    return row is not None and row["password_hash"] == verified_hash
 
 
 def _commit_takeover(take_over: Callable[[Any], None]) -> None:

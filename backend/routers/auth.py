@@ -18,7 +18,7 @@ import writes
 from auth import SESSION_IDLE_TIMEOUT, SESSION_MAX_LIFETIME, TOKEN_TTL, generate_token
 from converters import format_datetime
 from deps import Identity, extract_bearer_token, get_current_identity
-from login import authenticate_student, authenticate_teacher
+from login import authenticate_student, authenticate_teacher, login_failed
 from models import (
     LoginRequest,
     StudentLoginResponse,
@@ -54,9 +54,13 @@ def teacher_login(payload: LoginRequest) -> TeacherLoginResponse:
     token = generate_token()
     expires_at = datetime.now(timezone.utc) + TOKEN_TTL
     # 新登入接手：同帳號原本的登入失效（見 ../docs/adr/0005-block-duplicate-login.md）。
-    writes.replace_login_session(
-        token, "teacher", expires_at, teacher_id=teacher["teacher_id"]
-    )
+    try:
+        writes.replace_login_session(
+            token, "teacher", expires_at,
+            teacher_id=teacher["teacher_id"], password_hash=teacher["password_hash"],
+        )
+    except writes.PasswordChanged:
+        raise login_failed() from None
 
     return TeacherLoginResponse(
         token=token,
@@ -75,10 +79,14 @@ def student_login(payload: LoginRequest) -> StudentLoginResponse:
     token = generate_token()
     expires_at = datetime.now(timezone.utc) + TOKEN_TTL
     # 新登入接手：同帳號原本的登入失效（見 ../docs/adr/0005-block-duplicate-login.md）。
-    writes.replace_login_session(
-        token, "student", expires_at,
-        grade=student["grade"], case_id=student["case_id"], school=student["school"],
-    )
+    try:
+        writes.replace_login_session(
+            token, "student", expires_at,
+            grade=student["grade"], case_id=student["case_id"], school=student["school"],
+            password_hash=student["password_hash"],
+        )
+    except writes.PasswordChanged:
+        raise login_failed() from None
 
     return _student_login_response(student, token, expires_at)
 
@@ -131,9 +139,13 @@ def student_pair_login(payload: StudentPairLoginRequest) -> StudentPairLoginResp
     expires_at = datetime.now(timezone.utc) + TOKEN_TTL
     tokens = [generate_token() for _ in students]
     # 新登入接手兩位，在同一個交易內完成（見 ../docs/adr/0005-block-duplicate-login.md）。
-    writes.replace_student_login_sessions(
-        [(token, *key) for token, key in zip(tokens, keys)], expires_at
-    )
+    try:
+        writes.replace_student_login_sessions(
+            [(token, *key, student["password_hash"]) for token, key, student in zip(tokens, keys, students)],
+            expires_at,
+        )
+    except writes.PasswordChanged as exc:
+        return _pair_login_error(exc.player, login_failed())
 
     return StudentPairLoginResponse(
         students=[
