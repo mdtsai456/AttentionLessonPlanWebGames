@@ -1,13 +1,14 @@
 // 勇闖迷宮的題目（TGame/questions.js）：讀題庫（讀不到就重試、再不行丟出錯誤）、六關主題的抽法、出題。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STAGE_COUNT, loadThemes, makeQuestion, pickStageRules, stageItems } from '../../TGame/questions.js';
+import { readFile } from 'node:fs/promises';
+import { STAGE_COUNT, loadThemes, makeQuestion, parseThemes, pickStageRules, stageItems } from '../../TGame/questions.js';
 
 const theme = (id) => ({ prompt: id, correct: [`${id}-ok`], wrong: [`${id}-no`] });
 const prompts = (rules) => rules.map((rule) => rule.prompt);
 
-const CSV = '主題,主題描述,類型,項目1,項目2\n水果,可以吃的水果,正確,蘋果,香蕉\n水果,,錯誤,鉛筆,鞋子\n';
-const ok = (text) => ({ ok: true, arrayBuffer: async () => new TextEncoder().encode(text).buffer });
+const CSV = '主題,主題描述,類型,項目1,項目2\n水果,可以吃的水果,正確,蘋果,香蕉\n水果,可以吃的水果,錯誤,鉛筆,鞋子\n';
+const ok = (text) => ({ ok: true, text: async () => text });
 
 /** 把 fetch 換成 replies（每次請求用下一個；函式就呼叫它），重試的等待直接跳過。回傳 { calls, delays }。 */
 function stubFetch(t, replies) {
@@ -25,7 +26,7 @@ function stubFetch(t, replies) {
 test('讀題庫：讀到就回主題（提示、正確與錯誤項目）', async (t) => {
   const seen = stubFetch(t, [ok(CSV)]);
   assert.deepEqual(await loadThemes(), [
-    { topic: '水果', grade: '', prompt: '請選擇符合「可以吃的水果」的方向', correct: ['蘋果', '香蕉'], wrong: ['鉛筆', '鞋子'] },
+    { prompt: '請選擇符合「可以吃的水果」的方向', correct: ['蘋果', '香蕉'], wrong: ['鉛筆', '鞋子'] },
   ]);
   assert.equal(seen.calls, 1);
 });
@@ -43,10 +44,27 @@ test('讀題庫：試了三次都讀不到就丟出錯誤（不再有預設題�
   assert.equal(seen.calls, 3);
 });
 
-test('讀題庫：內容看不懂就丟出錯誤，不重試', async (t) => {
+test('讀題庫：格式不對就丟出錯誤，不重試', async (t) => {
   const seen = stubFetch(t, [ok('這不是題庫\n1,2,3')]);
-  await assert.rejects(loadThemes(), /找不到「主題」或「類型」欄位/);
+  await assert.rejects(loadThemes(), /標題列/);
   assert.equal(seen.calls, 1);
+});
+
+test('真正的題庫格式正確，主題夠抽六關，項目不重複', async () => {
+  const themes = parseThemes(await readFile(new URL('../../TGame/asset/主題資料.csv', import.meta.url), 'utf8'));
+  assert.ok(themes.length >= STAGE_COUNT);
+  assert.equal(new Set(themes.map(({ prompt }) => prompt)).size, themes.length);
+  for (const { prompt, correct, wrong } of themes) {
+    assert.equal(new Set([...correct, ...wrong]).size, correct.length + wrong.length, prompt);
+  }
+});
+
+test('題庫格式不對時指出是哪一列、哪個主題', () => {
+  const header = '主題,主題描述,類型,項目1\n';
+  assert.throws(() => parseThemes(`${header}水果,水果,對,蘋果`), /第 2 列/);
+  assert.throws(() => parseThemes(`${header}水果,水果,正確,蘋果\n水果,水果,錯誤,`), /第 3 列/);
+  assert.throws(() => parseThemes(`${header}水果,水果,正確,蘋果`), /「水果」少了/);
+  assert.throws(() => parseThemes(`${header}水果,水果,正確,蘋果\n水果,水果,錯誤,蘋果`), /「水果」有項目同時/);
 });
 
 test('主題剛好 6 個照檔案順序，不足時循環補足，超過時抽 6 個不重複', () => {
