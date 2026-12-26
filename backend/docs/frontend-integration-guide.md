@@ -513,7 +513,10 @@ fetch(url, { headers: { Authorization: `Bearer ${token}` } })
 
 老師處理完（例如已在那台電腦下載 JSON、補登或確認不必補）後標記，從清單拿掉。
 
-**Request**：帶老師的 `Authorization`，沒有本文。`{id}` 是上面清單的 `id`（整數，不是整數回 `422`）。
+**Request**：帶老師的 `Authorization`。`{id}` 是上面清單的 `id`（整數，不是整數回 `422`）。本文可省略；要帶就是老師在清單上看到的關卡，前端一律帶：
+```json
+{ "stage": 3 }
+```
 
 **Response 200**
 ```json
@@ -525,6 +528,7 @@ fetch(url, { headers: { Authorization: `Bearer ${token}` } })
 | `resolved` | bool | `true`：這次才標記；`false`：之前已經有人處理過 |
 
 - **Response 404** `{"detail":"查無這筆紀錄"}`：`id` 不存在，或不是自己場域的。前端當成不用再列。
+- **Response 409**：本文帶了 `stage`，但這一局剛才又有較高的關卡被退回（同一列換成新的關卡）。沒有標記；前端重讀清單讓老師看到新的那一筆。
 - `401`／`403` 同上。
 - 已處理的回報，只有同一局又被退回、而且關卡比原本高（例如第 3 關處理完，第 6 關又被退回）時才重新列出。
 

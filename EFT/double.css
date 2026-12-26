@@ -46,16 +46,15 @@ body {
   top: 2.2%;
   width: 46%;
   height: 6.6%;
-  border: .4cqw solid white;
-  border-radius: .7cqw;
-  box-shadow: 0 .15cqw .3cqw #16647333;
+  border-radius: 999px;
+  box-shadow: var(--lift-small);
   font-size: max(2.2cqw, 14px);
 }
 
 .score span {
   height: 100%;
   width: 34%;
-  border-radius: .5cqw;
+  border-radius: 999px 0 0 999px;
 }
 
 .btn-leave {
@@ -127,66 +126,6 @@ body {
 
 .direction.right {
   right: 8%;
-}
-
-/* 結算畫面 */
-.overlay {
-  position: absolute;
-  inset: 0;
-  z-index: 5;
-  display: grid;
-  place-items: center;
-  background: radial-gradient(ellipse at center, #ffe67b, #f3a314);
-}
-
-.result-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: .75rem;
-  width: 84%;
-  padding: 2rem 1rem;
-  border-radius: 2rem;
-  background: #fffefd;
-  text-align: center;
-}
-
-.result-card h2 {
-  margin: 0;
-  padding: .3em 1.2em;
-  border-radius: 999px;
-  /* 顏色用共用主題的按鈕色（shared/theme.css）：白字對比夠，和過關畫面同一套。 */
-  background: linear-gradient(var(--btn-sky-top), var(--btn-sky-bottom));
-  color: white;
-  font-size: max(3.4cqw, 22px);
-  box-shadow: 0 .25cqw var(--btn-sky-edge);
-}
-
-.result-card p {
-  margin: 0;
-  font-size: max(2.4cqw, 15px);
-}
-
-[data-ui="final-score"] {
-  color: #139bc1;
-  font-size: max(5cqw, 28px);
-}
-
-/* 再玩一次按鈕 */
-.primary {
-  min-height: var(--tap);
-  padding: .35em 2em;
-  border: 0;
-  border-radius: 3em;
-  background: linear-gradient(var(--btn-green-top), var(--btn-green-bottom));
-  color: white;
-  font-size: max(2.4cqw, 18px);
-  font-weight: bold;
-  box-shadow: 0 .25cqw var(--btn-green-edge);
-}
-
-.primary:hover {
-  background: linear-gradient(var(--btn-green-pressed-top), var(--btn-green-pressed-bottom));
 }
 
 /* 音效鈕放在「離開」左邊，不蓋住玩家二的向右鍵與進度條。 */

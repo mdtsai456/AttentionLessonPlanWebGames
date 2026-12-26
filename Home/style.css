@@ -1,369 +1,219 @@
-*,
-*::before,
-*::after {
+/* 登入頁：整頁森林，左邊是網站名稱，右邊的白色面板一步一步展開。 */
+
+* {
   box-sizing: border-box;
 }
 
-html,
 body {
   margin: 0;
-  height: 100%;
-  overflow: hidden;
-}
-
-body {
-  font-family: var(--font);
-  color: var(--text);
+  min-height: 100vh;
+  background: var(--sky) url("img/HomeBack.webp") center / cover no-repeat fixed;
+  color: var(--ink);
+  font-family: var(--font-text);
 }
 
 .stage {
-  height: 100%;
-  display: flex;
-  align-items: safe center;
-  justify-content: center;
-  padding: 1.5vh 1rem;
-  background:
-    url("img/HomeBack.webp") center / cover no-repeat,
-    var(--sky);
-  overflow-y: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2rem clamp(2rem, 6vw, 7rem);
+  max-width: 1440px;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: clamp(1.5rem, 5vw, 5rem);
 }
 
-.panel {
-  width: min(420px, 100%);
-  padding: 1.35rem 1.35rem 1.15rem;
-  border-radius: 32px;
-  background: rgba(255, 255, 255, 0.78);
-  border: 3px solid rgba(255, 255, 255, 0.95);
-  box-shadow:
-    0 10px 0 var(--panel-shadow-sky),
-    0 22px 36px var(--panel-shadow-green);
-  backdrop-filter: blur(6px);
-  text-align: center;
-}
-
-.panel.is-single {
-  width: min(380px, 100%);
-  padding: 0.85rem 1rem 0.8rem;
-}
-
-.panel.is-double {
-  width: min(560px, 100%);
-  max-height: calc(100% - 2rem);
-  overflow-y: auto;
-  padding: 0.85rem 1rem 0.75rem;
+/* 字級跟著這一欄的寬度走：雙人的面板比較寬，名稱就縮小讓開。 */
+.brand {
+  container-type: inline-size;
 }
 
 .title {
-  margin: 0 0 0.85rem;
-  font-size: 1.9rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  color: var(--text-title);
-  text-shadow: 0 2px 0 rgba(255, 255, 255, 0.8);
-}
-
-.step {
-  margin-bottom: 0.85rem;
-}
-
-.panel.is-double .step {
-  margin-bottom: 0.9rem;
-}
-
-.label {
-  margin: 0 0 0.7rem;
-  font-size: 1.05rem;
-  font-weight: 800;
-  color: var(--text-label);
-}
-
-.panel.is-double .label {
-  margin-bottom: 0.45rem;
-  font-size: 0.95rem;
-}
-
-.btn-row {
-  display: flex;
-  gap: 0.75rem;
-  justify-content: center;
-}
-
-.btn {
-  appearance: none;
-  border: none;
-  border-radius: 999px;
-  padding: 0.72rem 1.6rem;
-  min-width: 7.2rem;
-  font-family: inherit;
-  font-size: 1.12rem;
-  font-weight: 800;
-  color: #fff;
-  cursor: pointer;
-  transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease, background 0.12s ease;
-  min-height: var(--tap);
-}
-
-.btn:hover {
-  transform: translateY(-2px);
-  filter: brightness(1.04);
-}
-
-/* 登入中：按鈕按不動，看得出來。 */
-.btn:disabled {
-  cursor: default;
-  transform: none;
-  filter: saturate(0.55) opacity(0.75);
-}
-
-.btn:active,
-.btn.is-selected,
-.btn.is-selected:hover {
-  transform: translateY(6px);
-  filter: none;
-}
-
-.btn-green {
-  background: linear-gradient(var(--btn-green-top), var(--btn-green-bottom));
-  box-shadow: 0 6px 0 var(--btn-green-edge), 0 10px 14px var(--btn-green-shadow);
-}
-
-.btn-green:active,
-.btn-green.is-selected {
-  background: linear-gradient(var(--btn-green-pressed-top), var(--btn-green-pressed-bottom));
-  box-shadow: none;
-}
-
-.btn-sky {
-  background: linear-gradient(var(--btn-sky-top), var(--btn-sky-bottom));
-  box-shadow: 0 6px 0 var(--btn-sky-edge), 0 10px 14px var(--btn-sky-shadow);
-}
-
-.btn-sky:active,
-.btn-sky.is-selected {
-  background: linear-gradient(var(--btn-sky-pressed-top), var(--btn-sky-pressed-bottom));
-  box-shadow: none;
-}
-
-.btn-leaf {
-  background: linear-gradient(#4fae6c, #2a8a4c);
-  box-shadow: 0 6px 0 #1f6e3a, 0 10px 14px rgba(50, 130, 80, 0.28);
-}
-
-.btn-leaf:active,
-.btn-leaf.is-selected {
-  background: linear-gradient(#25793f, #1b5e30);
-  box-shadow: none;
-}
-
-.btn-enter {
-  width: 100%;
-  margin-top: 0.35rem;
-  min-width: 0;
-  background: linear-gradient(var(--btn-gold-top), var(--btn-gold-bottom));
-  color: var(--btn-gold-text);
-  box-shadow: 0 6px 0 var(--btn-gold-edge), 0 10px 14px var(--btn-gold-shadow);
-}
-
-.panel.is-double .btn-enter {
-  margin-top: 0.15rem;
-}
-
-.btn-enter:hover {
-  filter: brightness(1.03);
-}
-
-.btn-enter:active {
-  background: linear-gradient(#e8c03a, #c9a018);
-  box-shadow: none;
-}
-
-.slot {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  margin-bottom: 0.85rem;
-  text-align: left;
-}
-
-.panel.is-double #credential-slots {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1.35rem;
-}
-
-.panel.is-double .slot {
-  gap: 0.32rem;
-  margin-bottom: 0.35rem;
-}
-
-.slot-title {
   margin: 0;
-  font-size: 0.95rem;
-  font-weight: 800;
-  color: var(--text-label);
+  font-family: var(--font-title);
+  font-size: clamp(2.6rem, 21cqw, 10rem);
+  font-weight: 1000;
+  line-height: 0.92;
+  letter-spacing: -0.035em;
 }
 
-.panel.is-double .slot-title {
-  font-size: 0.88rem;
-}
-
-.panel.is-single .title {
-  margin-bottom: 0.4rem;
-  font-size: 1.6rem;
-}
-
-.panel.is-single .step {
-  margin-bottom: 0.9rem;
-}
-
-.panel.is-single .label {
-  margin-bottom: 0.35rem;
-  font-size: 1rem;
-}
-
-.panel.is-single .btn {
-  padding: 0.4rem 1.1rem;
-  min-width: 5.6rem;
-  font-size: 1.05rem;
-}
-
-.panel.is-single .btn-enter {
-  padding: 0.42rem 1rem;
-  font-size: 1.05rem;
-  margin-top: 0.15rem;
-}
-
-.panel.is-single .slot {
-  gap: 0.28rem;
-  margin-bottom: 0.4rem;
-}
-
-.panel.is-single .slot-title,
-.panel.is-single .field-label {
-  font-size: 0.9rem;
-}
-
-.panel.is-single .field-label {
-  margin-bottom: 0.12rem;
-}
-
-.panel.is-single .field input {
-  padding: 0.55rem 0.8rem;
-  font-size: 1rem;
-  border-radius: 12px;
-}
-
-.panel.is-single .error {
-  min-height: 0.9rem;
-  margin: 0 0 0.25rem;
-  font-size: 0.9rem;
-}
-
-.panel.is-double .title {
-  margin-bottom: 0.4rem;
-  font-size: 1.45rem;
-}
-
-.panel.is-double .btn {
-  padding: 0.42rem 1rem;
-  min-width: 5.4rem;
-  font-size: 0.88rem;
-}
-
-.panel.is-double .field-label {
-  font-size: 0.9rem;
-  margin-bottom: 0.12rem;
-}
-
-.field {
+.title span {
   display: block;
 }
 
-.field-label {
-  display: block;
-  margin: 0 0 0.3rem;
-  font-size: 0.88rem;
-  font-weight: 800;
-  color: var(--text-label);
-}
-
-.field input {
-  width: 100%;
-  padding: 0.7rem 0.95rem;
-  border: 2px solid #b7e3c0;
-  border-radius: 16px;
+.panel {
+  width: min(26rem, 88vw);
+  padding: 2rem;
+  border-radius: 32px;
   background: #fff;
-  font-family: inherit;
-  font-size: 1rem;
-  font-weight: 700;
-  color: var(--text);
-  min-height: var(--tap);
+  box-shadow: var(--lift);
 }
 
-.panel.is-double .field input {
-  padding: 0.5rem 0.75rem;
-  font-size: 1rem;
+.panel.is-double {
+  width: min(38rem, 90vw);
 }
 
-.field input::placeholder {
-  color: #557a5c;
-  font-weight: 700;
-}
-
-.field input:focus {
-  border-color: #2f7a3e;
-  box-shadow: 0 0 0 3px rgba(47, 122, 62, 0.45);
-}
-
-.error {
-  min-height: 1.2rem;
-  margin: 0 0 0.45rem;
-  font-size: 0.88rem;
-  font-weight: 800;
-  color: #b3261e;
-}
-
-.error.is-busy {
-  color: var(--text-label);
-}
-
-.panel.is-double .error {
-  min-height: 0;
-  margin: 0.2rem 0 0.15rem;
-  font-size: 0.9rem;
-}
-
-.panel.is-double .error:empty {
-  display: none;
+.step + .step,
+.step + form {
+  margin-top: 1.4rem;
 }
 
 .is-hidden {
   display: none;
 }
 
-@media (max-width: 480px) {
-  .btn-row {
-    flex-direction: column;
+.label {
+  margin: 0 0 0.7rem;
+  font-family: var(--font-title);
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+
+/* 二選一：選中的填滿，另一個退成底色。 */
+.choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.35rem;
+  padding: 0.35rem;
+  border-radius: 24px;
+  background: #e9f1eb;
+}
+
+.choice {
+  min-height: 60px;
+  padding: 0.6rem;
+  border: 0;
+  border-radius: 19px;
+  background: #fff;
+  color: var(--ink);
+  font-family: var(--font-title);
+  font-size: 1.35rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background-color 0.16s, color 0.16s;
+}
+
+.choice:hover {
+  background: #f3f8f4;
+}
+
+.choices:has(.is-selected) .choice:not(.is-selected) {
+  background: transparent;
+  color: var(--ink-soft);
+}
+
+.choice.is-selected {
+  background: var(--grass);
+  color: #fff;
+}
+
+.choice:disabled {
+  cursor: default;
+}
+
+#credential-slots {
+  display: grid;
+  gap: 1rem;
+}
+
+.is-double #credential-slots {
+  grid-template-columns: 1fr 1fr;
+}
+
+.slot {
+  display: grid;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.slot-title {
+  margin: 0;
+  font-weight: 700;
+}
+
+.field-label {
+  display: block;
+  margin-bottom: 0.35rem;
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+}
+
+.field input {
+  width: 100%;
+  min-height: 52px;
+  padding: 0.6rem 1rem;
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  background: #fff;
+  color: var(--ink);
+  font-family: var(--font-text);
+  font-size: 1.1rem;
+}
+
+.field input::placeholder {
+  color: #63766a;
+}
+
+.field input:focus {
+  border-color: var(--grass);
+  outline: 3px solid rgba(47, 122, 62, 0.28);
+  outline-offset: 0;
+}
+
+.btn-enter {
+  width: 100%;
+  min-height: 60px;
+  margin-top: 1.2rem;
+  font-size: 1.35rem;
+}
+
+.error {
+  margin: 1rem 0 0;
+  color: var(--danger);
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.error:empty {
+  display: none;
+}
+
+/* 「登入中…」不是錯誤。 */
+.error.is-busy {
+  color: var(--ink-soft);
+}
+
+/* 直拿的平板與窄視窗：名稱在上、面板在下。 */
+@media (max-width: 860px) {
+  .stage {
+    grid-template-columns: 1fr;
+    align-content: center;
+    justify-items: center;
   }
 
-  .btn {
+  .brand {
     width: 100%;
   }
 
-  .panel.is-double .btn-row {
-    flex-direction: row;
-  }
-
-  .panel.is-double .btn-row .btn {
-    width: auto;
-    flex: 1;
-    min-width: 0;
-    padding: 0.5rem 0.7rem;
+  .title {
+    font-size: clamp(3rem, 17cqw, 7.5rem);
+    text-align: center;
   }
 }
 
-@media (max-height: 700px) {
-  .stage {
-    padding: 1.5vh 1rem 4vh;
+/* 矮視窗：名稱不擠掉登入欄位。 */
+@media (max-height: 620px) {
+  .title {
+    font-size: min(21cqw, 13vh);
+  }
+
+  .panel {
+    padding: 1.25rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .is-double #credential-slots {
+    grid-template-columns: 1fr;
   }
 }

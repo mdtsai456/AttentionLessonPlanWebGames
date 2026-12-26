@@ -1,4 +1,4 @@
-/* 單人頁、雙人頁共用：頁面外殼與提示畫面（js/ui/screens.js）。雙人頁的左右版面在 double.css。 */
+/* 單人頁、雙人頁共用：頁面外殼。雙人頁的左右版面在 double.css。 */
 
 * {
   box-sizing: border-box;
@@ -52,190 +52,16 @@ html, body {
   top: 2.2vh;
   right: 2vw;
   z-index: 40;
-  appearance: none;
-  border: none;
-  border-radius: 999px;
-  padding: 0.72rem 1.4rem;
   min-width: 7.2rem;
-  font-family: inherit;
-  font-size: 1.05rem;
-  font-weight: 800;
-  color: #fff;
-  cursor: pointer;
-  background: linear-gradient(var(--btn-sky-top), var(--btn-sky-bottom));
-  box-shadow: 0 6px 0 var(--btn-sky-edge), 0 10px 14px var(--btn-sky-shadow);
 }
 
-.btn-leave:active {
-  transform: translateY(6px);
-  background: linear-gradient(var(--btn-sky-pressed-top), var(--btn-sky-pressed-bottom));
-  box-shadow: none;
-}
-
-/* 提示畫面。class 一律 dccs- 前綴，不和 shared/ 的畫面互撞。 */
-
-.dccs-overlay {
+/* 提示畫面（js/ui/screens.js）蓋在賽道上，離開鈕（40）與過關畫面（200）下面。 */
+.dccs-screen {
   position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   z-index: 10;
-  color: #2f5d3a;
-  background:
-    linear-gradient(rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0.38)),
-    url("../../Home/img/HomeBack.webp") center / cover no-repeat;
 }
 
-.dccs-overlay[hidden] {
-  display: none;
-}
-
-.dccs-panel {
-  text-align: center;
-  background: rgba(255, 255, 255, 0.78);
-  border: 3px solid rgba(255, 255, 255, 0.95);
-  border-radius: 32px;
-  box-shadow:
-    0 10px 0 var(--panel-shadow-sky),
-    0 22px 36px var(--panel-shadow-green);
-  backdrop-filter: blur(6px);
-}
-
-.dccs-overlay-notice .dccs-panel {
-  min-width: min(78vw, 360px);
-  max-width: min(92vw, 480px);
-  padding: clamp(2rem, 5vh, 2.6rem) clamp(1.6rem, 4vw, 2.4rem);
-}
-
-.dccs-panel h1 {
-  margin: 0 0 0.45rem;
-  color: var(--text-title);
-  font-size: clamp(1.55rem, 3vw, 2rem);
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  text-shadow: 0 2px 0 rgba(255, 255, 255, 0.8);
-}
-
-.dccs-hint {
-  margin: 0;
-  color: #5b6980;
-  font-size: clamp(0.95rem, 1.8vw, 1.12rem);
-  font-weight: 700;
-  line-height: 1.5;
-}
-
-.dccs-error-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 1rem;
-  margin-top: 1.4rem;
-}
-
-.dccs-panel .dccs-error-actions button {
-  width: auto;
-  white-space: nowrap;
-}
-
-.dccs-overlay-card {
-  padding: clamp(10px, 2.2vw, 30px);
-}
-
-.dccs-overlay-card .dccs-panel {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  width: min(86%, 640px);
-  min-height: min(52%, 360px);
-  padding: clamp(56px, 9vh, 88px) clamp(24px, 5vw, 56px) clamp(24px, 4vh, 40px);
-}
-
-.dccs-level-badge {
-  position: absolute;
-  top: 0;
-  left: 50%;
-  transform: translate(-50%, -38%);
-  min-width: clamp(160px, 42%, 240px);
-  padding: clamp(10px, 1.8vh, 16px) clamp(22px, 4vw, 36px);
-  border-radius: 999px;
-  background: linear-gradient(var(--btn-sky-top), var(--btn-sky-bottom));
-  box-shadow: 0 6px 0 var(--btn-sky-edge), 0 10px 14px var(--btn-sky-shadow);
-  color: #fff;
-  font-size: clamp(1.15rem, 2.6vw, 1.7rem);
-  font-weight: 800;
-  text-align: center;
-  white-space: nowrap;
-}
-
-.dccs-level-message {
-  margin: auto 0;
-  color: var(--text-title);
-  font-size: clamp(1.45rem, 3vw, 2.15rem);
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  text-align: center;
-  text-shadow: 0 2px 0 rgba(255, 255, 255, 0.8);
-}
-
-/* 主要動作綠色，離開藍色。 */
-.dccs-panel button {
-  width: clamp(160px, 42%, 240px);
-  margin: 0;
-  padding: clamp(10px, 1.8vh, 14px) 28px;
-  border: 0;
-  border-radius: 999px;
-  background: linear-gradient(var(--btn-green-top), var(--btn-green-bottom));
-  color: #fff;
-  font: inherit;
-  font-size: clamp(1.05rem, 2.2vw, 1.35rem);
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  cursor: pointer;
-  box-shadow: 0 6px 0 var(--btn-green-edge), 0 10px 14px var(--btn-green-shadow);
-}
-
-.dccs-panel button:hover,
-.dccs-panel button:focus-visible {
-  filter: brightness(1.04);
-}
-
-.dccs-panel button:active {
-  transform: translateY(4px);
-  background: linear-gradient(var(--btn-green-pressed-top), var(--btn-green-pressed-bottom));
-  box-shadow: none;
-}
-
-.dccs-panel .dccs-result-lobby,
-.dccs-panel .dccs-error-back {
-  background: linear-gradient(var(--btn-sky-top), var(--btn-sky-bottom));
-  box-shadow: 0 6px 0 var(--btn-sky-edge), 0 10px 14px var(--btn-sky-shadow);
-}
-
-.dccs-panel .dccs-result-lobby:active,
-.dccs-panel .dccs-error-back:active {
-  background: linear-gradient(var(--btn-sky-pressed-top), var(--btn-sky-pressed-bottom));
-  box-shadow: none;
-}
-
-.dccs-level-message.dccs-result-score {
-  margin: auto 0 0.35rem;
-}
-
-.dccs-result-detail {
-  margin: 0 0 0.45rem;
-  color: #5b6980;
-  font-size: clamp(1rem, 2vw, 1.2rem);
-  font-weight: 700;
-  text-align: center;
-}
-
-.dccs-result-status {
-  margin: 0 0 1rem;
-  color: #5b6980;
-  font-size: clamp(0.9rem, 1.6vw, 1.05rem);
-  font-weight: 700;
-  text-align: center;
+.dccs-screen .scene-text + .scene-text {
+  margin-top: 0.2rem;
+  font-size: 1.2rem;
 }

@@ -5,13 +5,13 @@
  */
 export function createViewportGuard({ minWidth, minHeight, landscape = false, onBlock, onResume, onLeave }) {
   const overlay = document.createElement("section");
-  overlay.className = "tgame-pause";
+  overlay.className = "veil tgame-pause";
   overlay.hidden = true;
   overlay.tabIndex = -1;
   overlay.setAttribute("role", "dialog");
   overlay.setAttribute("aria-modal", "true");
   overlay.setAttribute("aria-label", "遊戲暫停");
-  overlay.innerHTML = '<div class="tgame-pause-card"><h1>遊戲已暫停</h1><p aria-live="polite"></p><div class="btn-row"><button class="btn btn-green" type="button">繼續</button><button class="btn btn-sky" type="button">離開</button></div></div>';
+  overlay.innerHTML = '<div class="dialog"><h2>遊戲已暫停</h2><p aria-live="polite"></p><div class="dialog-actions"><button class="btn" type="button">繼續</button><button class="btn btn-quiet" type="button">離開</button></div></div>';
   document.body.appendChild(overlay);
   const message = overlay.querySelector("p");
   const [resume, leave] = overlay.querySelectorAll("button");

@@ -9,6 +9,7 @@
   <title>Attention Lesson Plan - 漂浮泡泡・雙人版</title>
   <link rel="icon" type="image/png" href="../shared/itri-mark.png">
   <link rel="stylesheet" href="../shared/theme.css">
+  <link rel="stylesheet" href="../shared/ui.css">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="double.css">
   <script type="application/x-webgame-script" data-src="../shared/api.js"></script>
@@ -21,7 +22,16 @@
   <script type="application/x-webgame-script" data-src="../shared/tap-guard.js"></script>
   <script type="application/x-webgame-script" data-src="../shared/stage-clear.js"></script>
   <script type="application/x-webgame-script" data-src="double.js" data-type="module"
-    data-imports="eft.js ../shared/eft-assets.js ../shared/eft-game-logic.js ../shared/eft-player.js ../shared/assets-used.js"></script>
+    data-imports="eft.js ../shared/eft-assets.js ../shared/eft-game-logic.js ../shared/eft-player.js ../shared/assets-used.js"
+    data-images="
+      assets/background.webp
+      assets/arrow/%E7%A9%BA%E6%B3%A1%E6%B3%A1.webp
+      assets/arrow/%E7%9B%AE%E6%A8%99%E6%B3%A1%E6%B3%A1.webp
+      assets/arrow/%E5%8F%8D%E5%90%91%E6%8F%90%E7%A4%BA.webp
+      assets/arrow/%E7%AE%AD%E9%A0%AD00.webp
+      assets/arrow/%E7%AE%AD%E9%A0%AD01.webp
+      assets/arrow/%E7%AE%AD%E9%A0%AD02.webp
+      assets/arrow/%E7%AE%AD%E9%A0%AD03.webp"></script>
 </head>
 <body>
   <main class="game" aria-label="漂浮泡泡雙人遊戲">
@@ -40,11 +50,11 @@
     </section>
     <button class="direction left" data-direction="left" type="button" aria-label="玩家一向左作答" disabled><span>⬅</span></button>
     <button class="direction right" data-direction="right" type="button" aria-label="玩家一向右作答" disabled><span>➡</span></button>
-    <div class="overlay" data-ui="results" hidden>
+    <div class="result-veil" data-ui="results" hidden>
       <section class="result-card" role="dialog" aria-modal="true" aria-label="玩家一挑戰完成">
         <h2>挑戰完成！</h2><p>你成功完成了這次泡泡冒險</p>
         <strong data-ui="final-score"></strong><p data-ui="accuracy"></p>
-        <button class="primary" data-action="restart" type="button">再玩一次</button>
+        <button class="btn" data-action="restart" type="button">再玩一次</button>
       </section>
     </div>
     </section>
@@ -63,15 +73,15 @@
     </section>
     <button class="direction left" data-direction="left" type="button" aria-label="玩家二向左作答" disabled><span>⬅</span></button>
     <button class="direction right" data-direction="right" type="button" aria-label="玩家二向右作答" disabled><span>➡</span></button>
-    <div class="overlay" data-ui="results" hidden>
+    <div class="result-veil" data-ui="results" hidden>
       <section class="result-card" role="dialog" aria-modal="true" aria-label="玩家二挑戰完成">
         <h2>挑戰完成！</h2><p>你成功完成了這次泡泡冒險</p>
         <strong data-ui="final-score"></strong><p data-ui="accuracy"></p>
-        <button class="primary" data-action="restart" type="button">再玩一次</button>
+        <button class="btn" data-action="restart" type="button">再玩一次</button>
       </section>
     </div>
     </section>
   </main>
-  <button type="button" class="btn-leave" id="leave-btn">離開</button>
+  <button type="button" class="btn btn-float btn-leave" id="leave-btn">離開</button>
 </body>
 </html>

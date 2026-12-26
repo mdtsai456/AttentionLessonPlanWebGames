@@ -24,6 +24,7 @@
   let lastLaunch = 0;
   let lastTick = 0;
   let closeTimer = 0;
+  let returnFocus = null;
 
   function ensure() {
     if (root) return;
@@ -51,9 +52,15 @@
     closeBtn = root.querySelector(".shared-fireworks-close");
     closeBtn.addEventListener("click", close);
     window.addEventListener("keydown", (event) => {
-      if (root.hidden || event.code !== "Escape") return;
-      event.preventDefault();
-      close();
+      if (root.hidden) return;
+      if (event.code === "Escape") {
+        event.preventDefault();
+        close();
+      } else if (event.code === "Tab") {
+        // 覆蓋層上只有 ✕ 能按，Tab 不跑到後面被蓋住的頁面。
+        event.preventDefault();
+        closeBtn.focus();
+      }
     });
     window.addEventListener("resize", resize);
   }
@@ -184,6 +191,8 @@
     window.clearTimeout(closeTimer);
     stopAnimation();
     root.hidden = true;
+    returnFocus?.focus({ preventScroll: true });
+    returnFocus = null;
     resolve();
   }
 
@@ -192,6 +201,7 @@
     if (pending) return Promise.resolve();
     renderMessage(message || "聽說這裡有專心的小朋友，原來是你！");
     root.hidden = false;
+    returnFocus = document.activeElement;
     root.focus({ preventScroll: true });
 
     const reduceMotion =

@@ -141,14 +141,14 @@ for (const game of [
   { name: 'DAT_single 內建兔子', session: STUDENT, path: 'DAT/single.html', image: '**/DAT/assets/animals/rabbit.webp*', started: DAT_STARTED, shown: shownAsImage('.animal-image') },
   { name: 'DAT_single 背景', session: STUDENT, path: 'DAT/single.html', image: '**/DAT/assets/background.webp*', started: DAT_STARTED, shown: shownAsBackground('.game') },
   { name: 'DAT_double 背景', session: DOUBLE, path: 'DAT/double.html', image: '**/DAT/assets/background-double.webp*', started: DAT_STARTED, shown: shownAsBackground('.game') },
-  { name: 'TGame_single 角色', session: STUDENT, path: 'TGame/single.html', image: '**/TGame/img/player1/playerBack.webp*', started: '.item-left[src]', shown: shownAsImage('.player img') },
+  { name: 'TGame_single 角色', session: STUDENT, path: 'TGame/single.html', image: '**/TGame/img/player1-back.webp*', started: '.item-left[src]', shown: shownAsBackground('.player .sprite') },
   { name: 'TGame_single 場景', session: STUDENT, path: 'TGame/single.html', image: '**/TGame/img/TGameBack.webp*', started: '.item-left[src]', shown: shownAsBackground('.bg[data-bg="back"]') },
   { name: 'TGame_double 場景', session: DOUBLE, path: 'TGame/double.html', image: '**/TGame/img/TGameBack.webp*', started: '.item-left[src]', shown: shownAsBackground('.bg[data-bg="back"]') },
   { name: 'EFT_single 泡泡', session: STUDENT, path: 'EFT/single.html', image: '**/assets/arrow/%E7%A9%BA%E6%B3%A1%E6%B3%A1.webp*', started: '[data-ui="bubble-field"] .bubble', shown: shownAsImage('[data-ui="bubble-field"] .bubble img') },
   { name: 'EFT_single 背景', session: STUDENT, path: 'EFT/single.html', image: '**/EFT/assets/background.webp*', started: '[data-ui="bubble-field"] .bubble', shown: shownAsBackground('.game') },
   { name: 'EFT_double 背景', session: DOUBLE, path: 'EFT/double.html', image: '**/EFT/assets/background.webp*', started: '.player-1 [data-ui="bubble-field"] .bubble', shown: shownAsBackground('.player-1') },
   { name: 'IM_single 房間', session: STUDENT, path: 'IM/single.html', image: '**/IM/img/scene/kitchen.webp*', started: '#start-stage-btn', shown: async () => {} },
-  { name: 'IM_single 角色', session: STUDENT, path: 'IM/single.html', image: '**/IM/img/player/dog_idle_01.webp*', started: '#start-stage-btn', shown: shownAsImage('#player-img') },
+  { name: 'IM_single 角色', session: STUDENT, path: 'IM/single.html', image: '**/IM/img/player.webp*', started: '#start-stage-btn', shown: shownAsBackground('#player-sprite') },
   { name: 'IM_single 背包', session: STUDENT, path: 'IM/single.html', image: '**/IM/img/backbag.webp*', started: '#start-stage-btn', shown: shownAsImage('.backpack-art') },
 ]) {
   for (const { how, label } of [{ how: 'abort', label: '失敗' }, { how: 'hang', label: '卡住沒有回應' }]) {
@@ -179,7 +179,7 @@ for (const game of [
   }
 }
 
-// 過關、中場畫面的背景（shared/stage-clear.css 等）不是開局要用的圖：開局的圖載完後先抓好，
+// 過關、中場畫面的背景（shared/ui.css 等）不是開局要用的圖：開局的圖載完後先抓好，
 // 第一次過關時才不會只看到底色；抓不到也不擋開局。
 // 登入（loginAs）會先開首頁，首頁自己也用這張圖：攔截要在登入之後才裝，數到的才是遊戲頁的請求。
 const BACKDROP = '**/Home/img/HomeBack.webp*';

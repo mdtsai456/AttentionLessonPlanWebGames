@@ -1,4 +1,4 @@
-// 蓋在賽道上的提示畫面：查進度中、開局的關卡提示、儲存中、結算、錯誤。一次只顯示一個。樣式在 css/style.css。
+// 蓋在賽道上的提示畫面：查進度中、開局的關卡提示、儲存中、結算、錯誤。一次只顯示一個。樣式在 shared/ui.css。
 // 載入圖片的等待畫面五款遊戲共用，在 shared/image-wait.js。
 // 關卡之間的過關畫面與中場休息五款遊戲共用，在 shared/stage-clear.js。
 
@@ -6,43 +6,43 @@
 export function createScreens(root) {
   const screens = [];
 
-  function build(name, className, innerHTML) {
+  function build(name, innerHTML) {
     const screen = document.createElement('div');
-    screen.className = `dccs-overlay ${className}`;
+    screen.className = 'scene-screen dccs-screen';
     screen.dataset.screen = name;
     screen.hidden = true;
-    screen.innerHTML = `<div class="dccs-panel">${innerHTML}</div>`;
+    screen.innerHTML = innerHTML;
     root.appendChild(screen);
     screens.push(screen);
     return screen;
   }
 
-  const loading = build('loading', 'dccs-overlay-notice', '<h1>載入中…</h1>');
+  const loading = build('loading', '<div class="scene-title">載入中…</div>');
   const levelPrompt = build(
-    'level', 'dccs-overlay-card',
-    '<div class="dccs-level-badge"></div>' +
-      '<p class="dccs-level-message"></p>' +
-      '<button class="dccs-level-continue" type="button">繼續</button>'
+    'level',
+    '<div class="scene-title dccs-level-badge"></div>' +
+      '<p class="scene-text dccs-level-message"></p>' +
+      '<div class="scene-actions"><button class="btn dccs-level-continue" type="button">繼續</button></div>'
   );
   const saving = build(
-    'saving', 'dccs-overlay-notice',
-    '<h1>正在送出成績…</h1><p class="dccs-hint">完成後會自動返回遊戲大廳</p>'
+    'saving',
+    '<div class="scene-title">正在送出成績…</div><p class="scene-text">完成後會自動返回遊戲大廳</p>'
   );
   const result = build(
-    'result', 'dccs-overlay-card',
-    '<div class="dccs-level-badge">挑戰完成！</div>' +
-      '<p class="dccs-level-message dccs-result-score"></p>' +
-      '<p class="dccs-result-detail"></p>' +
-      '<p class="dccs-result-status"></p>' +
-      '<button class="dccs-result-lobby" data-action="lobby" type="button">返回遊戲大廳</button>'
+    'result',
+    '<div class="scene-title dccs-level-badge">挑戰完成！</div>' +
+      '<p class="scene-text dccs-level-message dccs-result-score"></p>' +
+      '<p class="scene-text dccs-result-detail"></p>' +
+      '<p class="scene-text dccs-result-status"></p>' +
+      '<div class="scene-actions"><button class="btn dccs-result-lobby" data-action="lobby" type="button">返回遊戲大廳</button></div>'
   );
   const failure = build(
-    'error', 'dccs-overlay-notice',
-    '<h1>遊戲出了問題</h1>' +
-      '<p class="dccs-hint">請按「重新載入」。還是不行就返回選遊戲，並告訴老師。</p>' +
-      '<div class="dccs-error-actions">' +
-      '<button class="dccs-error-reload" data-action="reload" type="button">重新載入</button>' +
-      '<button class="dccs-error-back" data-action="back" type="button">返回選遊戲</button>' +
+    'error',
+    '<div class="scene-title">遊戲出了問題</div>' +
+      '<p class="scene-text">請按「重新載入」。還是不行就返回選遊戲，並告訴老師。</p>' +
+      '<div class="scene-actions">' +
+      '<button class="btn dccs-error-reload" data-action="reload" type="button">重新載入</button>' +
+      '<button class="btn btn-quiet dccs-error-back" data-action="back" type="button">返回選遊戲</button>' +
       '</div>'
   );
 

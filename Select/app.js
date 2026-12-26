@@ -1,7 +1,7 @@
 // =============================================================================
 // Select / 學生選遊戲頁
 // 單人模式顯示五款遊戲與一份進度。雙人模式左右各顯示一份選單，不含指令出擊，
-// 並分別顯示當日進度。兩人皆按 ENTER 且選擇相同遊戲後，才進入遊戲。
+// 並分別顯示當日進度。兩人皆按「選好了」且選擇相同遊戲後，才進入遊戲。
 // 進度使用後端的當日場次。五款遊戲都是完成前 3 關為 50%，打完後段為 100%。
 // =============================================================================
 
@@ -10,6 +10,9 @@ const { emptyProgress, dayProgress } = WebGameApi;
 
 /** 雙人模式只列有雙人版的遊戲（沒有指令出擊）。 */
 const DUO_GAMES = GAMES.filter((game) => game.double);
+
+/** 選完遊戲先到該遊戲資料夾的說明頁，兩種模式共用一份，依登入模式顯示操作方式（#189）。 */
+const tutorialOf = (gameId) => `../${gameId}/tutorial.html`;
 
 /** 等待遮罩上稱呼另一位玩家。 */
 const PARTNER_NAME = { 1: "玩家二", 2: "玩家一" };
@@ -49,27 +52,40 @@ init();
  * 再各自等自己的進度回來後更新畫面。雙人模式兩位玩家的進度分開等待，
  * 其中一位回來得慢，不會拖累另一位的清單一起停在空白。
  */
-async function init() {
+function init() {
   celebrateAttention();
   watchUnsentScores();
   renderAccounts();
+  const games = isDouble ? DUO_GAMES : GAMES;
+  singleStage.hidden = isDouble;
+  dualStage.hidden = !isDouble;
   if (isDouble) {
-    singleStage.hidden = true;
-    dualStage.hidden = false;
-    [1, 2].forEach(async (slot) => {
+    [1, 2].forEach((slot) => {
       players[slot].progressByGame = emptyProgress(DUO_GAMES);
       renderPlayerGames(slot);
-      players[slot].progressByGame = await fetchStudentProgress(slot);
-      renderPlayerGames(slot);
+    });
+  } else {
+    state.progressByGame = emptyProgress(GAMES);
+    renderGames();
+  }
+  loadProgress();
+  // 五個說明頁共用樣式與腳本，各自只多一個小小的 HTML（海報這一頁已經載了）。
+  games.forEach((game) => window.WebGamePrefetch?.page(tutorialOf(game.id)));
+}
+
+/** 向後端讀當日進度並重畫清單。雙人各讀各的，一位回來得慢不會拖累另一位。 */
+function loadProgress() {
+  if (!isDouble) {
+    fetchStudentProgress(1).then((progress) => {
+      state.progressByGame = progress;
+      renderGames();
     });
     return;
   }
-
-  dualStage.hidden = true;
-  state.progressByGame = emptyProgress(GAMES);
-  renderGames();
-  state.progressByGame = await fetchStudentProgress(1);
-  renderGames();
+  [1, 2].forEach(async (slot) => {
+    players[slot].progressByGame = await fetchStudentProgress(slot);
+    renderPlayerGames(slot);
+  });
 }
 
 /** 在標題下顯示登入帳號與第幾天（登入時填的），讓學生確認沒有登錯。 */
@@ -81,16 +97,27 @@ function renderAccounts() {
 }
 
 function renderGames() {
-  gameList.innerHTML = GAMES.map((game) => gameCard(game, state.progressByGame)).join("");
-  // 進度回來時整份重畫：學生在那之前選好的遊戲要照樣標著。
+  renderList(gameList, GAMES, state.progressByGame);
   markSelectedGame(gameList, state.selectedGameId);
 }
 
 function renderPlayerGames(slot) {
   const list = dualStage.querySelector(`[data-game-list="${slot}"]`);
   const player = players[slot];
-  list.innerHTML = DUO_GAMES.map((game) => gameCard(game, player.progressByGame)).join("");
+  renderList(list, DUO_GAMES, player.progressByGame);
   markSelectedGame(list, player.selectedGameId);
+}
+
+/** 海報只畫一次，之後只換進度：學生正按著的按鈕、鍵盤焦點不會因為進度回來就消失。 */
+function renderList(list, games, progressByGame) {
+  if (!list.firstElementChild) list.innerHTML = games.map(gameCard).join("");
+  games.forEach((game, index) => {
+    const percent = progressByGame[game.id];
+    const row = list.children[index].querySelector(".progress-row");
+    row.setAttribute("aria-label", `${game.name}進度 ${percent}%`);
+    row.innerHTML = `<div class="progress-track" data-progress="${percent}">${
+      progressMark("mid", percent === 50)}${progressMark("end", percent === 100)}</div>`;
+  });
 }
 
 function markSelectedGame(list, gameId) {
@@ -101,25 +128,19 @@ function markSelectedGame(list, gameId) {
   });
 }
 
-/** 進度條上一半與結尾的記號：還沒到是空格，到了才打勾。 */
+/** 進度分前半、後半兩段。整款打完時勾在後半，只打完前半時勾在前半；還沒打的那段是空的。 */
 function progressMark(position, reached) {
   return `<span class="progress-mark mark-${position}${reached ? " is-reached" : ""}">${reached ? "✓" : ""}</span>`;
 }
 
-function gameCard(game, progressByGame) {
-  const percent = progressByGame[game.id];
+function gameCard(game) {
   return `
     <article class="game-item" data-game-id="${game.id}">
-      <button type="button" class="btn btn-game" data-select-game="${game.id}">
-        ${game.name}
+      <button type="button" class="btn-game" data-select-game="${game.id}">
+        <img src="../shared/posters/${game.poster}" alt="" width="560" height="720" draggable="false">
+        <span class="game-name">${game.name}</span>
       </button>
-      <div class="progress-row" role="img" aria-label="${game.name}進度 ${percent}%">
-        <div class="progress-track" data-progress="${percent}">
-          <div class="progress-fill"></div>
-          ${progressMark("mid", percent === 50)}
-          ${progressMark("end", percent === 100)}
-        </div>
-      </div>
+      <div class="progress-row" role="img"></div>
     </article>
   `;
 }
@@ -151,11 +172,13 @@ dualStage.addEventListener("click", (event) => {
   if (event.target.closest("[data-enter]")) confirmPlayer(slot);
 });
 
-// 進入說明頁後按上一頁回來（bfcache）時，清掉「準備進入遊戲…」，讓兩人重新確認。
+// 按上一頁回來（bfcache）時，畫面停在離開前的樣子：清掉「準備進入遊戲…」讓兩人重新確認，
+// 進度與沒存進系統的成績重讀，不留著玩那一局之前的。
 window.addEventListener("pageshow", (event) => {
-  if (!event.persisted || !isDouble) return;
-  cancelConfirm(1);
-  cancelConfirm(2);
+  if (!event.persisted) return;
+  if (isDouble) [1, 2].forEach(cancelConfirm);
+  loadProgress();
+  renderUnsentScores();
 });
 
 logoutBtn.addEventListener("click", async () => {
@@ -167,12 +190,14 @@ logoutBtn.addEventListener("click", async () => {
 
 function selectGame(gameId) {
   state.selectedGameId = gameId;
+  prefetchGame(gameId);
   errorMsg.textContent = "";
   markSelectedGame(gameList, gameId);
 }
 
 function selectPlayerGame(slot, gameId) {
   players[slot].selectedGameId = gameId;
+  prefetchGame(gameId);
   playerError(slot).textContent = "";
   markSelectedGame(dualStage.querySelector(`[data-game-list="${slot}"]`), gameId);
 }
@@ -240,9 +265,13 @@ function enterSelectedGame() {
   goToGame(state.selectedGameId);
 }
 
-// 選完遊戲先到該遊戲資料夾的說明頁，兩種模式共用一份，依登入模式顯示操作方式（#189）。
+/** 選了哪一款就先抓那款遊戲，說明頁已經在 init() 抓好了。 */
+function prefetchGame(gameId) {
+  window.WebGamePrefetch?.page(`../${gameId}/${WebGameAuth.mode}.html`);
+}
+
 function goToGame(gameId) {
-  location.href = `../${gameId}/tutorial.html`;
+  location.href = tutorialOf(gameId);
 }
 
 /** 等這台電腦的待送成績補送完，再讀取第 slot 位學生（1 或 2）當日的進度。 */
@@ -250,17 +279,18 @@ async function fetchStudentProgress(slot) {
   await WebGameOutbox.settled();
   const games = isDouble ? DUO_GAMES : GAMES;
   const { token, studentKey, school, currentDay: day } = loggedIn[slot - 1];
+  const errorText = (isDouble ? dualStage : singleStage).querySelector(`[data-progress-error="${slot}"]`);
 
   try {
     const body = await WebGameApi.authGetJson(
       `/students/${encodeURIComponent(studentKey)}/report?school=${encodeURIComponent(school)}`,
       token
     );
+    errorText.textContent = "";
     return dayProgress(body.records || [], day, games);
   } catch {
     // 讀取失敗時說明，免得 0% 看起來像沒玩過；進度仍以 0 顯示，可以選遊戲。
-    const stage = isDouble ? dualStage : singleStage;
-    stage.querySelector(`[data-progress-error="${slot}"]`).textContent =
+    errorText.textContent =
       "進度讀取失敗，請檢查網路後重新整理頁面。";
     return emptyProgress(games);
   }

@@ -53,12 +53,14 @@ def test_reports_every_bad_value_at_once():
         "KMU,G_1,S02",
         "KMU,G1," + "x" * 51,
         "KMU,G1,S04,extra",
+        "KMU,G1/2,S05",
     )
     assert problems == [
         "第 2 列：grade 是空的",
         "第 3 列：grade 不能有底線（studentKey 用第一個底線分開年級和個案編號）",
         "第 4 列：case_id 超過 50 個字",
         "第 5 列：值比欄名多",
+        "第 6 列：grade 不能有斜線",
     ]
 
 

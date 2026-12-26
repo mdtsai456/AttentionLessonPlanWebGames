@@ -1,24 +1,28 @@
+/* 老師平台：白底的資料頁，數字最大，其餘退到旁邊。顏色用 ../shared/theme.css。 */
+
 * {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Microsoft JhengHei", sans-serif;
+  font-family: var(--font-text);
 }
 
 body {
-  background: #f8fafc;
-  color: #1e293b;
+  background: #edf3ee;
+  color: var(--ink);
 }
 
 .top-navbar {
-  background: #ffffff;
-  padding: 0.85rem 2rem;
+  background: #fff;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  padding: 0.7rem max(1.5rem, calc((100vw - 1200px) / 2 + 1.5rem));
   display: flex;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap; /* 寬度不夠時，右側控制項整組換到下一行，不把文字擠成直排 */
   gap: 1rem;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
 }
 
 .brand {
@@ -28,17 +32,7 @@ body {
 }
 
 .brand h2 {
-  color: #1e3a8a;
   font-size: 1.25rem;
-}
-
-.badge {
-  background: #e0f2fe;
-  color: #0369a1;
-  padding: 2px 8px;
-  border-radius: 4px;
-  font-size: 0.75rem;
-  font-weight: 700;
 }
 
 .nav-controls {
@@ -55,12 +49,8 @@ body {
 }
 
 .badge-muted {
-  background: #f1f5f9;
-  color: #475569;
-  padding: 2px 8px;
-  border-radius: 4px;
-  font-size: 0.75rem;
-  font-weight: 600;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
 }
 
 .select-group {
@@ -70,12 +60,12 @@ body {
 
 .select-group input,
 .select-group select {
-  padding: 6px 10px;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  background: #ffffff;
-  font-size: 0.875rem;
-  color: #334155;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: #edf3ee;
+  font-size: 1rem;
+  color: var(--ink);
   min-height: 44px;
 }
 
@@ -83,16 +73,11 @@ body {
   width: 9rem;
 }
 
-.select-group input:focus,
-.select-group select:focus {
-  border-color: #2563eb;
-}
-
 .btn-text {
   border: none;
   background: transparent;
-  color: #475569;
-  font-size: 0.875rem;
+  color: var(--ink-soft);
+  font-size: 0.95rem;
   cursor: pointer;
   text-decoration: underline;
   min-height: 44px;
@@ -101,54 +86,51 @@ body {
 
 .content-area {
   max-width: 1200px;
-  margin: 1.75rem auto;
-  padding: 0 1.25rem 2.5rem;
+  margin: 2.5rem auto;
+  padding: 0 1.5rem 3rem;
 }
 
 .empty-card {
   text-align: center;
   padding: 4.5rem 2rem;
-  background: #ffffff;
-  border-radius: 8px;
-  border: 1px dashed #cbd5e1;
-  color: #64748b;
+  background: #fff;
+  border-radius: 28px;
+  color: var(--ink-soft);
 }
 
 .empty-card h3 {
   margin-bottom: 0.5rem;
-  color: #334155;
-}
-
-.empty-card.is-error {
-  border-color: #fca5a5;
+  color: var(--ink);
 }
 
 .empty-card.is-error h3 {
-  color: #b91c1c;
+  color: var(--danger);
 }
 
 .meta-card {
-  background: #ffffff;
-  padding: 1.25rem 1.5rem;
-  border-radius: 8px;
-  margin-bottom: 1.25rem;
+  margin-bottom: 1.75rem;
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-end;
   gap: 1rem;
-  border-left: 4px solid #2563eb;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+}
+
+.meta-card h2,
+.ov-head h2 {
+  font-size: clamp(2rem, 4vw, 2.75rem);
+  line-height: 1.2;
+  letter-spacing: -0.01em;
 }
 
 .meta-sub {
-  color: #64748b;
+  color: var(--ink-soft);
   margin-top: 4px;
 }
 
 .unlock-row {
   margin-top: 8px;
-  font-size: 0.875rem;
-  color: #64748b;
+  font-size: 0.95rem;
+  color: var(--ink-soft);
 }
 
 .unlock-row .btn-text {
@@ -158,27 +140,27 @@ body {
 
 .meta-stats {
   text-align: right;
-  font-size: 0.875rem;
-  color: #64748b;
+  font-size: 1rem;
+  line-height: 1.6;
+  color: var(--ink-soft);
 }
 
 .meta-stats strong {
-  color: #1e3a8a;
-  font-size: 1.25rem;
+  color: var(--ink);
+  font-size: 1.6rem;
 }
 
 .section-card {
-  background: #ffffff;
-  padding: 1.25rem 1.5rem;
-  border-radius: 8px;
+  background: #fff;
+  padding: clamp(1.25rem, 2.6vw, 2rem);
+  border-radius: 28px;
   margin-bottom: 1.25rem;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
 }
 
 .section-title {
-  font-size: 1.05rem;
+  font-size: 1.35rem;
   margin-bottom: 1rem;
-  color: #1e293b;
+  color: var(--ink);
 }
 
 .day-row {
@@ -191,26 +173,25 @@ body {
   position: relative;
   min-width: 4.4rem;
   padding: 0.4rem 0.55rem;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  background: #ffffff;
-  color: #334155;
-  font-size: 0.85rem;
+  border: 0;
+  border-radius: 14px;
+  background: #edf3ee;
+  color: var(--ink);
+  font-size: 0.95rem;
   font-weight: 700;
   cursor: pointer;
   min-height: 44px;
 }
 
-/* 選中的那一天不套：它是深藍底白字，換成深藍字就看不到了。 */
+/* 選中的那一天不套：它是深底白字，換成淺底就看不到了。 */
 .day-btn:hover:not(:disabled, .is-selected) {
-  border-color: #2563eb;
-  color: #1e3a8a;
+  background: #dfe9e1;
 }
 
 /* 還沒選學生：按不動，看得出來。 */
 .day-btn:disabled {
-  background: #f1f5f9;
-  color: #94a3b8;
+  background: #edf3ee;
+  color: #93a398;
   cursor: not-allowed;
 }
 
@@ -218,27 +199,26 @@ body {
 .day-btn.has-data::after {
   content: "";
   position: absolute;
-  top: 0.3rem;
-  right: 0.3rem;
+  top: 0.45rem;
+  right: 0.45rem;
   width: 0.4rem;
   height: 0.4rem;
   border-radius: 50%;
-  background: #16a34a;
+  background: var(--grass);
 }
 
 .day-btn.is-selected {
-  background: #1e3a8a;
-  border-color: #1e3a8a;
-  color: #ffffff;
+  background: var(--ink);
+  color: #fff;
 }
 
 .day-btn.is-selected.has-data::after {
-  background: #4ade80;
+  background: var(--sun);
 }
 
 .day-prompt {
   margin-top: 0.9rem;
-  color: #64748b;
+  color: var(--ink-soft);
   font-size: 0.9rem;
 }
 
@@ -254,10 +234,9 @@ body {
 }
 
 .game-card {
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  padding: 1rem 1.05rem 1.1rem;
-  background: #fafafa;
+  border-radius: 20px;
+  padding: 1.2rem 1.3rem 1.3rem;
+  background: var(--paper);
 }
 
 .card-head {
@@ -266,12 +245,12 @@ body {
   align-items: center;
   gap: 0.75rem;
   margin-bottom: 0.7rem;
+  font-size: 1.15rem;
   font-weight: 700;
 }
 
 .card-percent {
-  color: #1e3a8a;
-  font-size: 1.15rem;
+  font-size: 1.5rem;
 }
 
 .progress-track {
@@ -279,7 +258,7 @@ body {
   height: 10px;
   margin-bottom: 0.9rem;
   border-radius: 999px;
-  background: #e2e8f0;
+  background: var(--line);
   overflow: hidden;
 }
 
@@ -287,7 +266,7 @@ body {
   height: 100%;
   width: 0;
   border-radius: inherit;
-  background: #3b82f6;
+  background: var(--grass);
 }
 
 .progress-track[data-progress="50"] .progress-fill {
@@ -301,7 +280,7 @@ body {
 .metric-list {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 0.4rem 1rem;
+  gap: 0.4rem 0.8rem;
   margin-bottom: 0.85rem;
 }
 
@@ -314,21 +293,21 @@ body {
 .metric-list dt,
 .metric-list dd {
   margin: 0;
-  font-size: 0.84rem;
+  font-size: 0.9rem;
 }
 
 .metric-list dt {
-  color: #64748b;
+  color: var(--ink-soft);
 }
 
 .metric-list dd {
-  color: #1e3a8a;
+  white-space: nowrap;
   font-weight: 700;
 }
 
 .level-accuracy {
   margin-bottom: 0.4rem;
-  font-size: 0.88rem;
+  font-size: 0.95rem;
   font-weight: 700;
 }
 
@@ -343,17 +322,18 @@ body {
   display: flex;
   justify-content: space-between;
   gap: 0.5rem;
-  font-size: 0.84rem;
+  font-size: 0.95rem;
 }
 
 .level-list strong {
-  color: #1e3a8a;
+  color: var(--ink);
 }
 
 .level-note {
   margin-top: 0.55rem;
-  font-size: 0.8rem;
-  color: #64748b;
+  font-size: 0.9rem;
+  line-height: 1.6;
+  color: var(--ink-soft);
 }
 
 /* position：表頭裡 .visually-hidden 的字是絕對定位，要以這個框為準，才會跟著表格被裁在框裡，
@@ -367,42 +347,41 @@ body {
   width: 100%;
   border-collapse: collapse;
   text-align: left;
-  font-size: 0.875rem;
+  font-size: 0.95rem;
 }
 
 .report-table th,
 .report-table td {
   padding: 10px 12px;
-  border-bottom: 1px solid #f1f5f9;
+  border-bottom: 1px solid var(--line);
   white-space: nowrap;
 }
 
 .report-table th {
-  background: #f8fafc;
-  color: #475569;
+  color: var(--ink-soft);
   font-weight: 600;
 }
 
 .mode-tag {
   font-size: 0.75rem;
-  padding: 2px 6px;
-  border-radius: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
   font-weight: 700;
 }
 
 .mode-tag.single {
-  background: #dbeafe;
-  color: #1d4ed8;
+  background: #edf3ee;
+  color: var(--ink);
 }
 
 .mode-tag.double {
-  background: #d1fae5;
-  color: #065f46;
+  background: var(--sun);
+  color: var(--ink);
 }
 
 .empty-row {
   text-align: center;
-  color: #64748b;
+  color: var(--ink-soft);
 }
 
 @media (max-width: 760px) {
@@ -441,33 +420,31 @@ body {
   justify-content: space-between;
   align-items: flex-end;
   gap: 1rem;
-  margin-bottom: 1rem;
-}
-
-.ov-head h2 {
-  color: #1e3a8a;
-  font-size: 1.35rem;
+  margin-bottom: 1.75rem;
 }
 
 .ov-btn {
-  padding: 6px 14px;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  background: #ffffff;
-  color: #334155;
-  font-size: 0.875rem;
+  padding: 6px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 0.95rem;
   font-weight: 600;
   cursor: pointer;
   min-height: 44px;
 }
 
 .ov-btn:hover:not(:disabled) {
-  border-color: #2563eb;
-  color: #1e3a8a;
+  background: var(--paper);
+}
+
+.section-card .ov-btn {
+  background: #edf3ee;
 }
 
 .ov-btn:disabled {
-  color: #94a3b8;
+  color: #93a398;
   cursor: default;
 }
 
@@ -478,11 +455,10 @@ body {
   gap: 0.75rem;
   padding: 0.75rem 1rem;
   margin-bottom: 1.25rem;
-  border-radius: 8px;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  border-radius: 20px;
+  background: #fff;
   font-size: 0.9rem;
-  color: #475569;
+  color: var(--ink-soft);
 }
 
 /* 上面設了 display，要自己把 hidden 補回來。 */
@@ -491,7 +467,7 @@ body {
 }
 
 .ov-error {
-  color: #b91c1c;
+  color: var(--danger);
 }
 
 .ov-card-head {
@@ -518,24 +494,24 @@ body {
   display: flex;
   align-items: center;
   gap: 0.4rem;
-  font-size: 0.85rem;
-  color: #64748b;
+  font-size: 0.95rem;
+  color: var(--ink-soft);
 }
 
 .ov-field select {
-  padding: 5px 8px;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  background: #ffffff;
-  font-size: 0.875rem;
-  color: #334155;
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 14px;
+  background: #edf3ee;
+  font-size: 0.95rem;
+  color: var(--ink);
   min-height: 44px;
 }
 
 .ov-seg {
   display: inline-flex;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
+  border-radius: 14px;
+  background: #edf3ee;
   overflow: hidden;
 }
 
@@ -543,33 +519,30 @@ body {
   min-height: 44px;
   padding: 5px 12px;
   border: none;
-  background: #ffffff;
-  color: #334155;
-  font-size: 0.85rem;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 0.95rem;
   font-weight: 600;
   cursor: pointer;
 }
 
-.ov-seg button + button {
-  border-left: 1px solid #cbd5e1;
-}
-
 .ov-seg button[aria-pressed="true"] {
-  background: #1e3a8a;
-  color: #ffffff;
+  background: var(--ink);
+  color: #fff;
 }
 
-/* 外框裁掉超出的部分，焦點框畫在按鈕裡面；選中的底是深藍色，改用白框才看得到。 */
+/* 外框裁掉超出的部分，焦點框畫在按鈕裡面；選中的底是深色，改用白框才看得到。 */
 .ov-seg button:focus-visible {
   outline-offset: -4px;
 }
 
 .ov-seg button[aria-pressed="true"]:focus-visible {
-  outline-color: #ffffff;
+  outline-color: #fff;
 }
 
 .ov-seg button:disabled {
-  color: #94a3b8;
+  color: #93a398;
   cursor: not-allowed;
 }
 
@@ -579,27 +552,27 @@ body {
   align-items: baseline;
   gap: 0.4rem 1rem;
   margin-bottom: 0.5rem;
-  color: #334155;
+  color: var(--ink);
 }
 
 .ov-headline-label {
-  font-size: 0.85rem;
-  color: #64748b;
+  font-size: 0.95rem;
+  color: var(--ink-soft);
 }
 
 .ov-headline-value strong {
-  font-size: 1.35rem;
-  color: #1e3a8a;
+  font-size: clamp(1.8rem, 3.6vw, 2.6rem);
+  letter-spacing: -0.02em;
 }
 
 .ov-change {
-  font-size: 0.85rem;
+  font-size: 0.95rem;
   font-weight: 700;
   white-space: nowrap;
 }
 
 .ov-change.is-up {
-  color: #166534;
+  color: var(--grass);
 }
 
 .ov-change.is-down {
@@ -608,7 +581,7 @@ body {
 
 .ov-change.is-flat,
 .ov-change.is-none {
-  color: #64748b;
+  color: var(--ink-soft);
 }
 
 /* 框比 1000px 窄時，overview.js 照框的寬度畫（字維持 12px）；比 560px 還窄才左右捲（TREND.minW）。 */
@@ -625,23 +598,23 @@ body {
 }
 
 .ov-axis {
-  fill: #64748b;
+  fill: var(--ink-soft);
   font-size: 12px;
 }
 
 .ov-month {
-  fill: #475569;
+  fill: var(--ink-soft);
   font-size: 12px;
   font-weight: 700;
 }
 
 .ov-rest {
-  fill: #475569;
+  fill: var(--ink-soft);
   font-size: 12px;
 }
 
 .ov-value {
-  fill: #1e293b;
+  fill: var(--ink);
   font-size: 12.5px;
   font-weight: 700;
 }
@@ -653,7 +626,7 @@ body {
 
 .ov-point:focus-visible circle:last-of-type,
 .ov-point:hover circle:nth-of-type(2) {
-  fill: #1e3a8a;
+  fill: var(--ink);
 }
 
 .ov-tip {
@@ -661,8 +634,8 @@ body {
   transform: translate(-50%, calc(-100% - 14px));
   padding: 5px 9px;
   border-radius: 6px;
-  background: #1e293b;
-  color: #ffffff;
+  background: var(--ink);
+  color: #fff;
   font-size: 0.8rem;
   white-space: nowrap;
   pointer-events: none;
@@ -675,12 +648,12 @@ body {
 .ov-empty {
   padding: 2.5rem 1rem;
   text-align: center;
-  color: #64748b;
+  color: var(--ink-soft);
 }
 
 .ov-details {
-  font-size: 0.875rem;
-  color: #475569;
+  font-size: 0.95rem;
+  color: var(--ink-soft);
 }
 
 /* 行高直接給 44px：可以點的範圍夠高，而且不隨字型的行高變（上下留白的寫法在 Linux 上只有 42px）。 */
@@ -696,8 +669,8 @@ body {
 
 .ov-hint {
   margin: -0.5rem 0 0.9rem;
-  font-size: 0.85rem;
-  color: #64748b;
+  font-size: 0.95rem;
+  color: var(--ink-soft);
 }
 
 .ov-students {
@@ -711,35 +684,31 @@ body {
   flex-direction: column;
   align-items: flex-start;
   gap: 0.3rem;
-  padding: 0.85rem 0.95rem;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  background: #fafafa;
-  color: #334155;
-  font-size: 0.85rem;
+  padding: 1.1rem 1.2rem;
+  border: 0;
+  border-radius: 20px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 0.95rem;
   text-align: left;
   cursor: pointer;
 }
 
-.ov-student:hover,
-.ov-student:focus-visible {
-  border-color: #2563eb;
-  background: #ffffff;
+.ov-student:hover {
+  background: #e6efe8;
 }
 
 .ov-student-name {
-  font-size: 1rem;
+  font-size: 1.15rem;
   font-weight: 700;
-  color: #1e3a8a;
 }
 
 .ov-student-meta {
-  color: #64748b;
+  color: var(--ink-soft);
 }
 
 .ov-student-score strong {
-  font-size: 1.1rem;
-  color: #1e3a8a;
+  font-size: 1.5rem;
 }
 
 .ov-spark {
@@ -759,7 +728,7 @@ body {
   grid-template-columns: 6.5rem minmax(120px, 1fr) minmax(15rem, auto);
   align-items: center;
   gap: 1rem;
-  font-size: 0.875rem;
+  font-size: 0.95rem;
 }
 
 .ov-game-name {
@@ -767,21 +736,21 @@ body {
 }
 
 .ov-game-text strong {
-  color: #1e3a8a;
+  color: var(--ink);
 }
 
 .ov-track {
   position: relative;
   height: 8px;
   border-radius: 999px;
-  background: #e2e8f0;
+  background: var(--line);
 }
 
 .ov-track-bar {
   position: absolute;
   top: 2px;
   height: 4px;
-  background: #1e3a8a;
+  background: var(--grass);
 }
 
 .ov-dot {
@@ -790,17 +759,17 @@ body {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  border: 2px solid #1e3a8a;
+  border: 2px solid var(--grass);
   transform: translate(-50%, -50%);
 }
 
 .ov-dot.is-first {
-  background: #ffffff;
+  background: #fff;
 }
 
 .ov-dot.is-second {
-  background: #1e3a8a;
-  box-shadow: 0 0 0 2px #ffffff;
+  background: var(--grass);
+  box-shadow: 0 0 0 2px #fff;
 }
 
 .ov-dot.ov-legend {
@@ -828,7 +797,7 @@ body {
 
 @media (prefers-reduced-motion: no-preference) {
   .ov-student {
-    transition: border-color 0.15s, background 0.15s;
+    transition: background 0.15s;
   }
 }
 
@@ -836,11 +805,23 @@ body {
    被退回的成績（#139，rejected.js） */
 
 .rejected-card {
-  border-left: 4px solid #e0a020;
+  background: #fff4d1;
+}
+
+.rejected-card .ov-head {
+  margin-bottom: 0.6rem;
 }
 
 .rejected-card .ov-head h2 {
-  color: #8a5a00;
+  font-size: 1.5rem;
+}
+
+.rejected-card .ov-hint {
+  margin-top: 0;
+}
+
+.rejected-card .ov-btn {
+  background: #fff;
 }
 
 /* 窄畫面放不下時：原因可以換行，遊戲只在名稱與括號之間換，回報時間只在日期與時間之間換；
@@ -861,7 +842,7 @@ body {
 
 .rejected-status {
   margin-top: 0.5rem;
-  color: #b91c1c;
+  color: var(--danger);
 }
 
 .rejected-status:empty {
@@ -875,10 +856,4 @@ body {
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
-}
-
-/* 鍵盤焦點 */
-:where(button, input, select, a, summary):focus-visible {
-  outline: 3px solid #2563eb;
-  outline-offset: 2px;
 }

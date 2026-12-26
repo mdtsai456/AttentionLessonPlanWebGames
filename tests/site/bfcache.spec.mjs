@@ -208,3 +208,25 @@ test('功能腳本還沒載完就離開、從 bfcache 回來：重新驗證完�
   for (const route of auth.held) await route.fallback();
   await expect.poll(() => page.evaluate(() => window.WebGameRuntime.paused)).toBe(false);
 });
+
+test("從 bfcache 回到 Select 時重讀進度：剛打完的那一款馬上是完成", async ({ page }) => {
+  const shows = await trackPageshow(page);
+  await loginAs(page, STUDENT);
+  await page.goto("Select/index.html");
+  await waitForPageScripts(page);
+  await page.waitForTimeout(500);
+  await page.evaluate(() => {
+    // 不能用 page.route：攔截請求會停用 bfcache。只看有沒有再讀一次。
+    const original = window.fetch;
+    window.reportReads = 0;
+    window.fetch = (input, init) => { if (String(input).includes("/report")) window.reportReads += 1; return original(input, init); };
+  });
+  await page.locator("#game-list [data-select-game]").first().click();
+  await page.click("#enter-btn");
+  await expect(page).toHaveURL(/\/tutorial\.html$/);
+  await page.waitForTimeout(500);
+  await page.goBack({ waitUntil: "commit" });
+  await expect.poll(() => shows).toContainEqual({ path: "/Select/index.html", persisted: true });
+  await expect.poll(() => page.evaluate(() => window.reportReads)).toBe(1);
+  await expect(page.locator("#game-list .is-selected")).toHaveCount(1);
+});

@@ -27,9 +27,10 @@ from pathlib import Path, PurePath
 import pymysql
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
-from starlette.datastructures import Headers
+from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import Headers, QueryParams
 from starlette.staticfiles import NotModifiedResponse
 
 import csp
@@ -320,13 +321,42 @@ def content_etag(full_path: str, stat_result: os.stat_result) -> str:
     return cached[2]
 
 
+# HTML 裡引用樣式表與一般腳本的標籤。模組（type="module"、data-type="module"）不加版號：
+# 模組之間用相對路徑互相 import，那些網址加不到，同一個檔案會變成兩個網址、各執行一次。
+_ASSET_TAG = re.compile(r"<(?:link|script)\b[^>]*>")
+_MODULE_TAG = re.compile(r"""type=["']module["']""")
+_ASSET_URL = re.compile(r"""(?P<before>\b(?:href|src)=["'])(?P<url>[^"'?#:]+\.(?:css|js))(?=["'])""")
+_VERSION_LENGTH = 8
+
+
+def versioned_html(html_path: str) -> bytes:
+    """送出 HTML 前，替裡面的樣式表與一般腳本網址加上內容雜湊：theme.css → theme.css?v=1a2b3c4d。
+
+    帶對版號的網址可以放一年不必再問（SiteFiles），換頁時直接用快取，少等一趟來回。版號在這裡依檔案內容產生，
+    原始檔不寫也不必維護（以前手寫版號要每頁對齊，#174 拿掉了）；引用的檔案一改，HTML 的內容與 ETag 就跟著變。
+    """
+    def add_version(match: re.Match) -> str:
+        target = os.path.normpath(os.path.join(os.path.dirname(html_path), match["url"]))
+        try:
+            etag = content_etag(target, os.stat(target))
+        except OSError:
+            return match[0]
+        return f'{match["before"]}{match["url"]}?v={etag.strip(chr(34))[:_VERSION_LENGTH]}'
+
+    def rewrite_tag(match: re.Match) -> str:
+        tag = match[0]
+        return tag if _MODULE_TAG.search(tag) else _ASSET_URL.sub(add_version, tag)
+
+    return _ASSET_TAG.sub(rewrite_tag, Path(html_path).read_text(encoding="utf-8")).encode()
+
+
 class SiteFiles(StaticFiles):
     """只送 is_site_file 認可的檔案。資料夾網址補 index.html 時也經過這裡。
 
     一律帶 Cache-Control: no-cache：瀏覽器每次載入都先帶 If-None-Match 問伺服器，
-    沒變回 304、改過就拿新版，部署後不必再對齊各頁的 ?v= 版號（#174）。ETag 依內容算（content_etag）。
-    檔名帶內容雜湊的例外：可以放一年、期間不必再問（immutable）。引用它的 CSS 仍是 no-cache，
-    換了檔名瀏覽器馬上知道。
+    沒變回 304、改過就拿新版。ETag 依內容算（content_etag）。
+    兩種網址例外，可以放一年、期間不必再問（immutable），因為內容一變網址就變，引用它的檔案仍是 no-cache：
+    檔名帶內容雜湊的，以及 HTML 裡加上的 ?v= 版號和現在的內容相符的（versioned_html）。
     """
 
     def lookup_path(self, path):
@@ -336,6 +366,24 @@ class SiteFiles(StaticFiles):
             content_etag(full_path, stat_result)
         return full_path, stat_result
 
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        # HTML 換成加了版號的內容再送。
+        if isinstance(response, FileResponse) and str(response.path).lower().endswith(".html"):
+            return await run_in_threadpool(self.html_response, os.fspath(response.path), scope)
+        return response
+
+    def html_response(self, full_path: str, scope) -> Response:
+        body = versioned_html(full_path)
+        headers = {
+            "ETag": f'"{hashlib.sha256(body).hexdigest()[:32]}"',
+            "Cache-Control": "no-cache",
+        }
+        response = Response(body, headers=headers, media_type="text/html")
+        if self.is_not_modified(response.headers, Headers(scope=scope)):
+            return NotModifiedResponse(response.headers)
+        return response
+
     def relative(self, full_path) -> Path:
         return Path(os.path.relpath(full_path, os.path.realpath(self.directory)))
 
@@ -343,14 +391,19 @@ class SiteFiles(StaticFiles):
         relative = self.relative(full_path)
         if not is_site_file(relative):
             raise HTTPException(status_code=404)
-        hashed = _HASHED_FILE_NAME.search(relative.name)
+        etag = content_etag(os.fspath(full_path), stat_result)
+        version = QueryParams(scope.get("query_string", b"")).get("v")
+        immutable = _HASHED_FILE_NAME.search(relative.name) or version == etag.strip('"')[:_VERSION_LENGTH]
         headers = {
-            "ETag": content_etag(os.fspath(full_path), stat_result),
-            "Cache-Control": "public, max-age=31536000, immutable" if hashed else "no-cache",
+            "ETag": etag,
+            "Cache-Control": "public, max-age=31536000, immutable" if immutable else "no-cache",
         }
         response = FileResponse(
             full_path, status_code=status_code, headers=headers, stat_result=stat_result
         )
+        # HTML 送出的內容和檔案不同，有沒有變由 html_response 判斷。
+        if relative.suffix.lower() == ".html":
+            return response
         if self.is_not_modified(response.headers, Headers(scope=scope)):
             return NotModifiedResponse(response.headers)
         return response

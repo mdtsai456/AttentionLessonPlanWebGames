@@ -11,6 +11,7 @@ import { createStats } from './game/stats.js';
 import { Track } from './game/track.js';
 import { buildResult } from './net/payload.js';
 import { createCanvas } from './render/canvas.js';
+import { createHudPainter } from './render/hud.js';
 import { createScreens } from './ui/screens.js';
 
 // 網址一律相對 import.meta.url，不要寫死以 / 開頭的路徑：遊戲可能掛在子目錄下。
@@ -89,6 +90,11 @@ export async function startGame({ mode, root, sides }) {
   // 不在這裡等：先顯示載入畫面、綁好離開，查詢和載入關卡資料、圖片同時進行。
   const startLevelReady = session.startStage();
 
+  // 雙人打完直接回選遊戲頁；按上一頁回到這裡時（bfcache），畫面還停在「正在送出成績」，沒有事會再發生，直接再回去。
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted && ended && mode === 'double') window.leaveTo('../Select/index.html');
+  });
+
   // 先問再存檔：取消時什麼都不送，遊戲照常繼續。確定後遊戲維持暫停到導頁。
   leaveButton.addEventListener('click', session.leave);
 
@@ -131,7 +137,16 @@ export async function startGame({ mode, root, sides }) {
       sessionSeconds,
       startLevelIdx: startLevel - 1,
       progressSide,
+      paintHud: createHudPainter(),
     }));
+
+    function draw() {
+      canvases.forEach(({ ctx, canvas }, index) => {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        tracks[index].render(ctx);
+      });
+    }
+    for (const canvas of canvases) canvas.onResize = draw;
 
     function resume() {
       screens.hide();
@@ -170,24 +185,23 @@ export async function startGame({ mode, root, sides }) {
     resume();
     startLoop({
       update(dt) {
-        if (!playing) return;
+        if (!playing) return false;
         // 換關只看時間與題目長度，和作答無關，所以每位玩家一定在同一步換關：看第一位就好。
         const [lead] = tracks;
         const level = lead.currentLevelNo;
         for (const track of tracks) track.update(dt);
         const timeUp = lead.elapsed >= sessionSeconds;
-        if (!timeUp && lead.currentLevelNo === level) return;
+        if (!timeUp && lead.currentLevelNo === level) return true;
 
         playing = false;
         completedLevel = level;
         levelEndedAt.set(level, window.WebGameRuntime.now());
         (timeUp ? finish() : onLevelEnd()).catch(fail);
+        return true;
       },
-      render() {
-        canvases.forEach(({ ctx, canvas }, index) => {
-          ctx.clearRect(0, 0, canvas.width, canvas.height);
-          tracks[index].render(ctx);
-        });
+      // 提示畫面、中場與結果時賽道停著，畫面沒有變，不必每一格重畫。
+      render(advanced) {
+        if (advanced) draw();
       },
     });
   } catch (error) {

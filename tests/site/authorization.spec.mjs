@@ -1,6 +1,28 @@
 import { test, expect } from '@playwright/test';
 import { GUARDED_PAGES, DOUBLE_PAGES, SHARED_TUTORIALS } from '../support/site.mjs';
 import { STUDENT, DOUBLE, TEACHER, HOME_URL, loginAs, recordWrites, withLogin, storedIdentity, storedTokens } from '../support/helpers.mjs';
+
+/**
+ * 記下每一頁真正執行過的腳本（<script> 的 load 事件在執行後才發生）。
+ * 不看有沒有下載：登入頁會先抓選遊戲頁的檔案，守門頁也是驗證的同時就先下載，兩者都不執行。
+ */
+async function trackExecuted(page) {
+  const executed = [];
+  await page.addInitScript(() => {
+    document.addEventListener('load', (event) => {
+      if (event.target.localName === 'script') console.log(`executed ${location.pathname} ${new URL(event.target.src).pathname}`);
+    }, true);
+  });
+  page.on('console', (message) => {
+    const match = /^executed (\S+) (\S+)$/.exec(message.text());
+    if (match) executed.push({ page: match[1], script: match[2] });
+  });
+  return executed;
+}
+
+// 守門頁在驗證前就執行的兩支：登入的共用副本，與驗證本身。
+const GUARD_SCRIPT = /\/shared\/(?:login-share|require-student)\.js$/;
+
 const all = [...GUARDED_PAGES, ...DOUBLE_PAGES, 'Teacher_platform/index.html'];
 for (const pagePath of all) {
   const teacher = pagePath.startsWith('Teacher_platform/');
@@ -17,19 +39,15 @@ for (const pagePath of all) {
   ];
   for (const [label, state] of scenarios) {
     test(`${pagePath} ${label} 不啟動功能腳本`, async ({ page, request }) => {
-      const scripts = [], writes = await recordWrites(page);
-      page.on('request', (req) => { if (/\.(?:m?js)(?:\?|$)/.test(req.url())) scripts.push(req.url()); });
+      const writes = await recordWrites(page), executed = await trackExecuted(page);
       await loginAs(page, state);
       if (label === '撤銷 token') {
         const token = (await storedTokens(page)).at(-1);
         await request.get(`/__test/revoke?token=${encodeURIComponent(token)}`);
       }
-      scripts.length = 0;
       await page.goto(pagePath);
       await expect(page).toHaveURL(HOME_URL);
-      // login-share.js 在驗證前載入，只負責把共用的登入帶進 sessionStorage，不含功能。
-      const functional = scripts.filter((url) => !/\/Home\/|\/shared\/(?:login-share|require-student|api)\.js/.test(url));
-      expect(functional).toEqual([]);
+      expect(executed.filter((item) => item.page === `/${pagePath}` && !GUARD_SCRIPT.test(item.script))).toEqual([]);
       // 登入失效時 require-student.js 向後端登出這組 token（WebGameAuth.invalidate），不是功能腳本的寫入。
       expect(writes.filter((write) => !/\/api\/auth\/logout$/.test(write.url))).toEqual([]);
     });
@@ -37,8 +55,11 @@ for (const pagePath of all) {
   test(`${pagePath} 正常登入顯示`, async ({ page }) => {
     const errors = [];
     page.on('pageerror', (err) => errors.push(String(err)));
+    const executed = await trackExecuted(page);
     await loginAs(page, session);
     await page.goto(pagePath);
+    // 同一套偵測在正常登入時看得到功能腳本執行，上面的「沒有執行」才有意義。
+    await expect.poll(() => executed.some((item) => item.page === `/${pagePath}` && !GUARD_SCRIPT.test(item.script))).toBe(true);
     await expect.poll(() => page.evaluate(() => !!window.WebGameAuth?.active)).toBe(true);
     await expect.poll(() => page.evaluate(() => document.querySelectorAll('script[type="application/x-webgame-script"]').length)).toBe(0);
     expect(new URL(page.url()).pathname).toBe('/' + pagePath);

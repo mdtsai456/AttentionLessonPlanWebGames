@@ -133,7 +133,7 @@ test.describe('確定離開後的存檔與暫停', () => {
           scores: [...document.querySelectorAll('[data-ui="score"]')].map((el) => el.textContent),
           feedback: window.__qa.feedback.map((list) => list.length),
           marks: window.__qa.resultMarks.map((list) => list.length),
-          aims: [...document.querySelectorAll('[data-ui="crosshair"]')].map((el) => `${el.style.left},${el.style.top}`),
+          aims: [...document.querySelectorAll('[data-ui="crosshair"]')].map((el) => el.style.transform),
         }));
         const before = await state();
         assert.equal(await session.page.evaluate(() => window.WebGameRuntime.paused), true);

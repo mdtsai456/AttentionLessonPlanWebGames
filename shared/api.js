@@ -146,9 +146,14 @@
     });
   }
 
+  /** 老師平台的按鈕：TIMEOUT_MS 內沒有回應就丟出錯誤，按鈕才不會一直停在不能按。 */
+  function authPostTimed(path, token, body) {
+    return withTimeout((signal) => authPost(path, token, body, { signal }));
+  }
+
   /** 帶登入 token 的 POST；body 有給就以 JSON 送出。 */
   function authPost(path, token, body, { headers, ...options } = {}) {
-    return authFetch(path, token, body === undefined ? { method: "POST" } : {
+    return authFetch(path, token, body === undefined ? { ...options, headers, method: "POST" } : {
       ...options,
       method: "POST",
       headers: { "Content-Type": "application/json", ...headers },
@@ -574,6 +579,7 @@
     authGet,
     authGetJson,
     authPost,
+    authPostTimed,
     fetchAttention,
     fetchAssets,
     emptyProgress,

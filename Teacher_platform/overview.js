@@ -7,8 +7,8 @@
 
   /** 進步或退步不到這個幅度就當持平，避免把一兩題的差距說成趨勢。 */
   const FLAT_POINTS = 2;
-  const INK = "#1e3a8a";
-  const GRID = "#e2e8f0";
+  const INK = "#2f7a3e";
+  const GRID = "#e3ebe5";
 
   const el = (id) => document.getElementById(id);
   let dom = null;
@@ -43,7 +43,8 @@
   /** 進步幅度用百分點，並同時給符號與文字，不只靠顏色。 */
   function changeBadge(change) {
     if (change == null) return '<span class="ov-change is-none">尚無法比較</span>';
-    const points = change * 100;
+    // 先取到顯示的位數再比：浮點誤差會讓剛好 2.0 的變化有時算持平、有時算進步。
+    const points = Math.round(change * 1000) / 10;
     if (Math.abs(points) < FLAT_POINTS) {
       return `<span class="ov-change is-flat">─ 持平（${points >= 0 ? "+" : "−"}${Math.abs(points).toFixed(1)}）</span>`;
     }
@@ -134,7 +135,7 @@
     let html = "";
     if (loading) {
       html = '<p class="ov-loading">成績載入中…</p>';
-    } else if (failed.length === total) {
+    } else if (total && failed.length === total) {
       html = '<p class="ov-error">成績讀取失敗，請檢查網路後重試。</p>'
         + '<button type="button" class="btn-text" data-action="retry">重試</button>';
     } else if (failed.length) {
@@ -276,11 +277,11 @@
     const restLeft = x(WEEKS_PER_CYCLE) + restInset;
     const restRight = x(WEEKS_PER_CYCLE + 1) - restInset;
     const rest = `
-      <rect x="${restLeft}" y="${t}" width="${restRight - restLeft}" height="${h - t - b}" fill="#f1f5f9"/>
+      <rect x="${restLeft}" y="${t}" width="${restRight - restLeft}" height="${h - t - b}" fill="#f1f6f2"/>
       <text x="${(restLeft + restRight) / 2}" y="${t + (h - t - b) / 2 + 4}" text-anchor="middle" class="ov-rest">休息一個月</text>`;
 
     const months = [[1, WEEKS_PER_CYCLE, "第一個月"], [WEEKS_PER_CYCLE + 1, WEEKS, "第二個月"]].map(([from, to, text]) => `
-      <line x1="${x(from) - 14}" x2="${x(to) + 14}" y1="${h - 22}" y2="${h - 22}" stroke="#cbd5e1" stroke-width="1"/>
+      <line x1="${x(from) - 14}" x2="${x(to) + 14}" y1="${h - 22}" y2="${h - 22}" stroke="#c3d1c7" stroke-width="1"/>
       <text x="${(x(from) + x(to)) / 2}" y="${h - 6}" text-anchor="middle" class="ov-month">${text}</text>`).join("");
 
     const lines = segments(weeks).map((part) => `
@@ -327,7 +328,7 @@
     const restX = (x(WEEKS_PER_CYCLE) + x(WEEKS_PER_CYCLE + 1)) / 2;
     return `<svg viewBox="0 0 ${w} ${h}" class="ov-spark" aria-hidden="true">
       <line x1="${pad}" x2="${w - pad}" y1="${y(0.5)}" y2="${y(0.5)}" stroke="${GRID}" stroke-width="1"/>
-      <line x1="${restX}" x2="${restX}" y1="${pad}" y2="${h - pad}" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="2 3"/>
+      <line x1="${restX}" x2="${restX}" y1="${pad}" y2="${h - pad}" stroke="#c3d1c7" stroke-width="1" stroke-dasharray="2 3"/>
       ${lines}${dot}</svg>`;
   }
 

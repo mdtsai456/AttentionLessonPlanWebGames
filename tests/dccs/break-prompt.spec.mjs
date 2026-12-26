@@ -39,6 +39,9 @@ async function observeTracks(page, mode) {
     window.valveTurns = (t) => [t._valveShape, t._valveObject]
       .map((valve) => valve._settledSteps + valve.pendingSteps);
   }, TRACK_MODULE_URL);
+  // 中場期間賽道停著、不重畫；改一下視窗寬度，每條賽道都會補畫一次。
+  const { width, height } = page.viewportSize();
+  await page.setViewportSize({ width: width - 2, height });
   await expect.poll(() => page.evaluate(() => window.testTracks.size))
     .toBe(mode === 'double' ? 2 : 1);
 

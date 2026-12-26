@@ -542,6 +542,8 @@ def record_rejected_score(
                 "                   VALUES(reported_at), reported_at), "
                 "  resolved_at = IF(VALUES(stage) > COALESCE(stage, 0), NULL, resolved_at), "
                 "  resolved_by = IF(VALUES(stage) > COALESCE(stage, 0), NULL, resolved_by), "
+                # 結束時間跟著關卡走：換成較高的關卡時，才換成那一關的結束時間。
+                "  played_at = IF(VALUES(stage) > COALESCE(stage, 0), VALUES(played_at), played_at), "
                 "  status = VALUES(status), reason = VALUES(reason), "
                 "  stage = GREATEST(COALESCE(stage, VALUES(stage)), COALESCE(VALUES(stage), stage))",
                 [grade, case_id, school, game_type, mode, submission_id, current_day, stage,
@@ -550,14 +552,26 @@ def record_rejected_score(
         connection.commit()
 
 
+class RejectedScoreChanged(Exception):
+    """老師看到清單之後，同一局又有較高的關卡被退回：這筆新的成績老師還沒看過，不標記。"""
+
+
+_ANY_STAGE = object()
+
+
 def resolve_rejected_score(
-    rejection_id: int, school: str, teacher_id: int | None, resolved_at: datetime
+    rejection_id: int, school: str, teacher_id: int | None, resolved_at: datetime,
+    *, seen_stage: Any = _ANY_STAGE,
 ) -> bool | None:
-    """老師標記已處理。回傳 True（這次才標記）、False（之前已處理），查無（或別的場域）回傳 None。"""
+    """老師標記已處理。回傳 True（這次才標記）、False（之前已處理），查無（或別的場域）回傳 None。
+
+    seen_stage 是老師在清單上看到的關卡。同一局再回報會更新同一列（record_rejected_score），
+    關卡和看到的不同就丟 RejectedScoreChanged；沒給就不檢查。
+    """
     with get_connection(write=True) as connection:
         with connection.cursor() as cursor:
             cursor.execute(
-                "SELECT resolved_at FROM rejected_score WHERE id = %s AND school = %s FOR UPDATE",
+                "SELECT resolved_at, stage FROM rejected_score WHERE id = %s AND school = %s FOR UPDATE",
                 [rejection_id, school],
             )
             row = cursor.fetchone()
@@ -565,6 +579,8 @@ def resolve_rejected_score(
                 return None
             if row["resolved_at"] is not None:
                 return False
+            if seen_stage is not _ANY_STAGE and row["stage"] != seen_stage:
+                raise RejectedScoreChanged
             cursor.execute(
                 "UPDATE rejected_score SET resolved_at = %s, resolved_by = %s WHERE id = %s",
                 [resolved_at, teacher_id, rejection_id],

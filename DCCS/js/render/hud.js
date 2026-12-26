@@ -33,6 +33,63 @@ export function drawHud(ctx, viewport, state) {
   ctx.restore();
 }
 
+/**
+ * 和 drawHud 畫得一樣，但分成上方的字與旁邊的進度條兩張小圖，內容變了才重畫，其餘每一格只把圖貼上去：
+ * 量字寬、畫字與圓角框每秒只做幾次，不是 60 次。用法同 drawHud。
+ */
+export function createHudPainter() {
+  const top = createLayer();
+  const side = createLayer();
+  // 字型比開局晚載好時，用替代字型畫的那張要重畫。
+  document.fonts.addEventListener('loadingdone', () => { top.key = side.key = ''; });
+
+  return function paint(ctx, viewport, state) {
+    const { w, h } = viewport;
+    const { score, elapsed, total, level, remaining, showTick, progressSide } = state;
+    const seconds = Math.max(0, Math.ceil(remaining));
+    const { barX, barW, barH } = progressBarLayout({ x: 0, y: 0, w, h }, progressSide);
+    const filled = Math.round(Math.min(1, elapsed / total) * barH);
+
+    top.paint([w, h, score, level, seconds].join(), w, Math.ceil(0.1 * h), 0, (layer, area) => {
+      const scoreRight = drawScorePill(layer, area, score, level);
+      drawRemaining(layer, area, seconds, scoreRight);
+    }, viewport);
+    // 進度條與它外側的直排標題都在這一條裡。
+    const sideW = Math.ceil(progressSide === 'right' ? w - barX + 2 : barX + barW + 2);
+    side.paint([w, h, filled].join(), sideW, h, progressSide === 'right' ? w - sideW : 0, (layer, area) => {
+      drawVerticalTitleAndProgress(layer, area, filled, barH, progressSide);
+    }, viewport);
+
+    ctx.drawImage(top.canvas, viewport.x, viewport.y);
+    ctx.drawImage(side.canvas, viewport.x + side.left, viewport.y);
+    if (showTick) drawTick(ctx, viewport.x, viewport.y, w, h);
+  };
+}
+
+/** 一張小圖。left 是它在畫面上的左緣；key 沒變就沿用上次畫好的。 */
+function createLayer() {
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  return {
+    canvas,
+    key: '',
+    left: 0,
+    paint(key, w, h, left, draw, viewport) {
+      if (this.key === key) return;
+      this.key = key;
+      this.left = left;
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      } else {
+        ctx.clearRect(0, 0, w, h);
+      }
+      // 版面照整個畫面算，只是往左移到這張小圖裡。
+      draw(ctx, { x: -left, y: 0, w: viewport.w, h: viewport.h });
+    },
+  };
+}
+
 /** 分數與關卡。寬度放不下兩段字時加寬。回傳右緣的 x。 */
 function drawScorePill(ctx, viewport, score, level) {
   const { x: vx, y: vy, w, h } = viewport;

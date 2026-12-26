@@ -155,7 +155,7 @@ test('#20 中場畫面上仍點得到離開，並送出兩人第 3 關成績', a
   expect(sessionsOf(writes).map((request) => stat(request.body, 'EFT_stage'))).toEqual([3, 3]);
 });
 
-// 關卡之間的過關畫面（shared/stage-clear.css，z-index 200）也不能蓋住「離開」（#55）：
+// 關卡之間的過關畫面（shared/ui.css，z-index 200）也不能蓋住「離開」（#55）：
 // 按得到、照常先確認；取消回到過關畫面，確定後還沒打完第 3 關，什麼都不送直接回大廳。
 test('#55 過關畫面開著時點得到「離開」：先確認，取消回到過關畫面，確定後不送成績回大廳', async ({ page }) => {
   const writes = await openDouble(page);

@@ -121,6 +121,10 @@ class RejectedScoreListResponse(BaseModel):
     total: int  # 沒處理的總筆數（可能比 rejected 多）
 
 
+class ResolveRejectedScoreRequest(BaseModel):
+    stage: int | None  # 老師在清單上看到的關卡（RejectedScoreItem.stage，可以是 null）
+
+
 class ResolveRejectedScoreResponse(BaseModel):
     # 這次才標記為已處理（False 表示之前已經有人處理過）。
     resolved: bool

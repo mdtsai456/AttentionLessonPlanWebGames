@@ -8,15 +8,17 @@
   <title>Attention Lesson Plan - 漂浮泡泡・遊戲說明</title>
   <link rel="icon" type="image/png" href="../shared/itri-mark.png">
   <link rel="stylesheet" href="../shared/theme.css">
+  <link rel="stylesheet" href="../shared/ui.css">
   <link rel="stylesheet" href="../shared/tutorial.css">
 </head>
 <body>
-  <main class="tutorial-container">
-    <section class="tutorial-card">
-      <div class="header-badge">遊戲說明</div>
-      <div class="card-content">
+  <main class="tutorial">
+    <img class="tutorial-poster" src="../shared/posters/EFT.6fdd2d0c.webp" alt="" width="560" height="720">
+    <section class="tutorial-body">
+      <h1><span>漂浮泡泡</span>遊戲說明</h1>
+      <div class="tutorial-text">
         <div class="rule-box" data-only="single">
-          <h3>怎麼操作</h3>
+          <h2>怎麼操作</h2>
           <p>點左右按鈕，或按鍵盤 ← →。</p>
         </div>
         <div class="player-grid" data-only="double">
@@ -30,7 +32,7 @@
           </article>
         </div>
         <div class="rule-box">
-          <h3>遊戲規則</h3>
+          <h2>遊戲規則</h2>
           <ol class="rule-list">
             <li>黃色泡泡亮起時，記住它的位置。</li>
             <li>實線箭頭就選那個方向，紅色虛線箭頭要反向選。</li>
@@ -41,11 +43,13 @@
         </div>
       </div>
       <div class="action-buttons">
-        <a class="btn-green" href="single.html" data-only="single">開始遊戲</a>
-        <a class="btn-green" href="double.html" data-only="double">開始遊戲</a>
+        <a class="btn btn-green" href="single.html" data-only="single">開始遊戲</a>
+        <a class="btn btn-green" href="double.html" data-only="double">開始遊戲</a>
         <a class="btn-back" href="../Select/index.html">返回選遊戲</a>
       </div>
     </section>
   </main>
+  <script type="application/x-webgame-script" data-src="../shared/prefetch.js" data-optional></script>
+  <script type="application/x-webgame-script" data-src="../shared/tutorial.js" data-optional></script>
 </body>
 </html>

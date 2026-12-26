@@ -128,3 +128,19 @@ test('重新整理還在讀時按「已處理」：等那次讀完再重讀一�
   await expect.poll(() => reads).toBe(3);
   await expect(panel(page)).toBeHidden();
 });
+
+test('按「已處理」帶上清單寫的關卡；剛才又有新的被退回（409）時重新讀取並提醒確認', async ({ page }) => {
+  await routeRejected(page, [
+    { school: 'TEST', total: 1, rejected: [ITEM] },
+    { school: 'TEST', total: 1, rejected: [{ ...ITEM, stage: 6 }] },
+  ], { status: 409, body: { detail: '這一局又有新的成績被退回' } });
+  await openTeacher(page);
+  const row = page.locator('#rejected-tbody tr');
+  await expect(row).toContainText('第 3 關');
+  const request = page.waitForRequest('**/resolve');
+  await row.getByRole('button', { name: /已處理/ }).click();
+  expect((await request).postDataJSON()).toEqual({ stage: 3 });
+  await expect(row).toContainText('第 6 關');
+  await expect(page.locator('#rejected-status')).toHaveText('這一局剛才又有新的成績被退回，請確認後再按「已處理」。');
+  await expect(page.locator('#rejected-refresh')).toBeFocused();
+});

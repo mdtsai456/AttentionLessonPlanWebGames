@@ -2,7 +2,7 @@
 // 圖片慢不會中斷：一直等下去，超過 SLOW_AFTER_MS 才多顯示「重新載入」讓老師可以手動重來。
 // 連線卡住（STALL_AFTER_MS 內一張都沒載完）或載入失敗（onerror）會自動重試，每張圖共 RETRIES 次，
 // 都失敗才顯示錯誤與「重新載入」。重試用同一個網址，所以這裡載好的就是頁面之後要顯示的那一張。
-// 用法：await window.WebGameImageWait.waitFor(['a.webp', 'b.webp'], { zIndex: 205 })
+// 樣式在 ui.css。用法：await window.WebGameImageWait.waitFor(['a.webp', 'b.webp'], { zIndex: 205 })
 // 五款遊戲開局都走這裡；老師上傳的圖與遊戲進行中才換的圖各遊戲另有備援，不在這裡等。
 //
 // 開局的圖只能由這裡發請求：HTML 的 <img src> 與 CSS 的 url() 不要直接引用，否則頁面自己那次請求失敗
@@ -17,50 +17,27 @@
   const RETRY_DELAY_MS = 1000;
   const SLOW_AFTER_MS = 15000;
   const STALL_AFTER_MS = 15000;
-  // 過關、中場與賽道攔截提示畫面的背景（stage-clear.css 等）。只是裝飾，載不到畫面剩底色，所以不擋開局。
+  // 過關、中場與賽道攔截提示畫面的背景（ui.css 的 .scene-screen）。只是裝飾，載不到畫面剩底色，所以不擋開局。
   const BACKDROP = '../Home/img/HomeBack.webp';
   let backdrop = null;
 
-  const STYLE_ID = 'webgame-image-wait-style';
-  const CSS = `
-.webgame-image-wait{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.55);font-family:inherit}
-.webgame-image-wait-card{min-width:260px;max-width:min(90vw,420px);padding:24px 32px;border-radius:20px;background:#fffdf6;box-shadow:0 10px 30px rgba(0,0,0,.18);text-align:center;color:#3b3b3b}
-.webgame-image-wait-title{margin:0 0 8px;font-size:1.6rem;font-weight:800;color:#3f8f3a}
-.webgame-image-wait-text{margin:0;font-size:1rem;line-height:1.6;white-space:pre-line}
-.webgame-image-wait-actions{display:flex;gap:12px;justify-content:center;margin-top:16px}
-.webgame-image-wait-actions[hidden]{display:none}
-.webgame-image-wait-actions button{min-height:var(--tap,44px);border:0;border-radius:999px;padding:10px 22px;font:inherit;font-weight:800;cursor:pointer}
-.webgame-image-wait-reload{background:#f5a33c;color:#4a3b2a}
-.webgame-image-wait-back{background:#e6ded0;color:#4a3b2a}
-`;
-
-  function ensureStyle() {
-    if (document.getElementById(STYLE_ID)) return;
-    const style = document.createElement('style');
-    style.id = STYLE_ID;
-    style.textContent = CSS;
-    document.head.appendChild(style);
-  }
-
   function createOverlay(zIndex) {
-    ensureStyle();
     const overlay = document.createElement('div');
     overlay.className = 'webgame-image-wait';
     overlay.style.zIndex = String(zIndex);
     overlay.setAttribute('role', 'status');
     overlay.setAttribute('aria-live', 'polite');
     overlay.innerHTML = `
-      <div class="webgame-image-wait-card">
-        <p class="webgame-image-wait-title">載入中…</p>
-        <p class="webgame-image-wait-text"></p>
-        <div class="webgame-image-wait-actions" hidden>
-          <button type="button" class="webgame-image-wait-reload">重新載入</button>
-          <button type="button" class="webgame-image-wait-back">返回選遊戲</button>
-        </div>
+      <p class="webgame-image-wait-title">載入中…</p>
+      <div class="webgame-image-wait-bar"></div>
+      <p class="webgame-image-wait-text"></p>
+      <div class="dialog-actions" hidden>
+        <button type="button" class="btn webgame-image-wait-reload">重新載入</button>
+        <button type="button" class="btn btn-quiet webgame-image-wait-back">返回選遊戲</button>
       </div>`;
     const title = overlay.querySelector('.webgame-image-wait-title');
     const text = overlay.querySelector('.webgame-image-wait-text');
-    const actions = overlay.querySelector('.webgame-image-wait-actions');
+    const actions = overlay.querySelector('.dialog-actions');
     const reload = overlay.querySelector('.webgame-image-wait-reload');
     reload.addEventListener('click', () => {
       global.location.reload();
@@ -72,6 +49,7 @@
     document.body.appendChild(overlay);
     return {
       setText(value) { text.textContent = value; },
+      setLoaded(ratio) { overlay.style.setProperty('--loaded', ratio.toFixed(3)); },
       showActions() { actions.hidden = false; },
       /** 錯誤畫面：只剩重來一條路，焦點放上去，只用鍵盤也能直接按 Enter。 */
       showError(message) {
@@ -97,7 +75,11 @@
     let settle;
     const done = new Promise((resolve, reject) => { settle = { resolve, reject }; });
     function request() {
-      const current = new Image();
+      // 驗證身分時已經開始下載的（require-student.js）接過來用，不另外發請求；重試時才換新的。
+      const url = new URL(src, document.baseURI).href;
+      const early = global.WebGameEarlyImages?.get(url);
+      global.WebGameEarlyImages?.delete(url);
+      const current = early ?? new Image();
       image = current;
       current.onload = () => {
         finished = true;
@@ -108,7 +90,8 @@
         finished = true;
         settle.reject(new Error(`圖片載入失敗：${src}`));
       };
-      current.src = src;
+      if (!early) current.src = src;
+      else if (early.complete) queueMicrotask(early.naturalWidth ? current.onload : current.onerror);
     }
     function retry(delayMs = 0) {
       if (finished || !image || retries >= RETRIES) return false;
@@ -140,10 +123,13 @@
     let failed = false;
     let imageFailed = false;
     let slow = false;
-    const render = () => overlay.setText(
-      (listed ? `正在載入圖片…（${loaded}／${loaders.size}）` : '正在準備遊戲圖片…')
-      + (slow ? '\n網路比較慢，請再稍等一下。' : '')
-    );
+    const render = () => {
+      overlay.setText(
+        (listed ? `正在載入圖片…（${loaded}／${loaders.size}）` : '正在準備遊戲圖片…')
+        + (slow ? '\n網路比較慢，請再稍等一下。' : '')
+      );
+      overlay.setLoaded(listed ? loaded / Math.max(1, loaders.size) : 0);
+    };
     render();
 
     // 太久沒載完：繼續等，但讓老師可以選擇重新載入或先回選遊戲頁。

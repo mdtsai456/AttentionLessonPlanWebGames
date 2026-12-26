@@ -13,8 +13,8 @@ const files = fs.readdirSync(SITE_ROOT, { recursive: true })
   .filter((file) => !/(^|\/)(node_modules|\.git|\.venv|tests|test-results|playwright-report)(\/|$)/.test(file));
 const pages = files.filter((file) => file.endsWith('.html'));
 
-// 這兩支腳本執行時才把自己的樣式表插進頁面。
-const INJECTED = { 'shared/fireworks.js': 'shared/fireworks.css', 'shared/stage-clear.js': 'shared/stage-clear.css' };
+// 執行時才把自己的樣式表插進頁面的腳本。
+const INJECTED = { 'shared/fireworks.js': 'shared/fireworks.css' };
 
 function relative(page, ref) {
   return path.relative(SITE_ROOT, path.resolve(SITE_ROOT, path.dirname(page), ref.split(/[?#]/)[0])).split(path.sep).join('/');

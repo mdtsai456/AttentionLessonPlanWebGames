@@ -48,6 +48,9 @@ test("acquire 回 409 時顯示提示並暫停遊戲，不能繼續作答", asyn
   await expect(page.locator("#webgame-lock-blocked")).toBeVisible();
   await expect(page.locator("#webgame-lock-blocked p")).toHaveText("此遊戲已在另一個分頁進行中，請先關閉該分頁再繼續。");
   expect(await page.evaluate(() => window.WebGameRuntime.paused)).toBe(true);
+  // 題目卡在提示後面出現，不能把焦點搶走。
+  await expect(page.locator("#problem-panel")).toBeVisible();
+  await expect(page.locator("#webgame-lock-blocked .dialog")).toBeFocused();
 });
 
 test("acquire 回 409 的提示有出口：可重新載入再取鎖，或返回選遊戲", async ({ page }) => {
@@ -90,6 +93,29 @@ test("心跳逾時被換掉後，下一次心跳回 409 會顯示提示並暫停
 
   await expect(page.locator("#webgame-lock-blocked")).toBeVisible();
   await expect(page.locator("#webgame-lock-blocked p")).toHaveText("已在另一個分頁繼續這款遊戲。");
+});
+
+test("提示在遊戲中途跳出來時，正在按的 Enter、空白鍵不會按下「重新載入」；按 Tab 才到按鈕", async ({ page }) => {
+  await page.clock.install();
+  await stubGameLock(page, { heartbeatStatus: 409 });
+  await loginAs(page, STUDENT);
+  await page.goto("IM/single.html");
+  await page.locator("#start-stage-btn").press("Enter");
+  await page.waitForFunction(() => state.stageLive);
+  await page.clock.runFor(10001);
+  const blocked = page.locator("#webgame-lock-blocked");
+  await expect(blocked.getByRole("alertdialog")).toBeFocused();
+
+  await page.evaluate(() => { window.stillHere = true; });
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.stillHere)).toBe(true);
+
+  await page.keyboard.press("Tab");
+  await expect(blocked.getByRole("button", { name: "重新載入" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(blocked.getByRole("button", { name: "返回選遊戲" })).toBeFocused();
 });
 
 test("遊戲暫停時（例如離開確認框開著）心跳照常送出，鎖不會被別的分頁拿走", async ({ page }) => {

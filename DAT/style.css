@@ -26,10 +26,6 @@ button:focus-visible {
   outline-offset: 4px;
 }
 
-[hidden] {
-  display: none !important;
-}
-
 /* 遊戲背景：1cqw 為遊戲區寬度的 1%。 */
 .game {
   position: fixed;
@@ -86,14 +82,15 @@ button:focus-visible {
   left: 8%;
   display: flex;
   align-items: center;
-  background: #fff8e9;
+  background: #fff;
+  color: var(--ink);
 }
 
 .score span {
   display: grid;
   place-items: center;
-  background: #efac2f;
-  color: var(--on-gold);
+  background: var(--sun);
+  color: var(--ink);
   font-weight: bold;
 }
 
@@ -106,30 +103,14 @@ button:focus-visible {
   position: absolute;
   border: 0;
   border-radius: 2em;
-  background: #fff9e9;
-  color: #65462f;
+  background: #fff;
+  color: var(--ink);
 }
 
 .btn-leave {
   position: fixed;
   /* 過關與中場畫面掛在 body（z-index 200），離開鈕要在它們上面，那時才按得到。 */
   z-index: 201;
-  appearance: none;
-  border: none;
-  border-radius: 999px;
-  font-family: inherit;
-  font-size: 1.05rem;
-  font-weight: 800;
-  color: #fff;
-  cursor: pointer;
-  background: linear-gradient(var(--btn-sky-top), var(--btn-sky-bottom));
-  box-shadow: 0 6px 0 var(--btn-sky-edge), 0 10px 14px var(--btn-sky-shadow);
-}
-
-.btn-leave:active {
-  transform: translateY(6px);
-  background: linear-gradient(var(--btn-sky-pressed-top), var(--btn-sky-pressed-bottom));
-  box-shadow: none;
 }
 
 /* 題目卡：並排顯示色名、字色與算式。 */
@@ -197,6 +178,8 @@ button:focus-visible {
   width: 100%;
   height: 100%;
   background: #df9b35;
+  transform-origin: left;
+  will-change: transform;
 }
 
 /* 動物移動區：player.js 設定動物與準心每一格的位置。 */
@@ -207,8 +190,10 @@ button:focus-visible {
 
 .animal {
   position: absolute;
-  transform: translate(-50%, -50%);
+  left: 0;
+  top: 0;
   aspect-ratio: 1;
+  will-change: transform;
 }
 
 .animal-image {
@@ -263,8 +248,10 @@ button:focus-visible {
 
 .crosshair {
   position: absolute;
+  left: 0;
+  top: 0;
   aspect-ratio: 1;
-  transform: translate(-50%, -50%);
+  will-change: transform;
   filter: drop-shadow(0 1px 3px #543720);
   pointer-events: none;
   z-index: 2;
@@ -311,59 +298,6 @@ button:disabled {
   cursor: default;
 }
 
-/* 結算畫面 */
-.overlay {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  z-index: 8;
-  background: #67442975;
-}
-
-.result-card {
-  width: 76%;
-  padding: 4cqw;
-  border: .5cqw solid white;
-  border-radius: 4cqw;
-  background: #fff8e9;
-  text-align: center;
-}
-
-.result-card h1 {
-  margin: 0 0 1cqw;
-  font-size: max(3.5cqw, 24px);
-}
-
-[data-ui="final-score"] {
-  font-size: max(5cqw, 28px);
-  color: #c48221;
-}
-
-.primary {
-  padding: .5em 2em;
-  border: 0;
-  border-radius: 2em;
-  background: #359d59;
-  color: white;
-  font-size: max(2cqw, 16px);
-  font-weight: bold;
-}
-
-button.secondary {
-  background: #8c5828;
-  color: #fff;
-  border: none;
-  padding: 0.6em 1.5em;
-  border-radius: 1cqw;
-  font-size: max(1.8cqw, 16px);
-  cursor: pointer;
-}
-
-button.secondary:hover {
-  background: #65462f;
-}
-
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
@@ -401,13 +335,7 @@ button.secondary:hover {
   gap: 1cqw;
 }
 
-/* 搭檔還沒打完、或成績正在存時，按鈕先停用。 */
-.result-card button {
-  min-height: var(--tap);
-  margin: .25rem;
-}
-
-.result-card button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+/* 結算蓋在遊戲上，離開鈕（201）下面。 */
+[data-ui="results"] {
+  z-index: 8;
 }

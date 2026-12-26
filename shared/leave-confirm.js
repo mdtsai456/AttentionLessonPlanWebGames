@@ -1,30 +1,11 @@
-// 遊戲內的離開確認。先問、確定後才存檔並離開；取消就什麼都不送，遊戲照常繼續：
+// 遊戲內的離開確認。樣式在 ui.css。先問、確定後才存檔並離開；取消就什麼都不送，遊戲照常繼續：
 //   if (await window.confirmLeave()) await window.saveAndExit(存檔);
 // 以前是先存檔再跳出瀏覽器的離開詢問；瀏覽器不會告訴頁面使用者按了取消，
 // 取消後已經送出的檢查點會跟之後打完的成績各留一筆。
 (function () {
-  const STYLE = `
-.webgame-leave-confirm{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;background:rgba(30,20,10,.55);font-family:inherit}
-.webgame-leave-confirm__card{min-width:min(22rem,86vw);max-width:90vw;padding:1.6rem 1.8rem;border-radius:1.2rem;background:#fffaf0;color:#4a3420;box-shadow:0 12px 32px rgba(0,0,0,.25);text-align:center}
-.webgame-leave-confirm__title{margin:0 0 .5rem;font-size:1.5rem}
-.webgame-leave-confirm__text{margin:0 0 1.2rem;font-size:1.05rem;line-height:1.5}
-.webgame-leave-confirm__actions{display:flex;gap:1rem;justify-content:center}
-.webgame-leave-confirm__actions button{min-width:7rem;min-height:var(--tap,44px);padding:.6rem 1.2rem;border:0;border-radius:999px;font:inherit;font-size:1.1rem;cursor:pointer}
-.webgame-leave-confirm__stay{background:#f2a541;color:#4a3420;font-weight:800}
-.webgame-leave-confirm__leave{background:#e3d6c4;color:#4a3420}
-.webgame-leave-confirm__actions button:focus-visible{outline:3px solid #2b6cb0;outline-offset:3px}`;
-
   let pending = null;
   // 已確認離開、正在導頁：不再跳瀏覽器的離開詢問。
   let leaving = false;
-
-  function ensureStyle() {
-    if (document.getElementById('webgame-leave-confirm-style')) return;
-    const style = document.createElement('style');
-    style.id = 'webgame-leave-confirm-style';
-    style.textContent = STYLE;
-    document.head.appendChild(style);
-  }
 
   /**
    * 蓋住整頁的對話框：stay、leave 兩個按鈕，焦點先放在 stay。開著時暫停遊戲時鐘並攔下按鍵。
@@ -33,18 +14,17 @@
    * 回傳 { text, stay, leave, close }；close() 只收起對話框，要不要恢復遊戲由呼叫端決定。
    */
   function openDialog({ reason, role, title, onEscape }) {
-    ensureStyle();
     window.WebGameRuntime?.pause(reason);
     const overlay = document.createElement('div');
-    overlay.className = `webgame-leave-confirm webgame-${reason}`;
+    overlay.className = `veil webgame-leave-confirm webgame-${reason}`;
     overlay.innerHTML = `
-      <div class="webgame-leave-confirm__card" role="${role}" aria-modal="true"
+      <div class="dialog" role="${role}" aria-modal="true"
            aria-labelledby="webgame-${reason}-title" aria-describedby="webgame-${reason}-text">
-        <h2 class="webgame-leave-confirm__title" id="webgame-${reason}-title"></h2>
-        <p class="webgame-leave-confirm__text" id="webgame-${reason}-text"></p>
-        <div class="webgame-leave-confirm__actions">
-          <button type="button" class="webgame-leave-confirm__stay"></button>
-          <button type="button" class="webgame-leave-confirm__leave"></button>
+        <h2 id="webgame-${reason}-title"></h2>
+        <p id="webgame-${reason}-text"></p>
+        <div class="dialog-actions">
+          <button type="button" class="btn webgame-leave-confirm__stay"></button>
+          <button type="button" class="btn btn-quiet webgame-leave-confirm__leave"></button>
         </div>
       </div>`;
     overlay.querySelector('h2').textContent = title;
@@ -243,6 +223,11 @@
       event.preventDefault();
       // 舊版瀏覽器需要有值的 returnValue 才會顯示提示。
       event.returnValue = '';
+      // 詢問開著時頁面的程式全部停住，但時鐘照走：學生過一陣子才按「留下」，那段時間會算進關卡時間與反應時間。
+      // 先暫停，詢問關掉後第一個跑到的計時器再恢復（用不受遊戲暫停影響的計時器）。
+      // 詢問蓋不住題目，學生可以不計時地看題，那一題的反應時間會偏短：見 backend/docs/analysis-export.md。
+      window.WebGameRuntime?.pause('unload-prompt');
+      window.WebGameTimers.setTimeout(() => window.WebGameRuntime?.resume('unload-prompt'), 0);
     });
   };
 

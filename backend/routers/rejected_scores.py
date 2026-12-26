@@ -39,6 +39,7 @@ from models import (
     RejectedScoreListResponse,
     RejectedScoreReport,
     RejectedScoreReportResponse,
+    ResolveRejectedScoreRequest,
     ResolveRejectedScoreResponse,
 )
 from deps import Identity, require_student, require_teacher
@@ -185,13 +186,22 @@ def list_rejected_scores(identity: Identity = Depends(require_teacher)) -> Rejec
     "/api/me/rejected-scores/{rejection_id}/resolve", response_model=ResolveRejectedScoreResponse
 )
 def resolve_rejected_score(
-    rejection_id: int, identity: Identity = Depends(require_teacher)
+    rejection_id: int,
+    seen: ResolveRejectedScoreRequest | None = None,
+    identity: Identity = Depends(require_teacher),
 ) -> ResolveRejectedScoreResponse:
-    """老師處理完（例如已在那台電腦下載 JSON、補登或確認不必補）後標記，從清單拿掉。"""
-    resolved = writes.resolve_rejected_score(
-        rejection_id, identity.school, identity.teacher_id,
-        datetime.now(timezone.utc).replace(tzinfo=None),
-    )
+    """老師處理完（例如已在那台電腦下載 JSON、補登或確認不必補）後標記，從清單拿掉。
+
+    本文帶老師看到的關卡時，那一列已換成較高的關卡就回 409、不標記：那是老師還沒看過的成績。
+    """
+    try:
+        resolved = writes.resolve_rejected_score(
+            rejection_id, identity.school, identity.teacher_id,
+            datetime.now(timezone.utc).replace(tzinfo=None),
+            **({} if seen is None else {"seen_stage": seen.stage}),
+        )
+    except writes.RejectedScoreChanged:
+        raise HTTPException(status_code=409, detail="這一局剛才又有新的成績被退回，請重新確認") from None
     if resolved is None:
         raise HTTPException(status_code=404, detail="查無這筆紀錄")
     if resolved:

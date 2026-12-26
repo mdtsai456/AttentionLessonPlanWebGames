@@ -106,6 +106,10 @@ def _check_values(kind: str, line: int, values: dict[str, str]) -> list[str]:
         key = f"{values['grade']}_{values['case_id']}"
         if split_student_key(key) != (values["grade"], values["case_id"]):
             problems.append(f"第 {line} 列：grade 不能有底線（studentKey 用第一個底線分開年級和個案編號）")
+        # studentKey 會放進網址（/api/students/{studentKey}/report），斜線會被當成下一段路徑而查不到。
+        problems += [
+            f"第 {line} 列：{column} 不能有斜線" for column in ("grade", "case_id") if "/" in values[column]
+        ]
     return problems
 
 

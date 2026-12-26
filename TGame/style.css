@@ -14,7 +14,7 @@ body {
 
 body {
   font-family: var(--font);
-  color: var(--text);
+  color: var(--ink);
   background: var(--sky);
 }
 
@@ -87,6 +87,7 @@ body {
 }
 
 .item {
+  --near-y: 6vh;
   position: absolute;
   top: 42%;
   height: auto;
@@ -94,33 +95,27 @@ body {
   filter: drop-shadow(0 8px 10px rgba(40, 50, 40, 0.28));
   user-select: none;
   pointer-events: none;
+  /* 走近時往外、往上移並放大。用 transform，不必每一格重新排版；--near-* 在 single.css、double.css。 */
+  transform: translate(-50%, -50%);
   transition:
     opacity 0.22s ease,
-    top 0.42s ease,
-    left 0.42s ease,
-    width 0.42s ease;
+    transform 0.42s ease;
 }
 
 .item-left {
   left: 42%;
-  transform: translate(-50%, -50%);
 }
 
 .item-right {
   left: 58%;
-  transform: translate(-50%, -50%);
-}
-
-.scene.is-near .item {
-  top: 36%;
 }
 
 .scene.is-near .item-left {
-  left: 34%;
+  transform: translate(calc(-50% - var(--near-x)), calc(-50% - var(--near-y))) scale(var(--near-scale));
 }
 
 .scene.is-near .item-right {
-  left: 66%;
+  transform: translate(calc(-50% + var(--near-x)), calc(-50% - var(--near-y))) scale(var(--near-scale));
 }
 
 .item.is-fading,
@@ -191,34 +186,25 @@ body {
   }
 }
 
-.player img {
-  display: block;
+/*
+ * 角色以底邊中點為準放大（--zoom），站著是一張圖，走路時換成 6 × 4 格的連續圖，由 lane.js 移動背景位置換格。
+ * 寬高比是圖檔裡一格的大小；兩個角色的格子不一樣寬。
+ */
+.sprite {
+  position: absolute;
+  bottom: 0;
+  left: 0;
   height: 100%;
-  width: auto;
-  object-fit: contain;
+  aspect-ratio: 450 / 768;
+  background: var(--back) 0 0 / 100% 100% no-repeat;
+  transform: translateX(-50%) scale(var(--zoom));
   transform-origin: 50% 100%;
 }
 
-.hud-chip {
-  display: flex;
-  align-items: center;
-  border-radius: 999px 0 0 999px;
-  font-weight: 800;
-  color: #fff;
-}
-
-.hud-chip-gold {
-  background: linear-gradient(#ffd56a, #f0b430);
-  color: var(--on-gold);
-}
-
-.hud-box {
-  display: flex;
-  align-items: center;
-  border-radius: 0 999px 999px 0;
-  background: rgba(255, 255, 255, 0.92);
-  font-weight: 800;
-  color: #3f6f48;
+.sprite.is-moving {
+  aspect-ratio: 260 / 576;
+  background-image: var(--walk);
+  background-size: 600% 400%;
 }
 
 .prompt {
@@ -239,139 +225,14 @@ body {
   text-shadow: 0 2px 0 rgba(20, 70, 80, 0.25);
 }
 
-.feedback {
-  position: absolute;
-  left: 50%;
-  z-index: 9;
-  margin: 0;
-  transform: translateX(-50%);
-  border-radius: 999px;
-  font-weight: 800;
-  color: #fff;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.18s ease;
-}
-
-.feedback.is-show {
-  opacity: 1;
-}
-
-/* 白字在這兩個底色上至少 4.5:1。 */
-.feedback.is-correct {
-  background: var(--btn-green-bottom);
-}
-
-.feedback.is-wrong {
-  background: #b3261e;
-}
-
+/* 結算蓋在遊戲上，等待圖片的畫面（15）與離開鈕（20）下面。 */
 .result {
-  position: absolute;
-  left: 50%;
-  top: 46%;
   z-index: 12;
-  width: min(420px, 90vw);
-  padding: 1.4rem 1.35rem 1.2rem;
-  transform: translate(-50%, -50%);
-  border-radius: 32px;
-  background: rgba(255, 255, 255, 0.86);
-  border: 3px solid rgba(255, 255, 255, 0.95);
-  box-shadow:
-    0 10px 0 var(--panel-shadow-sky),
-    0 22px 36px var(--panel-shadow-green);
-  backdrop-filter: blur(6px);
-  text-align: center;
-}
-
-.title {
-  margin: 0 0 0.55rem;
-  font-size: 1.9rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  color: var(--text-title);
-  text-shadow: 0 2px 0 rgba(255, 255, 255, 0.8);
-}
-
-.result-score {
-  font-weight: 800;
-  color: var(--text);
-}
-
-.label {
-  font-size: 1.05rem;
-  font-weight: 800;
-  color: var(--text-label);
-}
-
-.btn-row {
-  display: flex;
-  gap: 0.75rem;
-  justify-content: center;
-}
-
-.btn {
-  appearance: none;
-  border: none;
-  border-radius: 999px;
-  padding: 0.72rem 1.4rem;
-  min-width: 7.2rem;
-  font-family: inherit;
-  font-size: 1.05rem;
-  font-weight: 800;
-  color: #fff;
-  cursor: pointer;
-  transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
-}
-
-.btn:hover {
-  transform: translateY(-2px);
-  filter: brightness(1.04);
-}
-
-.btn:active {
-  transform: translateY(6px);
-  filter: none;
-}
-
-.btn-green {
-  background: linear-gradient(var(--btn-green-top), var(--btn-green-bottom));
-  box-shadow: 0 6px 0 var(--btn-green-edge), 0 10px 14px var(--btn-green-shadow);
-}
-
-.btn-green:active {
-  background: linear-gradient(var(--btn-green-pressed-top), var(--btn-green-pressed-bottom));
-  box-shadow: none;
-}
-
-.btn-sky {
-  background: linear-gradient(var(--btn-sky-top), var(--btn-sky-bottom));
-  box-shadow: 0 6px 0 var(--btn-sky-edge), 0 10px 14px var(--btn-sky-shadow);
-}
-
-.btn-sky:active {
-  background: linear-gradient(var(--btn-sky-pressed-top), var(--btn-sky-pressed-bottom));
-  box-shadow: none;
-}
-
-[hidden] {
-  display: none !important;
 }
 
 @media (max-width: 720px) {
   .item {
     top: 38.5%;
-  }
-
-  .scene.is-near .item {
-    top: 34%;
-  }
-
-  .btn-row {
-    flex-direction: column;
-  }
-
-  .btn-row .btn {
-    width: 100%;
+    --near-y: 4.5vh;
   }
 }

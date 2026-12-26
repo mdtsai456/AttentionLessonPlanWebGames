@@ -7,7 +7,14 @@ async function positions(page) {
   return page.evaluate(() => {
     return [...document.querySelectorAll('.player')].map((root) => {
       const cross = root.querySelector('[data-ui="crosshair"]');
-      return { x: parseFloat(cross.style.left), y: parseFloat(cross.style.top) };
+      const field = root.querySelector('[data-ui="field"]').getBoundingClientRect();
+      const box = cross.getBoundingClientRect();
+      // 準心中心在場地裡的位置（%），取到小數兩位：畫面座標的零頭不算移動。
+      const at = (value) => Math.round(value * 100) / 100;
+      return {
+        x: at((box.left + box.width / 2 - field.left) / field.width * 100),
+        y: at((box.top + box.height / 2 - field.top) / field.height * 100),
+      };
     });
   });
 }

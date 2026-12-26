@@ -17,18 +17,12 @@ export function drawSprite(ctx, image, z, lane, viewport, opts) {
   const size = opts && opts.size !== undefined ? opts.size : projectedSize;
   if (size <= 0 || !image) return;
 
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(viewport.x, viewport.y, viewport.w, viewport.h);
-  ctx.clip();
-
+  // 每位玩家各有一張畫布，超出範圍的自然不會畫出來，不必另外裁切。
   drawFitCentered(ctx, image, x, y, size);
 
   if (opts && opts.inner) {
     drawFitCentered(ctx, opts.inner, x, y, size * 0.5);
   }
-
-  ctx.restore();
 }
 
 function drawFitCentered(ctx, image, cx, cy, box) {

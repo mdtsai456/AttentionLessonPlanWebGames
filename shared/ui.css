@@ -1,0 +1,394 @@
+/*
+ * 學生端每一頁共用的元件：按鈕、對話框、關卡之間的畫面、開局前的等待畫面、音效鈕。
+ * 老師平台另外一套，不載入。顏色與字型變數在 theme.css，要排在它後面、各頁自己的樣式前面。
+ */
+
+/* 元件自己設了 display，要把 hidden 補回來。 */
+[hidden] {
+  display: none !important;
+}
+
+/* --- 按鈕：預設是黃色的主要動作，.btn-quiet 是其他動作 --- */
+
+.btn {
+  display: inline-grid;
+  place-items: center;
+  min-height: 48px;
+  margin: 0;
+  padding: 0.7rem 1.7rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--sun);
+  color: var(--ink);
+  font-family: var(--font-title);
+  font-size: 1.1rem;
+  font-weight: 800;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.16s, transform 0.16s;
+}
+
+.btn:hover {
+  background: var(--sun-deep);
+}
+
+.btn-quiet {
+  background: #e4eee7;
+}
+
+.btn-quiet:hover {
+  background: #d3e2d8;
+}
+
+/* 浮在遊戲畫面上的按鈕（離開）。各遊戲自己定位置與大小。 */
+.btn-float {
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: var(--lift-small);
+}
+
+.btn-float:hover {
+  background: #fff;
+}
+
+.btn:active {
+  transform: scale(0.97);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+  transform: none;
+}
+
+/* --- 對話框：離開確認、成績沒存好、不能繼續、沒存進系統的成績 --- */
+
+.veil {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(10, 28, 17, 0.6);
+}
+
+.dialog {
+  width: min(26rem, 100%);
+  max-height: 88vh;
+  padding: 2rem;
+  overflow-y: auto;
+  border-radius: 28px;
+  background: #fff;
+  color: var(--ink);
+  font-family: var(--font-text);
+  text-align: center;
+  box-shadow: var(--lift);
+}
+
+/* 對話框只是接住焦點（game-lock.js），不是可以按的東西。 */
+.dialog:focus {
+  outline: none;
+}
+
+.dialog h2 {
+  margin: 0 0 0.6rem;
+  font-family: var(--font-title);
+  font-size: 1.7rem;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.dialog p {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 1.05rem;
+  line-height: 1.6;
+}
+
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.6rem;
+}
+
+.dialog-actions .btn {
+  flex: 1 1 8rem;
+}
+
+/* --- 蓋滿畫面的場景：關卡提示、過關、中場、結算 --- */
+
+.scene-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  padding: 1.5rem;
+  background: var(--sky) url("../Home/img/HomeBack.webp") center / cover no-repeat;
+  color: var(--ink);
+  font-family: var(--font-title);
+  text-align: center;
+}
+
+.scene-title {
+  font-size: clamp(3rem, 10vw, 7rem);
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.scene-text {
+  margin: 0.6rem 0 0;
+  font-size: clamp(1.2rem, 2.6vw, 1.8rem);
+  font-weight: 800;
+  line-height: 1.45;
+}
+
+.scene-score {
+  margin: 0.4rem 0 0;
+  font-size: clamp(2rem, 5vw, 3.4rem);
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.scene-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.9rem;
+  margin-top: 2.2rem;
+}
+
+.scene-actions .btn {
+  min-width: 12rem;
+  min-height: 60px;
+  font-size: 1.35rem;
+}
+
+.scene-actions .btn-quiet {
+  background: #fff;
+}
+
+/* 六關走到哪裡：走過的是實心，正要開始的那一關放大。 */
+.stage-dots {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  height: 1.5rem;
+  margin: 1.4rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stage-dots li {
+  width: 0.8rem;
+  height: 0.8rem;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+}
+
+.stage-dots .is-done {
+  background: var(--ink);
+}
+
+.stage-dots .is-next {
+  width: 1.4rem;
+  height: 1.4rem;
+  background: var(--sun);
+}
+
+/* --- 半邊畫面的結算（雙人各一張），與蓋在遊戲上的題目卡 --- */
+
+.result-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(10, 28, 17, 0.6);
+}
+
+.result-card {
+  width: min(24rem, 88%);
+  padding: 1.8rem 1.4rem;
+  border-radius: 28px;
+  background: #fff;
+  color: var(--ink);
+  font-family: var(--font-title);
+  text-align: center;
+  box-shadow: var(--lift);
+}
+
+.result-card h1,
+.result-card h2 {
+  margin: 0;
+  font-size: 1.7rem;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.result-card strong {
+  display: block;
+  margin: 0.3rem 0;
+  color: var(--grass);
+  font-size: 2.4rem;
+  line-height: 1.2;
+}
+
+.result-card p {
+  margin: 0.2rem 0;
+  color: var(--ink-soft);
+  font-size: 1.05rem;
+}
+
+.result-card .btn {
+  width: 100%;
+  margin-top: 0.7rem;
+}
+
+.result-card p + .btn {
+  margin-top: 1.4rem;
+}
+
+/* --- 遊戲上方的分數、關卡、剩餘時間，與答對答錯的提示（勇闖迷宮、指令出擊） --- */
+
+.hud-pill {
+  display: flex;
+  align-items: stretch;
+  border-radius: 999px;
+  box-shadow: var(--lift-small);
+  font-weight: 800;
+}
+
+.hud-chip,
+.hud-box {
+  display: flex;
+  align-items: center;
+}
+
+.hud-chip {
+  border-radius: 999px 0 0 999px;
+  background: var(--ink);
+  color: #fff;
+}
+
+.hud-chip-gold {
+  background: var(--sun);
+  color: var(--ink);
+}
+
+.hud-box {
+  border-radius: 0 999px 999px 0;
+  background: #fff;
+  color: var(--ink);
+}
+
+.feedback {
+  position: absolute;
+  left: 50%;
+  z-index: 9;
+  margin: 0;
+  border-radius: 999px;
+  color: #fff;
+  font-weight: 800;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-50%);
+  transition: opacity 0.18s ease;
+}
+
+.feedback.is-show {
+  opacity: 1;
+}
+
+/* 白字在這兩個底色上至少 4.5:1。 */
+.feedback.is-correct {
+  background: var(--grass);
+}
+
+.feedback.is-wrong {
+  background: var(--danger);
+}
+
+/* --- 開局前的等待畫面。z-index 由各遊戲給，離開鈕要在它上面 --- */
+
+.webgame-image-wait {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  padding: 1.5rem;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-text);
+  text-align: center;
+}
+
+.webgame-image-wait-title {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: clamp(2.2rem, 6vw, 3.6rem);
+  font-weight: 800;
+}
+
+.webgame-image-wait-text {
+  margin: 0.8rem 0 0;
+  color: var(--ink-soft);
+  line-height: 1.6;
+  white-space: pre-line;
+}
+
+.webgame-image-wait-bar {
+  width: min(16rem, 60vw);
+  height: 8px;
+  margin-top: 1.4rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--line);
+}
+
+.webgame-image-wait-bar::after {
+  content: "";
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--grass);
+  transform: scaleX(var(--loaded, 0));
+  transform-origin: left;
+  transition: transform 0.2s;
+}
+
+/* --- 音效開關：固定在右下角 --- */
+
+.webgame-audio-toggle {
+  position: fixed;
+  right: 0.8rem;
+  bottom: 0.8rem;
+  z-index: 2147483000;
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: var(--lift-small);
+  font-size: 1.3rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn,
+  .webgame-image-wait-bar::after {
+    transition: none;
+  }
+}

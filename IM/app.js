@@ -111,10 +111,11 @@ const EXTRA_CONNECTIONS = 2;
 /** 沒放目標物品的放置點，有這個機率放一件干擾物。 */
 const DECOY_CHANCE = 0.5;
 
-const PLAYER_IDLE = [1, 2, 3, 4].map((n) => `img/player/dog_idle_0${n}.webp`);
-const PLAYER_WALK = [1, 2, 3, 4, 5, 6, 7, 8].map(
-  (n) => `img/player/dog_walk_0${n}.webp`
-);
+/** 角色的 12 格都在同一張圖裡，排成 4 × 3：第一列待機，後兩列走路。換格只移動背景位置（style.css 的 .player-sprite）。 */
+const PLAYER_SRC = "img/player.webp";
+const PLAYER_SHEET = { columns: 4, rows: 3 };
+const PLAYER_IDLE = [0, 1, 2, 3];
+const PLAYER_WALK = [4, 5, 6, 7, 8, 9, 10, 11];
 
 /**
  * 題庫，依序每關一題（第 4 關起的後半局從 P004 開始）。
@@ -174,7 +175,7 @@ const bg = document.getElementById("bg");
 const doorsEl = document.getElementById("doors");
 const zonesEl = document.getElementById("zones");
 const player = document.getElementById("player");
-const playerImg = document.getElementById("player-img");
+const playerSprite = document.getElementById("player-sprite");
 const scoreBox = document.getElementById("score-box");
 const timerBox = document.getElementById("timer-box");
 const backpackEl = document.getElementById("backpack");
@@ -208,6 +209,9 @@ const session = window.WebGameSession.create({
   completedStages: () => state.finishedStages,
   result: (_index, stage) => resultUpTo(stage),
 });
+
+// 每個放置點現在有沒有標成靠近，只在改變時才動畫面。
+const zonesNear = [];
 
 const state = {
   questions: LOCAL_QUESTIONS, // 題庫
@@ -266,8 +270,9 @@ async function init() {
     console.error(error);
     return;
   }
-  // 背包的圖載好才放上去（HTML 不直接引用開局的圖，見 shared/image-wait.js）。
+  // 背包與角色的圖載好才放上去（HTML 不直接引用開局的圖，見 shared/image-wait.js）。
   document.querySelector(".backpack-art").src = BACKPACK_SRC;
+  playerSprite.style.backgroundImage = `url("${PLAYER_SRC}")`;
   bindEvents();
   startGame(await startStage);
 }
@@ -287,7 +292,7 @@ function bindEvents() {
   document.addEventListener("keydown", (event) => {
     // 關卡進行中才收：指令卡、中場與結算的按鈕要能用空白鍵、Enter 按。
     // 遊戲暫停時（例如確定離開、成績還在送）也不收，免得存檔期間還能撿東西、過關。
-    if (!state.stageLive || inputPaused()) return;
+    if (!state.stageLive || inputPaused() || event.metaKey) return;
     // 用 event.code 判斷實體按鍵：開著注音等輸入法時，按 A 的 event.key 不是 "a"（例如「ㄇ」），用 key 會收不到。
     if (event.code === "ArrowLeft" || event.code === "KeyA") {
       keys.left = true;
@@ -308,6 +313,8 @@ function bindEvents() {
   });
 
   document.addEventListener("keyup", (event) => {
+    // macOS 按著 Command 時放開別的鍵不會有 keyup：Command 放開就當成方向鍵也放開，角色才不會自己一直走。
+    if (event.key === "Meta") releaseKeys();
     if (event.code === "ArrowLeft" || event.code === "KeyA") {
       keys.left = false;
     } else if (event.code === "ArrowRight" || event.code === "KeyD") {
@@ -580,7 +587,7 @@ function renderRoom() {
   const room = currentRoom();
   bg.style.backgroundImage = `url("${ROOM_SCENE[room.type]}")`;
   roomNameEl.textContent = ROOM_LABEL[room.type];
-  player.style.left = `${state.playerX}%`;
+  placePlayer();
   setPlayerFacing(state.facing);
   playAnim("idle");
   state.doors = doorsOf(room);
@@ -627,6 +634,7 @@ function renderDoors() {
  * 物品圖片預設為透明。角色靠近後，由 CSS 的 .is-near 顯示圖片。
  */
 function renderZones(room) {
+  zonesNear.length = 0;
   zonesEl.innerHTML = room.zones
     .map((zone) => {
       const body = zone.item
@@ -687,6 +695,10 @@ function showProblemPanel(problem) {
     .join("");
   problemHint.textContent = controlHint(problem);
   problemPanel.classList.remove("is-hidden");
+  // 焦點放在題目卡，不放在「開始」：不然在過關畫面連按兩下 Enter，還沒看到題目就開始倒數。
+  // 用鍵盤的人按一次 Tab 就到「開始」，不必先走過後面的門和物品。
+  // 暫停中不搶：進場就拿不到遊戲鎖時，焦點要留在「無法繼續」的提示。
+  if (!inputPaused()) problemPanel.focus();
 }
 
 // -----------------------------------------------------------------------------
@@ -727,7 +739,7 @@ function tickMove(now) {
     if (dir) {
       setPlayerFacing(dir < 0 ? "left" : "right");
       state.playerX = clamp(state.playerX + dir * MOVE_SPEED * dt, PLAYER_MIN, PLAYER_MAX);
-      player.style.left = `${state.playerX}%`;
+      placePlayer();
       playAnim("walk");
     } else {
       playAnim("idle");
@@ -775,7 +787,10 @@ function updateNearHints() {
     button.querySelector("img").src = near ? DOOR_OPEN_SRC : DOOR_CLOSED_SRC;
   });
   currentRoom().zones.forEach((zone, index) => {
-    zonesEl.children[index].classList.toggle("is-near", distanceTo(zone.x) <= NEAR_RANGE);
+    const near = distanceTo(zone.x) <= NEAR_RANGE;
+    if (near === zonesNear[index]) return;
+    zonesNear[index] = near;
+    zonesEl.children[index].classList.toggle("is-near", near);
   });
 }
 
@@ -1067,10 +1082,10 @@ function playAnim(name) {
   const frames = name === "walk" ? PLAYER_WALK : PLAYER_IDLE;
   const delay = name === "walk" ? WALK_FRAME_MS : IDLE_FRAME_MS;
   state.walkFrame = 0;
-  setPlayerSprite(frames[0]);
+  showPlayerFrame(frames[0]);
   state.walkTimer = setInterval(() => {
     state.walkFrame = (state.walkFrame + 1) % frames.length;
-    setPlayerSprite(frames[state.walkFrame]);
+    showPlayerFrame(frames[state.walkFrame]);
   }, delay);
 }
 
@@ -1080,9 +1095,16 @@ function stopWalkCycle() {
   state.walkTimer = null;
 }
 
-function setPlayerSprite(src) {
-  if (playerImg.getAttribute("src") === src) return;
-  playerImg.src = src;
+function showPlayerFrame(index) {
+  const { columns, rows } = PLAYER_SHEET;
+  const x = (index % columns) / (columns - 1) * 100;
+  const y = Math.floor(index / columns) / (rows - 1) * 100;
+  playerSprite.style.backgroundPosition = `${x}% ${y}%`;
+}
+
+/** 角色站在畫面寬度的百分之幾。每一格都會移動，用 transform 不必重新排版；.stage 和視窗一樣寬。 */
+function placePlayer() {
+  player.style.transform = `translateX(calc(${state.playerX}vw - 50%))`;
 }
 
 /**
@@ -1096,8 +1118,7 @@ function preloadImages(startStage) {
     DOOR_CLOSED_SRC,
     DOOR_OPEN_SRC,
     BACKPACK_SRC,
-    ...PLAYER_IDLE,
-    ...PLAYER_WALK,
+    PLAYER_SRC,
   ];
   // 蓋在場景上、離開鈕（z-index 12）下面，載入時仍按得到離開。
   preloaded = window.WebGameImageWait.waitFor(sources, { zIndex: 11, afterLoad: () => startStage });

@@ -10,8 +10,6 @@ const STREAK_TO_EVOLVE = 5; // 連續答對（且準心在動物上）這麼多�
 const AIM_SPEED = 45; // 準心每秒移動場地寬度的百分之幾。
 const ANIMAL_SPEED = 4;
 
-const percent = (value) => `${value}%`;
-
 /**
  * @param {object} options
  * @param {HTMLElement} options.root 這位玩家的畫面，元素用 data-ui 標名稱。
@@ -22,7 +20,12 @@ const percent = (value) => `${value}%`;
  * @param {(stage: number) => void} options.onStageEnd 一關（或練習）結束；接著要呼叫 beginStage() 或 finish()。
  */
 export function createPlayer({ root, moveKeys, answerKeys, answerLabel, startHint, onStageEnd }) {
-  const ui = (name) => root.querySelector(`[data-ui="${name}"]`);
+  // 畫面上的元素整局不換，查過一次就留著：每一格都要用。
+  const elements = new Map();
+  function ui(name) {
+    if (!elements.has(name)) elements.set(name, root.querySelector(`[data-ui="${name}"]`));
+    return elements.get(name);
+  }
   const field = ui('field');
   const animalBox = ui('animal');
   const animalImage = ui('animal-image');
@@ -83,10 +86,15 @@ export function createPlayer({ root, moveKeys, answerKeys, answerLabel, startHin
     ui('question-text').classList.toggle('is-outlined', outline);
   }
 
-  /** 每一格畫面都會呼叫的地方用這個寫字：字沒變就不動，不讓瀏覽器每格重新排版。 */
+  // 每一格畫面都會呼叫的地方用這兩個寫：內容沒變就不動，不讓瀏覽器每格重新排版或重畫。
+  const shown = new Map();
+  function changed(key, value) {
+    if (shown.get(key) === value) return false;
+    shown.set(key, value);
+    return true;
+  }
   function setText(name, text) {
-    const element = ui(name);
-    if (element.textContent !== text) element.textContent = text;
+    if (changed(name, text)) ui(name).textContent = text;
   }
 
   function updateProgress() {
@@ -101,21 +109,39 @@ export function createPlayer({ root, moveKeys, answerKeys, answerLabel, startHin
       setText('round', `第 ${stageQuestion + 1} 題・剩餘 ${Math.ceil(remaining / 1000)} 秒（第 ${stage} / ${STAGE_COUNT} 關）`);
       done = (stage - remaining / STAGE_MS) / STAGE_COUNT;
     }
-    ui('progress-fill').style.transform = `scaleY(${done})`;
-    ui('progress').setAttribute('aria-valuenow', Math.round(done * 100));
+    // 進度條整局才長滿一次，取到千分之一就看不出一格一格。
+    const height = done.toFixed(3);
+    if (changed('progress-fill', height)) ui('progress-fill').style.transform = `scaleY(${height})`;
+    const rounded = Math.round(done * 100);
+    if (changed('progress', rounded)) ui('progress').setAttribute('aria-valuenow', rounded);
+  }
+
+  /** 剩下的作答時間，0 到 1。 */
+  function setTimeLeft(ratio) {
+    ui('time-fill').style.transform = `scaleX(${ratio})`;
   }
 
   function updateClock() {
     setText('time-text', `${((ROUND_MS - elapsed) / 1000).toFixed(1)} 秒`);
-    ui('time-fill').style.width = percent((1 - elapsed / ROUND_MS) * 100);
+    setTimeLeft(1 - elapsed / ROUND_MS);
+  }
+
+  // 場地的大小。只在大小改變時量，不在每一格量；位置用 transform 移動，每一格都不必重新排版。
+  const fieldSize = { width: 0, height: 0 };
+  function measureField() {
+    ({ width: fieldSize.width, height: fieldSize.height } = field.getBoundingClientRect());
+    renderPositions();
   }
 
   function renderPositions() {
     for (const [element, position] of [[animalBox, animal], [ui('crosshair'), aim]]) {
-      element.style.left = percent(position.x);
-      element.style.top = percent(position.y);
+      const x = position.x / 100 * fieldSize.width;
+      const y = position.y / 100 * fieldSize.height;
+      element.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
     }
   }
+  measureField();
+  new ResizeObserver(measureField).observe(field);
 
   // --- 動物 ---
 
@@ -174,8 +200,8 @@ export function createPlayer({ root, moveKeys, answerKeys, answerLabel, startHin
     renderPositions();
     animalBox.dataset.result = '';
     showQuestion({ type: '等待瞄準', text: '—' });
-    ui('time-text').textContent = '尚未開始';
-    ui('time-fill').style.width = '100%';
+    setText('time-text', '尚未開始');
+    setTimeLeft(1);
     setFeedback(feedback);
     updateProgress();
   }
@@ -326,7 +352,7 @@ export function createPlayer({ root, moveKeys, answerKeys, answerLabel, startHin
     const dx = Number(directions.has('right')) - Number(directions.has('left'));
     const dy = Number(directions.has('down')) - Number(directions.has('up'));
     const length = Math.hypot(dx, dy) || 1;
-    const { width, height } = field.getBoundingClientRect();
+    const { width, height } = fieldSize;
     const step = AIM_SPEED * ms / 1000 / length;
     aim.x = Math.max(2, Math.min(98, aim.x + dx * step));
     aim.y = Math.max(5, Math.min(95, aim.y + dy * step * width / height));
@@ -380,14 +406,18 @@ export function createPlayer({ root, moveKeys, answerKeys, answerLabel, startHin
       if (!event.repeat) answer();
     }
   });
-  document.addEventListener('keyup', (event) => heldKeys.delete(event.code));
+  document.addEventListener('keyup', (event) => {
+    heldKeys.delete(event.code);
+    // macOS 按著 Command 時放開別的鍵不會有 keyup：Command 放開就當成都放開，準心才不會自己一直滑。
+    if (event.key === 'Meta') heldKeys.clear();
+  });
   // 按下就作答，和鍵盤（keydown）同一個時機：等放開（click）才算的話，觸控與滑鼠的反應時間會多出按住的那一段，
   // 雙人同時按時第二根手指也不會有 click。不是指標按出來的 click（輔助工具，detail 是 0）照常作答。
   ui('answer-true').addEventListener('pointerdown', (event) => { if (event.button === 0) answer(); });
   ui('answer-true').addEventListener('click', (event) => { if (event.detail === 0) answer(); });
   root.querySelectorAll('[data-move]').forEach((button) => {
     button.addEventListener('pointerdown', (event) => {
-      if (!acceptsInput()) return;
+      if (event.button !== 0 || !acceptsInput()) return;
       event.preventDefault();
       button.setPointerCapture(event.pointerId);
       heldButtons.set(event.pointerId, button.dataset.move);
