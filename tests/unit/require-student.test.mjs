@@ -27,6 +27,8 @@ async function guard({ storage = { ...student }, mode = 'single', role = 'studen
     addEventListener: (name, fn) => (listeners[name] ||= []).push(fn),
     setTimeout: (fn, ms) => { delays.push(ms); const timer = setTimeout(fn, ms); timer.unref(); return timer; }, clearTimeout,
   };
+  const dispatched = [];
+  window.dispatchEvent = (event) => { dispatched.push(event.type); return true; };
   // 頁面上 login-share.js 比 require-student.js 早載入。
   const revoked = [];
   window.WebGameLogin = {
@@ -43,9 +45,9 @@ async function guard({ storage = { ...student }, mode = 'single', role = 'studen
     },
   };
   const fetch = async (url, options) => { urls.push(url); requests.push(options.headers.Authorization); if (net.offline) throw new Error('offline'); if (net.status) return { ok: false, status: net.status, json: async () => ({}) }; return { ok: status === 200, status, json: async () => response }; };
-  vm.runInNewContext(fs.readFileSync(`${SITE_ROOT}/shared/require-student.js`, 'utf8'), { window, document, sessionStorage, URL, Date: DateImpl, AbortController, fetch });
+  vm.runInNewContext(fs.readFileSync(`${SITE_ROOT}/shared/require-student.js`, 'utf8'), { window, document, sessionStorage, URL, Date: DateImpl, AbortController, Event, fetch });
   await new Promise((resolve) => setImmediate(resolve));
-  return { net, window, document, replaced, requests, urls, storage, delays, revoked, async restore() { listeners.pageshow.forEach((fn) => fn({ persisted: true })); await new Promise((resolve) => setImmediate(resolve)); } };
+  return { net, window, document, replaced, requests, urls, storage, delays, revoked, dispatched, async restore() { listeners.pageshow.forEach((fn) => fn({ persisted: true })); await new Promise((resolve) => setImmediate(resolve)); } };
 }
 for (const [label, storage] of [['未登入', {}], ['身分資料壞掉', as('{')], ['缺角色', as({ ...login, role: '' })], ['缺 token', as({ ...login, logins: [{ ...login.logins[0], token: '' }] })], ['老師', as({ ...login, role: 'teacher' })], ['缺模式', as({ ...login, mode: '' })], ['單人卻有兩位', as({ ...login, logins: [...login.logins, ...login.logins] })]]) {
   test(`${label}拒絕啟動`, async () => { const result = await guard({ storage }); assert.equal(result.document.documentElement.inert, true); assert.match(result.replaced[0], /Home\/index.html/); assert.equal(result.requests.length, 0); });
@@ -87,8 +89,8 @@ test('signedIn：sessionStorage 清空（登出中）後是 false', async () => 
 test('撤銷 token 清除本機登入，並向後端登出', async () => { const result = await guard({ status: 401 }); assert.deepEqual(result.storage, {}); assert.match(result.replaced[0], /auth=expired/); assert.deepEqual(result.revoked, ['t1']); });
 test('斷線保留登入並提示重試', async () => { const result = await guard({ offline: true }); assert.match(result.replaced[0], /auth=retry/); assert.equal(result.storage.webgame_identity, student.webgame_identity); });
 test('進錯模式回 Select', async () => { const result = await guard({ mode: 'double' }); assert.match(result.replaced[0], /Select\/index.html$/); });
-test('bfcache 已登出不恢復遊戲', async () => { const result = await guard(); Object.keys(result.storage).forEach((key) => delete result.storage[key]); await result.restore(); assert.match(result.replaced[0], /Home/); assert.equal(result.document.documentElement.inert, true); });
-test('bfcache 仍登入再次驗證', async () => { const result = await guard(); await result.restore(); assert.equal(result.requests.length, 2); assert.equal(result.window.WebGameAuth.active, true); });
+test('bfcache 已登出不恢復遊戲', async () => { const result = await guard(); Object.keys(result.storage).forEach((key) => delete result.storage[key]); await result.restore(); assert.match(result.replaced[0], /Home/); assert.equal(result.document.documentElement.inert, true); assert.deepEqual(result.dispatched, []); });
+test('bfcache 仍登入再次驗證，通過後才發 webgame:restored', async () => { const result = await guard(); assert.deepEqual(result.dispatched, []); await result.restore(); assert.deepEqual(result.dispatched, ['webgame:restored']); assert.equal(result.requests.length, 2); assert.equal(result.window.WebGameAuth.active, true); });
 test('sessionStorage 不可用時仍回 Home', async () => { const result = await guard({ storageThrows: true }); assert.match(result.replaced[0], /Home/); });
 
 // 遊戲玩到一半登入到期、剛好連不上後端：不能把學生導走（這一關的成績會沒了），恢復頁面晚點再問。
