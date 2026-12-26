@@ -29,19 +29,21 @@
   /** 這位玩家在後端的成績是不是只完成前半。看後端，換裝置也成立；查不到都當成不是。 */
   async function playerOnlyFirstHalf(player, gameId, mode) {
     if (!player) return false;
-    const { token, studentKey, school, currentDay } = player;
     try {
-      const res = await global.WebGameApi.authGet(
-        `/students/${encodeURIComponent(studentKey)}/report?school=${encodeURIComponent(school)}`,
-        token
-      );
-      if (!res.ok) return false;
-      const body = await res.json();
-      return Array.isArray(body && body.records) && onlyFirstHalf(body.records, gameId, currentDay, mode);
+      return onlyFirstHalf(await global.WebGameApi.fetchRecords(player), gameId, player.currentDay, mode);
     } catch {
       return false;
     }
   }
+
+  /** 各關正確率 → "1,0.6667,0"。沒玩的關卡（後半那一局的第 1～3 關）是空位，略過。 */
+  const accuracyText = (values) => values.filter((value) => value !== undefined)
+    .map((value) => Number(value.toFixed(4))).join(',');
+
+  /** { correct: 5, levelAccuracy: [1, …] } → 後端的格式 [{ apiname: 'DAT_correct', value: 5 }, …]。 */
+  const statEntries = (gameId, stats) => Object.entries(stats).map(([name, value]) => ({
+    apiname: `${gameId}_${name}`, value: Array.isArray(value) ? accuracyText(value) : value,
+  }));
 
   /**
    * 學生是登入的那幾位（WebGameAuth.players()）：單人 1 位、雙人 2 位，index 從 0 起算。
@@ -53,7 +55,8 @@
    * @param {(index: number) => boolean} [options.finished] 那位玩家這一局結束了沒；沒給就是打完第 6 關。
    *   賽道攔截時間到就結束，結束在哪一關就存哪一關。
    * @param {(index: number, stage: number) => object} options.result
-   *   那位玩家到第 stage 關結束為止的成績：startTime、endTime、stats，動物追擊令與漂浮泡泡另有 assets。
+   *   那位玩家到第 stage 關結束為止的成績：startTime、endTime、stats（{ 欄位: 值 }，levelAccuracy 是各關正確率的陣列），
+   *   動物追擊令與漂浮泡泡另有 assets。
    */
   function create({ gameId, lessonId, mode, completedStages, finished, result }) {
     const indexes = mode === 'double' ? [0, 1] : [0];
@@ -73,8 +76,7 @@
       const players = global.WebGameAuth.players();
       const checks = Promise.all(indexes.map((index) => playerOnlyFirstHalf(players[index], gameId, mode)))
         .then((results) => (results.every(Boolean) ? MID_STAGE + 1 : 1));
-      const timeout = new Promise((resolve) => global.WebGameTimers.setTimeout(() => resolve(1), REPORT_TIMEOUT_MS));
-      return Promise.race([checks, timeout]);
+      return global.WebGameTimers.within(checks, REPORT_TIMEOUT_MS, 1);
     }
 
     /** 開新的一局，從第 stage 關開始。產生 submissionId 時會在背景替每位學生拿這一局的成績票（shared/api.js，#147）。 */
@@ -89,9 +91,10 @@
      */
     function save(index, stage) {
       const { grade, school, caseId, currentDay } = global.WebGameAuth.players()[index];
+      const { stats, ...rest } = result(index, stage);
       return global.WebGameOutbox.submit({
         lessonId,
-        data: { grade, school, caseId, currentDay, mode, submissionId, ...result(index, stage) },
+        data: { grade, school, caseId, currentDay, mode, submissionId, ...rest, stats: statEntries(gameId, stats) },
       }, { player: index + 1 });
     }
 

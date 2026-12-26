@@ -82,7 +82,7 @@ try {
       const before = saves.length;
       if (id === 'DCCS') {
         await page.goto(base + '/app/' + gamePath + '?sessionSeconds=5');
-        await page.click('.dccs-level-continue');
+        await page.click('#stage-continue');
         if (mode === 'single') await page.click('.dccs-result-lobby', { timeout: 20000 });
         await page.waitForURL('**/app/Select/index.html', { timeout: 20000 });
       } else {

@@ -1,6 +1,6 @@
-// 蓋在賽道上的提示畫面：查進度中、開局的關卡提示、儲存中、結算、錯誤。一次只顯示一個。樣式在 shared/ui.css。
+// 蓋在賽道上的提示畫面：查進度中、儲存中、結算、錯誤。一次只顯示一個。樣式在 shared/ui.css。
 // 載入圖片的等待畫面五款遊戲共用，在 shared/image-wait.js。
-// 關卡之間的過關畫面與中場休息五款遊戲共用，在 shared/stage-clear.js。
+// 開局的關卡提示、關卡之間的過關畫面與中場休息五款遊戲共用，在 shared/stage-clear.js。
 
 /** 在 root 裡建立提示畫面。root 要有定位（position），畫面蓋滿它。 */
 export function createScreens(root) {
@@ -18,20 +18,14 @@ export function createScreens(root) {
   }
 
   const loading = build('loading', '<div class="scene-title">載入中…</div>');
-  const levelPrompt = build(
-    'level',
-    '<div class="scene-title dccs-level-badge"></div>' +
-      '<p class="scene-text dccs-level-message"></p>' +
-      '<div class="scene-actions"><button class="btn dccs-level-continue" type="button">開始</button></div>'
-  );
   const saving = build(
     'saving',
     '<div class="scene-title">正在送出成績…</div><p class="scene-text">完成後會自動返回遊戲大廳</p>'
   );
   const result = build(
     'result',
-    '<div class="scene-title dccs-level-badge">挑戰完成！</div>' +
-      '<p class="scene-text dccs-level-message dccs-result-score"></p>' +
+    '<div class="scene-title">挑戰完成！</div>' +
+      '<p class="scene-text dccs-result-score"></p>' +
       '<p class="scene-text dccs-result-detail"></p>' +
       '<p class="scene-text dccs-result-status"></p>' +
       '<div class="scene-actions"><button class="btn dccs-result-lobby" data-action="lobby" type="button">返回遊戲大廳</button></div>'
@@ -46,7 +40,7 @@ export function createScreens(root) {
       '</div>'
   );
 
-  for (const screen of [levelPrompt, result, failure]) {
+  for (const screen of [result, failure]) {
     const title = screen.querySelector('.scene-title');
     title.id = `dccs-${screen.dataset.screen}-title`;
     screen.setAttribute('role', 'dialog');
@@ -54,7 +48,6 @@ export function createScreens(root) {
     screen.setAttribute('aria-labelledby', title.id);
   }
 
-  const levelButton = levelPrompt.querySelector('button');
   const resultLobbyButton = result.querySelector('button');
   const reloadButton = failure.querySelector('[data-action="reload"]');
   reloadButton.addEventListener('click', () => window.location.reload());
@@ -71,15 +64,6 @@ export function createScreens(root) {
     /** 圖片都載好了、這個課次的進度還沒查回來時顯示。 */
     showLoading() {
       show(loading);
-    },
-
-    /** 顯示關卡提示，按下「開始」後 resolve。 */
-    promptLevel(level) {
-      levelPrompt.querySelector('.dccs-level-badge').textContent = `第 ${level} 關`;
-      levelPrompt.querySelector('.dccs-level-message').textContent = `準備開始第 ${level} 關！`;
-      show(levelPrompt);
-      levelButton.focus();
-      return new Promise((resolve) => { levelButton.onclick = resolve; });
     },
 
     showSaving() {

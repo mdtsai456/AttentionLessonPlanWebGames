@@ -13,12 +13,12 @@ test('漂浮泡泡：關卡進行到一半裝置時鐘往回調 10 分鐘，第 
   await page.clock.runFor(2_000);
   expect(await page.evaluate(() => window.ended.map((item) => item.stage))).toEqual([1]);
 
-  const { stats, now } = await page.evaluate(() => ({ stats: window.player.checkpointStats(1), now: Date.now() }));
+  const { stats, endTime, now } = await page.evaluate(() => ({ ...window.player.checkpointStats(1), now: Date.now() }));
   expect(stats.duration).toBeGreaterThanOrEqual(60_000);
   expect(stats.duration).toBeLessThan(61_000);
   // 結束時間用校正後的時鐘換算：第 1 關結束在 1 秒內之前。
-  expect(now - stats.endTime).toBeGreaterThanOrEqual(0);
-  expect(now - stats.endTime).toBeLessThan(1_500);
+  expect(now - endTime).toBeGreaterThanOrEqual(0);
+  expect(now - endTime).toBeLessThan(1_500);
 });
 
 test('漂浮泡泡：裝置時鐘往前跳 10 分鐘，第 1 關不會提早結束', async ({ page }) => {

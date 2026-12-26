@@ -336,9 +336,7 @@ export function createPlayer({ root, moveKeys, answerKeys, answerLabel, startHin
       accuracy: total ? snapshot.score / total : 0,
       duration: snapshot.endedAt - startedAt,
       stage: stageCount,
-      // 沒玩的關卡（後半那一局的第 1～3 關）是空位，要濾掉。
-      levelAccuracy: snapshot.levelAccuracies.filter((value) => value !== undefined)
-        .map((value) => Number(value.toFixed(4))).join(','),
+      levelAccuracy: snapshot.levelAccuracies,
       // 沒有任何作答記錄時是 null（而不是 0），讓老師後台顯示「—」而非「0.0秒」。
       avgReactionMs: samples.length ? samples.reduce((sum, value) => sum + value, 0) / samples.length : null,
       questionCount: total,
@@ -348,7 +346,7 @@ export function createPlayer({ root, moveKeys, answerKeys, answerLabel, startHin
     return {
       startTime: toWallTime(startedAt),
       endTime: toWallTime(snapshot.endedAt),
-      stats: Object.entries(stats).map(([name, value]) => ({ apiname: `DAT_${name}`, value })),
+      stats,
     };
   }
 

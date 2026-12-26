@@ -93,7 +93,7 @@ test('DCCS 確定離開後按上一頁回來：遊戲繼續，重新取遊戲鎖
   page.on('request', (request) => { if (request.url().endsWith('/api/game-lock/acquire')) acquires += 1; });
   await loginAs(page, STUDENT);
   await page.goto(DCCS_PAGE);
-  await expect(page.locator('.dccs-level-continue')).toBeVisible();
+  await expect(page.locator('#stage-continue')).toBeVisible();
   const leave = async () => {
     await page.locator('#leave-btn').click();
     await leaveDialog(page).getByRole('button', { name: '離開' }).click();

@@ -139,7 +139,6 @@ export async function drive(page, stopWhen, timeoutMs) {
         }
 
         const shown = document.querySelector('[data-screen]:not([hidden])')?.dataset.screen;
-        if (shown === 'level') document.querySelector('.dccs-level-continue').click();
         if (shown === 'result' && stopWhen === 'session-end') document.querySelector('.dccs-result-lobby').click();
         return shown ?? 'running';
       }, stopWhen)

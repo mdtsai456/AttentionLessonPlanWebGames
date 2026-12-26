@@ -49,9 +49,9 @@ export function createGame({ mode, viewport, sides }) {
     for (let each = session.firstStage; each <= stage; each += 1) {
       const mine = answers.filter((answer) => answer.level === each);
       const ratio = mine.length ? mine.filter((answer) => answer.correct).length / mine.length : 0;
-      values.push(Number(ratio.toFixed(4)));
+      values.push(ratio);
     }
-    return values.join(",");
+    return values;
   }
 
   /** 第 index 位玩家到第 stage 關結束為止的成績。 */
@@ -75,7 +75,7 @@ export function createGame({ mode, viewport, sides }) {
     return {
       startTime: toWallTime(startedAt),
       endTime: toWallTime(snapshot.endedAt),
-      stats: Object.entries(stats).map(([name, value]) => ({ apiname: `TGame_${name}`, value })),
+      stats,
     };
   }
 

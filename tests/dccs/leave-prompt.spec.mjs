@@ -11,7 +11,7 @@ for (const { prompt, askAndStay } of LEAVE_PROMPTS) {
     test(`${prompt}｜${mode}：詢問前轉過的閥照算，詢問後才轉的不算；下一題兩道都算`, async ({ page }) => {
       const { pageErrors } = await setup(page, mode);
       await page.goto(`/DCCS/${mode}.html${QUERY}`);
-      await page.locator('.dccs-level-continue').click({ timeout: 30_000 });
+      await page.locator('#stage-continue').click({ timeout: 30_000 });
       await expectNoScreen(page);
       await watchTracks(page, mode);
 

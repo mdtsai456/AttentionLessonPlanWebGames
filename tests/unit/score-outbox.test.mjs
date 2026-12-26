@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { SITE_ROOT } from '../support/site.mjs';
+import { webGameTimers } from '../support/timers.mjs';
 
 const SOURCE = fs.readFileSync(`${SITE_ROOT}/shared/score-outbox.js`, 'utf8');
 const API_SOURCE = fs.readFileSync(`${SITE_ROOT}/shared/api.js`, 'utf8');
@@ -38,7 +39,7 @@ function outbox({ stored = {}, storage = fakeStorage(stored), bodies = [ME], mod
     localStorage: storage,
     WebGameAuth: { active: true, mode, players: () => bodies.map((body, i) => ({ ...body, token: `token-${i}` })), invalidate() {} },
     // require-student.js 給的原生計時器（讀退回原因限時用）。
-    WebGameTimers: { setTimeout, clearTimeout },
+    WebGameTimers: webGameTimers(),
     WebGameApi: {
       SAVE_TIMEOUT_MS: 10000,
       sessionPlayer(payload) {
@@ -587,7 +588,7 @@ function withRealApi({ storage = fakeStorage(), network = { offline: false }, ou
     location: { hostname: 'localhost', protocol: 'http:', pathname: '/app/EFT/single.html', origin: 'http://localhost:5001' },
     localStorage: storage,
     WebGameAuth: { active: true, mode: 'single', players: () => [{ ...ME, token: 'token-0' }], invalidate() {} },
-    WebGameTimers: { setTimeout, clearTimeout },
+    WebGameTimers: webGameTimers(),
     setTimeout,
     clearTimeout,
     addEventListener: events.addEventListener.bind(events),
@@ -704,7 +705,7 @@ test('settled：補送結束就結束；連不上也不 reject；卡住時最多
   const stuck = outbox({
     stored,
     respond: () => new Promise(() => {}),
-    extra: { WebGameTimers: { setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimeout() {} } },
+    extra: { WebGameTimers: webGameTimers({ setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimeout() {} }) },
   });
   const waiting = stuck.instance.settled();
   assert.deepEqual(timers.map(({ ms }) => ms), [3000]);
@@ -740,7 +741,7 @@ test('被退回的回應本文一直讀不完：限時放棄讀原因，照樣�
   const stuck = { status: 422, ok: false, clone: () => ({ json: () => new Promise(() => {}) }), json: () => new Promise(() => {}) };
   const { instance, rejected, pending } = outbox({
     api: { submitSession: async () => stuck },
-    extra: { WebGameTimers: { setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimeout() {} } },
+    extra: { WebGameTimers: webGameTimers({ setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimeout() {} }) },
   });
   let settled = null;
   const saving = instance.submit(score(ME, 3)).then((saved) => { settled = saved; });

@@ -567,7 +567,7 @@ def test_post_session_rejects_optional_count_beyond_the_int_column(write_calls, 
     assert write_calls == []
 
 
-# DCCS 另送的細項（#195，DCCS/js/net/payload.js）存進 dccs_result 的同名欄位。
+# DCCS 另送的細項（#195，DCCS/js/dccs.js 的 result）存進 dccs_result 的同名欄位。
 DCCS_DETAILS = {
     "frameCorrectCount": 8,
     "frameWrongCount": 1,

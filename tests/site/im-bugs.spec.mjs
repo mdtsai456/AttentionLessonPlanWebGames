@@ -161,7 +161,7 @@ test("#26 「背包滿了」提示過一下就消失", async ({ page }) => {
   await beginStage(page);
   await fixStartRoom(page, { doors: [], items: { ZoneA: "chair" }, playerX: 36 });
   await page.evaluate(() => {
-    state.bag = ["hat", "boot", "key", "fish"].map((id) => ({ id, from: "Kitchen" }));
+    state.bag = ["hat", "boot", "key", "fish"].map((id) => ({ id }));
     renderBackpack();
   });
 

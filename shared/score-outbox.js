@@ -376,18 +376,10 @@
   // 讀退回原因最多等這麼久。submitSession 拿到回應標頭就停表，回應本文卡住時不限時的話，存檔就一直等。
   const REASON_WAIT_MS = 3000;
 
-  /** 在 ms 毫秒內讀完 promise 的結果，讀不完回 null。用不受遊戲暫停影響的計時器（確定離開後遊戲時鐘會停）。 */
-  function within(promise, ms) {
-    const timers = global.WebGameTimers;
-    let timer;
-    const expired = new Promise((resolve) => { timer = timers.setTimeout(() => resolve(null), ms); });
-    return Promise.race([promise, expired]).finally(() => timers.clearTimeout(timer));
-  }
-
   /** 後端退回時給的原因：detail 字串，或 422 的欄位錯誤清單。讀不到（或 REASON_WAIT_MS 內讀不完）回 null。 */
   async function rejectionReason(res) {
     try {
-      const body = await within(res.clone().json(), REASON_WAIT_MS);
+      const body = await global.WebGameTimers.within(res.clone().json(), REASON_WAIT_MS);
       const detail = body && body.detail;
       if (typeof detail === 'string') return detail;
       if (Array.isArray(detail)) {
@@ -472,7 +464,7 @@
    * 進遊戲會從第 1 關而不是第 4 關開始，那天又多一筆第 3 關（#150）。
    */
   function settled() {
-    return within(flush().catch(() => {}), SETTLE_MS);
+    return global.WebGameTimers.within(flush().catch(() => {}), SETTLE_MS);
   }
 
   /** 目前登入的學生（雙人登入是兩位）的身分與 token（WebGameAuth.players()）。不是學生登入時是空陣列。 */

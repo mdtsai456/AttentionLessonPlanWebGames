@@ -18,7 +18,7 @@ test('開局提示的按鈕是「開始」；結算是對話框，按「離開�
 test('結算送出中禁止返回，回應完成後可一次點擊回大廳', async ({ page }) => {
   const { posts, pageErrors } = await setup(page, 'single', { delayMs: 3000 });
   await page.goto('/DCCS/single.html?sessionSeconds=5');
-  await page.locator('.dccs-level-continue').click();
+  await page.locator('#stage-continue').click();
   const lobby = page.locator('.dccs-result-lobby');
   await expect(lobby).toBeVisible({ timeout: LEVEL_TIMEOUT });
   await expect(lobby).toBeDisabled();

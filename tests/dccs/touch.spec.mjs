@@ -7,7 +7,7 @@ test.use({ hasTouch: true });
 /** 開到第 1 關賽道上，並等一題剛出現：這題還有幾秒才換題，下面數轉了幾格時輪盤不會重建。 */
 async function startTrial(page, mode) {
   await page.goto(`/DCCS/${mode}.html${QUERY}`);
-  await page.locator('.dccs-level-continue').click({ timeout: 30_000 });
+  await page.locator('#stage-continue').click({ timeout: 30_000 });
   await expectNoScreen(page);
   await watchTracks(page, mode);
   await page.waitForFunction(() => [...window.watchedTracks].every((track) =>
