@@ -6,9 +6,10 @@ export function createStats() {
   const rows = [];
   const trials = [];
 
-  /** 每道閥判定一次。firstInputMs：目標出現到第一次轉這道閥的毫秒數，沒轉過、或轉之前跳過離開詢問是 null。 */
-  function record({ trialIndex, level, valveKind, rule, answerId, correct, firstInputMs }) {
-    rows.push({ trialIndex, level, valveKind, rule, answerId, correct, firstInputMs });
+  /** 每道閥判定一次。firstInputMs：目標出現到第一次轉這道閥的毫秒數，沒轉過、或轉之前跳過離開詢問是 null。
+   * missedMs：該轉而沒轉過（漏答）時，目標出現到判定的毫秒數；其他情況是 null。 */
+  function record({ trialIndex, level, valveKind, rule, answerId, correct, firstInputMs, missedMs = null }) {
+    rows.push({ trialIndex, level, valveKind, rule, answerId, correct, firstInputMs, missedMs });
   }
 
   /** 每題的兩道閥皆判定完成後，呼叫一次。correct 表示整題答對。 */
@@ -66,7 +67,7 @@ export function createStats() {
     const stage = levels.length === 0 ? 0 : levels[levels.length - 1];
     const levelsPlayed = levels.join(',');
     const reactionSamples = countedRows
-      .map((row) => row.firstInputMs)
+      .map((row) => row.firstInputMs ?? row.missedMs)
       .filter((value) => value !== null);
     const avgReactionMs = reactionSamples.length
       ? reactionSamples.reduce((sum, value) => sum + value, 0) / reactionSamples.length

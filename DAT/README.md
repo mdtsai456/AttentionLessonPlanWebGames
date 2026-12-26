@@ -60,7 +60,7 @@
 
 `DAT_levelAccuracy` 是實際玩過各關的正確率，以逗號分隔：完整一局 6 個值，第 3 關檢查點 3 個值。
 
-`DAT_avgReactionMs` 只平均有按鍵的題目（從出題到按下的時間）。畫面上的「正確」鈕和鍵盤一樣是按下的當下算，不等放開，所以鍵盤、滑鼠、觸控量到的是同一件事（改動的時間見 [`backend/docs/analysis-export.md`](../backend/docs/analysis-export.md)）；「不要按」而等滿 10 秒或漏答的題目沒有反應時間。
+`DAT_avgReactionMs` 平均有按鍵的題目（從出題到按下的時間）與漏答的題目（記滿 10 秒）。畫面上的「正確」鈕和鍵盤一樣是按下的當下算，不等放開，所以鍵盤、滑鼠、觸控量到的是同一件事（改動的時間見 [`backend/docs/analysis-export.md`](../backend/docs/analysis-export.md)）；「不要按」而正確等滿 10 秒的題目沒有反應時間，不算。
 
 每筆成績另帶 `data.assets`，記這一局畫面上真的換上過的動物圖（`shared/assets-used.js`，#154）：`shown` 依出現順序列檔名，上傳圖是網址最後一段，內建圖片是 `builtin:rabbit.webp` 這種；`fallback` 是改用內建圖片的原因（`asset-timeout`、`asset-unavailable`、`image-failed`，老師沒上傳是 `null`）；`failed` 是載不到的上傳圖。後端存進 `dat_result.assets_used`，只供分析，格式不對存 NULL，成績照收。
 

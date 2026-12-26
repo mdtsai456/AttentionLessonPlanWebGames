@@ -1,4 +1,4 @@
-// 成績統計內容：平均反應時間只算有按鍵的題目（#9）；第 4–5 關離開時的第 3 關檢查點只含前三關（#10）
+// 成績統計內容：平均反應時間算有按鍵的題目與漏答（記 10 秒），不含「不要按」的等待（#9）；第 4–5 關離開時的第 3 關檢查點只含前三關（#10）
 import assert from 'node:assert/strict';
 import { test, leaveDialog, PLAYER1, PLAYER2 } from './helpers.mjs';
 import { expectNoErrors } from './animal-model.mjs';
@@ -18,7 +18,7 @@ test.describe('動物追擊令成績統計', () => {
   for (const game of ['single', 'double']) {
     const players = game === 'double' ? [PLAYER1.caseId, PLAYER2.caseId] : [PLAYER1.caseId];
 
-    test(`${game}：平均反應時間只計算有按鍵的題目，不含「不要按」的 10 秒等待（#9）`, async ({ openGame }) => {
+    test(`${game}：平均反應時間不含「不要按」的 10 秒等待（#9）`, async ({ openGame }) => {
       const session = await openGame({ game });
       try {
         // 三關共 18 題全部正確作答：題目正確立刻按鍵，不正確就等滿 10 秒
@@ -38,7 +38,27 @@ test.describe('動物追擊令成績統計', () => {
           assert.equal(stats.DAT_correct, 18);
           // 立即按鍵的反應時間只有數百毫秒；若把 10 秒等待也算進去，平均會接近 5 秒
           assert.ok(stats.DAT_avgReactionMs > 0, `至少有一題按鍵：${stats.DAT_avgReactionMs}`);
-          assert.ok(stats.DAT_avgReactionMs < 1000, `${post.data.caseId} 平均反應時間應只含按鍵題：${stats.DAT_avgReactionMs}`);
+          assert.ok(stats.DAT_avgReactionMs < 1000, `${post.data.caseId} 平均反應時間不可含「不要按」的等待：${stats.DAT_avgReactionMs}`);
+        }
+      } finally { await session.context.close(); }
+    });
+
+    test(`${game}：漏答的題目以 10 秒算進平均反應時間，正確等待的不算`, async ({ openGame }) => {
+      const session = await openGame({ game });
+      try {
+        for (let i = 0; i < 18; i++) await session.driver.playQuestion('wait', 'wait');
+        await waitPage(session, () => {
+          const panel = document.querySelector('#mid-break');
+          return panel && !panel.hidden;
+        }, '第 3 關中場');
+        await session.page.locator('#mid-lobby').click();
+        await session.page.waitForURL('**/Select/index.html');
+        assert.equal(session.sessionPosts.length, players.length);
+        for (const post of session.sessionPosts) {
+          const stats = statsOf(post);
+          // 整段都沒按：有漏答（算錯），也有正確等待；平均只含漏答，剛好 10 秒。
+          assert.ok(stats.DAT_wrong > 0, '要有漏答的題目');
+          assert.equal(stats.DAT_avgReactionMs, 10000);
         }
       } finally { await session.context.close(); }
     });

@@ -235,8 +235,8 @@ export function createPlayer({ root, moveKeys, answerKeys, answerLabel, startHin
   function judge(pressed) {
     const correct = pressed === question.answer;
     const hit = correct && isOnAnimal();
-    // 只有按下去才有反應時間；等滿 10 秒的題目不列入平均，跳過離開詢問的那一題也不列入。
-    if (pressed && !seenUntimed) reactionSamples.push(elapsed);
+    // 漏答（該按沒按）記滿 10 秒；「不要按」而正確等滿的不是反應，不列入平均，跳過離開詢問的那一題也不列入。
+    if ((pressed || question.answer) && !seenUntimed) reactionSamples.push(elapsed);
 
     let message;
     if (hit) {
