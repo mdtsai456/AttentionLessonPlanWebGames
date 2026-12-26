@@ -19,6 +19,7 @@ import hashlib
 import logging
 import mimetypes
 import os
+import posixpath
 import re
 import stat
 from contextlib import asynccontextmanager
@@ -293,7 +294,7 @@ def is_site_file(relative_path: PurePath) -> bool:
 
 
 # 檔名帶內容雜湊的檔案（name.1a2b3c4d.woff2，雜湊是內容 SHA-256 的前 8 個十六進位字）：內容一變檔名就變，
-# 同一個網址的內容永遠相同。目前是字型（tools/build_fonts.py 產生檔名）；tests/test_site_files.py 核對每個
+# 同一個網址的內容永遠相同。目前是字型（tools/build_fonts.py 產生檔名）與 shared/posters/ 的海報；tests/test_site_files.py 核對每個
 # 這種檔名的雜湊都和內容相符，所以不會有人改了內容卻沿用舊檔名。
 _HASHED_FILE_NAME = re.compile(r"\.[0-9a-f]{8}\.[a-z0-9]+$")
 
@@ -321,16 +322,35 @@ def content_etag(full_path: str, stat_result: os.stat_result) -> str:
     return cached[2]
 
 
-# HTML 裡引用樣式表與一般腳本的標籤。模組（type="module"、data-type="module"）不加版號：
-# 模組之間用相對路徑互相 import，那些網址加不到，同一個檔案會變成兩個網址、各執行一次。
+_IMMUTABLE = "public, max-age=31536000, immutable"
+# 圖片（內建素材）的網址寫在 HTML、CSS 與程式裡，沒有版號。放一天：同一天重複進遊戲不必每張再問一次。
+# 換圖的內容時一起換檔名，不然瀏覽器最多一天後才看得到新圖。
+_IMAGE_CACHE = "public, max-age=86400"
+_IMAGE_SUFFIXES = frozenset({".png", ".webp"})
+
+# HTML 裡引用樣式表與一般腳本的標籤：網址後面加 ?v=。
 _ASSET_TAG = re.compile(r"<(?:link|script)\b[^>]*>")
+# 模組（type="module"、data-type="module"）的版號放在路徑：/app/~1a2b3c4d/DCCS/js/main.js。模組之間用相對路徑
+# 互相 import，瀏覽器算出來的網址自然帶著同一段；加 ?v= 的話 import 的網址加不到，同一個檔案會變成兩個網址、各執行一次。
 _MODULE_TAG = re.compile(r"""type=["']module["']""")
+_MODULE_URLS = re.compile(r"""(?P<before>\b(?:src|imports)=["'])(?P<urls>[^"']+)""")
 _ASSET_URL = re.compile(r"""(?P<before>\b(?:href|src)=["'])(?P<url>[^"'?#:]+\.(?:css|js))(?=["'])""")
 _VERSION_LENGTH = 8
 
 
+def modules_version(site_root: Path) -> str:
+    """整個網站所有 .js 的內容雜湊。任何一支改了，所有模組的網址一起換：不必追蹤誰 import 了誰。"""
+    lines = [
+        f"{path.relative_to(site_root)} {content_etag(os.fspath(path), path.stat())}"
+        for name in _SITE_DIRECTORIES
+        for path in sorted((site_root / name).rglob("*.js"))
+    ]
+    return hashlib.sha256("\n".join(lines).encode()).hexdigest()[:_VERSION_LENGTH]
+
+
 def versioned_html(html_path: str) -> bytes:
-    """送出 HTML 前，替裡面的樣式表與一般腳本網址加上內容雜湊：theme.css → theme.css?v=1a2b3c4d。
+    """送出 HTML 前，替裡面的程式網址加上內容雜湊：theme.css → theme.css?v=1a2b3c4d，模組 js/main.js →
+    ../~1a2b3c4d/DCCS/js/main.js（_MODULE_TAG）。
 
     帶對版號的網址可以放一年不必再問（SiteFiles），換頁時直接用快取，少等一趟來回。版號在這裡依檔案內容產生，
     原始檔不寫也不必維護（以前手寫版號要每頁對齊，#174 拿掉了）；引用的檔案一改，HTML 的內容與 ETag 就跟著變。
@@ -343,9 +363,19 @@ def versioned_html(html_path: str) -> bytes:
             return match[0]
         return f'{match["before"]}{match["url"]}?v={etag.strip(chr(34))[:_VERSION_LENGTH]}'
 
+    # 頁面都在 /app/<資料夾>/ 底下。
+    page_directory = Path(html_path).parent
+    modules_prefix = f"../~{modules_version(page_directory.parent)}"
+
+    def add_modules_version(match: re.Match) -> str:
+        urls = (posixpath.normpath(posixpath.join(page_directory.name, url)) for url in match["urls"].split())
+        return match["before"] + " ".join(f"{modules_prefix}/{url}" for url in urls)
+
     def rewrite_tag(match: re.Match) -> str:
         tag = match[0]
-        return tag if _MODULE_TAG.search(tag) else _ASSET_URL.sub(add_version, tag)
+        if _MODULE_TAG.search(tag):
+            return _MODULE_URLS.sub(add_modules_version, tag)
+        return _ASSET_URL.sub(add_version, tag)
 
     return _ASSET_TAG.sub(rewrite_tag, Path(html_path).read_text(encoding="utf-8")).encode()
 
@@ -353,10 +383,10 @@ def versioned_html(html_path: str) -> bytes:
 class SiteFiles(StaticFiles):
     """只送 is_site_file 認可的檔案。資料夾網址補 index.html 時也經過這裡。
 
-    一律帶 Cache-Control: no-cache：瀏覽器每次載入都先帶 If-None-Match 問伺服器，
+    預設帶 Cache-Control: no-cache：瀏覽器每次載入都先帶 If-None-Match 問伺服器，
     沒變回 304、改過就拿新版。ETag 依內容算（content_etag）。
-    兩種網址例外，可以放一年、期間不必再問（immutable），因為內容一變網址就變，引用它的檔案仍是 no-cache：
-    檔名帶內容雜湊的，以及 HTML 裡加上的 ?v= 版號和現在的內容相符的（versioned_html）。
+    內容一變網址就變的可以放一年、期間不必再問（immutable），引用它的 HTML 仍是 no-cache：
+    檔名帶內容雜湊的，以及 HTML 裡加上的版號和現在的內容相符的（versioned_html）。其他圖片放一天（_IMAGE_CACHE）。
     """
 
     def lookup_path(self, path):
@@ -371,6 +401,11 @@ class SiteFiles(StaticFiles):
         # HTML 換成加了版號的內容再送。
         if isinstance(response, FileResponse) and str(response.path).lower().endswith(".html"):
             return await run_in_threadpool(self.html_response, os.fspath(response.path), scope)
+        # /app/~<版號>/ 底下的模組。版號要核對所有 .js 有沒有變，也在執行緒裡做。
+        version = scope["path_params"].get("version")
+        if version and path.endswith(".js"):
+            if version == await run_in_threadpool(modules_version, Path(self.directory).parent):
+                response.headers["Cache-Control"] = _IMMUTABLE
         return response
 
     def html_response(self, full_path: str, scope) -> Response:
@@ -393,11 +428,13 @@ class SiteFiles(StaticFiles):
             raise HTTPException(status_code=404)
         etag = content_etag(os.fspath(full_path), stat_result)
         version = QueryParams(scope.get("query_string", b"")).get("v")
-        immutable = _HASHED_FILE_NAME.search(relative.name) or version == etag.strip('"')[:_VERSION_LENGTH]
-        headers = {
-            "ETag": etag,
-            "Cache-Control": "public, max-age=31536000, immutable" if immutable else "no-cache",
-        }
+        if _HASHED_FILE_NAME.search(relative.name) or version == etag.strip('"')[:_VERSION_LENGTH]:
+            cache = _IMMUTABLE
+        elif relative.suffix.lower() in _IMAGE_SUFFIXES:
+            cache = _IMAGE_CACHE
+        else:
+            cache = "no-cache"
+        headers = {"ETag": etag, "Cache-Control": cache}
         response = FileResponse(
             full_path, status_code=status_code, headers=headers, stat_result=stat_result
         )
@@ -416,11 +453,9 @@ def mount_site_directories(application: FastAPI, site_root: Path) -> None:
         directory = site_root / directory_name
         if not directory.is_dir():
             continue
-        application.mount(
-            f"/app/{directory_name}",
-            SiteFiles(directory=directory, html=True),
-            name=f"site-{directory_name}",
-        )
+        files = SiteFiles(directory=directory, html=True)
+        application.mount(f"/app/{directory_name}", files, name=f"site-{directory_name}")
+        application.mount(f"/app/~{{version}}/{directory_name}", files, name=f"site-modules-{directory_name}")
 
 
 mount_site_directories(app, _SITE_ROOT)

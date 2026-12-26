@@ -121,7 +121,7 @@ Windows PowerShell 同樣使用上面的指令；複製環境檔可改成 `Copy-
 
 `/app/` 底下掛的是白名單裡的頁面目錄（`Home`、`Select`、各遊戲、`shared` 等），例如賽道攔截是 <http://127.0.0.1:5001/app/DCCS/single.html>。
 
-`/app/` 的檔案都帶 `Cache-Control: no-cache`：瀏覽器每次載入都先問伺服器，沒變回 `304`、改過就拿新版。原始檔裡的網址都不寫 `?v=` 版號（#174、#184）：後端送出 HTML 時自動替樣式表與一般腳本加上內容雜湊（`main.py` 的 `versioned_html`），帶對版號的網址一年內不必再問，換頁少等一趟來回；內容一改，HTML 裡的版號就跟著變。ES 模組與圖片不加，照樣每次先問。ETag 依檔案內容算，沒改過的檔案重新部署後照樣回 `304`。另一種不必再問的是檔名帶內容雜湊的檔案（目前是 `shared/fonts/` 的字型與 `shared/posters/` 的海報）：內容一變檔名就變，所以回「一年內不必再問」，換頁時不重新驗證。
+`/app/` 的檔案預設帶 `Cache-Control: no-cache`：瀏覽器每次載入都先問伺服器，沒變回 `304`、改過就拿新版。原始檔裡的網址都不寫 `?v=` 版號（#174、#184）：後端送出 HTML 時自動替樣式表與一般腳本加上內容雜湊（`main.py` 的 `versioned_html`），帶對版號的網址一年內不必再問，換頁少等一趟來回；內容一改，HTML 裡的版號就跟著變。ES 模組的版號放在路徑（`/app/~1a2b3c4d/DCCS/js/main.js`），模組之間的相對 import 才會跟著帶；它是全站 `.js` 的雜湊，任何一支改了就一起換。圖片沒有版號，瀏覽器放一天：**換內建圖片的內容時要一起換檔名**，沿用舊檔名的話，看過舊圖的裝置最多一天後才會換。ETag 依檔案內容算，沒改過的檔案重新部署後照樣回 `304`。另一種不必再問的是檔名帶內容雜湊的檔案（目前是 `shared/fonts/` 的字型與 `shared/posters/` 的海報）：內容一變檔名就變，所以回「一年內不必再問」，換頁時不重新驗證。
 
 改過 `DCCS/levels.json` 或 `DCCS/assets/` 後，要重產關卡清單並一起 commit（CI 會檢查）：
 
@@ -137,7 +137,7 @@ python tools/build_manifest.py
   容器用 `app` 帳號跑，不用 root：`/app` 底下的檔案屬於 root，`app` 只能讀。兩個基底映像都釘了 digest，怎麼換寫在 `Dockerfile` 開頭（#236）。
 - `main` 有新 commit 時，前端、後端測試都通過才部署（`webgames` 服務的 Wait for CI，2026-12-26 起）：等的時候部署顯示 `WAITING`，約 10～15 分鐘；任一項失敗就不部署，繼續跑舊版。`webgames-test` 沒有開，照樣一更新就部署。新版有問題時，在 Railway 的 `webgames` 服務 → Deployments，對上一個成功的部署按 **Rollback**。
 - CDN（2026-12-26 起，`webgames` 與 `webgames-test` 設定相同，在服務的 Settings → Edge）：Enable CDN Caching 開、HTML Caching 設 Never、Default TTL 30 分鐘、Purge Cache on Deploy 設全部清除。
-  - 只有可以放一年的檔案（帶對版號的樣式表與腳本、檔名帶雜湊的字型與海報）會由離使用者最近的節點送。實測標了 `no-cache` 的檔案（圖片、ES 模組、HTML）與 `no-store` 的 `/api/` 都不存，照樣每次問後端，所以改版後不會拿到舊檔。
+  - 可以放著不問的檔案（帶對版號的樣式表、腳本與 ES 模組、檔名帶雜湊的字型與海報、圖片）會由離使用者最近的節點送；部署時全部清除，圖片不會留著舊的。實測標了 `no-cache` 的檔案（HTML、`manifest.json`、題庫 CSV）與 `no-store` 的 `/api/` 都不存，照樣每次問後端，所以改版後不會拿到舊檔。
   - 看回應的 `x-cache`：`HIT` 是節點送的，`DYNAMIC` 是沒有存。節點送的請求不會進 `webgames` 的 HTTP 紀錄；`/api/` 一律會進。
   - 要停用就關掉 Enable CDN Caching，不必重新部署。
 - 登入頁：<https://webgames-production-a67122fc.up.railway.app/app/Home/index.html>
