@@ -1125,7 +1125,7 @@ function preloadImages(startStage) {
     BACKPACK_SRC,
     PLAYER_SRC,
   ];
-  // 蓋在場景上、離開鈕（z-index 12）下面，載入時仍按得到離開。
+  // 蓋在場景上、離開鈕下面，載入時仍按得到離開。
   return window.WebGameImageWait.waitFor(sources, { zIndex: 11, afterLoad: () => startStage });
 }
 
