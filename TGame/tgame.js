@@ -235,6 +235,7 @@ export function createGame({ mode, viewport, sides }) {
       return [];
     })()]);
     lanes.forEach((lane) => lane.showPlayer());
+    await window.showStageStart(from);
     startGame(from);
   }
 

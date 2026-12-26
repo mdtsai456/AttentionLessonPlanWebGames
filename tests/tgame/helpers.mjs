@@ -90,6 +90,8 @@ async function gamePage(browser, origin, game, { stall = false, noItems = false,
   const advance = async ms => { await page.clock.runFor(ms);await new Promise(r=>setTimeout(r,20)); };
   const ready = async () => {
     for(let i=0;i<100;i++){
+      // 開局停在「第 N 關・開始」；過關畫面同一個按鈕寫的是「繼續」，由各測試自己按。
+      await page.evaluate(()=>{const button=document.querySelector('#stage-clear:not([hidden]) button');if(button?.textContent==='開始')button.click();});
       const {playing,players:ps}=await snapshot();
       const yes=playing&&ps.every(p=>p.ready)&&await page.evaluate(()=>[...document.querySelectorAll('.item')].every(i=>i.getAttribute('src')&&i.complete&&i.naturalWidth));
       if(yes)return;await advance(100);

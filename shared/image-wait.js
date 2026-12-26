@@ -194,7 +194,7 @@
     }
     cancel(slowTimer);
     // 開局的圖都好了才抓過關畫面的背景，不和它們搶頻寬；第一次過關時才不會只看到底色
-    // （賽道攔截一開局的提示畫面就用到，那裡沒有提早的效果）。
+    // （賽道攔截、漂浮泡泡、勇闖迷宮一開局的開始畫面就用到，那裡沒有提早的效果）。
     // 失敗照樣重試，還是抓不到就算了（畫面只剩底色）。留著這張圖，瀏覽器才不會把它丟掉。
     backdrop ??= loadOne(BACKDROP).done.catch(() => null);
     document.documentElement.classList.add('webgame-images-ready');

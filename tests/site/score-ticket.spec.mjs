@@ -1,7 +1,7 @@
 // 成績開局票（#147）：別人在這台電腦埋的待送成績送不進去；同一位學生改天在這台電腦登入，補送照常。
 // 假後端（server.mjs、recordWrites）只收本人這一局的票（tests/support/ticket.mjs）。
 import { test, expect } from '@playwright/test';
-import { STUDENT, loginAs, recordWrites, saveFailedDialog, waitForPageScripts, sessionsOf } from '../support/helpers.mjs';
+import { STUDENT, loginAs, recordWrites, saveFailedDialog, waitForPageScripts, sessionsOf, pressStart } from '../support/helpers.mjs';
 import { fakeTicket } from '../support/ticket.mjs';
 
 const MINE = { grade: 'G9', caseId: 'S99', school: 'TEST' };
@@ -66,6 +66,7 @@ async function playEftToMidBreak(page, { afterStart } = {}) {
   await page.clock.install();
   await page.goto('EFT/single.html');
   await waitForPageScripts(page);
+  await pressStart(page);
   await expect(page.locator('[data-ui="bubble-field"] .bubble')).toHaveCount(3);
   if (afterStart) await afterStart();
   await runEftToMidBreak(page);

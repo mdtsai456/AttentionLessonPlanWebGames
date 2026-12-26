@@ -1,6 +1,6 @@
 // 漂浮泡泡單人：彈窗內的 Tab 焦點循環、第 3 關檢查點的成績範圍。
 import { test, expect } from '@playwright/test';
-import { STUDENT, loginAs, recordWrites, waitForPageScripts, leaveDialog, sessionsOf, watchNativeDialogs } from '../support/helpers.mjs';
+import { STUDENT, loginAs, recordWrites, waitForPageScripts, leaveDialog, sessionsOf, watchNativeDialogs, pressStart } from '../support/helpers.mjs';
 
 const STAGE_RUN_MS = 65_000;
 
@@ -16,6 +16,7 @@ async function openSingle(page, { clock = false } = {}) {
   await loginAs(page, STUDENT);
   if (clock) await page.clock.install();
   await page.goto('EFT/single.html');
+  await pressStart(page);
   await expect(page.locator('[data-ui="bubble-field"] .bubble')).toHaveCount(3);
   return writes;
 }

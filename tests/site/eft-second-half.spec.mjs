@@ -1,7 +1,7 @@
 // 漂浮泡泡：同一個課次已完成前半（第 1～3 關）時，下次進遊戲直接從第 4 關開始，只玩並只送後半。
 // 後端這個課次的成績用 mockReport 模擬；用 page.clock 快轉關卡時間，不作答，每關固定 5 題逾時算錯。
 import { test, expect } from '@playwright/test';
-import { STUDENT, PLAYER1, DOUBLE, loginAs, recordWrites, mockReport, firstHalfRecord, leaveDialog, sessionsOf, UUID_V4, failFirstSave } from '../support/helpers.mjs';
+import { STUDENT, PLAYER1, DOUBLE, loginAs, recordWrites, mockReport, firstHalfRecord, leaveDialog, sessionsOf, UUID_V4, failFirstSave, pressStart } from '../support/helpers.mjs';
 
 // 一關 60 秒，最後一題回饋最晚 60.5 秒結束；多留幾秒確保停在過關畫面。
 const STAGE_RUN_MS = 65_000;
@@ -32,6 +32,7 @@ async function openSingle(page, { records = [firstHalfRecord('EFT')], failFirst 
   await loginAs(page, STUDENT);
   await page.clock.install();
   await page.goto('EFT/single.html');
+  await pressStart(page);
   await expect(page.locator('[data-ui="bubble-field"] .bubble')).toHaveCount(3);
   return writes;
 }
@@ -181,6 +182,7 @@ async function openDouble(page, { reports }) {
   await loginAs(page, DOUBLE);
   await page.clock.install();
   await page.goto('EFT/double.html');
+  await pressStart(page);
   await expect(page.locator('.player-1 [data-ui="bubble-field"] .bubble')).toHaveCount(3);
   await expect(page.locator('.player-2 [data-ui="bubble-field"] .bubble')).toHaveCount(3);
   return writes;

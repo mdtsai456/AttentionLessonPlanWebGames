@@ -24,12 +24,14 @@ async function holdRequests(page, pattern) {
 }
 
 const overlay = (page) => page.locator('.webgame-image-wait');
+// 漂浮泡泡、勇闖迷宮圖載完後停在開始畫面。
+const pressStart = (page) => page.getByRole('button', { name: '開始', exact: true }).click();
 
 for (const game of [
   { name: 'EFT_single', session: STUDENT, path: 'EFT/single.html', field: '[data-ui="bubble-field"] .bubble', round: '[data-ui="round"]' },
   { name: 'EFT_double', session: DOUBLE, path: 'EFT/double.html', field: '.player-1 [data-ui="bubble-field"] .bubble', round: '.player-1 [data-ui="round"]' },
 ]) {
-  test(`${game.name}：泡泡圖還沒載完不開局，載完才出第一題`, async ({ page }) => {
+  test(`${game.name}：泡泡圖還沒載完不開局，載完按「開始」才出第一題`, async ({ page }) => {
     const bubble = await holdRequests(page, '**/assets/arrow/%E7%A9%BA%E6%B3%A1%E6%B3%A1.webp*');
     // 學生素材清單由測試伺服器的 /api/assets/me 立刻回空清單（server.mjs），不必等逾時。
     await loginAs(page, game.session);
@@ -44,8 +46,9 @@ for (const game of [
 
     bubble.release();
     await expect(overlay(page)).toHaveCount(0);
+    await pressStart(page);
     await expect(page.locator(game.field)).toHaveCount(3);
-    // 計時是載完才開始：剩餘秒數從 60 起算。
+    // 計時是按「開始」才起算：剩餘秒數從 60 起算。
     await expect(page.locator(game.round)).toContainText('60 秒');
     expect(roundBefore).toBeTruthy();
   });
@@ -111,6 +114,7 @@ for (const game of [
 
     held.release();
     await expect(overlay(page)).toHaveCount(0);
+    if (!game.path.startsWith('DAT')) await pressStart(page);
     await expect(page.locator(game.started)).toHaveCount(game.count);
   });
 
@@ -174,6 +178,7 @@ for (const game of [
         await page.clock.fastForward(16_000);
       }
 
+      if (/^(EFT|TGame)/.test(game.path)) await pressStart(page);
       await expect(page.locator(game.started).first()).toBeVisible({ timeout: 15_000 });
       await expect(overlay(page)).toHaveCount(0);
       await game.shown(page);

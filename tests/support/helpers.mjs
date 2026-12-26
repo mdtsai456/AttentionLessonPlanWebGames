@@ -232,8 +232,14 @@ const STARTED = {
   TGame: '.item-left[src]:not(.is-fading)',
 };
 
+/** 漂浮泡泡、勇闖迷宮載入完會停在開始畫面：等它出現，按「開始」。 */
+export async function pressStart(page) {
+  await page.getByRole('button', { name: '開始', exact: true }).click({ timeout: 20_000 });
+}
+
 /** 等 DAT、EFT、TGame 的每位玩家都開局：素材載完、查完前半紀錄（最多 5 秒）。回傳 gamePlayers。 */
 export async function startedPlayers(page, game, count = 1) {
+  if (game !== 'DAT') await pressStart(page);
   await page.waitForFunction(({ selector, count }) => document.querySelectorAll(selector).length === count, { selector: STARTED[game], count }, { timeout: 20_000 });
   return gamePlayers(page);
 }

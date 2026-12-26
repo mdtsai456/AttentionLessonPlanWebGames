@@ -1,7 +1,7 @@
 // 漂浮泡泡雙人：存檔時機、重複送出、中場離開、startTime。
 // 用 page.clock 快轉關卡時間；兩位玩家都不作答，每關固定 5 題逾時算錯。
 import { test, expect } from '@playwright/test';
-import { DOUBLE, loginAs, recordWrites, saveFailedDialog, waitForPageScripts, leaveDialog, sessionsOf, watchNativeDialogs } from '../support/helpers.mjs';
+import { DOUBLE, loginAs, recordWrites, saveFailedDialog, waitForPageScripts, leaveDialog, sessionsOf, watchNativeDialogs, pressStart } from '../support/helpers.mjs';
 
 // 一關 60 秒，最後一題回饋最晚 60.5 秒結束；多留幾秒確保兩人都停在過關畫面。
 const STAGE_RUN_MS = 65_000;
@@ -18,6 +18,7 @@ async function openDouble(page, { clock = true } = {}) {
   await loginAs(page, DOUBLE);
   if (clock) await page.clock.install();
   await page.goto('EFT/double.html');
+  await pressStart(page);
   await expect(page.locator('.player-1 [data-ui="bubble-field"] .bubble')).toHaveCount(3);
   await expect(page.locator('.player-2 [data-ui="bubble-field"] .bubble')).toHaveCount(3);
   return writes;

@@ -4,7 +4,7 @@
 // 漂浮泡泡（EFT）單人與指令出擊（IM）；其他遊戲見各自的測試。
 /* global passStage, state -- IM/app.js 的頂層變數與函式，在 page.evaluate 裡讀 */
 import { test, expect } from '@playwright/test';
-import { STUDENT, loginAs, recordWrites, leaveDialog, sessionsOf, UUID_V4, failFirstSave } from '../support/helpers.mjs';
+import { STUDENT, loginAs, recordWrites, leaveDialog, sessionsOf, UUID_V4, failFirstSave, pressStart } from '../support/helpers.mjs';
 
 const STAGE_RUN_MS = 65_000;
 
@@ -21,6 +21,7 @@ async function openEft(page, { failMidway = false } = {}) {
   await loginAs(page, STUDENT);
   await page.clock.install();
   await page.goto('EFT/single.html');
+  await pressStart(page);
   await expect(page.locator('[data-ui="bubble-field"] .bubble')).toHaveCount(3);
   return writes;
 }

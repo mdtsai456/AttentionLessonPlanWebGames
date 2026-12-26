@@ -2,7 +2,7 @@
 // 減少動態效果、漂浮泡泡作答區的字看得清楚、提示音在第一次點擊或按鍵時就啟動。
 /* global finishGame, state -- IM/app.js 的頂層變數與函式，在 page.evaluate 裡讀 */
 import { test, expect } from '@playwright/test';
-import { DOUBLE, STUDENT, leaveDialog, loginAs, recordWrites, waitForPageScripts } from '../support/helpers.mjs';
+import { DOUBLE, STUDENT, leaveDialog, loginAs, pressStart, recordWrites, waitForPageScripts } from '../support/helpers.mjs';
 
 async function open(page, path, session = STUDENT) {
   await recordWrites(page);
@@ -11,6 +11,7 @@ async function open(page, path, session = STUDENT) {
   await waitForPageScripts(page);
   // 開局前的等待畫面收起來了才算數。
   await expect(page.locator('.webgame-image-wait')).toHaveCount(0, { timeout: 20_000 });
+  if (/^(EFT|TGame)/.test(path)) await pressStart(page);
 }
 
 /** 離開鈕正中間點下去，最上面的是不是它。 */
@@ -157,7 +158,8 @@ for (const stopped of ['suspended', 'interrupted']) {
         }
       };
     }, stopped);
-    await open(page, 'EFT/single.html');
+    // 動物追擊令開局不必按按鈕，才看得到第一次點擊之前的狀態。
+    await open(page, 'DAT/single.html');
     const audio = () => page.evaluate(() => [window.__audio.created, window.__audio.resumed]);
     expect(await audio()).toEqual([0, 0]);
 
