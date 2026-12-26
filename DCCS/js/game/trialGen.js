@@ -5,7 +5,7 @@
  * 建立整個關卡共用的固定素材組（SPEC 1.7）。順序使用 manifest 的順序，不要再依 id 排序：
  * build_manifest.py 已依檔名排好，一個檔名是另一個的前綴時，用 id 重排順序會相反。
  * 素材夠不夠由 build_manifest.py 檢查，不夠就不產生 manifest。
- * category 關卡的 objects 包含各類別代表圖。targetObjects 包含各類別的所有圖片。
+ * category 關卡的 objects 是各類別的代表圖，targetObjects 是代表圖以外的所有圖片。
  *
  * @param {object} manifest
  * @param {{shapeCount: number, objectCount: number, objectRule: 'model'|'category',
@@ -24,8 +24,9 @@ export function buildLevelDeck(manifest, level) {
     shapes,
     // 每個類別的第一張圖固定作為閥門代表。
     objects: level.sourceCategories.map((id) => imagesOf(id)[0]),
-    // 目標池包含所有圖片。next() 使用洗牌袋，避免同一輪重複選取。
-    targetObjects: level.sourceCategories.flatMap(imagesOf),
+    // 目標不用代表圖：閥上沒有一模一樣的圖，只能依類別選，不能當成找同一張圖來答。
+    // next() 使用洗牌袋，避免同一輪重複選取。
+    targetObjects: level.sourceCategories.flatMap((id) => imagesOf(id).slice(1)),
   };
 }
 
@@ -59,12 +60,7 @@ export function createTrialGenerator(rng) {
     const objectItems = shuffle(rng, deck.objects);
     // 目標外框從本題形狀選項中選取，因此必定包含在 shapeItems 中。
     const frame = pick(shapeItems);
-    if (level.objectRule === 'model') {
-      return { target: { frame, content: pick(objectItems) }, shapeItems, objectItems };
-    }
-    // category 題目從該類別的所有圖片中選取。原選項只包含代表圖，換成題目圖片，目標圖案才在選項中。
-    const content = nextCategoryTarget(deck);
-    objectItems[objectItems.findIndex((item) => item.categoryId === content.categoryId)] = content;
+    const content = level.objectRule === 'model' ? pick(objectItems) : nextCategoryTarget(deck);
     return { target: { frame, content }, shapeItems, objectItems };
   }
 

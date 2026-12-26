@@ -133,8 +133,8 @@ export async function startGame({ mode, root, sides }) {
       images,
       input: inputs[index],
       viewport: canvases[index].viewport,
-      // 每位玩家各自一份、種子相同的亂數：兩位的題目一樣。
-      rng: createRng(seed),
+      // 每位玩家的種子不同，題目也不同：兩位並排坐，看旁邊的答案沒有用。
+      rng: createRng(seed + index),
       stats: stats[index],
       sessionSeconds,
       startLevelIdx: startLevel - 1,
