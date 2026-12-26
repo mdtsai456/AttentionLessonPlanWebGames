@@ -303,7 +303,7 @@ test('對話框開著時按 Tab 不會跑到後面的頁面；點過裡面的文
   await notice(page).getByRole('button', { name: '查看' }).click();
   for (let presses = 0; presses < 6; presses += 1) {
     await page.keyboard.press('Tab');
-    expect(await page.evaluate(() => !!document.activeElement.closest('#single-stage, #unsent-notice'))).toBe(false);
+    expect(await page.evaluate(() => !!document.activeElement.closest('#single-stage, #unsent-notice, #logout-btn'))).toBe(false);
   }
   await dialog(page).getByRole('heading').click();
   await page.keyboard.press('Escape');

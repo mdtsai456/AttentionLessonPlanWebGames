@@ -26,3 +26,37 @@ test('選老師也會清掉提示', async ({ page }) => {
   await page.locator('[data-role="teacher"]').click();
   await expect(page.getByText(NOTICES.expired)).toHaveCount(0);
 });
+
+for (const [role, home] of [['student', 'Select'], ['teacher', 'Teacher_platform']]) {
+  test(`${role} 只是連不上而被送回來：登入還在，按「再試一次」直接回去，不用重打帳密`, async ({ page }) => {
+    await page.goto('Home/index.html?auth=expired');
+    await page.evaluate((identity) => sessionStorage.setItem('webgame_identity', JSON.stringify(identity)), {
+      role, mode: role === 'teacher' ? 'teacher' : 'single',
+      logins: [{ token: 'kept-token', account: 'S0001', currentDay: 1 }],
+    });
+    // 只看有沒有去對的頁面，不必真的打開它。
+    await page.route(`**/${home}/index.html`, (route) => route.fulfill({ contentType: 'text/html', body: 'ok' }));
+    await page.goto('Home/index.html?auth=retry');
+    await page.getByRole('button', { name: '再試一次' }).click();
+    await expect(page).toHaveURL(new RegExp(`/${home}/index\\.html$`));
+  });
+}
+
+test('「再試一次」跟著提示一起消失', async ({ page }) => {
+  await page.goto('Home/index.html');
+  await page.evaluate(() => sessionStorage.setItem('webgame_identity', JSON.stringify({
+    role: 'student', mode: 'single', logins: [{ token: 'kept-token', account: 'S0001', currentDay: 1 }],
+  })));
+  await page.goto('Home/index.html?auth=retry');
+  await expect(page.getByRole('button', { name: '再試一次' })).toBeVisible();
+  await page.locator('[data-role="student"]').click();
+  await expect(page.getByRole('button', { name: '再試一次' })).toHaveCount(0);
+});
+
+test('沒有登入、或登入已失效時，沒有「再試一次」', async ({ page }) => {
+  for (const reason of ['retry', 'expired']) {
+    await page.goto(`Home/index.html?auth=${reason}`);
+    await expect(page.getByText(NOTICES[reason])).toBeVisible();
+    await expect(page.getByRole('button', { name: '再試一次' })).toHaveCount(0);
+  }
+});

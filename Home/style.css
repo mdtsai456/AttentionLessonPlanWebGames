@@ -167,6 +167,10 @@ body {
   font-size: 1.35rem;
 }
 
+.btn-retry {
+  margin-top: 0.8rem;
+}
+
 .error {
   margin: 1rem 0 0;
   color: var(--danger);
