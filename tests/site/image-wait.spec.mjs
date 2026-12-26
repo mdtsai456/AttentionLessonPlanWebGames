@@ -2,7 +2,7 @@
 // 第一次請求失敗或卡住會自動重試，開局後畫面上就是載好的那張圖。
 // 賽道攔截的在 tests/dccs/asset-loading.spec.mjs，勇闖迷宮的物品圖在 tests/tgame/images.spec.mjs。
 import { test, expect } from '@playwright/test';
-import { DOUBLE, STUDENT, loginAs, paintedColors, pressStart } from '../support/helpers.mjs';
+import { DOUBLE, STUDENT, loginAs, paintedColors } from '../support/helpers.mjs';
 
 /** 攔住符合 pattern 的請求，直到呼叫回傳的 release() 才放行。 */
 async function holdRequests(page, pattern) {
@@ -22,6 +22,8 @@ async function holdRequests(page, pattern) {
 }
 
 const overlay = (page) => page.locator('.webgame-image-wait');
+// 漂浮泡泡、勇闖迷宮圖載完後停在開始畫面。
+const pressStart = (page) => page.getByRole('button', { name: '開始', exact: true }).click();
 
 for (const game of [
   { name: 'EFT_single', session: STUDENT, path: 'EFT/single.html', field: '[data-ui="bubble-field"] .bubble', round: '[data-ui="round"]' },
