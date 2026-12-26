@@ -9,6 +9,7 @@
   <title>Attention Lesson Plan - 動物追擊令・單人版</title>
   <link rel="icon" type="image/png" href="../shared/itri-mark.png">
   <link rel="stylesheet" href="../shared/theme.css">
+  <link rel="stylesheet" href="../shared/ui.css">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="single.css">
   <script type="application/x-webgame-script" data-src="../shared/api.js"></script>
@@ -24,7 +25,11 @@
   <script type="application/x-webgame-script" data-src="../shared/tap-guard.js"></script>
   <script type="application/x-webgame-script" data-src="../shared/stage-clear.js"></script>
   <script type="application/x-webgame-script" data-src="single.js" data-type="module"
-    data-imports="dat.js player.js"></script>
+    data-imports="dat.js player.js"
+    data-images="
+      assets/background.webp
+      assets/crosshair.webp
+      assets/animals/rabbit.webp"></script>
 </head>
 <body>
   <main class="game player" data-loading aria-label="動物追擊令單人遊戲">
@@ -60,18 +65,18 @@
       <button data-move="down" aria-label="準心向下">↓</button>
       <button data-move="right" aria-label="準心向右">→</button>
     </div>
-    <div class="overlay" data-ui="results" hidden>
-      <section class="result-card" role="dialog" aria-modal="true" aria-labelledby="result-title">
-        <h1 id="result-title" data-ui="result-title">挑戰完成！</h1>
-        <strong data-ui="final-score"></strong>
-        <p data-ui="summary"></p>
-        <p data-ui="accuracy"></p>
-        <button class="primary" data-action="restart" type="button">再玩一次</button>
-        <button class="primary" data-action="start-game" type="button" hidden>進入正式遊戲</button>
-        <button class="secondary" data-action="lobby" type="button">返回遊戲大廳</button>
-      </section>
-    </div>
+    <section class="scene-screen" data-ui="results" role="dialog" aria-modal="true" aria-labelledby="result-title" hidden>
+      <h1 class="scene-title" id="result-title" data-ui="result-title">挑戰完成！</h1>
+      <strong class="scene-score" data-ui="final-score"></strong>
+      <p class="scene-text" data-ui="summary"></p>
+      <p class="scene-text" data-ui="accuracy"></p>
+      <div class="scene-actions">
+        <button class="btn" data-action="restart" type="button">再玩一次</button>
+        <button class="btn" data-action="start-game" type="button" hidden>進入正式遊戲</button>
+        <button class="btn btn-quiet" data-action="lobby" type="button">返回遊戲大廳</button>
+      </div>
+    </section>
   </main>
-  <button class="btn-leave" id="leave-btn" type="button">離開</button>
+  <button class="btn btn-float btn-leave" id="leave-btn" type="button">離開</button>
 </body>
 </html>

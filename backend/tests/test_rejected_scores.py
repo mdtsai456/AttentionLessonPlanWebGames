@@ -330,14 +330,32 @@ def test_resolved_report_reopens_when_a_later_stage_is_rejected(client, db, logi
     assert client.get("/api/me/rejected-scores", headers=teacher).json()["total"] == 0
 
     # 同一局打完第 6 關又被退回：老師還沒看過這筆成績，要重新列出。
-    client.post("/api/sessions/rejections", json=report_body(stage=6, status=409, reason="第 6 關"), headers=student)
+    later = report_body(stage=6, status=409, reason="第 6 關", endTime=END_MS + 180_000)
+    client.post("/api/sessions/rejections", json=later, headers=student)
 
     listed = client.get("/api/me/rejected-scores", headers=teacher).json()
     assert listed["total"] == 1
     item = listed["rejected"][0]
     assert (item["id"], item["stage"], item["status"], item["reason"]) == (rejection_id, 6, 409, "第 6 關")
+    # 結束時間也是第 6 關的，不是留著第 3 關的。
+    assert item["playedAt"] == "2026-07-01T03:49:00Z"
     row = db.query("SELECT resolved_at, resolved_by FROM rejected_score WHERE id = %s", [rejection_id])[0]
     assert row == {"resolved_at": None, "resolved_by": None}
+
+
+def test_resolving_a_stale_row_does_not_close_the_later_stage(client, db, login_as_student, login_as_teacher):
+    """老師的清單還寫第 3 關時，第 6 關剛好也被退回（同一列）：按「已處理」不能把沒看過的第 6 關關掉。"""
+    _, student = login_as_student(school="A")
+    _, teacher = login_as_teacher(school="A")
+    client.post("/api/sessions/rejections", json=report_body(stage=3), headers=student)
+    [seen] = client.get("/api/me/rejected-scores", headers=teacher).json()["rejected"]
+    client.post("/api/sessions/rejections", json=report_body(stage=6), headers=student)
+    url = f"/api/me/rejected-scores/{seen['id']}/resolve"
+
+    assert client.post(url, json={"stage": seen["stage"]}, headers=teacher).status_code == 409
+    assert client.get("/api/me/rejected-scores", headers=teacher).json()["total"] == 1
+
+    assert client.post(url, json={"stage": 6}, headers=teacher).json() == {"resolved": True}
 
 
 def test_reopened_report_moves_to_the_top_of_the_list(client, db, login_as_student, login_as_teacher, monkeypatch):

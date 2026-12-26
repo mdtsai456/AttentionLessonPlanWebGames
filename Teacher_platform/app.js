@@ -75,6 +75,8 @@ function startOverview() {
       selectStudent(studentId);
       renderStudents();
       window.scrollTo(0, 0);
+      // 剛點的學生卡跟著總覽藏起來了：焦點移到學生標題，鍵盤與報讀軟體從這裡接著走。
+      document.getElementById("view-student-key").focus();
     },
   });
   state.overviewReady = true;
@@ -129,7 +131,7 @@ async function unlockSelectedStudent() {
   unlockLoginStatus.textContent = "";
   let message = "解除失敗，請稍後再試。";
   try {
-    const res = await WebGameApi.authPost(
+    const res = await WebGameApi.authPostTimed(
       `/me/students/${encodeURIComponent(studentId)}/unlock-login`,
       teacherToken()
     );
@@ -181,6 +183,8 @@ async function selectStudent(studentId) {
 /** 名單上的場次數與最後評測時間換成剛讀到的，標頭和選單才不會和下面的成績對不起來。 */
 function updateStudent(studentId, sessions) {
   const student = state.students.find((item) => item.id === studentId);
+  // 名單剛重讀過、這位學生已經不在場域裡：沒有名單資料可更新，下面的成績照樣顯示。
+  if (!student) return;
   student.sessionCount = sessions.length;
   student.lastPlayedAt = sessions.map((session) => session.startTime).sort().pop() || "";
   renderStudents();
@@ -270,7 +274,7 @@ function renderDays() {
           aria-pressed="${selected}"
           ${disabled}
         >
-          第 ${day} 天
+          第 ${day} 天${hasData ? '<span class="visually-hidden">，有成績</span>' : ""}
         </button>
       `;
     })

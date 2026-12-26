@@ -19,15 +19,15 @@ body {
   top: 3%;
   width: 29%;
   height: 8%;
-  border: .5cqw solid white;
-  border-radius: 1cqw;
+  border-radius: 999px;
+  box-shadow: var(--lift-small);
   font-size: max(2.2cqw, 16px);
 }
 
 .score span {
   width: 36%;
-  height: 125%;
-  border-radius: .8cqw;
+  height: 100%;
+  border-radius: 999px 0 0 999px;
 }
 
 .round {
@@ -101,10 +101,6 @@ body {
 
 .capture span {
   font-size: max(1cqw, 13px);
-}
-
-.result-card p {
-  font-size: 1.7cqw;
 }
 
 .movement {

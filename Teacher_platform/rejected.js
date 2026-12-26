@@ -70,7 +70,7 @@
       button.className = "btn-text";
       button.textContent = "已處理";
       button.setAttribute("aria-label", `${student} 的${gameParts(item).join("")}已處理`);
-      button.addEventListener("click", () => resolve(item.id, button));
+      button.addEventListener("click", () => resolve(item, button));
       action.append(button);
       row.append(action);
       return row;
@@ -97,14 +97,19 @@
     return loading;
   }
 
-  async function resolve(id, button) {
+  async function resolve(item, button) {
     button.disabled = true;
     status.textContent = "";
+    let changed = false;
     try {
-      const res = await global.WebGameApi.authPost(`/me/rejected-scores/${id}/resolve`, global.WebGameAuth.teacher().token);
+      // 帶上清單寫的關卡：這一局剛才又有較高的關卡被退回時，後端回 409、不標記。
+      const res = await global.WebGameApi.authPostTimed(
+        `/me/rejected-scores/${item.id}/resolve`, global.WebGameAuth.teacher().token, { stage: item.stage ?? null }
+      );
+      changed = res.status === 409;
       // 已經有人處理過是 200 {resolved: false}。404 是這一筆已不存在（例如學生被刪除）或不是這個場域的：
       // 都當成不用再列。
-      if (!res.ok && res.status !== 404) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok && !changed && res.status !== 404) throw new Error(`HTTP ${res.status}`);
     } catch {
       button.disabled = false;
       status.textContent = "標記失敗，請稍後再試。";
@@ -113,6 +118,9 @@
     // 正在讀的清單是標記之前發出的，可能還有這一列：等它結束再重讀一次。
     if (loading) await loading;
     await load();
+    if (changed) status.textContent = "這一局剛才又有新的成績被退回，請確認後再按「已處理」。";
+    // 剛按的按鈕已經不在了：焦點移到「重新整理」，用鍵盤的人不會從頁面開頭重來。
+    if (!section.hidden) refresh.focus();
   }
 
   refresh.addEventListener("click", () => load());

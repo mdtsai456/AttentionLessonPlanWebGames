@@ -92,7 +92,7 @@ test('#41 離開→繼續遊戲不多送、遊戲照常；再離開並確定也�
   expect(nativeDialogs).toEqual([]);
 });
 
-// 關卡之間的過關畫面（shared/stage-clear.css，z-index 200）不能蓋住「離開」（#55）：
+// 關卡之間的過關畫面（shared/ui.css，z-index 200）不能蓋住「離開」（#55）：
 // 按得到、照常先確認；取消回到過關畫面，確定後還沒打完第 3 關，什麼都不送直接回大廳。
 test('#55 過關畫面開著時點得到「離開」：先確認，取消回到過關畫面，確定後不送成績回大廳', async ({ page }) => {
   const writes = await openSingle(page, { clock: true });

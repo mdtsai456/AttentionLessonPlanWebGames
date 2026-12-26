@@ -5,9 +5,11 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path, PurePosixPath
+from urllib.parse import urljoin
 
 import pytest
 from fastapi import FastAPI
@@ -204,9 +206,10 @@ def test_etag_follows_content_not_modification_time(tmp_path):
 
 # 讀整個檔案算雜湊要花時間：在 Starlette 查檔案狀態的執行緒裡做，不佔住事件迴圈（其他請求會跟著等）。
 def test_etag_is_hashed_off_the_event_loop_and_only_once(tmp_path, monkeypatch):
-    page = tmp_path / "Home" / "index.html"
-    page.parent.mkdir()
-    page.write_text("<p>首頁</p>", encoding="utf-8")
+    script = tmp_path / "Home" / "app.js"
+    script.parent.mkdir()
+    script.write_text("// 首頁", encoding="utf-8")
+    (tmp_path / "Home" / "index.html").write_text('<script src="app.js"></script>', encoding="utf-8")
     application = FastAPI()
     main.mount_site_directories(application, tmp_path)
     hashed_in = []
@@ -222,11 +225,88 @@ def test_etag_is_hashed_off_the_event_loop_and_only_once(tmp_path, monkeypatch):
 
     monkeypatch.setattr(main.hashlib, "sha256", sha256)
     with TestClient(application) as client:
-        first = client.get("/app/Home/index.html")
-        second = client.get("/app/Home/index.html")
+        first = client.get("/app/Home/app.js")
+        second = client.get("/app/Home/app.js")
 
     assert first.headers["etag"] == second.headers["etag"]
     assert hashed_in == ["worker thread"]
+
+    # 頁面每次都要核對引用的檔案有沒有變，也在執行緒裡做。
+    with TestClient(application) as client:
+        client.get("/app/Home/index.html")
+    assert "event loop" not in hashed_in
+
+
+# 頁面送出時，樣式表與一般腳本的網址自動加上內容雜湊，帶對版號的可以一直用快取；換頁少等一趟來回。
+@pytest.fixture
+def versioned_site(tmp_path):
+    home = tmp_path / "Home"
+    home.mkdir()
+    (home / "style.css").write_text("p { color: red }", encoding="utf-8")
+    (home / "app.js").write_text("run()", encoding="utf-8")
+    (home / "game.js").write_text("import './player.js'", encoding="utf-8")
+    (home / "index.html").write_text(
+        '<link rel="icon" href="icon.png">'
+        '<link rel="stylesheet"\n href="style.css">'
+        '<script type="application/x-webgame-script" data-src="../Home/app.js"></script>'
+        '<script data-src="game.js" data-type="module" data-imports="player.js"></script>'
+        '<script src="missing.js"></script><a href="style.css">連結</a>',
+        encoding="utf-8",
+    )
+    application = FastAPI()
+    main.mount_site_directories(application, tmp_path)
+    with TestClient(application) as client:
+        yield home, client
+
+
+def _version(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:8]
+
+
+def test_pages_reference_styles_and_scripts_by_content_version(versioned_site):
+    home, client = versioned_site
+    response = client.get("/app/Home/")
+    assert response.headers["cache-control"] == "no-cache"
+    assert response.headers["content-type"] == "text/html; charset=utf-8"
+    assert f'href="style.css?v={_version(home / "style.css")}"' in response.text
+    assert f'data-src="../Home/app.js?v={_version(home / "app.js")}"' in response.text
+    # 模組不加：模組之間 import 的網址加不到，加了會變成兩個模組。圖示、找不到的檔案、一般連結也不動。
+    for untouched in ('data-src="game.js"', 'data-imports="player.js"', 'href="icon.png"', 'src="missing.js"', '<a href="style.css">'):
+        assert untouched in response.text
+
+
+def test_only_the_current_version_is_cached_without_revalidation(versioned_site):
+    home, client = versioned_site
+    current = _version(home / "app.js")
+    for query, cached in ((f"?v={current}", True), ("?v=00000000", False), ("?v=", False), ("", False)):
+        response = client.get("/app/Home/app.js" + query)
+        assert response.text == "run()"
+        assert ("immutable" in response.headers["cache-control"]) is cached, query
+
+
+def test_page_changes_when_a_referenced_file_changes(versioned_site):
+    home, client = versioned_site
+    first = client.get("/app/Home/index.html")
+    unchanged = client.get("/app/Home/index.html", headers={"If-None-Match": first.headers["etag"]})
+    assert (unchanged.status_code, unchanged.content) == (304, b"")
+
+    (home / "style.css").write_text("p { color: blue; margin: 0 }", encoding="utf-8")
+    changed = client.get("/app/Home/index.html", headers={"If-None-Match": first.headers["etag"]})
+    assert changed.status_code == 200
+    assert _version(home / "style.css") in changed.text
+
+
+def test_every_page_references_versions_that_exist():
+    pages = [path for path in _tracked_site_files() if path.suffix == ".html"]
+    assert len(pages) >= 17
+    with TestClient(main.app) as client:
+        for page in pages:
+            html = client.get(f"/app/{page.as_posix()}").text
+            urls = re.findall(r'(?:href|src)="([^"]+\.(?:css|js)\?v=[^"]+)"', html)
+            assert urls, page
+            for url in urls:
+                response = client.get(urljoin(f"/app/{page.as_posix()}", url))
+                assert "immutable" in response.headers["cache-control"], (page, url)
 
 
 # 檔名帶內容雜湊的檔案（目前是字型）內容永遠不變，瀏覽器可以一直用快取，換頁時不必每次重新問（main.SiteFiles）。

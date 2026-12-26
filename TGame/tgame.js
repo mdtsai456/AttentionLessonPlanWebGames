@@ -4,7 +4,7 @@
 
 import { STAGE_COUNT, loadThemes, pickStageRules, stageItems } from "./questions.js";
 import { preloadImages, preloadItems } from "./images.js";
-import { SCENE_IMAGES, createLane } from "./lane.js";
+import { SCENE_IMAGES, characterImages, createLane } from "./lane.js";
 import { createViewportGuard } from "./viewport-guard.js";
 
 const { MID_STAGE } = window.WebGameSession;
@@ -18,7 +18,7 @@ const TICK_MS = 200;
  * @param {'single'|'double'} options.mode
  * @param {{minWidth: number, minHeight: number, landscape?: boolean}} options.viewport 放得下畫面的最小視窗。
  * @param {Array<{root: HTMLElement, character: string, keys: Record<string, 'left'|'right'>, label?: string}>} options.sides
- *   每位玩家的畫面、角色圖資料夾、按鍵（event.code），與結果畫面上的稱呼。
+ *   每位玩家的畫面、角色、按鍵（event.code），與結果畫面上的稱呼。
  * @returns 每位玩家：getState()（含這一局六關的主題 stageRules），與 save(關卡)。
  */
 export function createGame({ mode, viewport, sides }) {
@@ -232,6 +232,7 @@ export function createGame({ mode, viewport, sides }) {
       await preloadStage(from);
       return [];
     })()]);
+    lanes.forEach((lane) => lane.showPlayer());
     startGame(from);
   }
 
@@ -246,7 +247,7 @@ export function createGame({ mode, viewport, sides }) {
    * 場景圖載入失敗或題庫讀不到才顯示錯誤與「重新載入」。蓋在結果畫面（12）上、離開鈕下面，載入時仍按得到離開。
    * 收起等待畫面前把場景與角色的每一格解碼好：開局後才解碼會和第一題的物品圖搶，物品圖趕不上 0.3 秒就變文字卡。
    */
-  const scenes = [...SCENE_IMAGES, ...lanes.flatMap((lane) => lane.sprites)];
+  const scenes = [...SCENE_IMAGES, ...sides.flatMap(({ character }) => characterImages(character))];
   const waitForImages = (sources) => window.WebGameImageWait.waitFor(sources, {
     zIndex: 15,
     afterLoad: () => preloadImages(scenes),

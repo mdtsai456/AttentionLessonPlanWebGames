@@ -70,6 +70,7 @@ function selectRole(role) {
   panel.classList.remove("is-double", "is-single");
 
   const teacher = role === "teacher";
+  window.WebGamePrefetch?.page(homePageOf(role));
   modeStep.classList.toggle("is-hidden", teacher);
   loginForm.classList.toggle("is-hidden", !teacher);
   renderCredentialSlots(teacher ? ["老師"] : [], false);
@@ -285,3 +286,7 @@ function clearAuthNotice() {
   authNotice = null;
   history.replaceState(null, '', location.pathname);
 }
+
+// 來的多半是學生：先把選遊戲頁抓好，填完帳號密碼就不必再等。
+// prefetch.js 是非同步載入的（登入頁先顯示出來），所以等 load；它沒載到也不影響登入。
+window.addEventListener("load", () => window.WebGamePrefetch?.page(homePageOf("student")));

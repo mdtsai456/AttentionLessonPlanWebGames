@@ -9,6 +9,7 @@
     <title>Attention Lesson Plan - 勇闖迷宮・單人版</title>
     <link rel="icon" type="image/png" href="../shared/itri-mark.png">
     <link rel="stylesheet" href="../shared/theme.css" />
+    <link rel="stylesheet" href="../shared/ui.css" />
     <link rel="stylesheet" href="style.css" />
     <link rel="stylesheet" href="single.css" />
     <link rel="stylesheet" href="viewport-guard.css" />
@@ -27,38 +28,38 @@
       </div>
 
       <div class="player">
-        <img alt="" draggable="false" />
+        <div class="sprite"></div>
       </div>
 
       <div class="hud-bar">
-        <div class="hud-score" aria-live="polite">
+        <div class="hud-pill hud-score" aria-live="polite">
           <span class="hud-chip hud-chip-gold">得分</span>
           <span class="hud-box score-box">0 分</span>
         </div>
 
-        <div class="hud-level" aria-live="polite">
-          <span class="hud-chip hud-chip-sky">關卡</span>
+        <div class="hud-pill hud-level" aria-live="polite">
+          <span class="hud-chip">關卡</span>
           <span class="hud-box level-box">1 / 6</span>
         </div>
 
-        <div class="hud-timer">
-          <span class="hud-chip hud-chip-sky">剩餘</span>
+        <div class="hud-pill hud-timer">
+          <span class="hud-chip">剩餘</span>
           <span class="hud-box timer-box">60 秒</span>
         </div>
 
-        <button type="button" class="btn btn-sky btn-leave" id="leave-btn">離開</button>
+        <button type="button" class="btn btn-float btn-leave" id="leave-btn">離開</button>
       </div>
 
       <p class="prompt" hidden></p>
       <p class="feedback" aria-live="assertive"></p>
 
-      <section class="result" id="result" aria-label="結算" hidden>
-        <h1 class="title">挑戰完成！</h1>
-        <p class="result-score"></p>
-        <p class="label">六關都結束了，看看這次的得分</p>
-        <div class="btn-row">
-          <button type="button" class="btn btn-green" data-action="restart">再玩一次</button>
-          <button type="button" class="btn btn-sky" data-action="lobby">返回遊戲大廳</button>
+      <section class="scene-screen result" id="result" aria-label="結算" hidden>
+        <h1 class="scene-title">挑戰完成！</h1>
+        <p class="scene-score result-score"></p>
+        <p class="scene-text">六關都結束了，看看這次的得分</p>
+        <div class="scene-actions">
+          <button type="button" class="btn" data-action="restart">再玩一次</button>
+          <button type="button" class="btn btn-quiet" data-action="lobby">返回遊戲大廳</button>
         </div>
       </section>
     </main>
@@ -72,6 +73,13 @@
     <script type="application/x-webgame-script" data-src="../shared/leave-confirm.js"></script>
     <script type="application/x-webgame-script" data-src="../shared/tap-guard.js"></script>
     <script type="application/x-webgame-script" data-src="single.js" data-type="module"
-      data-imports="tgame.js questions.js images.js lane.js viewport-guard.js"></script>
+      data-imports="tgame.js questions.js images.js lane.js viewport-guard.js"
+      data-images="
+        img/TGameBack.webp
+        img/TGameNear.webp
+        img/TGameTurnLeft.webp
+        img/TGameTurnRight.webp
+        img/player1-back.webp
+        img/player1-walk.webp"></script>
   </body>
 </html>

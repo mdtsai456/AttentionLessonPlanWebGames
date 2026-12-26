@@ -251,3 +251,15 @@ test("點進學生時讀到的最新成績，回到總覽後也看得到", async
   await page.selectOption("#student-select", "");
   await expect(page.locator("#overview-headline")).toContainText("第二個月 75.0%");
 });
+
+test("剛好進步 2.0 個百分點算進步，不因為浮點誤差變成持平", async ({ page }) => {
+  // 0.58 − 0.56 在浮點數裡是 0.01999…
+  await openTeacher(page, { records: { ...RECORDS, G9_A01: [play("DCCS", 1, 0.56), play("DCCS", 13, 0.58)] } });
+  await expect(studentCard(page, "G9_A01")).toContainText("▲ 進步 2.0 個百分點");
+});
+
+test("點學生小卡後焦點移到學生標題", async ({ page }) => {
+  await openTeacher(page);
+  await studentCard(page, "G9_A01").click();
+  await expect(page.locator("#view-student-key")).toBeFocused();
+});

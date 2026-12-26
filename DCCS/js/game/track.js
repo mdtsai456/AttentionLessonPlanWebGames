@@ -14,7 +14,7 @@ export class Track {
    * @param {{manifest: object, images: Map<string, HTMLImageElement>, input: object,
    *          viewport: {x:number,y:number,w:number,h:number}, rng: () => number, stats: object,
    *          sessionSeconds: number,
-   *          progressSide?: 'left'|'right', startLevelIdx?: number}} opts
+   *          progressSide?: 'left'|'right', startLevelIdx?: number, paintHud?: typeof drawHud}} opts
    *   startLevelIdx：同一個課次已完成前半時從第 4 關（startLevelIdx = 3）開始，
    *   場次時間從第 3 關結束接著算；分數與題號照常從 0 開始。
    */
@@ -28,7 +28,9 @@ export class Track {
     sessionSeconds,
     progressSide = 'left',
     startLevelIdx = 0,
+    paintHud = drawHud,
   }) {
+    this._paintHud = paintHud;
     this.manifest = manifest;
     this.images = images;
     this.input = input;
@@ -219,7 +221,7 @@ export class Track {
     this._drawValve(ctx, this._valveObject);
     this._drawTarget(ctx);
 
-    drawHud(ctx, this.viewport, {
+    this._paintHud(ctx, this.viewport, {
       score: this._score,
       elapsed: this._elapsed,
       total: this.sessionSeconds,

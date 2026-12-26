@@ -9,6 +9,7 @@
     <title>Attention Lesson Plan - 指令出擊</title>
     <link rel="icon" type="image/png" href="../shared/itri-mark.png">
     <link rel="stylesheet" href="../shared/theme.css" />
+    <link rel="stylesheet" href="../shared/ui.css" />
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
@@ -22,20 +23,16 @@
       </div>
 
       <div class="player" id="player">
-        <img
-          id="player-img"
-          alt=""
-          draggable="false"
-        />
+        <div class="player-sprite" id="player-sprite"></div>
       </div>
 
-      <div class="hud-score" aria-live="polite">
+      <div class="hud-pill hud-score" aria-live="polite">
         <span class="hud-chip hud-chip-gold">得分</span>
         <span class="hud-box" id="score-box">0 分</span>
       </div>
 
-      <div class="hud-timer">
-        <span class="hud-chip hud-chip-sky">剩餘</span>
+      <div class="hud-pill hud-timer">
+        <span class="hud-chip">剩餘</span>
         <span class="hud-box" id="timer-box">60 秒</span>
       </div>
 
@@ -49,32 +46,24 @@
         <div class="minimap" id="minimap" aria-label="房間小地圖"></div>
       </div>
       <p class="feedback" id="feedback" aria-live="assertive"></p>
-      <button type="button" class="btn btn-sky btn-leave" id="leave-btn">離開</button>
+      <button type="button" class="btn btn-float btn-leave" id="leave-btn">離開</button>
       <div class="fade" id="fade"></div>
 
-      <section class="panel is-hidden" id="problem-panel" aria-label="本關題目">
+      <section class="panel is-hidden" id="problem-panel" tabindex="-1" aria-label="本關題目">
         <h1 class="title" id="problem-title">第 1 關</h1>
         <p class="label" id="problem-text">請看題目</p>
         <div class="problem-items" id="problem-items"></div>
         <p class="hint" id="problem-hint">靠近物品按空白鍵拿取，放進背包</p>
-        <div class="btn-row">
-          <button type="button" class="btn btn-green" id="start-stage-btn">
-            開始
-          </button>
-        </div>
+        <button type="button" class="btn" id="start-stage-btn">開始</button>
       </section>
 
-      <section class="result is-hidden" id="result" aria-label="結算">
-        <h1 class="title">挑戰完成！</h1>
-        <p class="result-score" id="result-score">0 / 6 分</p>
-        <p class="label">六關都結束了</p>
-        <div class="btn-row">
-          <button type="button" class="btn btn-green" id="replay-btn" data-action="restart">
-            再玩一次
-          </button>
-          <button type="button" class="btn btn-sky" id="back-btn" data-action="lobby">
-            返回遊戲大廳
-          </button>
+      <section class="scene-screen result is-hidden" id="result" aria-label="結算">
+        <h1 class="scene-title">挑戰完成！</h1>
+        <p class="scene-score" id="result-score">0 / 6 分</p>
+        <p class="scene-text">六關都結束了</p>
+        <div class="scene-actions">
+          <button type="button" class="btn" id="replay-btn" data-action="restart">再玩一次</button>
+          <button type="button" class="btn btn-quiet" id="back-btn" data-action="lobby">返回遊戲大廳</button>
         </div>
       </section>
     </main>
@@ -87,6 +76,28 @@
     <script type="application/x-webgame-script" data-src="../shared/stage-clear.js"></script>
     <script type="application/x-webgame-script" data-src="../shared/leave-confirm.js"></script>
     <script type="application/x-webgame-script" data-src="../shared/tap-guard.js"></script>
-    <script type="application/x-webgame-script" data-src="app.js"></script>
+    <script type="application/x-webgame-script" data-src="app.js"
+      data-images="
+        img/scene/bathroom.webp
+        img/scene/bedroom.webp
+        img/scene/kitchen.webp
+        img/scene/livingroom.webp
+        img/scene/studyroom.webp
+        img/object/apple.webp
+        img/object/banana.webp
+        img/object/book.webp
+        img/object/boot.webp
+        img/object/carrot.webp
+        img/object/chair.webp
+        img/object/fish.webp
+        img/object/hammer.webp
+        img/object/hat.webp
+        img/object/key.webp
+        img/object/soccer.webp
+        img/object/umbrella.webp
+        img/item/closedoor.webp
+        img/item/opendoor.webp
+        img/backbag.webp
+        img/player.webp"></script>
   </body>
 </html>

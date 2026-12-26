@@ -1,6 +1,5 @@
 /*
- * 全站共用的字型與顏色。學生端的頁面（登入、選遊戲、說明頁、各遊戲）都在自己的樣式表前面載入這一份；
- * 老師平台的樣式另外一套，不載入。
+ * 全站共用的字型與顏色，每一頁都在自己的樣式表前面載入。老師平台只用顏色和 --font-text，不會下載字型檔。
  * 只放各頁完全相同的東西：@font-face 只有這一份，字型切成常用字與罕用字幾個檔；顏色是三個以上地方共用、用途也一樣的那幾個。
  * 改這裡，所有頁面一起變。
  */
@@ -19,6 +18,15 @@
 }
 
 /* 以下由 tools/build_fonts.py 產生，不要手改 */
+@font-face {
+  font-family: "MaokenTitle";
+  src: url("fonts/MaokenTitle-TC.title.aacd205d.woff2") format("woff2");
+  font-weight: 400 800;
+  font-display: swap;
+  size-adjust: 120%;
+  unicode-range: U+2026, U+3001-3002, U+300C-300D, U+30FB, U+4E00, U+4E0B, U+4E0D, U+4E26, U+4E2D, U+4E86, U+4E8C, U+4EBA, U+4EE4, U+4EFD, U+4F11, U+4F5C, U+4F60, U+4F86, U+5011, U+505C, U+5074, U+5099, U+5165, U+516D, U+518D, U+51FA, U+5206, U+5230, U+5247, U+52C7, U+52D5, U+534A, U+539F, U+53CB, U+53D6, U+53F3, U+544A, U+554F, U+55AE, U+55CE, U+560D, U+56DE, U+5834, U+5927, U+592A, U+597D, U+59CB, U+5B58, U+5B78, U+5B8C, U+5B9A, U+5BAE, U+5BB6, U+5C08, U+5C0D, U+5C0F, U+5C31, U+5DE6, U+5DF2, U+5E2B, U+5EA6, U+5EF3, U+5F0F, U+5F85, U+5F8C, U+5F97, U+5FC3, U+600E, U+606F, U+6210, U+622A, U+6230, U+6232, U+6307, U+6309, U+6311, U+63A5, U+64C7, U+64CA, U+64CD, U+6514, U+65B0, U+660E, U+662F, U+66AB, U+6703, U+6709, U+670B, U+675F, U+67E5, U+6848, U+6A21, U+6A94, U+6B21, U+6B63-6B64, U+6C92, U+6CD5, U+6CE1, U+6D6E, U+6D88, U+6E05, U+6E96, U+6F02, U+7121, U+7269, U+7387, U+73A9, U+751F, U+767B-767C, U+7684, U+76F4, U+770B, U+78BA, U+7A97, U+7B2C, U+7B49, U+7B54, U+7CFB, U+7D50, U+7D71, U+7DF4, U+7E3E, U+7E7C, U+7E8C, U+7FD2, U+8001, U+807D, U+81EA, U+88AB, U+88E1, U+8981, U+898F, U+8996, U+8A34, U+8A66, U+8A8D, U+8AA4, U+8AAA, U+8ACB, U+8CFD, U+8EAB, U+8F09, U+8FD4, U+8FF7, U+8FFD, U+9000-9001, U+9019, U+9032, U+904A, U+9053-9054, U+9078, U+9084, U+90FD, U+91CD, U+932F, U+9589, U+958B, U+95D6, U+95DC, U+9664, U+96D9, U+96E2, U+984C, U+9EBC, U+9EDE, U+FF01, U+FF05, U+FF08-FF09, U+FF0C, U+FF0F, U+FF1A, U+FF1F;
+}
+
 @font-face {
   font-family: "MaokenAssortedSans";
   src: url("fonts/MaokenAssortedSans-TC.rare-1.0b1a44a0.woff2") format("woff2");
@@ -102,44 +110,27 @@
 /* 產生的部分到這裡 */
 
 :root {
-  /* 學生端的字：英數字用 Nunito，中文用貓啃什錦黑 */
+  /* 遊戲裡的字（題目、分數、提示）：英數字用 Nunito，中文用貓啃什錦黑 */
   --font: "Nunito", "MaokenAssortedSans", "Microsoft JhengHei", sans-serif;
+  /* 遊戲外的標題與按鈕：同一套字，先用只有標題那幾個字的小檔 */
+  --font-title: "Nunito", "MaokenTitle", "MaokenAssortedSans", "Microsoft JhengHei", sans-serif;
+  /* 遊戲外要讀的內文：系統字，不必下載 */
+  --font-text: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
 
-  /* 文字與天空色的底 */
-  --text: #2f5d3a;
-  --text-title: #2f7a3e;
-  --text-label: #3d6b45;
+  /* 整個網站只有這幾個顏色 */
+  --ink: #12341f; /* 字、深色底 */
+  --ink-soft: #4a6353; /* 次要的字 */
+  --paper: #f6faf7; /* 淺底 */
+  --line: #d5e2d9; /* 框線、未完成 */
+  --grass: #2f7a3e; /* 已選、已完成 */
+  --sun: #ffc933; /* 每個畫面最重要的那一顆按鈕 */
+  --sun-deep: #f5b800;
   --sky: #8ecff0;
+  --danger: #b3261e;
 
-  /* 白色面板的兩層陰影 */
-  --panel-shadow-sky: rgba(90, 170, 210, 0.22);
-  --panel-shadow-green: rgba(80, 140, 90, 0.18);
-
-  /* 綠色按鈕：上下漸層、底邊、陰影；按下或選中時的漸層。漸層中段對白字至少 3:1 */
-  --btn-green-top: #62b43c;
-  --btn-green-bottom: #37882a;
-  --btn-green-edge: #2a6b20;
-  --btn-green-shadow: rgba(70, 140, 60, 0.28);
-  --btn-green-pressed-top: #2f7f22;
-  --btn-green-pressed-bottom: #256a1b;
-
-  /* 藍色按鈕 */
-  --btn-sky-top: #4fb0dc;
-  --btn-sky-bottom: #2480b4;
-  --btn-sky-edge: #1d6690;
-  --btn-sky-shadow: rgba(60, 140, 180, 0.28);
-  --btn-sky-pressed-top: #1f7aa6;
-  --btn-sky-pressed-bottom: #175f84;
-
-  /* 黃色的「進入」按鈕 */
-  --btn-gold-top: #ffe27a;
-  --btn-gold-bottom: #f0c84a;
-  --btn-gold-edge: #d4a017;
-  --btn-gold-shadow: rgba(180, 140, 30, 0.28);
-  --btn-gold-text: #2f541f;
-
-  /* 金底上的字（得分、玩家標籤） */
-  --on-gold: #4f3300;
+  /* 浮在畫面上的東西（面板、對話框、遊戲裡的按鈕） */
+  --lift: 0 12px 40px rgba(18, 52, 31, 0.18);
+  --lift-small: 0 2px 10px rgba(18, 52, 31, 0.16);
 
   /* 可點的東西最小的邊長，平板手指按得準 */
   --tap: 44px;

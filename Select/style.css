@@ -1,388 +1,346 @@
-*,
-*::before,
-*::after {
+/* 選遊戲頁：海報橫排，選中的展開、其他變暗。雙人左右各一份。直拿的平板改成兩排。 */
+
+* {
   box-sizing: border-box;
 }
 
-html,
 body {
   margin: 0;
-  height: 100%;
-  overflow: hidden;
-}
-
-body {
-  font-family: var(--font);
-  color: var(--text);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-text);
 }
 
 .stage {
-  height: 100%;
-  display: flex;
-  align-items: safe center;
-  justify-content: center;
-  padding: 2vh 1.2rem;
-  background:
-    url("../Home/img/HomeBack.webp") center / cover no-repeat,
-    var(--sky);
-  overflow-y: auto;
-}
-
-.stage[hidden] {
-  display: none !important;
+  height: 100vh;
+  min-height: 600px;
+  padding: clamp(1.2rem, 3.4vh, 2.4rem) clamp(1.2rem, 4vw, 4rem);
 }
 
 .panel {
-  width: min(430px, 100%);
-  padding: 1.15rem 1.25rem 1.05rem;
-  border-radius: 30px;
-  background: rgba(255, 255, 255, 0.78);
-  border: 3px solid rgba(255, 255, 255, 0.95);
-  box-shadow:
-    0 8px 0 var(--panel-shadow-sky),
-    0 18px 30px var(--panel-shadow-green);
-  backdrop-filter: blur(6px);
-  text-align: center;
+  position: relative;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  height: 100%;
 }
 
 .title {
-  margin: 0 0 0.25rem;
-  font-size: 1.75rem;
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: clamp(2.6rem, 6.4vw, 5rem);
   font-weight: 800;
-  letter-spacing: 0.04em;
-  color: var(--text-title);
-  text-shadow: 0 2px 0 rgba(255, 255, 255, 0.8);
+  line-height: 1.25;
 }
 
 .who {
-  margin: 0 0 0.35rem;
-  font-size: 0.95rem;
-  font-weight: 800;
-  color: #2f6f8f;
-}
-
-.label {
-  margin: 0 0 0.7rem;
-  font-size: 1rem;
-  font-weight: 800;
-  color: var(--text-label);
-}
-
-.game-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.8rem;
-}
-
-.game-item {
-  display: flex;
-  flex-direction: column;
-  gap: 0.85rem;
-  text-align: left;
-}
-
-.btn {
-  appearance: none;
-  border: none;
-  border-radius: 999px;
-  padding: 0.58rem 1.4rem;
-  font-family: inherit;
-  font-size: 1.08rem;
-  font-weight: 800;
-  color: #fff;
-  cursor: pointer;
-  transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease, background 0.12s ease;
-  min-height: var(--tap);
-}
-
-.btn:hover {
-  transform: translateY(-1px);
-  filter: brightness(1.04);
-}
-
-.btn:active,
-.btn.is-selected,
-.btn.is-selected:hover {
-  transform: translateY(4px);
-  filter: none;
-}
-
-.btn-game {
-  width: 100%;
-  min-width: 0;
-  background: linear-gradient(var(--btn-green-top), var(--btn-green-bottom));
-  box-shadow: 0 4px 0 var(--btn-green-edge), 0 8px 12px rgba(70, 140, 60, 0.24);
-}
-
-.btn-game:active,
-.btn-game.is-selected {
-  background: linear-gradient(var(--btn-green-pressed-top), var(--btn-green-pressed-bottom));
-  box-shadow: none;
-}
-
-.btn-enter {
-  width: 100%;
-  margin-top: 0.7rem;
-  min-width: 0;
-  background: linear-gradient(var(--btn-gold-top), var(--btn-gold-bottom));
-  color: var(--btn-gold-text);
-  box-shadow: 0 4px 0 var(--btn-gold-edge), 0 8px 12px var(--btn-gold-shadow);
-}
-
-.btn-enter:hover {
-  filter: brightness(1.03);
-}
-
-.btn-enter:active {
-  background: linear-gradient(#e8c03a, #c9a018);
-  box-shadow: none;
+  margin: 0.3rem 0 0;
+  color: var(--ink-soft);
+  font-size: 1.1rem;
 }
 
 .btn-logout {
   position: fixed;
-  top: 1.1rem;
-  right: 1.1rem;
+  top: clamp(1.2rem, 3.4vh, 2.4rem);
+  right: clamp(1.2rem, 4vw, 4rem);
   z-index: 10;
-  padding: 0.45rem 1.15rem;
-  font-size: 0.95rem;
-  background: linear-gradient(var(--btn-sky-top), var(--btn-sky-bottom));
-  box-shadow: 0 4px 0 var(--btn-sky-edge), 0 8px 12px var(--btn-sky-shadow);
 }
 
-.btn-logout:active {
-  background: linear-gradient(var(--btn-sky-pressed-top), var(--btn-sky-pressed-bottom));
-  box-shadow: none;
+/* --- 海報 --- */
+
+.game-list {
+  display: flex;
+  gap: clamp(0.6rem, 1.2vw, 1.1rem);
+  min-height: 0;
+  margin: clamp(1rem, 3vh, 2rem) 0;
 }
+
+.game-item {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  transition: flex-grow 0.38s cubic-bezier(0.22, 0.8, 0.24, 1);
+}
+
+.game-item:has(.is-selected) {
+  flex-grow: 2.1;
+}
+
+.btn-game {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.7rem;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 28px;
+  background: none;
+  color: var(--ink);
+  font-family: var(--font-title);
+  font-size: clamp(1.15rem, 2vw, 1.7rem);
+  font-weight: 800;
+  line-height: 1.2;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.btn-game img {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  object-fit: cover;
+  border-radius: 28px;
+  transition: opacity 0.25s, box-shadow 0.25s;
+}
+
+.game-name {
+  white-space: nowrap;
+}
+
+.btn-game.is-selected img {
+  box-shadow: 0 0 0 4px var(--paper), 0 0 0 9px var(--sun);
+}
+
+.game-list:has(.is-selected) .btn-game:not(.is-selected) img {
+  opacity: 0.45;
+}
+
+.game-list .btn-game:not(.is-selected):hover img {
+  opacity: 0.8;
+}
+
+/* --- 進度：前半、後半兩段 --- */
 
 .progress-row {
-  margin: 0 0.3rem;
+  margin-top: 0.6rem;
 }
 
 .progress-track {
-  position: relative;
-  height: 12px;
-  border-radius: 999px;
-  background: #e6d4b8;
-  box-shadow: inset 0 1px 2px rgba(90, 60, 30, 0.18);
-}
-
-.progress-fill {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 0;
-  border-radius: inherit;
-  background: linear-gradient(90deg, #c4b0ff, #8b6cf0);
-}
-
-.progress-track[data-progress="50"] .progress-fill {
-  width: calc(50% + 10px);
-}
-
-.progress-track[data-progress="100"] .progress-fill {
-  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  max-width: 13rem;
+  margin: 0 auto;
 }
 
 .progress-mark {
-  position: absolute;
-  top: 50%;
-  width: 18px;
-  height: 18px;
-  border-radius: 6px;
   display: grid;
   place-items: center;
-  font-size: 0.72rem;
-  font-weight: 800;
+  height: 18px;
+  border-radius: 5px;
+  background: var(--line);
   color: #fff;
-  border: 2px solid #8a6848;
-  background: #fff8ec;
-  pointer-events: none;
+  font-size: 0.8rem;
+  font-weight: 800;
+  line-height: 1;
 }
 
 .mark-mid {
-  left: 50%;
-  transform: translate(-50%, -50%);
+  border-radius: 999px 5px 5px 999px;
 }
 
 .mark-end {
-  right: 0;
-  transform: translateY(-50%);
+  border-radius: 5px 999px 999px 5px;
 }
 
-.progress-track[data-progress="100"] .mark-mid {
-  display: none;
+.progress-mark.is-reached,
+[data-progress="100"] .progress-mark {
+  background: var(--grass);
 }
 
-.progress-mark.is-reached {
-  width: 20px;
-  height: 20px;
-  border: 0;
-  border-radius: 7px;
-  background: linear-gradient(#b39bff, #7b5ce8);
-  box-shadow: 0 1px 0 #5a3cc4;
+/* --- 下方的錯誤訊息與「選好了」 --- */
+
+.panel-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.6rem 1.2rem;
+}
+
+.btn-enter {
+  min-width: 13rem;
+  min-height: 60px;
+  font-size: 1.35rem;
 }
 
 .error {
-  min-height: 0;
-  margin: 0.3rem 0 0;
-  font-size: 0.82rem;
-  font-weight: 800;
-  color: #b3261e;
+  margin: 0;
+  color: var(--danger);
+  font-weight: 700;
+  line-height: 1.5;
 }
 
 .error:empty {
   display: none;
 }
 
+/* --- 雙人 --- */
+
 .stage-dual {
-  gap: 1.4rem;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(1.6rem, 5vw, 5rem);
 }
 
-.stage-dual .panel {
-  width: min(420px, 46vw);
-  position: relative;
+.stage-dual .title {
+  font-size: clamp(2.2rem, 4.4vw, 3.6rem);
 }
 
-.player-panel .wait-mask {
+.stage-dual .btn-game {
+  font-size: clamp(1rem, 1.4vw, 1.4rem);
+}
+
+.stage-dual .game-item:has(.is-selected) {
+  flex-grow: 1.6;
+}
+
+.stage-dual .btn-enter {
+  flex: 1 1 100%;
+}
+
+/* --- 直拿的平板：單人 2 + 3 張、雙人每人 2 × 2 張 --- */
+
+@media (max-aspect-ratio: 1/1) {
+  .game-list {
+    display: grid;
+    grid-template: minmax(0, 1fr) minmax(0, 1fr) / repeat(6, minmax(0, 1fr));
+    gap: 1.2rem;
+  }
+
+  .game-item {
+    grid-column: span 2;
+  }
+
+  .game-item:nth-child(-n + 2),
+  .stage-dual .game-item {
+    grid-column: span 3;
+  }
+
+  .stage-dual .btn-game {
+    font-size: 1.3rem;
+  }
+}
+
+/* 已選好，等另一位：整份選單蓋住，點一下取消。 */
+.wait-mask {
   position: absolute;
-  inset: 0;
+  inset: -0.8rem;
   z-index: 2;
-  border: none;
-  border-radius: inherit;
-  background: rgba(18, 28, 36, 0.72);
+  border: 0;
+  border-radius: 32px;
+  background: rgba(18, 52, 31, 0.93);
   color: #fff;
-  font-family: inherit;
-  font-size: 1.35rem;
+  font-family: var(--font-title);
+  font-size: 1.6rem;
   font-weight: 800;
-  letter-spacing: 0.04em;
-  line-height: 1.6;
+  line-height: 1.7;
   white-space: pre-line;
   cursor: pointer;
 }
 
-.player-panel .wait-mask:disabled {
+.wait-mask:disabled {
   cursor: progress;
 }
 
-.player-panel .wait-mask[hidden] {
-  display: none;
-}
+/* --- 沒有存進系統的成績（#125） --- */
 
-/* 被後端退回、留在這台電腦的成績提醒（#125） */
 .unsent {
   position: fixed;
-  left: 50%;
   bottom: 1rem;
-  transform: translateX(-50%);
+  left: 50%;
   z-index: 20;
   display: flex;
   align-items: center;
-  gap: 0.8rem;
+  gap: 1rem;
+  width: max-content;
   max-width: calc(100vw - 2rem);
-  padding: 0.6rem 1rem;
+  padding: 0.5rem 0.5rem 0.5rem 1.4rem;
   border-radius: 999px;
-  background: #fff4d6;
-  border: 2px solid #e0a020;
-  color: #6b4300;
-  font-size: 1rem;
+  background: var(--ink);
+  color: #fff;
   font-weight: 700;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
+  transform: translateX(-50%);
 }
 
-/* 提醒固定在畫面下緣：底部留出它的高度，矮視窗捲到底時 ENTER 不會被蓋住。 */
+/* 提醒固定在畫面下緣：底部留出它的高度，矮視窗捲到底時「選好了」不會被蓋住。 */
 .stage:has(~ .unsent:not([hidden])) {
   padding-bottom: 6.5rem;
 }
 
-.unsent[hidden],
-.unsent-dialog[hidden] {
-  display: none;
-}
-
-.unsent-btn {
-  min-height: var(--tap);
-  padding: 0.35rem 1rem;
-  border: 0;
-  border-radius: 999px;
-  background: #e0a020;
-  color: var(--on-gold);
-  font: inherit;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.unsent-btn-plain {
-  background: #e3d6c4;
-  color: #4a3420;
-}
-
-.unsent-btn:focus-visible {
-  outline: 3px solid #2b6cb0;
-  outline-offset: 3px;
-}
-
-.unsent-dialog {
-  position: fixed;
-  inset: 0;
-  z-index: 30;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(30, 20, 10, 0.55);
-}
-
-.unsent-card {
-  width: min(34rem, 92vw);
-  max-height: 86vh;
+.unsent-dialog .dialog {
   display: flex;
   flex-direction: column;
-  padding: 1.4rem 1.6rem;
-  border-radius: 1.2rem;
-  background: #fffaf0;
-  color: #4a3420;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
-}
-
-.unsent-card h2 {
-  margin: 0 0 0.5rem;
-  font-size: 1.4rem;
-}
-
-.unsent-card p {
-  margin: 0 0 0.8rem;
-  line-height: 1.5;
-}
-
-.unsent-list {
-  margin: 0 0 1rem;
-  padding-left: 1.2rem;
-  overflow-y: auto;
-  line-height: 1.6;
+  width: min(38rem, 100%);
   text-align: left;
 }
 
-.unsent-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-  justify-content: center;
+.unsent-dialog p {
+  margin-bottom: 0.8rem;
+  font-size: 1rem;
 }
 
-/* 遊戲是為電腦與平板設計的；手機大小的畫面（直拿或橫拿）只提示換大螢幕。 */
+.unsent-list {
+  min-height: 4rem;
+  margin: 0;
+  padding: 0 0 0 1.2rem;
+  overflow-y: auto;
+  line-height: 1.6;
+}
+
+/* --- 手機大小的畫面（直拿或橫拿）只提示換大螢幕 --- */
+
 .small-screen {
   display: none;
 }
 
 @media (max-width: 600px), (max-height: 430px) {
   .small-screen {
-    display: block;
     position: fixed;
     inset: 0 0 auto;
     z-index: 9;
+    display: block;
     margin: 0;
-    padding: 0.7rem 7rem 0.7rem 1rem;
-    background: #fff4d6;
-    color: #6b4300;
-    font-size: 0.95rem;
-    font-weight: 800;
+    padding: 1.6rem 8rem 1.6rem 1.2rem;
+    background: var(--sun);
+    font-weight: 700;
+  }
+
+  .stage {
+    padding-top: 6.5rem;
+  }
+}
+
+@media (max-width: 600px) {
+  .stage,
+  .stage-dual {
+    height: auto;
+    min-height: 0;
+  }
+
+  .stage-dual {
+    grid-template-columns: 1fr;
+  }
+
+  .game-list {
+    display: grid;
+    grid-template: none / 1fr 1fr;
+  }
+
+  .game-list .game-item {
+    grid-column: auto;
+  }
+
+  .btn-game img {
+    flex: none;
+    height: 11rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game-item,
+  .btn-game img {
+    transition: none;
   }
 }

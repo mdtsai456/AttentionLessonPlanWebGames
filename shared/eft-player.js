@@ -34,7 +34,13 @@ const POSITIONS = [{ x: 10, y: 36 }, { x: 40, y: 3 }, { x: 72, y: 43 }];
  *   onStageEnd：一關的時間到了；接著要呼叫 beginStage() 或 finish()。
  */
 export function createEftPlayer({ root, keys = {}, onStageEnd }) {
-    const ui = (name) => root.querySelector(`[data-ui="${name}"]`);
+    // 畫面上的元素整局不換，查過一次就留著。
+    const elements = new Map();
+    function ui(name) {
+        if (!elements.has(name)) elements.set(name, root.querySelector(`[data-ui="${name}"]`));
+        return elements.get(name);
+    }
+    const progressBar = root.querySelector('[role="progressbar"]');
     const buttons = [...root.querySelectorAll('[data-direction]')];
     const panel = root.querySelector('.answer-panel');
     const assets = window.WebGameAssetsUsed.createTracker();
@@ -61,6 +67,9 @@ export function createEftPlayer({ root, keys = {}, onStageEnd }) {
     let stageQuestion = 0;
     let stageOutcomes = [];
 
+    let shownHeight = '';
+    let shownRound = '';
+
     let arrows = [...DEFAULT_ARROW_STYLE];
     let arrowStyleIndex = 0;
     let streak = 0;
@@ -80,9 +89,18 @@ export function createEftPlayer({ root, keys = {}, onStageEnd }) {
     function updateProgress() {
         const remaining = Math.max(0, stageRemaining());
         const percent = (stage - remaining / STAGE_MS) / STAGE_COUNT * 100;
-        ui('progress-fill').style.height = `${percent}%`;
-        root.querySelector('[role="progressbar"]').setAttribute('aria-valuenow', Math.round(percent));
-        ui('round').textContent = `第 ${stageQuestion} 題・剩餘 ${Math.ceil(remaining / 1000)} 秒（第 ${stage} / ${STAGE_COUNT} 關）`;
+        // 每 0.2 秒呼叫一次，看得出變化才寫：進度條用 transform 縮放，不必重新排版。
+        const height = (percent / 100).toFixed(3);
+        if (height !== shownHeight) {
+            shownHeight = height;
+            ui('progress-fill').style.transform = `scaleY(${height})`;
+            progressBar.setAttribute('aria-valuenow', Math.round(percent));
+        }
+        const text = `第 ${stageQuestion} 題・剩餘 ${Math.ceil(remaining / 1000)} 秒（第 ${stage} / ${STAGE_COUNT} 關）`;
+        if (text !== shownRound) {
+            shownRound = text;
+            ui('round').textContent = text;
+        }
     }
 
     function drawBubble(position, layers, label) {

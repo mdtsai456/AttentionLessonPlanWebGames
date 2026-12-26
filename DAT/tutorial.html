@@ -8,15 +8,17 @@
   <title>Attention Lesson Plan - 動物追擊令・遊戲說明</title>
   <link rel="icon" type="image/png" href="../shared/itri-mark.png">
   <link rel="stylesheet" href="../shared/theme.css">
+  <link rel="stylesheet" href="../shared/ui.css">
   <link rel="stylesheet" href="../shared/tutorial.css">
 </head>
 <body>
-  <main class="tutorial-container">
-    <section class="tutorial-card">
-      <div class="header-badge">遊戲說明</div>
-      <div class="card-content">
+  <main class="tutorial">
+    <img class="tutorial-poster" src="../shared/posters/DAT.37a4fd6c.webp" alt="" width="560" height="720">
+    <section class="tutorial-body">
+      <h1><span>動物追擊令</span>遊戲說明</h1>
+      <div class="tutorial-text">
         <div class="rule-box" data-only="single">
-          <h3>怎麼操作</h3>
+          <h2>怎麼操作</h2>
           <p>移動：W / A / S / D 或方向鍵，也可以按住畫面上的方向鈕</p>
           <p>作答：空白鍵，也可以點畫面上的「正確」</p>
         </div>
@@ -33,7 +35,7 @@
           </article>
         </div>
         <div class="rule-box">
-          <h3>遊戲規則</h3>
+          <h2>遊戲規則</h2>
           <ol class="rule-list">
             <li>題目出現後，先移動準心瞄準動物，讓準心與動物重疊。</li>
             <li>每題 10 秒。該按卻沒按，這題算錯並換下一題；不該按的題目，10 秒內不要按。</li>
@@ -45,13 +47,15 @@
         </div>
       </div>
       <div class="action-buttons">
-        <a class="btn-outline" href="single.html?mode=practice" data-only="single">進入練習模式</a>
-        <a class="btn-green" href="single.html?mode=game" data-only="single">不練習，直接挑戰</a>
-        <a class="btn-outline" href="double.html?mode=practice" data-only="double">進入練習模式</a>
-        <a class="btn-green" href="double.html?mode=game" data-only="double">不練習，直接挑戰</a>
+        <a class="btn btn-green" href="single.html?mode=game" data-only="single">不練習，直接挑戰</a>
+        <a class="btn btn-quiet btn-outline" href="single.html?mode=practice" data-only="single">進入練習模式</a>
+        <a class="btn btn-green" href="double.html?mode=game" data-only="double">不練習，直接挑戰</a>
+        <a class="btn btn-quiet btn-outline" href="double.html?mode=practice" data-only="double">進入練習模式</a>
         <a class="btn-back" href="../Select/index.html">返回選遊戲</a>
       </div>
     </section>
   </main>
+  <script type="application/x-webgame-script" data-src="../shared/prefetch.js" data-optional></script>
+  <script type="application/x-webgame-script" data-src="../shared/tutorial.js" data-optional></script>
 </body>
 </html>

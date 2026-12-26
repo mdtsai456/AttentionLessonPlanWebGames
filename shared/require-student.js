@@ -126,10 +126,16 @@
   }
 
   /**
-   * 驗證通過後一次平行下載全部功能腳本，不必等前一支執行完才抓下一支。
-   * 只下載不執行，執行順序照舊由 loadScripts 決定。驗證沒過時一支都不下載。
+   * 這個分頁有登入時，一邊向後端驗證、一邊平行下載全部功能腳本與開局的圖，不必多等驗證那一趟來回。
+   * 只下載不執行：驗證通過才由 loadScripts 照順序執行。沒有登入或登入的模式不符時，一支都不下載。
    */
+  let preloaded = false;
+  // 提前下載的圖（完整網址 → Image），由 image-wait.js 接手等它載完或重試。
+  const earlyImages = new Map();
+  global.WebGameEarlyImages = earlyImages;
   function preloadScripts() {
+    if (preloaded) return;
+    preloaded = true;
     const preload = (rel, href) => {
       const link = document.createElement('link');
       link.rel = rel;
@@ -141,18 +147,26 @@
       preload(dataset.type === 'module' ? 'modulepreload' : 'preload', dataset.src);
       // module 裡 import 的檔案：瀏覽器要下載完上一層才知道有下一層，所以列在 data-imports 一起抓。
       dataset.imports?.split(' ').forEach((href) => preload('modulepreload', href));
+      // 每次開局都要的圖。不列的話，要等腳本全部執行到一半才開始下載。
+      // 不用 <link rel="preload">：那種請求卡住時放不掉，image-wait.js 的重試會一直接到同一個卡住的請求。
+      dataset.images?.trim().split(/\s+/).forEach((href) => {
+        const image = new Image();
+        image.fetchPriority = 'low'; // 頻寬不夠時先下載腳本
+        image.src = href;
+        earlyImages.set(image.src, image);
+      });
     }
   }
 
   async function loadScripts() {
-    preloadScripts();
     for (const placeholder of document.querySelectorAll('script[type="application/x-webgame-script"]')) {
       const script = document.createElement('script');
       if (placeholder.dataset.type) script.type = placeholder.dataset.type;
       // 一定是 data-src 的檔案：CSP 不執行行內 script（backend/csp.py）。
       await new Promise((resolve, reject) => {
         script.onload = resolve;
-        script.onerror = reject;
+        // data-optional：只用來加速的腳本，載不到就跳過，不把已經能用的頁面導回 Home。
+        script.onerror = 'optional' in placeholder.dataset ? resolve : reject;
         script.src = placeholder.dataset.src;
         placeholder.replaceWith(script);
       });
@@ -195,14 +209,18 @@
       const tokens = login.logins.map((item) => item && item.token);
       if (tokens.some((token) => !token)) { home(null, false); return; }
       loginTokens = tokens;
+      const wrongMode = expectedRole === 'student' && pageMode !== 'select' && mode !== pageMode;
+      // 驗證先送出，再排下載：頁面能不能顯示等的是驗證，不能排在幾十個檔案後面。
+      const identities = Promise.all(tokens.map((token) => identity(token, controller.signal)));
+      if (!wrongMode) preloadScripts();
       const bodies = await Promise.race([
-        Promise.all(tokens.map((token) => identity(token, controller.signal))),
+        identities,
         new Promise((_, reject) => { timeout = nativeTimeout(() => { controller.abort(); reject(new Error('驗證連線逾時')); }, 5000); }),
       ]);
       nativeClear(timeout);
       const signature = JSON.stringify({ login, bodies: bodies.map(({ expiresAt, expiresIn, ...body }) => body) });
       if (authenticated && authenticated.signature !== signature) { home(null, false); return; }
-      if (expectedRole === 'student' && pageMode !== 'select' && mode !== pageMode) {
+      if (wrongMode) {
         global.location.replace(new URL('Select/index.html', root).href); return;
       }
       authenticated = { signature, mode, tokens, logins: login.logins, bodies };

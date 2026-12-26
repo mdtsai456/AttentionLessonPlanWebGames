@@ -45,7 +45,7 @@ test('平常只下載常用字的切片；畫面出現罕用字時才下載那�
   await page.goto('TGame/tutorial.html');
   await page.waitForFunction(() => document.documentElement.style.visibility !== 'hidden');
   await page.evaluate(() => document.fonts.ready);
-  expect([...new Set(fonts)]).toEqual(['core']);
+  await expect.poll(() => [...new Set(fonts)]).toEqual(['core']);
 
   // 龘：題庫、頁面都沒有的字。
   const loaded = await page.evaluate(async () => {

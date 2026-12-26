@@ -47,7 +47,9 @@ async function playSingle(page, fromStage, lastStage) {
 test('EFT 單人：只完成前半 → 一進場就是第 4 關，進度條從一半開始，沒有中場畫面', async ({ page }) => {
   await openSingle(page);
   await expect(page.locator('[data-ui="round"]')).toContainText('第 4 / 6 關');
-  const height = await page.locator('[data-ui="progress-fill"]').evaluate((el) => parseFloat(el.style.height));
+  const height = await page.locator('[data-ui="progress-fill"]').evaluate((el) => (
+    el.getBoundingClientRect().height / el.parentElement.getBoundingClientRect().height * 100
+  ));
   expect(height).toBeGreaterThanOrEqual(50);
   expect(height).toBeLessThan(55);
   await expect(page.locator('#mid-break')).toBeHidden();

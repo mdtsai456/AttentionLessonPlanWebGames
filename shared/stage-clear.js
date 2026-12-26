@@ -1,36 +1,46 @@
-// 關卡之間的兩個畫面，五款遊戲共用：每關結束的過關畫面，與第 3 關後的中場休息。樣式在 stage-clear.css。
+// 關卡之間的兩個畫面，五款遊戲共用：每關結束的過關畫面，與第 3 關後的中場休息。樣式在 ui.css。
 //   await window.showStageClear(關卡);      // 按「繼續」才往下
 //   await window.showMidBreak(回大廳);      // 按「繼續遊玩」才往下；「返回遊戲大廳」執行傳進來的函式
 (function () {
-  const link = document.createElement('link');
-  link.rel = 'stylesheet';
-  link.href = new URL('stage-clear.css', document.currentScript.src).href;
-  document.head.appendChild(link);
-
   function build(id, innerHTML) {
     const root = document.createElement('div');
     root.id = id;
-    root.className = 'stage-prompt';
+    root.className = 'scene-screen stage-prompt';
+    root.setAttribute('role', 'dialog');
+    root.setAttribute('aria-modal', 'true');
+    root.setAttribute('aria-labelledby', `${id}-title`);
     root.hidden = true;
-    root.innerHTML = `<section class="stage-prompt-card" role="dialog" aria-modal="true">${innerHTML}</section>`;
+    root.innerHTML = innerHTML;
     // 作答時按住的 Enter、空白鍵連發過來，不能把剛出現的畫面按掉。
     root.addEventListener('keydown', (event) => { if (event.repeat) event.preventDefault(); });
     document.body.appendChild(root);
     return root;
   }
 
+  /** 六關走到哪裡。畫面上的文字已經說了是第幾關，這排點不唸出來。 */
+  const DOTS = `<ol class="stage-dots" aria-hidden="true">${'<li></li>'.repeat(6)}</ol>`;
+  function showDots(root, done) {
+    root.querySelectorAll('.stage-dots li').forEach((dot, index) => {
+      dot.className = index < done ? 'is-done' : index === done ? 'is-next' : '';
+    });
+  }
+
   const stageClear = build('stage-clear',
-    '<div class="stage-prompt-badge"></div>' +
-    '<p class="stage-prompt-text">準備開始下一關嘍！</p>' +
-    '<button class="stage-prompt-continue" id="stage-continue" type="button">繼續</button>');
+    '<div class="scene-title stage-prompt-badge" id="stage-clear-title"></div>' +
+    DOTS +
+    '<p class="scene-text stage-prompt-text">準備開始下一關嘍！</p>' +
+    '<div class="scene-actions"><button class="btn stage-prompt-continue" id="stage-continue" type="button">繼續</button></div>');
   const stageContinue = stageClear.querySelector('button');
 
   const MID_BREAK_TEXT = '已完成一半的遊玩進度<br>要繼續遊玩嗎？';
   const midBreak = build('mid-break',
-    '<div class="stage-prompt-badge">中場休息</div>' +
-    `<p class="stage-prompt-text" role="status">${MID_BREAK_TEXT}</p>` +
-    '<button class="stage-prompt-continue" id="mid-continue" type="button">繼續遊玩</button>' +
-    '<button class="stage-prompt-lobby" id="mid-lobby" type="button">返回遊戲大廳</button>');
+    '<div class="scene-title stage-prompt-badge" id="mid-break-title">中場休息</div>' +
+    DOTS +
+    `<p class="scene-text stage-prompt-text" role="status">${MID_BREAK_TEXT}</p>` +
+    '<div class="scene-actions">' +
+    '<button class="btn stage-prompt-continue" id="mid-continue" type="button">繼續遊玩</button>' +
+    '<button class="btn btn-quiet stage-prompt-lobby" id="mid-lobby" type="button">返回遊戲大廳</button></div>');
+  showDots(midBreak, 3);
   const midBreakText = midBreak.querySelector('p');
   const [midContinue, midLobby] = midBreak.querySelectorAll('button');
 
@@ -45,6 +55,7 @@
   /** 第 level 關結束。按「繼續」後 resolve。 */
   window.showStageClear = (level) => new Promise((resolve) => {
     stageClear.querySelector('.stage-prompt-badge').textContent = `第 ${level} 關結束`;
+    showDots(stageClear, level);
     stageClear.hidden = false;
     stageContinue.focus();
     stageContinue.onclick = () => {

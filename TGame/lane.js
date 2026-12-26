@@ -16,32 +16,31 @@ export const SCENE_IMAGES = ["Back", "Near", "TurnLeft", "TurnRight"].map((name)
 const now = () => window.WebGameRuntime.now();
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
-/** 角色的圖：base 是 img/player1 或 img/player2。 */
-function characterSprites(base) {
-  const frames = (path, count) =>
-    Array.from({ length: count }, (_, index) => `${base}/${path}${String(index + 1).padStart(2, "0")}.webp`);
-  return {
-    back: `${base}/playerBack.webp`,
-    walk: frames("walk/playerBackWalk", 12),
-    left: frames("walkLeft/playerTurnLeftWalk", 5),
-    right: frames("walkRight/playerTurnRightWalk", 5),
-  };
-}
+// 站著的背影一張（<角色>-back.webp），走路的每一格合成一張（<角色>-walk.webp），由左到右、由上到下排成 6 × 4 格：
+// 往前走 12 格、左轉 5 格、右轉 5 格。換格只移動背景的位置（style.css 的 .sprite），不換圖也不重新排版。
+const SHEET = { columns: 6, rows: 4 };
+const frames = (first, count) => Array.from({ length: count }, (_, index) => first + index);
+const FRAMES = { walk: frames(0, 12), left: frames(12, 5), right: frames(17, 5) };
+
+/** 一個角色的圖。character 例如 img/player1。 */
+export const characterImages = (character) => [`${character}-back.webp`, `${character}-walk.webp`];
 
 /**
  * @param {HTMLElement} root 這位玩家的畫面。
- * @param {string} character 角色圖的資料夾，例如 img/player1。
+ * @param {string} character 角色，例如 img/player1（見 characterImages）。
  */
 export function createLane(root, character) {
   const find = (selector) => root.querySelector(selector);
   const scene = find(".scene");
   const layers = root.querySelectorAll(".bg");
   const player = find(".player");
-  const playerImage = find(".player img");
+  const sprite = find(".sprite");
   const items = [find(".item-left"), find(".item-right")];
   const prompt = find(".prompt");
   const feedback = find(".feedback");
-  const sprites = characterSprites(character);
+  const track = find(".progress-track"); // 只有雙人有
+  const trackFill = find(".progress-fill");
+  let shownHeight = "";
 
   let score = 0;
   let answers = []; // { level, correct }
@@ -61,9 +60,13 @@ export function createLane(root, character) {
 
   // --- 畫面 ---
 
+  // 每 0.2 秒更新一次的幾格：內容沒變就不動，不讓瀏覽器重新排版。
+  const texts = new Map();
   function setText(selector, text) {
+    if (texts.get(selector) === text) return;
+    texts.set(selector, text);
     const element = find(selector);
-    if (element && element.textContent !== text) element.textContent = text;
+    if (element) element.textContent = text;
   }
 
   /** 更新關卡、題數與剩餘時間；兩種模式的版面不同，只更新畫面上有的那幾格。remaining 是這一關還剩的比例。 */
@@ -71,11 +74,12 @@ export function createLane(root, character) {
     setText(".level-box", `${level} / ${STAGE_COUNT}`);
     setText(".timer-box", `${seconds} 秒`);
     setText(".round", `第 ${questionCount + 1} 題・剩餘 ${seconds} 秒（第 ${level} / ${STAGE_COUNT} 關）`);
-    const track = find(".progress-track");
     if (!track) return;
-    const percent = (level - remaining) / STAGE_COUNT * 100;
-    track.setAttribute("aria-valuenow", Math.round(percent));
-    find(".progress-fill").style.transform = `scaleY(${percent / 100})`;
+    const height = ((level - remaining) / STAGE_COUNT).toFixed(3);
+    if (height === shownHeight) return;
+    shownHeight = height;
+    track.setAttribute("aria-valuenow", Math.round(height * 100));
+    trackFill.style.transform = `scaleY(${height})`;
   }
 
   const showScore = () => setText(".score-box", `${score} 分`);
@@ -96,20 +100,32 @@ export function createLane(root, character) {
     layers.forEach((layer) => layer.classList.toggle("is-show", layer.dataset.bg === "back" || names.includes(layer.dataset.bg)));
   }
 
-  function animatePlayer(frames, frameMs) {
+  function showBack() {
     clearInterval(walkTimer);
-    let frame = 0;
-    playerImage.src = frames[0];
+    sprite.classList.remove("is-moving");
+    sprite.style.backgroundPosition = "";
+  }
+
+  function showFrame(index) {
+    const column = index % SHEET.columns;
+    const row = Math.floor(index / SHEET.columns);
+    sprite.style.backgroundPosition = `${column / (SHEET.columns - 1) * 100}% ${row / (SHEET.rows - 1) * 100}%`;
+  }
+
+  function animatePlayer(indexes, frameMs) {
+    clearInterval(walkTimer);
+    let step = 0;
+    sprite.classList.add("is-moving");
+    showFrame(indexes[0]);
     walkTimer = setInterval(() => {
-      frame = (frame + 1) % frames.length;
-      playerImage.src = frames[frame];
+      step = (step + 1) % indexes.length;
+      showFrame(indexes[step]);
     }, frameMs);
   }
 
   /** 角色與路口回到出題時的樣子。hidden：先不顯示，等新的物品圖好了再淡入。 */
   function resetScene(hidden = false) {
-    clearInterval(walkTimer);
-    playerImage.src = sprites.back;
+    showBack();
     player.classList.remove("is-walk-left", "is-walk-right", "is-walk-forward", "is-arrive");
     scene.classList.remove("is-near", "is-turning", "is-arrive");
     player.classList.toggle("is-snap", hidden);
@@ -152,6 +168,13 @@ export function createLane(root, character) {
     showScore();
   }
 
+  /** 開局的圖都載好了才引用角色圖，頁面不自己另外發請求（shared/image-wait.js）。 */
+  function showPlayer() {
+    const [back, walk] = characterImages(character).map((src) => `url("${new URL(src, location.href).href}")`);
+    sprite.style.setProperty("--back", back);
+    sprite.style.setProperty("--walk", walk);
+  }
+
   function startLevel(nextRule) {
     rule = nextRule;
     questionCount = 0;
@@ -186,7 +209,7 @@ export function createLane(root, character) {
     player.classList.add(`is-walk-${direction}`, "is-walk-forward");
     scene.classList.add("is-near");
     showView("near");
-    animatePlayer(sprites.walk, WALK_FRAME_MS);
+    animatePlayer(FRAMES.walk, WALK_FRAME_MS);
     await wait(NEAR_MS);
     if (current !== run) return;
 
@@ -200,7 +223,7 @@ export function createLane(root, character) {
     player.classList.remove("is-walk-forward");
     scene.classList.add("is-turning");
     showView("near", `turn-${direction}`);
-    animatePlayer(sprites[direction], TURN_FRAME_MS);
+    animatePlayer(FRAMES[direction], TURN_FRAME_MS);
     await wait(TURN_MS);
     if (current !== run) return;
 
@@ -242,10 +265,10 @@ export function createLane(root, character) {
     /** 暫停結束，接著算反應時間。先呼叫 showQuestion，物品都看得到了才呼叫這個。 */
     resume: () => { shownAt = now() - thoughtMs; },
     showClock,
+    showPlayer,
     showQuestion,
     /** 到目前為止的成績。之後的作答不會改到它。 */
     snapshot: () => ({ score, answers: [...answers], reactionSamples: [...reactionSamples] }),
-    sprites: [sprites.back, ...sprites.walk, ...sprites.left, ...sprites.right],
     startLevel,
   };
 }

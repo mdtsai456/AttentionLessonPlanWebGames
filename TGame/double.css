@@ -31,17 +31,23 @@
   background-size: 100% 100%;
 }
 
+/* 走近時放大到 min(12.5%, 108px)：CSS 不能拿兩個長度相除，倍數照兩邊的寬度上限寫。 */
 .item {
   width: min(8.6%, 72px);
+  --near-x: 4vw;
+  --near-scale: 1.4535;
 }
 
-.scene.is-near .item {
-  width: min(12.5%, 108px);
+@media (min-width: 1701px) {
+  .item {
+    --near-scale: 1.5;
+  }
 }
 
 .player {
   left: 58%;
-  height: min(40vh, 360px);
+  height: var(--height);
+  --height: min(40vh, 360px);
   --turn-shift: 3vw; /* 轉彎時往左右走多遠 */
 }
 
@@ -49,34 +55,47 @@
   left: 55%;
 }
 
-.player.is-walk-left img,
-.player.is-walk-right img {
-  transform: scale(1.5);
+/* 半幅畫面的角色小一號：在 .player 的高度裡縮成 68%、上下置中，放大仍以 .player 的底邊為準。--shift 是往左偏多少。 */
+.sprite {
+  --zoom: 1.42;
+  --shift: 0.1067;
+  bottom: 16%;
+  left: calc(var(--height) * var(--shift) * -1);
+  height: 68%;
+  transform-origin: 50% calc(84% / 0.68);
 }
 
-.player.is-walk-forward img {
-  transform: scale(1.48);
+.player.is-walk-left .sprite,
+.player.is-walk-right .sprite {
+  --zoom: 1.5;
 }
 
-.player img {
-  max-width: 68%;
-  transform: scale(1.42);
+.player.is-walk-forward .sprite {
+  --zoom: 1.48;
 }
 
-.lane[data-player="p2"] .player img {
-  transform: scale(1.38);
+.lane[data-player="p2"] .sprite {
+  --zoom: 1.38;
+  aspect-ratio: 298 / 768;
 }
 
-.lane[data-player="p2"] .player.is-walk-left img {
-  transform: scale(1.9);
+.lane[data-player="p2"] .sprite.is-moving {
+  aspect-ratio: 202 / 480;
 }
 
-.lane[data-player="p2"] .player.is-walk-right img {
-  transform: scale(1.55);
+.lane[data-player="p2"] .player.is-walk-left .sprite {
+  --zoom: 1.9;
+  --shift: 0.0479;
 }
 
-.lane[data-player="p2"] .player.is-walk-forward img {
-  transform: scale(1.46);
+.lane[data-player="p2"] .player.is-walk-right .sprite {
+  --zoom: 1.55;
+  --shift: 0.064;
+}
+
+.lane[data-player="p2"] .player.is-walk-forward .sprite {
+  --zoom: 1.46;
+  --shift: 0.0782;
 }
 
 .hud-score {
@@ -84,9 +103,6 @@
   top: 2.2vh;
   left: 1.2vw;
   z-index: 8;
-  display: flex;
-  align-items: stretch;
-  filter: drop-shadow(0 8px 14px rgba(40, 80, 50, 0.18));
 }
 
 /* 玩家一的進度條靠左對齊。分數向右移動，避免重疊。 */
@@ -103,9 +119,9 @@
   margin: 0;
   padding: 0.4rem 0.9rem;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 8px 14px rgba(40, 80, 50, 0.18);
-  color: #3f6f48;
+  background: #fff;
+  box-shadow: var(--lift-small);
+  color: var(--ink);
   font-size: clamp(0.85rem, 1.1vw, 0.95rem);
   font-weight: 800;
   white-space: nowrap;
@@ -203,15 +219,6 @@
   top: calc(2.2vh + 3rem);
   padding: 0.35rem 1rem;
   font-size: 1.05rem;
-}
-
-.result-score {
-  margin: 0 0 0.2rem;
-  font-size: 1.55rem;
-}
-
-.label {
-  margin: 0.55rem 0 1rem;
 }
 
 /* 半幅畫面無法在同一列顯示分數與倒數時，將倒數移至第二列。 */

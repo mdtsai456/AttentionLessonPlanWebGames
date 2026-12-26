@@ -93,13 +93,16 @@ test("#55 走過左右側門進入下一個房間，小狗一進門就在可走�
 
   const enter = (dir) => page.evaluate(async (dir) => {
     await useDoor(dir);
-    return { row: state.row, col: state.col, x: state.playerX, left: document.getElementById("player").style.left };
+    // 畫面上小狗的中心在畫面寬度的百分之幾。
+    const box = document.getElementById("player").getBoundingClientRect();
+    const shown = Math.round((box.left + box.width / 2) / window.innerWidth * 100);
+    return { row: state.row, col: state.col, x: state.playerX, shown };
   }, dir);
 
   // 從右門出去，由下一個房間的左側進來。
-  expect(await enter("right")).toEqual({ row: 0, col: 1, x: 10, left: "10%" });
+  expect(await enter("right")).toEqual({ row: 0, col: 1, x: 10, shown: 10 });
   // 再從左門回去，由原本房間的右側進來。
-  expect(await enter("left")).toEqual({ row: 0, col: 0, x: 90, left: "90%" });
+  expect(await enter("left")).toEqual({ row: 0, col: 0, x: 90, shown: 90 });
 });
 
 // 門與放置點的位置放在 state，不每一幀從畫面讀；門的圖片只在開關改變時換，不每一幀重設（#191）。
@@ -464,13 +467,43 @@ test("第 3 關打完時還按著 Enter：連發不會把中場按掉，放開�
   await expect(page.locator("#mid-break")).toBeHidden();
 });
 
+test("過關畫面連按兩下 Enter：第二下不會把下一關的指令卡按掉，按 Tab 就到「開始」", async ({ page }) => {
+  await openGame(page);
+  await beginStage(page);
+  await page.evaluate(() => passStage());
+  await expect(page.locator("#stage-continue")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#problem-title")).toHaveText("第 2 關");
+  await expect(page.locator("#problem-panel")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Space");
+  await expect(page.locator("#problem-panel")).toBeVisible();
+  expect(await page.evaluate(() => state.stageLive)).toBe(false);
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#start-stage-btn")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => state.stageLive);
+});
+
+/** 把指令卡的「開始」移到過關畫面「繼續」的正下方（最糟的情況），回傳那個位置。 */
+async function overlapStartButton(page) {
+  const box = await page.locator("#stage-continue").boundingBox();
+  const point = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.evaluate(([x, y]) => {
+    document.getElementById("problem-panel").style.transform = "none";
+    Object.assign(document.getElementById("start-stage-btn").style, {
+      position: "fixed", left: `${x}px`, top: `${y}px`, translate: "-50% -50%",
+    });
+  }, point);
+  return point;
+}
+
 test("過關畫面連點兩下「繼續」：第二下不會把下一關的指令卡按掉", async ({ page }) => {
   await openGame(page);
   await beginStage(page);
   await page.evaluate(() => passStage());
   await expect(page.locator("#stage-continue")).toBeVisible();
-  const box = await page.locator("#stage-continue").boundingBox();
-  const point = [box.x + box.width / 2, box.y + box.height / 2];
+  const point = await overlapStartButton(page);
   await page.mouse.click(...point);
   await page.waitForTimeout(100);
   await page.mouse.click(...point);
@@ -489,8 +522,7 @@ test("過關畫面連點兩下「繼續」，第二下按得比較久：放開�
   await beginStage(page);
   await page.evaluate(() => passStage());
   await expect(page.locator("#stage-continue")).toBeVisible();
-  const box = await page.locator("#stage-continue").boundingBox();
-  const point = [box.x + box.width / 2, box.y + box.height / 2];
+  const point = await overlapStartButton(page);
   await page.mouse.click(...point);
   await page.waitForTimeout(150);
   await page.mouse.down();

@@ -128,14 +128,12 @@ function installProbes({ frameMs, realAim, realClock, randomValue }) {
   if (!realAim) Element.prototype.getBoundingClientRect = function () {
     if (is(this, 'animal') || is(this, 'animal-image')) {
       const p = playerOf(this);
-      const root = this.closest('.player');
-      const field = root.querySelector('[data-ui="field"]');
-      const cross = root.querySelector('[data-ui="crosshair"]');
+      const cross = this.closest('.player').querySelector('[data-ui="crosshair"]');
       if (qa.offTarget[p]) return new DOMRect(-9999, -9999, 0, 0);
       if (is(this, 'animal-image')) return rectOf.call(this);
-      const f = rectOf.call(field);
-      const cx = f.left + parseFloat(cross.style.left || '50') / 100 * f.width;
-      const cy = f.top + parseFloat(cross.style.top || '50') / 100 * f.height;
+      const c = rectOf.call(cross);
+      const cx = c.left + c.width / 2;
+      const cy = c.top + c.height / 2;
       return new DOMRect(cx - 50, cy - 50, 100, 100);
     }
     return rectOf.call(this);

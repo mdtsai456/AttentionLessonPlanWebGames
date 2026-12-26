@@ -9,6 +9,7 @@
   <title>Attention Lesson Plan - 動物追擊令・雙人版</title>
   <link rel="icon" type="image/png" href="../shared/itri-mark.png">
   <link rel="stylesheet" href="../shared/theme.css">
+  <link rel="stylesheet" href="../shared/ui.css">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="double.css">
   <script type="application/x-webgame-script" data-src="../shared/api.js"></script>
@@ -24,11 +25,15 @@
   <script type="application/x-webgame-script" data-src="../shared/tap-guard.js"></script>
   <script type="application/x-webgame-script" data-src="../shared/stage-clear.js"></script>
   <script type="application/x-webgame-script" data-src="double.js" data-type="module"
-    data-imports="dat.js player.js"></script>
+    data-imports="dat.js player.js"
+    data-images="
+      assets/background-double.webp
+      assets/crosshair.webp
+      assets/animals/rabbit.webp"></script>
 </head>
 <body>
   <main class="game" data-loading aria-label="動物追擊令雙人遊戲">
-    <button type="button" class="enter-formal" data-action="start-game" hidden>進入正式遊戲</button>
+    <button type="button" class="btn enter-formal" data-action="start-game" hidden>進入正式遊戲</button>
     <section class="player player-1" aria-label="玩家一">
     <aside class="progress-panel">
       <span class="progress-label">動物追擊令</span>
@@ -63,14 +68,14 @@
       <button data-move="down" aria-label="準心向下">S</button>
       <button data-move="right" aria-label="準心向右">D</button>
     </div>
-    <div class="overlay" data-ui="results" hidden>
+    <div class="result-veil" data-ui="results" hidden>
       <section class="result-card" role="dialog" aria-label="玩家一的結果">
         <h1 data-ui="result-title">挑戰完成！</h1>
         <strong data-ui="final-score"></strong>
         <p data-ui="summary"></p>
         <p data-ui="accuracy"></p>
-        <button class="primary" data-action="restart" type="button">再玩一次</button>
-        <button class="secondary" data-action="lobby" type="button">返回遊戲大廳</button>
+        <button class="btn" data-action="restart" type="button">再玩一次</button>
+        <button class="btn btn-quiet" data-action="lobby" type="button">返回遊戲大廳</button>
       </section>
     </div>
     </section>
@@ -110,18 +115,18 @@
       <button data-move="right" aria-label="準心向右">→</button>
     </div>
     <!-- 玩家一與玩家二的結算覆蓋層 -->
-    <div class="overlay" data-ui="results" hidden>
+    <div class="result-veil" data-ui="results" hidden>
       <section class="result-card" role="dialog" aria-label="玩家二的結果">
         <h1 data-ui="result-title">挑戰完成！</h1>
         <strong data-ui="final-score"></strong>
         <p data-ui="summary"></p>
         <p data-ui="accuracy"></p>
-        <button class="primary" data-action="restart" type="button">再玩一次</button>
-        <button class="secondary" data-action="lobby" type="button">返回遊戲大廳</button>
+        <button class="btn" data-action="restart" type="button">再玩一次</button>
+        <button class="btn btn-quiet" data-action="lobby" type="button">返回遊戲大廳</button>
       </section>
     </div>
     </section>
   </main>
-  <button type="button" class="btn-leave" id="leave-btn">離開</button>
+  <button type="button" class="btn btn-float btn-leave" id="leave-btn">離開</button>
 </body>
 </html>

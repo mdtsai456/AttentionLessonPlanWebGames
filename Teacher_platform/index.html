@@ -7,14 +7,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Attention Lesson Plan - 學生進度</title>
     <link rel="icon" type="image/png" href="../shared/itri-mark.png">
+    <link rel="stylesheet" href="../shared/theme.css" />
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
     <div class="dms-wrapper">
       <header class="top-navbar">
         <div class="brand">
-          <h2>Attention Lesson Plan</h2>
-          <span class="badge">學生進度</span>
+          <h2>學生進度</h2>
         </div>
         <div class="nav-controls">
           <div class="teacher-identity">
@@ -121,7 +121,7 @@
         <div id="report-view" hidden>
           <section class="meta-card">
             <div>
-              <h2 id="view-student-key">--</h2>
+              <h2 id="view-student-key" tabindex="-1">--</h2>
               <p id="view-school-name" class="meta-sub">--</p>
               <p class="unlock-row">
                 <button type="button" class="btn-text" id="unlock-login">解除登入鎖定</button>
@@ -137,7 +137,7 @@
           <section class="section-card">
             <h3 class="section-title">選擇第幾天</h3>
             <div class="day-row" id="day-row" role="group" aria-label="選擇第幾天"></div>
-            <p id="day-prompt" class="day-prompt">請選擇第幾天，查看當天成績。</p>
+            <p id="day-prompt" class="day-prompt" role="status">請選擇第幾天，查看當天成績。</p>
             <button type="button" id="report-retry" class="btn-text" hidden>重試</button>
           </section>
 

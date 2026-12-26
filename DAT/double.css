@@ -36,15 +36,15 @@ body {
   top: 2.2%;
   width: 38%;
   height: 5.2%;
-  border: .28cqw solid white;
-  border-radius: .7cqw;
+  border-radius: 999px;
+  box-shadow: var(--lift-small);
   font-size: max(1.8cqw, 14px);
 }
 
 .score span {
   width: 34%;
   height: 100%;
-  border-radius: .55cqw;
+  border-radius: 999px 0 0 999px;
 }
 
 .round {
@@ -129,10 +129,6 @@ body {
   font-size: max(1.8cqw, 12px);
 }
 
-.result-card p {
-  font-size: max(2.6cqw, 14px);
-}
-
 /* 練習時隨時能進正式遊戲，也蓋在玩家二的練習結果上面。 */
 .enter-formal {
   position: absolute;
@@ -141,27 +137,7 @@ body {
   z-index: 9;
   width: max-content;
   padding: 0.55em 1.15em;
-  border: 0;
-  border-radius: 999px;
-  background: linear-gradient(var(--btn-green-top), var(--btn-green-bottom));
-  box-shadow: 0 0.28cqw 0 var(--btn-green-edge), 0 0.45cqw 0.7cqw var(--btn-green-shadow);
-  color: #fff;
   font-size: max(1.15cqw, 15px);
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  line-height: 1.2;
-  white-space: nowrap;
-  min-height: var(--tap);
-}
-
-.enter-formal:hover {
-  filter: brightness(1.04);
-}
-
-.enter-formal:active {
-  transform: translateY(0.22cqw);
-  background: linear-gradient(var(--btn-green-pressed-top), var(--btn-green-pressed-bottom));
-  box-shadow: none;
 }
 
 .movement {

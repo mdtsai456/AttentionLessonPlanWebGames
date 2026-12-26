@@ -272,3 +272,16 @@ test('動物追擊令單人：打完後成績還在送時離開保護還在；�
   await expect.poll(() => pendingScores(page)).toBe(0);
   expect(await unloadBlocked(page)).toBe(false);
 });
+
+test('離開詢問開著時不計時：過一陣子才按「留下」，那段時間不算進關卡', async ({ page }) => {
+  await open(page, GAMES[0]);
+  const before = await page.evaluate(() => window.WebGameRuntime.now());
+  const prompt = page.waitForEvent('dialog');
+  await page.close({ runBeforeUnload: true });
+  const dialog = await prompt;
+  await new Promise((resolve) => { setTimeout(resolve, 2000); });
+  await dialog.dismiss();
+  await page.waitForFunction(() => !window.WebGameRuntime.paused);
+  const elapsed = await page.evaluate(() => window.WebGameRuntime.now()) - before;
+  expect(elapsed).toBeLessThan(1500);
+});

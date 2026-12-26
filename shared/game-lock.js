@@ -24,35 +24,20 @@
     });
   }
 
-  function ensureStyle() {
-    if (document.getElementById("webgame-lock-blocked-style")) return;
-    const style = document.createElement("style");
-    style.id = "webgame-lock-blocked-style";
-    style.textContent = `
-.webgame-lock-blocked{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;background:rgba(30,20,10,.7);font-family:inherit}
-.webgame-lock-blocked__card{max-width:min(26rem,86vw);padding:1.8rem 2rem;border-radius:1.2rem;background:#fffaf0;color:#4a3420;text-align:center;box-shadow:0 12px 32px rgba(0,0,0,.3)}
-.webgame-lock-blocked__card h2{margin:0 0 .6rem;font-size:1.4rem}
-.webgame-lock-blocked__card p{margin:0;font-size:1.05rem;line-height:1.5}
-.webgame-lock-blocked__actions{display:flex;gap:.8rem;justify-content:center;margin-top:1.2rem}
-.webgame-lock-blocked__actions button{min-height:var(--tap,44px);padding:.55rem 1.2rem;border:0;border-radius:.8rem;background:#e89a3c;color:#4a3420;font:inherit;font-size:1rem;font-weight:800;cursor:pointer}`;
-    document.head.appendChild(style);
-  }
-
-  /** 顯示無法繼續的提示並暫停遊戲。一次只顯示一個，不會疊出多個提示框。 */
+  /** 顯示無法繼續的提示並暫停遊戲。一次只顯示一個，不會疊出多個提示框。樣式在 ui.css。 */
   function showBlocked(message) {
     if (global.WebGameRuntime) global.WebGameRuntime.pause("game-lock");
-    ensureStyle();
     let overlay = document.getElementById("webgame-lock-blocked");
     if (!overlay) {
       overlay = document.createElement("div");
       overlay.id = "webgame-lock-blocked";
-      overlay.className = "webgame-lock-blocked";
+      overlay.className = "veil";
       overlay.innerHTML =
-        '<div class="webgame-lock-blocked__card" role="alertdialog" aria-modal="true">' +
+        '<div class="dialog" role="alertdialog" aria-modal="true" tabindex="-1">' +
         "<h2>無法繼續</h2><p></p>" +
-        '<div class="webgame-lock-blocked__actions">' +
-        '<button type="button" data-action="reload">重新載入</button>' +
-        '<button type="button" data-action="back">返回選遊戲</button>' +
+        '<div class="dialog-actions">' +
+        '<button type="button" class="btn" data-action="reload">重新載入</button>' +
+        '<button type="button" class="btn btn-quiet" data-action="back">返回選遊戲</button>' +
         "</div></div>";
       // 另一個分頁已關閉、或上一個分頁當掉後鎖逾時，重新載入就能再取鎖；不留在沒有出口的畫面。
       overlay.querySelector('[data-action="reload"]').addEventListener("click", function () {
@@ -61,9 +46,18 @@
       overlay.querySelector('[data-action="back"]').addEventListener("click", function () {
         global.leaveTo("../Select/index.html");
       });
+      // 後面的遊戲已經停住：Tab 只在這兩顆按鈕之間走。
+      overlay.addEventListener("keydown", function (event) {
+        if (event.key !== "Tab") return;
+        event.preventDefault();
+        const buttons = [...overlay.querySelectorAll("button")];
+        buttons[(buttons.indexOf(document.activeElement) + 1) % buttons.length].focus();
+      });
       document.body.appendChild(overlay);
     }
     overlay.querySelector("p").textContent = message;
+    // 焦點放在對話框，不放在按鈕：遊戲中途跳出來時，學生正在按的作答鍵不能直接按下「重新載入」。
+    overlay.querySelector(".dialog").focus();
   }
 
   function stopHeartbeat(holder) {

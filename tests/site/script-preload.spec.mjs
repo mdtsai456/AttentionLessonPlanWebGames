@@ -1,9 +1,9 @@
-// 登入驗證通過後平行下載全部功能腳本，再照順序執行；驗證前一支都不下載。
+// 這個瀏覽器有登入時，驗證身分的同時就平行下載全部功能腳本，驗證通過才照順序執行；沒登入一支都不下載。
 import { test, expect } from '@playwright/test';
 import { STUDENT, loginAs, waitForPageScripts } from '../support/helpers.mjs';
 
 for (const target of ['DAT/single.html', 'EFT/single.html', 'DCCS/single.html']) {
-  test(`${target}：驗證通過後，第一支還沒回來就已經在下載其餘的；每支只抓一次`, async ({ page }) => {
+  test(`${target}：驗證的同時就在下載全部腳本，驗證通過前不執行；每支只抓一次`, async ({ page }) => {
     await loginAs(page, STUDENT);
     let release;
     const held = new Promise((resolve) => { release = resolve; });
@@ -12,7 +12,9 @@ for (const target of ['DAT/single.html', 'EFT/single.html', 'DCCS/single.html'])
 
     // 每一頁的第一支功能腳本。卡住它，看其他的有沒有照樣下載。
     await page.route('**/shared/game-runtime.js', async (route) => { await held; await route.continue(); });
-    await page.route('**/api/auth/me', async (route) => { await new Promise((done) => setTimeout(done, 500)); await route.continue(); });
+    let validate;
+    const validating = new Promise((resolve) => { validate = resolve; });
+    await page.route('**/api/auth/me', async (route) => { await validating; await route.continue(); });
 
     const html = await (await page.request.get(target)).text();
     const expected = [
@@ -20,12 +22,13 @@ for (const target of ['DAT/single.html', 'EFT/single.html', 'DCCS/single.html'])
       ...html.match(/data-imports="([^"]+)"/)[1].split(' '), // module 往下 import 的檔案也一起抓
     ].map((src) => new URL(src, `http://host/${target}`).pathname);
     expect(expected.length).toBeGreaterThan(5);
-    const validated = page.waitForResponse('**/api/auth/me');
     await page.goto(target, { waitUntil: 'commit' });
-    await page.waitForFunction(() => document.readyState !== 'loading');
-    expect(expected.filter((path) => requested.includes(path))).toEqual([]);
-    await validated;
     await expect.poll(() => expected.filter((path) => !requested.includes(path))).toEqual([]);
+    // 還沒驗證：檔案在下載，但一支都沒有執行，畫面也還藏著。
+    expect(await page.evaluate(() => typeof window.WebGameApi)).toBe('undefined');
+    await expect(page.locator('html')).toHaveCSS('visibility', 'hidden');
+    validate();
+    await page.waitForResponse('**/api/auth/me');
     expect(await page.evaluate(() => typeof window.WebGameApi)).toBe('undefined');
 
     release();
@@ -35,3 +38,11 @@ for (const target of ['DAT/single.html', 'EFT/single.html', 'DCCS/single.html'])
     expect(expected.filter((path) => requested.filter((item) => item === path).length > 1)).toEqual([]);
   });
 }
+
+test('沒有登入時一支功能腳本都不下載，直接回登入頁', async ({ page }) => {
+  const requested = [];
+  page.on('request', (request) => requested.push(new URL(request.url()).pathname));
+  await page.goto('DAT/single.html', { waitUntil: 'commit' });
+  await expect(page).toHaveURL(/\/Home\/index\.html/);
+  expect(requested.filter((path) => /\/DAT\/.*\.js$|game-session\.js$|dat-questions\.js$/.test(path))).toEqual([]);
+});

@@ -13,7 +13,7 @@ body {
 
 body {
   font-family: var(--font);
-  color: var(--text);
+  color: var(--ink);
   background: #f3ead8;
 }
 
@@ -132,27 +132,27 @@ body {
   transform: translateY(-6px) scale(1.08);
 }
 
+/* 水平位置由 app.js 的 placePlayer 用 transform 設定。 */
 .player {
   position: absolute;
-  left: 50%;
+  left: 0;
   bottom: 3.5%;
   height: min(32vh, 320px);
-  transform: translateX(-50%);
   z-index: 5;
   pointer-events: none;
-}
-
-.player img {
-  display: block;
-  height: 100%;
-  width: auto;
-  max-width: 32vw;
-  object-fit: contain;
-  transform-origin: 50% 100%;
   filter: drop-shadow(0 8px 10px rgba(30, 50, 30, 0.24));
+  will-change: transform;
 }
 
-.player.is-left img {
+/* 角色圖是 4 × 3 格的連續圖，每格 289 × 322；換格只移動背景位置。 */
+.player-sprite {
+  height: 100%;
+  aspect-ratio: 289 / 322;
+  background-size: 400% 300%;
+  background-repeat: no-repeat;
+}
+
+.player.is-left .player-sprite {
   transform: scaleX(-1);
 }
 
@@ -161,9 +161,6 @@ body {
   position: absolute;
   top: 2.2vh;
   z-index: 8;
-  display: flex;
-  align-items: stretch;
-  filter: drop-shadow(0 8px 14px rgba(40, 80, 50, 0.18));
   pointer-events: none;
 }
 
@@ -177,34 +174,14 @@ body {
 }
 
 .hud-chip {
-  display: flex;
-  align-items: center;
   padding: 0.45rem 0.95rem;
-  border-radius: 999px 0 0 999px;
   font-size: 1.05rem;
-  font-weight: 800;
-  color: #fff;
-}
-
-.hud-chip-gold {
-  background: linear-gradient(#ffd56a, #f0b430);
-  color: var(--on-gold);
-}
-
-.hud-chip-sky {
-  background: linear-gradient(var(--btn-sky-top), var(--btn-sky-bottom));
 }
 
 .hud-box {
-  display: flex;
-  align-items: center;
   min-width: 7.2rem;
   padding: 0.45rem 1.05rem 0.45rem 0.85rem;
-  border-radius: 0 999px 999px 0;
-  background: rgba(255, 255, 255, 0.92);
   font-size: 1.05rem;
-  font-weight: 800;
-  color: #3f6f48;
 }
 
 .btn-leave {
@@ -340,38 +317,14 @@ body {
   background: rgba(255, 255, 255, 0.82);
   font-size: 0.95rem;
   font-weight: 800;
-  color: #3f6f48;
+  color: var(--ink);
   white-space: nowrap;
 }
 
 .feedback {
-  position: absolute;
-  left: 50%;
   top: 18vh;
-  z-index: 9;
-  margin: 0;
   padding: 0.4rem 1.2rem;
-  transform: translateX(-50%);
-  border-radius: 999px;
   font-size: 1.2rem;
-  font-weight: 800;
-  color: #fff;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.18s ease;
-}
-
-.feedback.is-show {
-  opacity: 1;
-}
-
-/* 白字在這兩個底色上至少 4.5:1。 */
-.feedback.is-correct {
-  background: var(--btn-green-bottom);
-}
-
-.feedback.is-wrong {
-  background: #b3261e;
 }
 
 .fade {
@@ -388,54 +341,46 @@ body {
   opacity: 1;
 }
 
-.panel,
-.result {
+/* 題目卡：看完按「開始」才倒數。 */
+.panel {
   position: absolute;
-  left: 50%;
   top: 46%;
+  left: 50%;
   z-index: 12;
   width: min(420px, 90vw);
-  padding: 1.4rem 1.35rem 1.2rem;
-  transform: translate(-50%, -50%);
-  border-radius: 32px;
-  background: rgba(255, 255, 255, 0.9);
-  border: 3px solid rgba(255, 255, 255, 0.95);
-  box-shadow:
-    0 10px 0 var(--panel-shadow-sky),
-    0 22px 36px var(--panel-shadow-green);
-  backdrop-filter: blur(6px);
+  padding: 1.6rem;
+  border-radius: 28px;
+  background: #fff;
+  color: var(--ink);
   text-align: center;
+  box-shadow: var(--lift);
+  transform: translate(-50%, -50%);
+}
+
+/* 題目卡只是接住焦點，不是可以按的東西。 */
+.panel:focus {
+  outline: none;
 }
 
 .title {
-  margin: 0 0 0.55rem;
-  font-size: 1.9rem;
+  margin: 0 0 0.4rem;
+  font-size: 2.2rem;
   font-weight: 800;
-  letter-spacing: 0.04em;
-  color: var(--text-title);
-  text-shadow: 0 2px 0 rgba(255, 255, 255, 0.8);
-}
-
-.result-score {
-  margin: 0 0 0.35rem;
-  font-size: 2rem;
-  font-weight: 800;
-  color: var(--text);
+  line-height: 1.2;
 }
 
 .label {
   margin: 0 0 1rem;
-  font-size: 1.05rem;
+  font-size: 1.25rem;
   font-weight: 800;
-  color: var(--text-label);
 }
 
 .hint {
-  margin: 0 0 1rem;
-  font-size: 0.92rem;
+  margin: 0 0 1.2rem;
+  color: var(--ink-soft);
+  font-size: 1rem;
   font-weight: 800;
   line-height: 1.45;
-  color: #5a7c86;
   /* 折成兩行時兩行差不多長，不會只掉一個字到下一行。 */
   text-wrap: balance;
 }
@@ -453,54 +398,13 @@ body {
   object-fit: contain;
 }
 
-.btn-row {
-  display: flex;
-  gap: 0.75rem;
-  justify-content: center;
+.panel .btn {
+  min-width: 12rem;
 }
 
-.btn {
-  appearance: none;
-  border: none;
-  border-radius: 999px;
-  padding: 0.72rem 1.4rem;
-  min-width: 7.2rem;
-  font-family: inherit;
-  font-size: 1.05rem;
-  font-weight: 800;
-  color: #fff;
-  cursor: pointer;
-  transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
-}
-
-.btn:hover {
-  transform: translateY(-2px);
-  filter: brightness(1.04);
-}
-
-.btn:active {
-  transform: translateY(6px);
-  filter: none;
-}
-
-.btn-green {
-  background: linear-gradient(var(--btn-green-top), var(--btn-green-bottom));
-  box-shadow: 0 6px 0 var(--btn-green-edge), 0 10px 14px var(--btn-green-shadow);
-}
-
-.btn-green:active {
-  background: linear-gradient(var(--btn-green-pressed-top), var(--btn-green-pressed-bottom));
-  box-shadow: none;
-}
-
-.btn-sky {
-  background: linear-gradient(var(--btn-sky-top), var(--btn-sky-bottom));
-  box-shadow: 0 6px 0 var(--btn-sky-edge), 0 10px 14px var(--btn-sky-shadow);
-}
-
-.btn-sky:active {
-  background: linear-gradient(var(--btn-sky-pressed-top), var(--btn-sky-pressed-bottom));
-  box-shadow: none;
+/* 結算蓋在遊戲上，離開鈕（12）排在它前面，結算時一樣蓋住。 */
+.result {
+  z-index: 12;
 }
 
 .is-hidden {
@@ -521,11 +425,4 @@ body {
     width: min(22vw, 29.33vh);
   }
 
-  .btn-row {
-    flex-direction: column;
-  }
-
-  .btn {
-    width: 100%;
-  }
 }

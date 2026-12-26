@@ -18,7 +18,7 @@ python tools/build_manifest.py
 
 ## build_fonts.py
 
-把 `tools/fonts/` 的完整字型切成 `shared/fonts/` 的小檔，並改寫 `shared/theme.css` 的 `@font-face`。頁面或題庫加了新字後重跑，並把切片與 `theme.css` 一起 commit（切片的檔名帶內容雜湊，由工具填，內容變了檔名就跟著變，舊的切片工具會刪掉）；切法與檢查見 [`shared/README.md`](../shared/README.md) 的 `fonts/`。
+把 `tools/fonts/` 的完整字型切成 `shared/fonts/` 的小檔，並改寫 `shared/theme.css` 的 `@font-face`。頁面或題庫加了新字後重跑，並把切片與 `theme.css` 一起 commit（切片的檔名帶內容雜湊，由工具填，內容變了檔名就跟著變，舊的切片工具會刪掉）；標題用的小檔（`MaokenTitle`）收哪些字寫在工具的 `TITLE_TEXT`；切法與檢查見 [`shared/README.md`](../shared/README.md) 的 `fonts/`。
 
 在專案根目錄執行（`fonttools` 與 `brotli` 只有重產字型時才要裝）：
 

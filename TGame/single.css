@@ -2,12 +2,17 @@
   background-size: cover;
 }
 
+/* 走近時放大到 min(12.5vw, 168px)：CSS 不能拿兩個長度相除，倍數照兩邊的寬度上限寫。 */
 .item {
   width: min(8.6vw, 112px);
+  --near-x: 8vw;
+  --near-scale: 1.4535;
 }
 
-.scene.is-near .item {
-  width: min(12.5vw, 168px);
+@media (min-width: 1323px) {
+  .item {
+    --near-scale: 1.5;
+  }
 }
 
 .player {
@@ -16,18 +21,17 @@
   --turn-shift: 6vw; /* 轉彎時往左右走多遠 */
 }
 
-.player.is-walk-left img,
-.player.is-walk-right img {
-  transform: scale(1.1);
+.sprite {
+  --zoom: 1.28;
 }
 
-.player.is-walk-forward img {
-  transform: scale(1.34);
+.player.is-walk-left .sprite,
+.player.is-walk-right .sprite {
+  --zoom: 1.1;
 }
 
-.player img {
-  max-width: 42vw;
-  transform: scale(1.28);
+.player.is-walk-forward .sprite {
+  --zoom: 1.34;
 }
 
 .hud-bar {
@@ -42,14 +46,6 @@
   gap: 0.8rem;
 }
 
-.hud-score,
-.hud-timer,
-.hud-level {
-  display: flex;
-  align-items: stretch;
-  filter: drop-shadow(0 8px 14px rgba(40, 80, 50, 0.18));
-}
-
 .btn-leave {
   margin-left: auto;
 }
@@ -57,10 +53,6 @@
 .hud-chip {
   padding: 0.45rem 0.95rem;
   font-size: 1.05rem;
-}
-
-.hud-chip-sky {
-  background: linear-gradient(var(--btn-sky-top), var(--btn-sky-bottom));
 }
 
 .hud-box {
@@ -82,26 +74,14 @@
   font-size: 1.2rem;
 }
 
-.result-score {
-  margin: 0 0 0.35rem;
-  font-size: 2rem;
-}
-
-.label {
-  margin: 0 0 1rem;
-}
-
 @media (max-width: 720px) {
   .item {
     width: min(14vw, 96px);
-  }
-
-  .scene.is-near .item {
-    width: min(18vw, 120px);
+    --near-scale: 1.2857;
   }
 
   .player {
-    height: 42vh;
+    height: min(42vh, 63vw);
   }
 
   .prompt {

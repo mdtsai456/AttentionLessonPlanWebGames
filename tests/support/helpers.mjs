@@ -266,9 +266,11 @@ export const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-
 export const sessionsOf = (writes) => writes.filter((request) => /\/api\/sessions$/.test(request.url));
 
 /** 現在關分頁會不會跳瀏覽器的離開詢問。 */
-export const unloadBlocked = (page) => page.evaluate(() => {
+export const unloadBlocked = (page) => page.evaluate(async () => {
   const event = new Event('beforeunload', { cancelable: true });
   window.dispatchEvent(event);
+  // 詢問期間遊戲暫停，瀏覽器的詢問關掉後由一個計時器恢復（leave-confirm.js）：等它跑完，接下來的按鍵才算數。
+  await new Promise((resolve) => { (window.WebGameTimers ?? window).setTimeout(resolve, 10); });
   return event.defaultPrevented;
 });
 

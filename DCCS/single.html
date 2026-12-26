@@ -9,12 +9,13 @@
   <title>Attention Lesson Plan - 賽道攔截・單人版</title>
   <link rel="icon" type="image/png" href="../shared/itri-mark.png">
   <link rel="stylesheet" href="../shared/theme.css">
+  <link rel="stylesheet" href="../shared/ui.css">
   <link rel="stylesheet" href="./css/style.css">
 </head>
 <body>
   <div id="app">
     <div id="game-root"></div>
-    <button type="button" class="btn-leave" id="leave-btn">離開</button>
+    <button type="button" class="btn btn-float btn-leave" id="leave-btn">離開</button>
   </div>
   <script type="application/x-webgame-script" data-src="../shared/api.js"></script>
   <script type="application/x-webgame-script" data-src="../shared/score-outbox.js"></script>
@@ -26,6 +27,27 @@
   <script type="application/x-webgame-script" data-src="../shared/leave-confirm.js"></script>
   <script type="application/x-webgame-script" data-src="../shared/tap-guard.js"></script>
   <script type="application/x-webgame-script" data-src="./js/main.js" data-type="module"
-    data-imports="js/dccs.js js/config.js js/core/assets.js js/core/input.js js/core/loop.js js/debugParams.js js/game/stats.js js/game/track.js js/net/payload.js js/render/canvas.js js/ui/screens.js js/render/projection.js js/game/valve.js js/game/target.js js/game/rules.js js/game/trialGen.js js/render/road.js js/render/hud.js"></script>
+    data-imports="js/dccs.js js/config.js js/core/assets.js js/core/input.js js/core/loop.js js/debugParams.js js/game/stats.js js/game/track.js js/net/payload.js js/render/canvas.js js/ui/screens.js js/render/projection.js js/game/valve.js js/game/target.js js/game/rules.js js/game/trialGen.js js/render/road.js js/render/hud.js"
+    data-images="
+      assets/Single.webp
+      assets/shape/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%2010.webp
+      assets/shape/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%2011.webp
+      assets/shape/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%2012.webp
+      assets/shape/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%2013.webp
+      assets/shape/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%209.webp
+      assets/2/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%201.webp
+      assets/2/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81.webp
+      assets/3/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%206.webp
+      assets/3/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%207.webp
+      assets/3/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%208.webp
+      assets/4/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%202.webp
+      assets/4/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%203.webp
+      assets/4/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%204.webp
+      assets/4/%E6%9C%AA%E5%91%BD%E5%90%8D%E7%9A%84%E4%BD%9C%E5%93%81%205.webp
+      assets/5/ChatGPT%20Image%202026%E5%B9%B49%E6%9C%888%E6%97%A5%20%E4%B8%8B%E5%8D%8803_58_58%20%281%29.webp
+      assets/5/ChatGPT%20Image%202026%E5%B9%B49%E6%9C%888%E6%97%A5%20%E4%B8%8B%E5%8D%8803_58_58%20%282%29.webp
+      assets/5/ChatGPT%20Image%202026%E5%B9%B49%E6%9C%888%E6%97%A5%20%E4%B8%8B%E5%8D%8803_58_58%20%283%29.webp
+      assets/5/ChatGPT%20Image%202026%E5%B9%B49%E6%9C%888%E6%97%A5%20%E4%B8%8B%E5%8D%8803_58_58%20%284%29.webp
+      assets/5/ChatGPT%20Image%202026%E5%B9%B49%E6%9C%888%E6%97%A5%20%E4%B8%8B%E5%8D%8803_58_58%20%285%29.webp"></script>
 </body>
 </html>
