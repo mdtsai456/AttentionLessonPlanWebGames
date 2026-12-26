@@ -247,9 +247,6 @@ const state = {
   feedbackTimer: null, // 短提示自動收起的 timeout
 };
 
-// 載好的圖（網址 → Image）要留著：沒人拿著的圖會被瀏覽器回收，之後換房間、走路換格時得再向伺服器要一次，斷網就缺圖。
-let preloaded;
-
 init();
 
 // -----------------------------------------------------------------------------
@@ -294,7 +291,7 @@ function bindEvents() {
   document.addEventListener("keydown", (event) => {
     // 關卡進行中才收：指令卡、中場與結算的按鈕要能用空白鍵、Enter 按。
     // 遊戲暫停時（例如確定離開、成績還在送）也不收，免得存檔期間還能撿東西、過關。
-    if (!state.stageLive || inputPaused() || event.metaKey) return;
+    if (!state.stageLive || inputPaused() || event.ctrlKey || event.altKey || event.metaKey) return;
     // 用 event.code 判斷實體按鍵：開著注音等輸入法時，按 A 的 event.key 不是 "a"（例如「ㄇ」），用 key 會收不到。
     if (event.code === "ArrowLeft" || event.code === "KeyA") {
       keys.left = true;
@@ -1129,8 +1126,7 @@ function preloadImages(startStage) {
     PLAYER_SRC,
   ];
   // 蓋在場景上、離開鈕（z-index 12）下面，載入時仍按得到離開。
-  preloaded = window.WebGameImageWait.waitFor(sources, { zIndex: 11, afterLoad: () => startStage });
-  return preloaded;
+  return window.WebGameImageWait.waitFor(sources, { zIndex: 11, afterLoad: () => startStage });
 }
 
 function shuffle(list) {

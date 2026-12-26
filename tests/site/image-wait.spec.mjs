@@ -2,7 +2,9 @@
 // 第一次請求失敗或卡住會自動重試，開局後畫面上就是載好的那張圖。
 // 賽道攔截的在 tests/dccs/asset-loading.spec.mjs，勇闖迷宮的物品圖在 tests/tgame/images.spec.mjs。
 import { test, expect } from '@playwright/test';
+import { ASSET_ORIGIN } from '../support/csp.mjs';
 import { DOUBLE, STUDENT, loginAs, paintedColors } from '../support/helpers.mjs';
+import { SITE_ROOT } from '../support/site.mjs';
 
 /** 攔住符合 pattern 的請求，直到呼叫回傳的 release() 才放行。 */
 async function holdRequests(page, pattern) {
@@ -224,4 +226,28 @@ test('IM_single：過關畫面的背景抓不到不擋開局', async ({ page }) 
 
   await expect(page.locator('#start-stage-btn')).toBeVisible();
   await expect(overlay(page)).toHaveCount(0);
+});
+
+// 沒人拿著的圖會被瀏覽器回收：升級後才用到的箭頭得再向伺服器要一次，那時題目已經在計時。
+// 圖還留著時，同一個網址的新 <img> 一設好 src 就是載完的（complete）。
+test('EFT_single：開局載好、還沒用到的箭頭與上傳圖，記憶體回收後仍留著', async ({ page }) => {
+  const upload = `${ASSET_ORIGIN}/arrow.webp`;
+  await page.route(upload, (route) => route.fulfill({ path: `${SITE_ROOT}/EFT/assets/arrow/箭頭03.webp`, headers: { 'Cache-Control': 'no-cache' } }));
+  let files = [];
+  await page.route('**/api/assets/me', (route) => route.fulfill({ json: { EFT: { assets: { files } } } }));
+  await loginAs(page, STUDENT);
+  for (const [uploaded, later] of [[[], ['01', '02', '03'].map((n) => `assets/arrow/箭頭${n}.webp`)], [[upload], [upload]]]) {
+    files = uploaded;
+    await page.goto('EFT/single.html');
+    await expect(page.locator('[data-ui="bubble-field"] .bubble')).toHaveCount(3);
+    for (let i = 0; i < 3; i += 1) {
+      await page.requestGC();
+      await page.waitForTimeout(300);
+    }
+    expect(await page.evaluate((sources) => sources.filter((src) => {
+      const image = new Image();
+      image.src = src;
+      return !image.complete;
+    }), later)).toEqual([]);
+  }
 });

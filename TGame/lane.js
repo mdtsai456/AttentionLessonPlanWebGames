@@ -53,8 +53,7 @@ export function createLane(root, character) {
   // thinking（可以作答）→ walking（已作答，走過去）→ 答對換題後 arriving → thinking
   let step = "thinking";
   let shownAt = 0; // 題目從什麼時候開始算反應時間
-  let thoughtMs = 0; // 暫停前已經想了多久
-  // 這一題出現後跳過離開詢問：學生可能不計時地看過題目，之後的作答（含答錯重試）不算反應時間。
+  // 這一題出現後跳過離開詢問，或因視窗太小暫停過：學生可能不計時地看過題目，之後的作答（含答錯重試）不算反應時間。
   let seenUntimed = false;
   window.addEventListener("webgame:leave-prompt", () => { seenUntimed = true; });
   // 換題、暫停、恢復或關卡結束就加 1：還在等的舊動畫醒來發現號碼不同，就不再往下做。
@@ -140,7 +139,6 @@ export function createLane(root, character) {
 
   function nextQuestion() {
     question = makeQuestion(rule);
-    thoughtMs = 0;
     seenUntimed = false;
   }
 
@@ -152,7 +150,7 @@ export function createLane(root, character) {
     prompt.textContent = question.prompt;
     if (!await showItems(items, question.items, () => current === run)) return false;
     ready = true;
-    shownAt = now() - thoughtMs;
+    shownAt = now();
     items.forEach((item) => item.classList.remove("is-fading"));
     return true;
   }
@@ -219,7 +217,6 @@ export function createLane(root, character) {
 
     if (!correct) {
       stop();
-      thoughtMs = 0;
       shownAt = now();
       return;
     }
@@ -249,13 +246,13 @@ export function createLane(root, character) {
     if (current === run) step = "thinking";
   }
 
-  /** 停在目前的題目，已經想了多久先記著；答對後走到一半的，直接換成下一題。*/
+  /** 停在目前的題目；答對後走到一半的，直接換成下一題。暫停畫面半透明，後面的題目看得到，所以這一題不算反應時間。 */
   function pause() {
-    thoughtMs = ready && step !== "walking" ? now() - shownAt : 0;
     if (step === "walking" && answers.at(-1).correct) {
       questionCount += 1;
       nextQuestion();
     }
+    seenUntimed = true;
     stop();
     void showQuestion();
   }
@@ -266,8 +263,6 @@ export function createLane(root, character) {
     getState: () => ({ question, questionCount, ready, score, answers, reactionSamples }),
     pause,
     reset,
-    /** 暫停結束，接著算反應時間。先呼叫 showQuestion，物品都看得到了才呼叫這個。 */
-    resume: () => { shownAt = now() - thoughtMs; },
     showClock,
     showPlayer,
     showQuestion,

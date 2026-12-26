@@ -1,4 +1,4 @@
-// 觸控與滑鼠操作：點哪一排選項就轉哪一道閥（上排形狀閥、下排物件閥），按下的當下就算。
+// 觸控、滑鼠與組合鍵：點哪一排選項就轉哪一道閥（上排形狀閥、下排物件閥），按下的當下就算。
 
 import { QUERY, expect, expectNoScreen, setup, test, trackStates, watchTracks } from './helpers.mjs';
 
@@ -104,5 +104,16 @@ test('雙人：各點各的畫布，不會轉到對方的閥', async ({ page }) 
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints });
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await expect.poll(() => turns(page)).toEqual([[1, 1], [2, 0]]);
+  expect(pageErrors).toEqual([]);
+});
+
+test('同時按著 Ctrl、Alt、Command 的方向鍵是瀏覽器的快捷鍵，不轉閥也不攔住', async ({ page }) => {
+  const { pageErrors } = await setup(page, 'single');
+  await startTrial(page, 'single');
+  // dispatchEvent 回 true：沒有 preventDefault。
+  expect(await page.evaluate(() => ['ctrlKey', 'altKey', 'metaKey'].map((modifier) =>
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowLeft', [modifier]: true, cancelable: true }))))).toEqual([true, true, true]);
+  await page.waitForTimeout(200);
+  expect(await turns(page)).toEqual([[0, 0]]);
   expect(pageErrors).toEqual([]);
 });
