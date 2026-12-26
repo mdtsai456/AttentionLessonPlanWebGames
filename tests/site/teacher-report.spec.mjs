@@ -115,7 +115,8 @@ test("先選 A 再選 B，A 的成績較晚回來也不會蓋掉 B", async ({ pa
   await expect(page.locator("#records-tbody")).toContainText("漂浮泡泡");
   await expect(page.locator("#records-tbody")).not.toContainText("賽道攔截");
   await expect(card(page, "漂浮泡泡").locator(".card-percent")).toHaveText("100%");
-  await expect(card(page, "賽道攔截").locator(".card-percent")).toHaveText("0%");
+  await expect(card(page, "賽道攔截")).toHaveCount(0);
+  await expect(page.locator("#unplayed-games")).toHaveText("這天還沒玩：賽道攔截、動物追擊令、勇闖迷宮、指令出擊");
 });
 
 test("有場次紀錄的天數按鈕標示 has-data，沒有紀錄的天數不標示", async ({ page }) => {
@@ -152,7 +153,7 @@ test("換學生、成績還在載入時，天數不能選，也不會拿上一�
   await expect(page.locator("#day-detail")).toBeHidden();
 
   await dayButton(page, 1).click();
-  await expect(card(page, "賽道攔截").locator(".card-percent")).toHaveText("0%");
+  await expect(card(page, "賽道攔截")).toHaveCount(0);
   await expect(card(page, "漂浮泡泡").locator(".card-percent")).toHaveText("100%");
   await expect(page.locator("#records-tbody")).toContainText("漂浮泡泡");
   await expect(page.locator("#records-tbody")).not.toContainText("賽道攔截");
