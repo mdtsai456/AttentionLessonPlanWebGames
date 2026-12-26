@@ -84,8 +84,35 @@ test("雙人登入：每位學生的欄位各是一組，報讀聽得出是哪�
   await page.locator('[data-role="student"]').click();
   await page.locator('[data-mode="double"]').click();
   for (const [index, name] of ["學生 1", "學生 2"].entries()) {
-    await expect(page.getByRole("group", { name }).getByPlaceholder("帳號")).toHaveAttribute("name", `username-${index}`);
+    await expect(page.getByRole("group", { name }).getByLabel("帳號")).toHaveAttribute("name", `username-${index}`);
+    await expect(page.getByRole("group", { name }).getByLabel("密碼")).toHaveAttribute("name", `password-${index}`);
   }
+});
+
+test("帳號與密碼的名稱一直看得到，填了字也不消失", async ({ page }) => {
+  await openSingleStudentForm(page);
+  for (const name of ["帳號", "密碼", "第幾天"]) {
+    await expect(page.locator(".field-label", { hasText: name })).toBeVisible();
+  }
+});
+
+test("選好老師或模式後，游標直接在第一格帳號", async ({ page }) => {
+  await page.goto("Home/index.html");
+  await page.locator('[data-role="teacher"]').click();
+  await expect(page.locator('[name="username-0"]')).toBeFocused();
+  await page.locator('[data-role="student"]').click();
+  await page.locator('[data-mode="double"]').click();
+  await expect(page.locator('[name="username-0"]')).toBeFocused();
+});
+
+test("密碼照打的送出，前後的空白不去掉；帳號前後的空白去掉", async ({ page }) => {
+  const login = await holdStudentLogin(page);
+  await openSingleStudentForm(page);
+  await page.locator('[name="username-0"]').fill(" S0001 ");
+  await page.locator('[name="password-0"]').fill(" p w ");
+  await page.locator('#login-form [type="submit"]').click();
+  await expect.poll(() => login.requests).toEqual([{ account: "S0001", password: " p w " }]);
+  login.release();
 });
 
 // 登入成功後才登出舊 token：先登出的話，密碼打錯時另一個分頁正在玩的遊戲會被作廢（見 Home/app.js）。

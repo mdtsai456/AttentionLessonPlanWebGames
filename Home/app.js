@@ -108,19 +108,21 @@ function renderCredentialSlots(titles, includeSession) {
         <div class="slot" role="group" aria-label="${title}">
           <p class="slot-title">${title}</p>
           <label class="field">
+            <span class="field-label">帳號</span>
             <input
               type="text"
               name="username-${index}"
-              placeholder="帳號"
               autocomplete="off"
+              autocapitalize="none"
+              spellcheck="false"
               required
             />
           </label>
           <label class="field">
+            <span class="field-label">密碼</span>
             <input
               type="password"
               name="password-${index}"
-              placeholder="密碼"
               autocomplete="new-password"
               required
             />
@@ -132,18 +134,18 @@ function renderCredentialSlots(titles, includeSession) {
     .join("");
   // 共用電腦、多位學生輪流登入時，瀏覽器可能把前一位的帳號或密碼還原到新畫出來的欄位。
   loginForm.reset();
+  credentialSlots.querySelector("input")?.focus();
 }
 
 function fieldValue(slot, name) {
-  const input = slot.querySelector(`[name="${name}"]`);
-  return input ? input.value.trim() : "";
+  return slot.querySelector(`[name="${name}"]`)?.value ?? "";
 }
 
-/** 從畫面欄位取得每一位的帳號、密碼與施測日。 */
+/** 從畫面欄位取得每一位的帳號、密碼與施測日。密碼照打的送：空白也可能是密碼的一部分，後端同樣不去掉。 */
 function collectAccounts() {
   const slots = [...credentialSlots.querySelectorAll(".slot")];
   return slots.map((slot, index) => ({
-    account: fieldValue(slot, `username-${index}`),
+    account: fieldValue(slot, `username-${index}`).trim(),
     password: fieldValue(slot, `password-${index}`),
     currentDay: fieldValue(slot, `day-${index}`),
   }));
@@ -254,15 +256,28 @@ function setSelected(group, value) {
 }
 
 // 驗證失敗時返回登入頁，在角色選擇畫面顯示提示，無須先開啟登入表單。
+// 只是連不上（retry）時登入還留著：給一顆「再試一次」回到原本的首頁，不用重打帳密。
+// 不自動重試：網路還沒好的話，會在兩頁之間來回跳。
 let authNotice = null;
 const authReason = new URLSearchParams(location.search).get('auth');
 if (authReason === 'retry' || authReason === 'expired') {
-  authNotice = document.createElement('p');
-  authNotice.setAttribute('role', 'alert');
-  authNotice.className = 'error';
-  authNotice.textContent = authReason === 'retry'
+  authNotice = document.createElement('div');
+  const text = document.createElement('p');
+  text.setAttribute('role', 'alert');
+  text.className = 'error';
+  text.textContent = authReason === 'retry'
     ? '無法連線驗證登入，請確認網路後重新嘗試登入。'
     : '登入已失效或身分不符，請重新登入。';
+  authNotice.append(text);
+  const kept = authReason === 'retry' && WebGameLogin.identity();
+  if (kept) {
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'btn btn-retry';
+    retry.textContent = '再試一次';
+    retry.addEventListener('click', () => location.replace(homePageOf(kept.role)));
+    authNotice.append(retry);
+  }
   panel.appendChild(authNotice);
 }
 

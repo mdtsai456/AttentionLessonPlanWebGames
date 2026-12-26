@@ -361,10 +361,11 @@ function renderUnsentScores() {
   if (entries.length === 0) toggleUnsentDialog(false);
 }
 
-/** 對話框開著時，後面的頁面不能操作，按 Tab 也不會跑過去。 */
+/** 對話框開著時，後面的頁面（含登出鈕）不能操作，按 Tab 也不會跑過去。 */
 function toggleUnsentDialog(open) {
   document.getElementById("unsent-dialog").hidden = !open;
-  for (const behind of [singleStage, dualStage, document.getElementById("unsent-notice")]) behind.inert = open;
+  const behind = [singleStage, dualStage, document.getElementById("unsent-notice"), logoutBtn];
+  behind.forEach((element) => { element.inert = open; });
 }
 
 /**
