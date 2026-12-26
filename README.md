@@ -133,9 +133,13 @@ python tools/build_manifest.py
 
 正式環境在 Railway（原本的 Zeabur 部署已停用）。專案 `WebGames` 的 `webgames` 服務跟著 `main` 分支，由後端同時提供前端頁面與 API，資料庫是同專案的 `mariadb` 服務：
 
-- 建置：根目錄的 [`Dockerfile`](Dockerfile)。Railway 看到它就用它建置，照 `backend/uv.lock` 裝相依套件（`uv sync --locked --no-dev`），再用 uvicorn 在 8080 埠啟動。Railway 後台只留 healthcheck 路徑 `/health`：新版通過檢查才換上去，沒通過就繼續跑舊版（#198）。`/health` 會實際連資料庫的讀取、寫入兩個帳號，所以資料庫位址或帳密設錯的版本不會換上去。
+- 建置：根目錄的 [`Dockerfile`](Dockerfile)。Railway 看到它就用它建置，照 `backend/uv.lock` 裝相依套件（`uv sync --locked --no-dev`），再用 uvicorn 在 8080 埠啟動。Railway 後台只設 healthcheck 路徑 `/health` 與下面的 CDN：新版通過檢查才換上去，沒通過就繼續跑舊版（#198）。`/health` 會實際連資料庫的讀取、寫入兩個帳號，所以資料庫位址或帳密設錯的版本不會換上去。
   容器用 `app` 帳號跑，不用 root：`/app` 底下的檔案屬於 root，`app` 只能讀。兩個基底映像都釘了 digest，怎麼換寫在 `Dockerfile` 開頭（#236）。
 - `main` 一有新 commit 就部署，不等 CI。新版有問題時，在 Railway 的 `webgames` 服務 → Deployments，對上一個成功的部署按 **Rollback**。
+- CDN（2026-12-26 起，`webgames` 與 `webgames-test` 設定相同，在服務的 Settings → Edge）：Enable CDN Caching 開、HTML Caching 設 Never、Default TTL 30 分鐘、Purge Cache on Deploy 設全部清除。
+  - 只有可以放一年的檔案（帶對版號的樣式表與腳本、檔名帶雜湊的字型與海報）會由離使用者最近的節點送。實測標了 `no-cache` 的檔案（圖片、ES 模組、HTML）與 `no-store` 的 `/api/` 都不存，照樣每次問後端，所以改版後不會拿到舊檔。
+  - 看回應的 `x-cache`：`HIT` 是節點送的，`DYNAMIC` 是沒有存。節點送的請求不會進 `webgames` 的 HTTP 紀錄；`/api/` 一律會進。
+  - 要停用就關掉 Enable CDN Caching，不必重新部署。
 - 登入頁：<https://webgames-production-a67122fc.up.railway.app/app/Home/index.html>
 - 頁面在 `/app/` 底下，API 走同一個網域的 `/api`。後端不設 CORS，沒有把前端放在別的網域的部署方式（#198）。
 - 後端只提供白名單內的前端目錄（見 `backend/main.py`），不會提供 `backend/`、`tests/`、`tools/`；每個回應都帶安全標頭（含 HSTS，瀏覽器之後一年內直接走 HTTPS）。Content-Security-Policy 只准執行本站的 `.js` 檔，圖片只准本站、`data:` 與 `ASSET_API_BASE` 的素材平台，規則在 [`backend/csp.json`](backend/csp.json)、理由寫在 [`backend/csp.py`](backend/csp.py)（#236）；瀏覽器測試跑在同一份規則下，有任何違規就失敗。換素材平台的網址後要重新部署，CSP 才會換成新的主機。Railway 用 HTTPS 收件、HTTP 轉進來，後端照 `X-Forwarded-Proto` 認定原本是 HTTPS，補斜線的轉址不會轉到 `http://`。
