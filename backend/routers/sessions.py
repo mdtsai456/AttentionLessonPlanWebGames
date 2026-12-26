@@ -235,10 +235,12 @@ def unity_core_stats(game_name: str, stats: list[UnityStat]) -> dict[str, Any]:
     result: dict[str, Any] = {}
     for suffix, column, cast in UNITY_CORE_STATS:
         key = f"{game_name}_{suffix}"
-        if key not in by_name:
+        # null 也算沒帶：當成 0 存進去的話，分不出是真的 0 還是遊戲漏了值。
+        value = by_name.get(key)
+        if value is None:
             raise ValueError(f"缺少必要統計：{key}")
         try:
-            result[column] = cast(by_name[key])
+            result[column] = cast(value)
         except ValueError as exc:
             raise ValueError(f"{key} 必須是數字") from exc
     check_core_stat_ranges(game_name, result)

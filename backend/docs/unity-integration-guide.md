@@ -110,7 +110,7 @@ Content-Type: application/json
 | `data.currentDay` | int | 第幾個施測日，1–24；超出範圍回 `422` |
 | `data.startTime` / `endTime` | int | Unix **毫秒**。`endTime` 不可早於 `startTime`，兩者相差不可超過 2 小時 |
 | `data.submissionId` | string | 這一局的 UUID，**必填**，見 §3.5 |
-| `data.stats[]` | array | `{apiname, value}` 陣列。每款遊戲**必須**包含這 5 筆（`<遊戲>_` 前綴）：`_correct`、`_wrong`、`_accuracy`、`_duration`、`_stage`。缺任一筆，或 `value` 不是有限數字（`null` 視為 0；`NaN`／`Infinity`／布林／陣列／物件／非數字文字都不收）→ `400` |
+| `data.stats[]` | array | `{apiname, value}` 陣列。每款遊戲**必須**包含這 5 筆（`<遊戲>_` 前綴）：`_correct`、`_wrong`、`_accuracy`、`_duration`、`_stage`。缺任一筆、`value` 是 `null`，或不是有限數字（`NaN`／`Infinity`／布林／陣列／物件／非數字文字都不收）→ `400` |
 
 核心數值的範圍：`_accuracy` 0～1、`_correct`／`_wrong` 不可為負、`_stage` 0～6、`_duration` 0～2 小時（毫秒），
 超出回 `422`。
