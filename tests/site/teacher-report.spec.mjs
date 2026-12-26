@@ -213,7 +213,8 @@ test.describe("台北時區", () => {
     };
     await openTeacher(page, { records });
     await page.selectOption("#student-select", "G9_A01");
-    await expect(page.locator("#view-last-played")).toHaveText("2026-07-01 11:40:00");
+    // 先顯示名單上的時間（07-01 11:40），成績讀完才換成最新一筆：等最後的值，中間那一下可能快到看不到。
+    await expect(page.locator("#view-last-played")).toHaveText("2026-07-02 08:10:00");
 
     await dayButton(page, 1).click();
     const rows = page.locator("#records-tbody tr");
