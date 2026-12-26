@@ -67,12 +67,12 @@ npx playwright test --project=tgame -g viewport   # 只跑名稱含 viewport 的
 | --- | --- |
 | ESLint | 根目錄的 `eslint.config.mjs`：前端程式與測試（不含 `backend/`），只開 `no-unused-vars`、`no-undef`、`no-unreachable`（#184）。 |
 | 單元測試 | `npm run test:unit`；另外重產 `DCCS/manifest.json`，必須沒有差異（#185）。 |
-| Playwright：全站流程 | `--project=site` |
-| Playwright：賽道攔截 | `--project=dccs` |
+| Playwright：全站流程（1/2）、（2/2） | `--project=site`，用 `--shard` 拆成兩半 |
+| Playwright：賽道攔截（1/2）、（2/2） | `--project=dccs`，用 `--shard` 拆成兩半 |
 | Playwright：動物追擊令 | `--project=dat` |
 | Playwright：勇闖迷宮 | `--project=tgame` |
 
-四個 Playwright job 同時跑，都不重試。失敗時 `test-results/`（含 trace）上傳成 `<project>-test-results`。job 名稱不帶路徑：分支保護的必要檢查照名稱比對，搬資料夾時才不必跟著改。
+六個 Playwright job 同時跑，都不重試。失敗時 `test-results/`（含 trace）上傳成 `<範圍>-test-results`（拆成兩半的是 `site-1`、`site-2` 等）。「Playwright：全站流程」「Playwright：賽道攔截」兩個 job 只彙總結果（Playwright 全部通過才通過），名稱留給分支保護的必要檢查。job 名稱不帶路徑：分支保護的必要檢查照名稱比對，搬資料夾時才不必跟著改。
 
 `.github/workflows/dependency-audit.yml` 每週一對根目錄的 `package-lock.json` 跑 `npm audit`，改到 `package.json` 或 `package-lock.json` 的 PR 也會跑（#142）。
 
