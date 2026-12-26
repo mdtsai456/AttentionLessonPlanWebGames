@@ -135,7 +135,7 @@ python tools/build_manifest.py
 
 - 建置：根目錄的 [`Dockerfile`](Dockerfile)。Railway 看到它就用它建置，照 `backend/uv.lock` 裝相依套件（`uv sync --locked --no-dev`），再用 uvicorn 在 8080 埠啟動。Railway 後台只設 healthcheck 路徑 `/health` 與下面的 CDN：新版通過檢查才換上去，沒通過就繼續跑舊版（#198）。`/health` 會實際連資料庫的讀取、寫入兩個帳號，所以資料庫位址或帳密設錯的版本不會換上去。
   容器用 `app` 帳號跑，不用 root：`/app` 底下的檔案屬於 root，`app` 只能讀。兩個基底映像都釘了 digest，怎麼換寫在 `Dockerfile` 開頭（#236）。
-- `main` 一有新 commit 就部署，不等 CI。新版有問題時，在 Railway 的 `webgames` 服務 → Deployments，對上一個成功的部署按 **Rollback**。
+- `main` 有新 commit 時，前端、後端測試都通過才部署（`webgames` 服務的 Wait for CI，2026-12-26 起）：等的時候部署顯示 `WAITING`，約 10～15 分鐘；任一項失敗就不部署，繼續跑舊版。`webgames-test` 沒有開，照樣一更新就部署。新版有問題時，在 Railway 的 `webgames` 服務 → Deployments，對上一個成功的部署按 **Rollback**。
 - CDN（2026-12-26 起，`webgames` 與 `webgames-test` 設定相同，在服務的 Settings → Edge）：Enable CDN Caching 開、HTML Caching 設 Never、Default TTL 30 分鐘、Purge Cache on Deploy 設全部清除。
   - 只有可以放一年的檔案（帶對版號的樣式表與腳本、檔名帶雜湊的字型與海報）會由離使用者最近的節點送。實測標了 `no-cache` 的檔案（圖片、ES 模組、HTML）與 `no-store` 的 `/api/` 都不存，照樣每次問後端，所以改版後不會拿到舊檔。
   - 看回應的 `x-cache`：`HIT` 是節點送的，`DYNAMIC` 是沒有存。節點送的請求不會進 `webgames` 的 HTTP 紀錄；`/api/` 一律會進。

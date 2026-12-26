@@ -315,7 +315,7 @@ JSON 字串，例如 `{"shown":["貓-20261218.png","builtin:dog.webp"],"fallback
    - 新表有外鍵指向既有的表時，兩邊欄位的排序規則要相同。兩個庫的預設排序規則是 `utf8mb4_unicode_ci`，
      既有的表是 `utf8mb4_uca1400_ai_ci`；2026-11-13 建 `game_lock` 時因此明確寫了
      `COLLATE=utf8mb4_uca1400_ai_ci`。
-3. 合併前（Railway 一更新 `main` 就部署）：在 Railway 的 mariadb 服務手動建一份磁碟區備份
+3. 合併前（`main` 更新、測試通過後 Railway 就自動部署）：在 Railway 的 mariadb 服務手動建一份磁碟區備份
    （見 `README.md`「備份與還原」），再用 `root` 對兩個庫各執行一次遷移。在 repo 根目錄用 Git Bash
    （終端機有啟用 conda 時先 `unset SSL_CERT_FILE SSL_CERT_DIR`，見 `README.md`）：
 
@@ -428,7 +428,7 @@ railway ssh --project 4dd5ada5-d73e-4e52-ad1c-02b04945a52a --environment product
 登入時，前端回報「誰、哪一款、第幾天、關卡、退回的狀態碼與原因」，老師平台列出來，處理完標記已處理。
 不存成績內容。精確欄位見 [`schema.sql`](../schema.sql)，端點見 [`backend-reference.md`](backend-reference.md) §1.3、§1.6。
 
-上線順序（Railway 會在 `main` 一更新就部署，新版後端寫成績時就要有這三欄，所以先改資料庫再合併）：
+上線順序（`main` 更新、測試通過後 Railway 就自動部署，新版後端寫成績時就要有這三欄，所以先改資料庫再合併）：
 
 1. 在 Railway 的 mariadb 服務手動建一份磁碟區備份（見 `README.md`「備份與還原」）。
 2. 用 `root` 對 `AttentionLessonPlan` 與 `AttentionLessonPlan_test` 各執行一次
@@ -451,7 +451,7 @@ railway ssh --project 4dd5ada5-d73e-4e52-ad1c-02b04945a52a --environment product
 |---|---|---|
 | `assets_used` | text | JSON 字串，例如 `{"shown":["貓-20261218.png","builtin:dog.webp"],"fallback":null}`。格式見上方「欄位」的 `dat_result`／`eft_result`；舊資料、舊前端、格式不對都是 NULL |
 
-上線順序（Railway 會在 `main` 一更新就部署，新版後端寫入時就要有這個欄位，所以先加欄位再合併）：
+上線順序（`main` 更新、測試通過後 Railway 就自動部署，新版後端寫入時就要有這個欄位，所以先加欄位再合併）：
 
 1. 在 Railway 的 mariadb 服務手動建一份磁碟區備份（見 `README.md`「備份與還原」）。
 2. 用 `root` 對 `AttentionLessonPlan` 與 `AttentionLessonPlan_test` 的 `dat_result`、`eft_result`
