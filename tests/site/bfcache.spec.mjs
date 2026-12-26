@@ -2,7 +2,7 @@
 /* global authProbe -- 測試自己掛在頁面 window 上的計數器，在 page.evaluate 裡讀 */
 import { test, expect } from "@playwright/test";
 import { DCCS_PAGE } from "../support/site.mjs";
-import { DOUBLE, HOME_URL, STUDENT, TEACHER, loginAs, waitForPageScripts, storedTokens, storedIdentity, gamePlayers, leaveDialog } from "../support/helpers.mjs";
+import { DOUBLE, HOME_URL, PLAYER1, STUDENT, TEACHER, loginAs, waitForPageScripts, storedTokens, storedIdentity, gamePlayers, leaveDialog } from "../support/helpers.mjs";
 
 // Playwright 預設使用 --disable-back-forward-cache。舊版 headless 也不支援 bfcache。
 test.use({
@@ -229,4 +229,38 @@ test("從 bfcache 回到 Select 時重讀進度：剛打完的那一款馬上是
   await expect.poll(() => shows).toContainEqual({ path: "/Select/index.html", persisted: true });
   await expect.poll(() => page.evaluate(() => window.reportReads)).toBe(1);
   await expect(page.locator("#game-list .is-selected")).toHaveCount(1);
+});
+
+test("從 bfcache 回到 Select 時，玩那一局留下的待送成績馬上補送，提醒跟著更新", async ({ page }) => {
+  const shows = await trackPageshow(page);
+  await loginAs(page, STUDENT);
+  await page.goto("Select/index.html");
+  await waitForPageScripts(page);
+  await page.waitForTimeout(500);
+  await page.evaluate(() => {
+    // 不能用 page.route：攔截請求會停用 bfcache。
+    const original = window.fetch;
+    window.posted = [];
+    window.fetch = (input, init) => {
+      if (!String(input).endsWith("/api/sessions")) return original(input, init);
+      window.posted.push(JSON.parse(init.body).data.submissionId);
+      return Promise.resolve(new Response('{"sessionId":"x"}', { status: 201 }));
+    };
+  });
+  await page.locator("#game-list [data-select-game]").first().click();
+  await page.click("#enter-btn");
+  await expect(page).toHaveURL(/\/tutorial\.html$/);
+  await page.evaluate(({ grade, caseId, school }) => {
+    const pending = (id, owner) => localStorage.setItem(`webgame_pending_${id}`, JSON.stringify({
+      lessonId: "1140908_IM", ticket: "t", data: { ...owner, submissionId: id, currentDay: 1, mode: "single", startTime: 1, endTime: 2, stats: [] },
+    }));
+    pending("mine", { grade, caseId, school });
+    pending("theirs", { grade, caseId: "OTHER", school });
+  }, PLAYER1);
+  await page.waitForTimeout(500);
+
+  await page.goBack({ waitUntil: "commit" });
+  await expect.poll(() => shows).toContainEqual({ path: "/Select/index.html", persisted: true });
+  await expect.poll(() => page.evaluate(() => window.posted)).toEqual(["mine"]);
+  await expect(page.locator("#unsent-text")).toContainText("這台電腦有 1 筆成績");
 });

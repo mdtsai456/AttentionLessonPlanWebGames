@@ -20,6 +20,8 @@
   let loginTokens = [];
   let bootPromise;
   let away = false;
+  // 從上一頁（bfcache）回來、還在等重新驗證。
+  let restoring = false;
   let checking = false;
   let generation = 0;
   let expiryTimer;
@@ -239,6 +241,10 @@
       // 不然腳本載完時遊戲就在驗證中繼續跑。
       if (attempt !== generation) return;
       if (global.WebGameRuntime) global.WebGameRuntime.resume();
+      if (restoring) {
+        restoring = false;
+        global.dispatchEvent(new Event('webgame:restored'));
+      }
     } catch (error) {
       controller.abort();
       if (reason === 'expiry' && authenticated && !error.invalid && attempt === generation) {
@@ -301,7 +307,13 @@
   // capture：捲動事件不會冒泡。掛在上面的輸入攔截之後：驗證中（inert）被攔下的操作不算。
   ACTIVITY_EVENTS.forEach((name) => global.addEventListener(name, onActivity, { capture: true, passive: true }));
   global.addEventListener('pagehide', () => { away = true; hide(); });
-  global.addEventListener('pageshow', (event) => { away = false; if (event.persisted) validate(); });
+  // pageshow 當下還沒重新驗證，players() 不能用來送成績；要向後端讀寫的頁面等驗證通過才發的 webgame:restored。
+  global.addEventListener('pageshow', (event) => {
+    away = false;
+    if (!event.persisted) return;
+    restoring = true;
+    validate();
+  });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', validate, { once: true });
   else validate();
 })(window);
