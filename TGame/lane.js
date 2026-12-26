@@ -54,6 +54,9 @@ export function createLane(root, character) {
   let step = "thinking";
   let shownAt = 0; // 題目從什麼時候開始算反應時間
   let thoughtMs = 0; // 暫停前已經想了多久
+  // 這一題出現後跳過瀏覽器的離開詢問：學生可能不計時地看過題目，之後的作答（含答錯重試）不算反應時間。
+  let seenUntimed = false;
+  window.addEventListener("webgame:unload-prompt", () => { seenUntimed = true; });
   // 換題、暫停、恢復或關卡結束就加 1：還在等的舊動畫醒來發現號碼不同，就不再往下做。
   let run = 0;
   let walkTimer = 0;
@@ -138,6 +141,7 @@ export function createLane(root, character) {
   function nextQuestion() {
     question = makeQuestion(rule);
     thoughtMs = 0;
+    seenUntimed = false;
   }
 
   /** 停下動畫，顯示目前的題目；兩個物品都看得到才能作答。等待期間又換題、暫停或結束就回 false。 */
@@ -193,7 +197,7 @@ export function createLane(root, character) {
   async function choose(direction, level) {
     if (step !== "thinking" || !ready) return;
     const correct = direction === question.correct;
-    reactionSamples.push(now() - shownAt);
+    if (!seenUntimed) reactionSamples.push(now() - shownAt);
     answers.push({ level, correct });
     if (correct) {
       score += 1;

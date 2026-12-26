@@ -52,6 +52,9 @@ export function createEftPlayer({ root, keys = {}, onStageEnd }) {
     let timer = 0;
     let clockId = 0;
     let answerStartedAt = 0;
+    // 這一題出現後跳過瀏覽器的離開詢問：學生可能不計時地看過題目，不算反應時間。
+    let seenUntimed = false;
+    window.addEventListener('webgame:unload-prompt', () => { seenUntimed = true; });
 
     // 整局的成績：index 是已作答的題數。
     let startedAt = 0;
@@ -149,6 +152,7 @@ export function createEftPlayer({ root, keys = {}, onStageEnd }) {
             return;
         }
         phase = 'memory';
+        seenUntimed = false;
         stageQuestion += 1;
         question = createQuestion();
         delete panel.dataset.result;
@@ -187,7 +191,7 @@ export function createEftPlayer({ root, keys = {}, onStageEnd }) {
         phase = 'feedback';
         clearTimeout(timer);
         setEnabled(false);
-        reactionSamples.push(Math.max(0, now() - answerStartedAt));
+        if (!seenUntimed) reactionSamples.push(Math.max(0, now() - answerStartedAt));
         stageOutcomes.push(correct);
         index += 1;
         if (correct) {

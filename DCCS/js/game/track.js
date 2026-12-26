@@ -59,6 +59,8 @@ export class Track {
     // 不要改用牆上時鐘：分頁在背景或暫停的時間不能算進按鍵時間。
     this._shapeFirstPressAgeMs = null;
     this._objectFirstPressAgeMs = null;
+    // 這一題出現後跳過瀏覽器的離開詢問（markSeenUntimed）。
+    this._seenUntimed = false;
 
     this._currentTrialIndex = -1;
     // 每題的兩道閥皆答對才算答對。逐閥記錄判定，逐題計分並顯示 ✓。
@@ -89,6 +91,7 @@ export class Track {
 
     this._shapeFirstPressAgeMs = null;
     this._objectFirstPressAgeMs = null;
+    this._seenUntimed = false;
     this._trialAllCorrect = true;
     this._currentTrialIndex += 1;
 
@@ -98,6 +101,11 @@ export class Track {
     this._target = createTarget(trial.target, CONFIG.Z_SPAWN);
     this._valveShape = new Valve({ items: trial.shapeItems, direction: -1, z: CONFIG.Z_VALVE_SHAPE, kind: 'shape' });
     this._valveObject = new Valve({ items: trial.objectItems, direction: 1, z: CONFIG.Z_VALVE_OBJECT, kind: 'object' });
+  }
+
+  /** 學生可能不計時地看過目前這一題：還沒轉過的閥不再記第一次按鍵的時間，已經轉過的照算。 */
+  markSeenUntimed() {
+    this._seenUntimed = true;
   }
 
   _judge(valve, target) {
@@ -185,10 +193,10 @@ export class Track {
     // 本幀按鍵在判定之後才記錄：它們下一幀才開始轉，不影響本幀答案，
     // 也就不能算進剛判定那道閥的 firstInputMs。
     // 時間以移動後的 target.ageMs 為準，與判定共用時間基準。
-    if (shapePresses > 0 && this._shapeFirstPressAgeMs === null) {
+    if (shapePresses > 0 && this._shapeFirstPressAgeMs === null && !this._seenUntimed) {
       this._shapeFirstPressAgeMs = target.ageMs;
     }
-    if (objectPresses > 0 && this._objectFirstPressAgeMs === null) {
+    if (objectPresses > 0 && this._objectFirstPressAgeMs === null && !this._seenUntimed) {
       this._objectFirstPressAgeMs = target.ageMs;
     }
 

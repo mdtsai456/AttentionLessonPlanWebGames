@@ -225,8 +225,9 @@
       event.returnValue = '';
       // 詢問開著時頁面的程式全部停住，但時鐘照走：學生過一陣子才按「留下」，那段時間會算進關卡時間與反應時間。
       // 先暫停，詢問關掉後第一個跑到的計時器再恢復（用不受遊戲暫停影響的計時器）。
-      // 詢問蓋不住題目，學生可以不計時地看題，那一題的反應時間會偏短：見 backend/docs/analysis-export.md。
       window.WebGameRuntime?.pause('unload-prompt');
+      // 詢問蓋不住題目，學生可以不計時地看題：通知遊戲，正在答的那一題不算反應時間（見 backend/docs/analysis-export.md）。
+      window.dispatchEvent(new Event('webgame:unload-prompt'));
       window.WebGameTimers.setTimeout(() => window.WebGameRuntime?.resume('unload-prompt'), 0);
     });
   };
