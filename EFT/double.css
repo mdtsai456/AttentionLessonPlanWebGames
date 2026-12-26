@@ -94,9 +94,8 @@ body {
 }
 
 .answer-panel h1 {
-  top: -3.6cqw;
+  top: -4.9cqw; /* 整個標題在面板外：面板是深色，壓到就看不清楚 */
   font-size: 3.8cqw;
-  text-shadow: 0 .15cqw #378cab;
 }
 
 [data-ui="feedback"] {

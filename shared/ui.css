@@ -54,6 +54,11 @@
   background: #fff;
 }
 
+/* 遊戲的離開鈕：在過關、中場、結算（200）與開局前的等待畫面上面，那時也按得到。 */
+.btn-leave {
+  z-index: 210;
+}
+
 .btn:active {
   transform: scale(0.97);
 }
@@ -134,6 +139,11 @@
   color: var(--ink);
   font-family: var(--font-title);
   text-align: center;
+}
+
+/* 結算只是接住焦點，不是可以按的東西。 */
+.scene-screen:focus {
+  outline: none;
 }
 
 .scene-title {

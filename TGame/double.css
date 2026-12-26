@@ -180,12 +180,11 @@
   transform-origin: bottom;
 }
 
-/* 左下角，避開玩家一的進度條；層級比兩條路和結果畫面高。 */
+/* 左下角，避開玩家一的進度條。 */
 .btn-leave {
   position: absolute;
   left: calc(var(--panel-w) + 1vw);
   bottom: 2.2vh;
-  z-index: 20;
   min-width: 6rem;
 }
 

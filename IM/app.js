@@ -262,7 +262,10 @@ init();
  */
 async function init() {
   // 載入期間也要能按「離開」。
-  document.getElementById("leave-btn").addEventListener("click", session.leave);
+  // 結算畫面上不必再問。
+  document.getElementById("leave-btn").addEventListener("click", () => (
+    resultEl.classList.contains("is-hidden") ? session.leave() : session.exit()
+  ));
   renderBackpack();
   const startStage = session.startStage();
   try {
@@ -366,7 +369,7 @@ function startGame(fromStage = 1) {
   state.stageResults = [];
   state.finishedStages = 0;
   session.begin(fromStage);
-  resultEl.classList.add("is-hidden");
+  showResult(false);
   hideFeedback();
   renderHud();
   renderBackpack();
@@ -991,12 +994,19 @@ async function endStage(holdMs = 0) {
   startStage(state.stage + 1);
 }
 
+/** 結算開著時，後面的門與物品不能用 Tab 選到。焦點放在結算、不放在按鈕：學生可能還在按空白鍵拿放物品。 */
+function showResult(shown) {
+  resultEl.classList.toggle("is-hidden", !shown);
+  doorsEl.inert = zonesEl.inert = shown;
+  if (shown) resultEl.focus();
+}
+
 /** 所有關卡結束後結算。單關逾時不會結束整場遊戲。 */
 function finishGame() {
   state.playing = false;
   stopWalkCycle();
   resultScore.textContent = `${state.score} / ${state.stageResults.length} 分`;
-  resultEl.classList.remove("is-hidden");
+  showResult(true);
   window.WebGameAudio?.playComplete();
 
   // 第 6 關結束等待的空檔裡按過「離開」就已經存過了，不會重送。
@@ -1128,7 +1138,7 @@ function preloadImages(startStage) {
     BACKPACK_SRC,
     PLAYER_SRC,
   ];
-  // 蓋在場景上、離開鈕（z-index 12）下面，載入時仍按得到離開。
+  // 蓋在場景上、離開鈕（210）下面，載入時仍按得到離開。
   preloaded = window.WebGameImageWait.waitFor(sources, { zIndex: 11, afterLoad: () => startStage });
   return preloaded;
 }

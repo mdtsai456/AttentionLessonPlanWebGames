@@ -8,7 +8,8 @@
     const AudioCtor = global.AudioContext || global.webkitAudioContext;
     if (!AudioCtor) return null;
     if (!ctx) ctx = new AudioCtor();
-    if (ctx.state === "suspended") ctx.resume().catch(() => {});
+    // 剛建立是 suspended；iPad 上切走 App 再回來是 interrupted。
+    if (ctx.state !== "running") ctx.resume().catch(() => {});
     return ctx;
   }
 
@@ -27,6 +28,11 @@
       // localStorage 被封鎖（例如隱私模式）時，靜音偏好當次有效即可。
     }
     updateButton();
+  }
+
+  // Safari 只准在點擊、按鍵的當下啟動聲音：先在這裡啟動，之後時間到、換關等沒有按任何東西的時候才播得出來。
+  for (const type of ["pointerup", "keydown"]) {
+    global.addEventListener(type, () => { if (!isMuted()) getContext(); }, { capture: true });
   }
 
   /** 播放一串音符：[{freq, start, duration, type, gain}]，start/duration 單位是秒。 */

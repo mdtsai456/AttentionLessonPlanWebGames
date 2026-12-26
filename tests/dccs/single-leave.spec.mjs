@@ -143,7 +143,7 @@ test.describe('單人版 離開：先確認，確定後才存檔', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('整場結束、成績送出中確定離開：等送完才回大廳，不中斷送出也不重送', async ({ page }) => {
+  test('整場結束、成績送出中按離開：不再問，等送完才回大廳，不中斷送出也不重送', async ({ page }) => {
     const { posts, pageErrors } = await setup(page, 'single', { delayMs: 3000 });
     const aborted = [];
     page.on('requestfailed', (request) => {
@@ -158,7 +158,7 @@ test.describe('單人版 離開：先確認，確定後才存檔', () => {
 
     const leave = page.locator('#leave-btn');
     await leave.click();
-    await answerLeave(page, 'leave');
+    expect(await leaveDialog(page).count()).toBe(0);
     // 送出中不能導頁：導頁會中斷請求，失敗也來不及存到本機，成績就不見了。
     await page.waitForTimeout(1000);
     expect(new URL(page.url()).pathname).toBe('/DCCS/single.html');

@@ -10,7 +10,7 @@
 
 遊戲清單來自 `shared/games.js`（代號、名稱、有沒有雙人版）。選好後進該遊戲資料夾的說明頁 `<代號>/tutorial.html`，例如 `DCCS/tutorial.html`。指令出擊只有單人。
 
-說明頁兩種模式共用一份：先經過 `shared/require-student.js`，單人、雙人登入都收，依登入模式顯示那個模式的操作方式與開始鈕（`shared/tutorial.css` 的 `data-only`）。動物追擊令的說明頁可以選「進入練習模式」（`?mode=practice`）或「不練習，直接挑戰」（`?mode=game`），其餘遊戲從說明頁直接開始。每個說明頁最下方都有「返回選遊戲」，不必按瀏覽器的上一頁。說明頁只放給玩家看的操作與規則摘要，完整行為寫在各遊戲資料夾的 README。
+說明頁兩種模式共用一份：先經過 `shared/require-student.js`，單人、雙人登入都收，依登入模式顯示那個模式的操作方式與開始鈕（`shared/tutorial.css` 的 `data-only`）。動物追擊令的說明頁主要按鈕是「先練習」（`?mode=practice`），次要的是「直接挑戰」（`?mode=game`），其餘遊戲從說明頁直接開始。每個說明頁最下方都有「返回選遊戲」，不必按瀏覽器的上一頁。說明頁只放給玩家看的操作與規則摘要，完整行為寫在各遊戲資料夾的 README。
 
 模式看 `WebGameAuth.mode`（`single` 或 `double`），只在 `app.js` 開頭讀一次。
 

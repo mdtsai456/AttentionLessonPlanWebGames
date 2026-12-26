@@ -57,8 +57,8 @@
         <button type="button" class="btn" id="start-stage-btn">開始</button>
       </section>
 
-      <section class="scene-screen result is-hidden" id="result" aria-label="結算">
-        <h1 class="scene-title">挑戰完成！</h1>
+      <section class="scene-screen result is-hidden" id="result" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="result-title">
+        <h1 class="scene-title" id="result-title">挑戰完成！</h1>
         <p class="scene-score" id="result-score">0 / 6 分</p>
         <p class="scene-text">六關都結束了</p>
         <div class="scene-actions">

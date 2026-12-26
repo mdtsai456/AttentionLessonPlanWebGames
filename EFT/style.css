@@ -95,8 +95,6 @@ button:focus-visible {
 
 .btn-leave {
   position: fixed;
-  /* 過關與中場畫面掛在 body（z-index 200），離開鈕要在它們上面，那時才按得到。 */
-  z-index: 210;
   right: 2%;
 }
 
@@ -132,7 +130,7 @@ button:focus-visible {
 /* 中央作答區與提示文字 */
 .answer-panel {
   position: absolute;
-  background: #287fae70;
+  background: #1f6a94e6;
   border: .2cqw solid #c0faff66;
   display: flex;
   flex-direction: column;
@@ -146,6 +144,7 @@ button:focus-visible {
   left: 0;
   width: 100%;
   margin: 0;
+  color: var(--ink);
 }
 
 [data-ui="feedback"] {

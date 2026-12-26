@@ -96,7 +96,8 @@ export async function startGame({ mode, root, sides }) {
   });
 
   // 先問再存檔：取消時什麼都不送，遊戲照常繼續。確定後遊戲維持暫停到導頁。
-  leaveButton.addEventListener('click', session.leave);
+  // 打完就不必再問。
+  leaveButton.addEventListener('click', () => (ended ? session.exit() : session.leave()));
 
   /** 開局後出了預期外的錯。錯誤內容只記在主控台，畫面上給學生看得懂的下一步。 */
   function fail(error) {
@@ -107,7 +108,7 @@ export async function startGame({ mode, root, sides }) {
 
   let assets;
   try {
-    // 蓋在提示畫面（10）上、離開鈕（40）下面，載入時仍按得到離開。
+    // 蓋在提示畫面（10）上、離開鈕（210）下面，載入時仍按得到離開。
     assets = await loadAssets(BASE_URL, { zIndex: 30 });
   } catch (error) {
     // 等待畫面已改成錯誤訊息與「重新載入」，這裡不開局；是哪個檔案記在主控台。

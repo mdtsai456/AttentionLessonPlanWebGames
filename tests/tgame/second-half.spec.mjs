@@ -66,8 +66,8 @@ import { UUID_V4, leaveDialog } from '../support/helpers.mjs';
         await t.ready(); await playSecondHalf(t);
         await until(t, () => failed === saveCount, '第一次送出應失敗'); await t.advance(200);
         assert.deepEqual(t.saves, []);
-        await t.page.click('#leave-btn'); await leaveDialog(t.page).waitFor({ state: 'visible', timeout: 2000 });
-        await Promise.all([t.page.waitForURL('**/Select/index.html', { timeout: 5000 }), leaveDialog(t.page).getByRole('button', { name: '離開', exact: true }).click()]);
+        // 已經打完：不再問，直接重送並離開。
+        await Promise.all([t.page.waitForURL('**/Select/index.html', { timeout: 5000 }), t.page.click('#leave-btn')]);
         assert.equal(t.saves.length, saveCount); assert.ok(t.saves.every(s => stat(s, 'TGame_stage') === 6));
       } finally { await t.close(); }
     });

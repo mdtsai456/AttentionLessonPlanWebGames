@@ -22,7 +22,7 @@ export function createScreens(root) {
     'level',
     '<div class="scene-title dccs-level-badge"></div>' +
       '<p class="scene-text dccs-level-message"></p>' +
-      '<div class="scene-actions"><button class="btn dccs-level-continue" type="button">繼續</button></div>'
+      '<div class="scene-actions"><button class="btn dccs-level-continue" type="button">開始</button></div>'
   );
   const saving = build(
     'saving',
@@ -46,6 +46,14 @@ export function createScreens(root) {
       '</div>'
   );
 
+  for (const screen of [levelPrompt, result, failure]) {
+    const title = screen.querySelector('.scene-title');
+    title.id = `dccs-${screen.dataset.screen}-title`;
+    screen.setAttribute('role', 'dialog');
+    screen.setAttribute('aria-modal', 'true');
+    screen.setAttribute('aria-labelledby', title.id);
+  }
+
   const levelButton = levelPrompt.querySelector('button');
   const resultLobbyButton = result.querySelector('button');
   const reloadButton = failure.querySelector('[data-action="reload"]');
@@ -65,7 +73,7 @@ export function createScreens(root) {
       show(loading);
     },
 
-    /** 顯示關卡提示，按下「繼續」後 resolve。 */
+    /** 顯示關卡提示，按下「開始」後 resolve。 */
     promptLevel(level) {
       levelPrompt.querySelector('.dccs-level-badge').textContent = `第 ${level} 關`;
       levelPrompt.querySelector('.dccs-level-message').textContent = `準備開始第 ${level} 關！`;
