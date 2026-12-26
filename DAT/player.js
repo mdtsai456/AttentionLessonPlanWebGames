@@ -38,7 +38,7 @@ export function createPlayer({ root, moveKeys, answerKeys, answerLabel, startHin
   let question = null;
   let answered = false;
   let elapsed = 0;
-  // 這一題出現後跳過瀏覽器的離開詢問：學生可能不計時地看過題目，不算反應時間。
+  // 這一題出現後跳過離開詢問：學生可能不計時地看過題目，不算反應時間。
   let seenUntimed = false;
 
   // 整局的成績。wrong 含漏答；offTarget 是判斷正確但準心沒對到動物。
@@ -235,7 +235,7 @@ export function createPlayer({ root, moveKeys, answerKeys, answerLabel, startHin
   function judge(pressed) {
     const correct = pressed === question.answer;
     const hit = correct && isOnAnimal();
-    // 只有按下去才有反應時間；等滿 10 秒的題目不列入平均，跳過瀏覽器離開詢問的那一題也不列入。
+    // 只有按下去才有反應時間；等滿 10 秒的題目不列入平均，跳過離開詢問的那一題也不列入。
     if (pressed && !seenUntimed) reactionSamples.push(elapsed);
 
     let message;
@@ -398,7 +398,7 @@ export function createPlayer({ root, moveKeys, answerKeys, answerLabel, startHin
 
   window.addEventListener('blur', loseFocus);
   window.addEventListener('webgame:pause', releaseControls);
-  window.addEventListener('webgame:unload-prompt', () => { seenUntimed = true; });
+  window.addEventListener('webgame:leave-prompt', () => { seenUntimed = true; });
   document.addEventListener('keydown', (event) => {
     if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing || !acceptsInput()) return;
     if (moveKeys[event.code]) {

@@ -52,9 +52,9 @@ export function createEftPlayer({ root, keys = {}, onStageEnd }) {
     let timer = 0;
     let clockId = 0;
     let answerStartedAt = 0;
-    // 這一題出現後跳過瀏覽器的離開詢問：學生可能不計時地看過題目，不算反應時間。
+    // 這一題出現後跳過離開詢問：學生可能不計時地看過題目，不算反應時間。
     let seenUntimed = false;
-    window.addEventListener('webgame:unload-prompt', () => { seenUntimed = true; });
+    window.addEventListener('webgame:leave-prompt', () => { seenUntimed = true; });
 
     // 整局的成績：index 是已作答的題數。
     let startedAt = 0;

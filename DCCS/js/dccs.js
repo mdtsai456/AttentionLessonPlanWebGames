@@ -182,7 +182,7 @@ export async function startGame({ mode, root, sides }) {
     }
 
     // 過關畫面與中場休息時，下一題還沒開始，不算看過。
-    window.addEventListener('webgame:unload-prompt', () => {
+    window.addEventListener('webgame:leave-prompt', () => {
       if (playing) tracks.forEach((track) => track.markSeenUntimed());
     });
 

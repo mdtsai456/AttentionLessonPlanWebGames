@@ -198,7 +198,7 @@ const backBtn = document.getElementById("back-btn");
 const keys = { left: false, right: false };
 const releaseKeys = () => { keys.left = keys.right = false; };
 window.addEventListener("webgame:pause", releaseKeys);
-window.addEventListener("webgame:unload-prompt", () => { state.seenUntimed = true; });
+window.addEventListener("webgame:leave-prompt", () => { state.seenUntimed = true; });
 // 按著方向鍵切到別的視窗時收不到 keyup：不放開的話，回來後角色會自己一直走。
 window.addEventListener("blur", releaseKeys);
 
@@ -226,7 +226,7 @@ const state = {
   busy: false, // 進入房間或轉場時，停用操作。
   startedAt: 0, // 場次開始時間，用於送出 durationSec。
   stageStartedAt: 0, // 本關開始時間（該關 timeUsage）
-  seenUntimed: false, // 本關開始後跳過瀏覽器的離開詢問：學生可能不計時地看過房間，不算反應時間
+  seenUntimed: false, // 本關開始後跳過離開詢問：學生可能不計時地看過房間，不算反應時間
   timerId: null, // 每秒倒數的 interval
   walkTimer: null, // 角色動畫的 interval
   walkFrame: 0,
@@ -1034,7 +1034,7 @@ function resultUpTo(stage) {
 }
 
 /**
- * 跳過瀏覽器離開詢問的那幾關不算。沒有任何一關可算時回傳 null（而不是 0），
+ * 跳過離開詢問的那幾關不算。沒有任何一關可算時回傳 null（而不是 0），
  * 讓老師後台顯示「—」而非「0.0秒」。
  */
 function averageReaction(stages) {

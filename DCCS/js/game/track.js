@@ -59,7 +59,7 @@ export class Track {
     // 不要改用牆上時鐘：分頁在背景或暫停的時間不能算進按鍵時間。
     this._shapeFirstPressAgeMs = null;
     this._objectFirstPressAgeMs = null;
-    // 這一題出現後跳過瀏覽器的離開詢問（markSeenUntimed）。
+    // 這一題出現後跳過離開詢問（markSeenUntimed）。
     this._seenUntimed = false;
 
     this._currentTrialIndex = -1;

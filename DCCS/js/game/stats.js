@@ -6,7 +6,7 @@ export function createStats() {
   const rows = [];
   const trials = [];
 
-  /** 每道閥判定一次。firstInputMs：目標出現到第一次轉這道閥的毫秒數，沒轉過、或轉之前跳過瀏覽器的離開詢問是 null。 */
+  /** 每道閥判定一次。firstInputMs：目標出現到第一次轉這道閥的毫秒數，沒轉過、或轉之前跳過離開詢問是 null。 */
   function record({ trialIndex, level, valveKind, rule, answerId, correct, firstInputMs }) {
     rows.push({ trialIndex, level, valveKind, rule, answerId, correct, firstInputMs });
   }

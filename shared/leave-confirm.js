@@ -8,6 +8,12 @@
   let leaving = false;
 
   /**
+   * 離開詢問（遊戲內的確認框或瀏覽器的）開著時時鐘停住，但蓋不住題目，學生可以不計時地看題：
+   * 通知遊戲，正在答的那一題不算反應時間（見 backend/docs/analysis-export.md）。
+   */
+  const notifyLeavePrompt = () => window.dispatchEvent(new Event('webgame:leave-prompt'));
+
+  /**
    * 蓋住整頁的對話框：stay、leave 兩個按鈕，焦點先放在 stay。開著時暫停遊戲時鐘並攔下按鍵。
    * reason 是暫停的原因：別處的 resume() 不會解除它，要恢復時也只解除自己的，
    * 例如視窗太小造成的暫停會維持。onEscape 有給時，按 Esc 會呼叫它。
@@ -81,6 +87,7 @@
         resolve(leaves);
       };
       const dialog = openDialog({ reason: 'leave-confirm', role: 'dialog', title, onEscape: () => answer(false) });
+      notifyLeavePrompt();
       dialog.text.textContent = message;
       dialog.stay.textContent = stayText;
       dialog.leave.textContent = leaveText;
@@ -226,8 +233,7 @@
       // 詢問開著時頁面的程式全部停住，但時鐘照走：學生過一陣子才按「留下」，那段時間會算進關卡時間與反應時間。
       // 先暫停，詢問關掉後第一個跑到的計時器再恢復（用不受遊戲暫停影響的計時器）。
       window.WebGameRuntime?.pause('unload-prompt');
-      // 詢問蓋不住題目，學生可以不計時地看題：通知遊戲，正在答的那一題不算反應時間（見 backend/docs/analysis-export.md）。
-      window.dispatchEvent(new Event('webgame:unload-prompt'));
+      notifyLeavePrompt();
       window.WebGameTimers.setTimeout(() => window.WebGameRuntime?.resume('unload-prompt'), 0);
     });
   };
