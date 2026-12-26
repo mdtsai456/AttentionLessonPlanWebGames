@@ -8,7 +8,10 @@ for (const target of ['DAT/single.html', 'EFT/single.html', 'DCCS/single.html'])
     let release;
     const held = new Promise((resolve) => { release = resolve; });
     const requested = [];
-    page.on('request', (request) => requested.push(new URL(request.url()).pathname));
+    // 只算這一頁載入的腳本：loginAs 經過的登入頁會用 fetch 預抓後面的檔案（shared/prefetch.js），忙的時候還沒抓完。
+    page.on('request', (request) => {
+      if (request.resourceType() === 'script') requested.push(new URL(request.url()).pathname);
+    });
 
     // 每一頁的第一支功能腳本。卡住它，看其他的有沒有照樣下載。
     await page.route('**/shared/game-runtime.js', async (route) => { await held; await route.continue(); });
