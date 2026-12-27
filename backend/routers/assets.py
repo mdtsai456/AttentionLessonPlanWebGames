@@ -22,10 +22,8 @@
 
 from __future__ import annotations
 
-import http.client
 import json
 import logging
-import os
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -37,6 +35,7 @@ import queries
 from games import ASSET_GAMES
 from models import StudentAssetsResponse
 from deps import Identity, require_student
+from upstream import UPSTREAM_ERRORS, base_url, keyed_request
 
 logger = logging.getLogger(__name__)
 
@@ -54,19 +53,14 @@ class AssetServiceNotConfigured(Exception):
 
 
 def _asset_api_base() -> str:
-    return (os.getenv("ASSET_API_BASE") or "").strip().rstrip("/")
+    return base_url("ASSET_API_BASE")
 
 
 def _asset_request(account: str) -> urllib.request.Request:
     base = _asset_api_base()
     if not base:
         raise AssetServiceNotConfigured
-    request = urllib.request.Request(f"{base}/api/students/{urllib.parse.quote(account, safe='')}/assets")
-    key = (os.getenv("ASSET_API_KEY") or "").strip()
-    if key:
-        # unredirected：素材服務回 30x 時，urllib 會把一般標頭照抄到新網址，金鑰不能跟著送到別的主機。
-        request.add_unredirected_header("X-API-Key", key)
-    return request
+    return keyed_request(f"{base}/api/students/{urllib.parse.quote(account, safe='')}/assets", "ASSET_API_KEY")
 
 
 def fetch_asset_list(account: str) -> dict:
@@ -147,8 +141,7 @@ def _student_assets(identity: Identity) -> StudentAssetsResponse:
         # 400：素材服務不接受這個帳號的格式。WebGames 產生的帳號（S001、S1000…）它都收（#119）。
         logger.warning("素材服務回 HTTP %s，改用內建圖片", exc.code)
         return _unavailable()
-    # HTTPException：回應到一半斷線或狀態列壞掉，urlopen 不會包成 URLError。
-    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ValueError, OSError) as exc:
+    except UPSTREAM_ERRORS as exc:
         logger.warning("素材服務連線失敗，改用內建圖片：%s", type(exc).__name__)
         return _unavailable()
     if not isinstance(body, dict):
