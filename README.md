@@ -33,7 +33,7 @@
 ├── TGame/                     勇闖迷宮（單人、雙人、說明頁）
 ├── IM/                        指令出擊（只有單人）
 ├── backend/                   FastAPI，讀寫 MariaDB
-├── docs/                      ADR（為什麼這樣設計）、審查截圖
+├── docs/                      ADR（為什麼這樣設計）
 ├── tools/                     產生 DCCS 關卡清單（manifest.json）與字型切片
 └── tests/                     前端單元測試與瀏覽器測試
 ```
