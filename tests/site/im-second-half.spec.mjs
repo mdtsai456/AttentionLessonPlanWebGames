@@ -2,45 +2,31 @@
 // 看後端這個課次的成績（/report）決定；第 4、5 關離開什麼都不送，打完第 6 關只送一筆 stage 6。
 /* global passStage, state, timeOut -- IM/app.js 的頂層變數與函式，在 page.evaluate 裡讀 */
 import { test, expect } from '@playwright/test';
-import { STUDENT, PLAYER1, loginAs, recordWrites, mockReport, firstHalfRecord, leaveDialog, sessionsOf, UUID_V4 } from '../support/helpers.mjs';
-
-const stat = (body, name) => body.data.stats.find((item) => item.apiname === `IM_${name}`)?.value;
-const stages = (writes) => sessionsOf(writes).map((request) => stat(request.body, 'stage'));
+import {
+  STUDENT, PLAYER1, loginAs, recordWrites, mockReport, firstHalfRecord, sessionsOf, UUID_V4, stat, stages,
+  leaveAndConfirm, openIm, beginImStage,
+} from '../support/helpers.mjs';
 
 /** 開遊戲並等第一關題目卡出現；records 是 /report 回的紀錄（預設空）。 */
-async function openIm(page, records = []) {
+async function startIm(page, records = []) {
   const writes = await recordWrites(page);
   await mockReport(page, { [PLAYER1.key]: records });
-  await loginAs(page, STUDENT);
-  await page.goto('IM/single.html');
-  await page.waitForFunction(() => typeof state !== 'undefined' && state.task && state.rooms.length);
+  await openIm(page);
   await expect(page.locator('#problem-panel')).toBeVisible();
   return writes;
-}
-
-async function beginStage(page) {
-  // 用鍵盤按「開始」：它和上一關過關畫面的「繼續」在同一個位置，滑鼠接連點這兩顆會被當成連點擋下（shared/tap-guard.js）。
-  await page.locator('#start-stage-btn').press('Enter');
-  await page.waitForFunction(() => state.stageLive && !state.busy);
 }
 
 const taskId = (page) => page.evaluate(() => state.task.id);
 
 /** 打完目前這關（過關或逾時），並按掉過關畫面。 */
 async function finishStage(page, kind, { clear = true } = {}) {
-  await beginStage(page);
+  await beginImStage(page);
   await page.evaluate((how) => (how === 'pass' ? passStage() : timeOut()), kind);
   if (clear) await page.locator('#stage-continue').click();
 }
 
-async function confirmLeave(page) {
-  await page.locator('#leave-btn').click();
-  await leaveDialog(page).getByRole('button', { name: '離開', exact: true }).click();
-  await page.waitForURL('**/Select/index.html');
-}
-
 test('IM 後半：這個課次只完成前半，一進場就是第 4 關（P004），沒有中場、不送 stage 3', async ({ page }) => {
-  const writes = await openIm(page, [firstHalfRecord('IM')]);
+  const writes = await startIm(page, [firstHalfRecord('IM')]);
   await expect(page.locator('#problem-title')).toHaveText('第 4 關');
   expect(await taskId(page)).toBe('P004');
 
@@ -58,7 +44,7 @@ test('IM 後半：這個課次只完成前半，一進場就是第 4 關（P004�
 });
 
 test('IM 後半：打完第 6 關只送一筆 stage 6，成績只算第 4～6 關，duration 不含 0.7 秒等待', async ({ page }) => {
-  const writes = await openIm(page, [firstHalfRecord('IM')]);
+  const writes = await startIm(page, [firstHalfRecord('IM')]);
   await expect(page.locator('#problem-title')).toHaveText('第 4 關');
   await finishStage(page, 'pass');
   await finishStage(page, 'timeout');
@@ -85,22 +71,22 @@ test('IM 後半：打完第 6 關只送一筆 stage 6，成績只算第 4～6 �
 
 for (const leaveAt of [4, 5]) {
   test(`IM 後半：第 ${leaveAt} 關離開什麼都不送`, async ({ page }) => {
-    const writes = await openIm(page, [firstHalfRecord('IM')]);
+    const writes = await startIm(page, [firstHalfRecord('IM')]);
     for (let stage = 4; stage < leaveAt; stage++) await finishStage(page, 'pass');
     await expect(page.locator('#problem-title')).toHaveText(`第 ${leaveAt} 關`);
-    await beginStage(page);
-    await confirmLeave(page);
+    await beginImStage(page);
+    await leaveAndConfirm(page);
     expect(sessionsOf(writes)).toHaveLength(0);
   });
 }
 
 test('IM 後半：第 6 關打完的 0.7 秒等待中離開，照舊送 stage 6（只送一筆）', async ({ page }) => {
-  const writes = await openIm(page, [firstHalfRecord('IM')]);
+  const writes = await startIm(page, [firstHalfRecord('IM')]);
   await finishStage(page, 'pass');
   await finishStage(page, 'pass');
-  await beginStage(page);
+  await beginImStage(page);
   await page.evaluate(() => passStage());
-  await confirmLeave(page);
+  await leaveAndConfirm(page);
   expect(stages(writes)).toEqual([6]);
   const body = sessionsOf(writes)[0].body;
   expect(stat(body, 'levelAccuracy')).toBe('1,1,1');
@@ -108,7 +94,7 @@ test('IM 後半：第 6 關打完的 0.7 秒等待中離開，照舊送 stage 6�
 });
 
 test('IM 後半：報表是空的，照舊從第 1 關開始，第 3 關後有中場', async ({ page }) => {
-  const writes = await openIm(page, []);
+  const writes = await startIm(page, []);
   await expect(page.locator('#problem-title')).toHaveText('第 1 關');
   expect(await taskId(page)).toBe('P001');
   await finishStage(page, 'pass');
@@ -119,7 +105,7 @@ test('IM 後半：報表是空的，照舊從第 1 關開始，第 3 關後有�
 });
 
 test('IM 後半：這個課次已經有 stage 6，從第 1 關開始', async ({ page }) => {
-  await openIm(page, [
+  await startIm(page, [
     firstHalfRecord('IM'),
     firstHalfRecord('IM', { stats: { stage: 6 } }),
   ]);
@@ -128,13 +114,13 @@ test('IM 後半：這個課次已經有 stage 6，從第 1 關開始', async ({ 
 });
 
 test('IM 後半：只有別天的前半，從第 1 關開始', async ({ page }) => {
-  await openIm(page, [firstHalfRecord('IM', { day: 2 })]);
+  await startIm(page, [firstHalfRecord('IM', { day: 2 })]);
   await expect(page.locator('#problem-title')).toHaveText('第 1 關');
   expect(await taskId(page)).toBe('P001');
 });
 
 test('IM 後半：結算畫面「再玩一次」是新的一局，從第 1 關開始，第 3 關後有中場', async ({ page }) => {
-  const writes = await openIm(page, [firstHalfRecord('IM')]);
+  const writes = await startIm(page, [firstHalfRecord('IM')]);
   await expect(page.locator('#problem-title')).toHaveText('第 4 關');
   await finishStage(page, 'pass');
   await finishStage(page, 'pass');

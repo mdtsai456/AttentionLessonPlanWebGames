@@ -1,10 +1,11 @@
 // #125 第 3 項：動物追擊令、漂浮泡泡、指令出擊、勇闖迷宮送不出去的成績留在 localStorage，
 // 下次載入頁面時替同一位登入學生補送（shared/score-outbox.js）。
 import { test, expect } from '@playwright/test';
-import { DOUBLE, STUDENT, loginAs, recordWrites, saveFailedDialog as failedDialog, saveMidStage, sessionsOf, pressStart } from '../support/helpers.mjs';
+import {
+  DOUBLE, STUDENT, loginAs, recordWrites, saveFailedDialog as failedDialog, saveMidStage, sessionsOf,
+  pressStart, stat, storedScores, openSelectWith,
+} from '../support/helpers.mjs';
 import { fakeTicket } from '../support/ticket.mjs';
-
-const stat = (body, name) => body.data.stats.find((item) => item.apiname.endsWith(`_${name}`))?.value;
 
 const MINE = { grade: 'G9', caseId: 'S99', school: 'TEST' };
 // 代表真玩過的暫存：帶本人這一局的成績開局票（#147），補送時後端才收。
@@ -16,27 +17,15 @@ function score(student, submissionId, extra = {}) {
   return { lessonId: '1140908_EFT', data, ticket: fakeTicket(data, 'EFT', data.submissionId) };
 }
 
-const stored = (page, prefix) => page.evaluate((keyPrefix) => Object.keys(localStorage)
-  .filter((key) => key.startsWith(keyPrefix)).sort().map((key) => JSON.parse(localStorage.getItem(key))), prefix);
-const pending = (page) => stored(page, 'webgame_pending_');
-const rejected = (page) => stored(page, 'webgame_rejected_');
-
-/** 登入後先把待送成績放進 localStorage，再開選遊戲頁（載入時自動補送）。 */
-async function openSelectWith(page, session, entries) {
-  await loginAs(page, session);
-  await page.evaluate((items) => {
-    localStorage.clear();
-    items.forEach((payload, index) => localStorage.setItem(`webgame_pending_${index + 1}`, JSON.stringify(payload)));
-  }, entries);
-  await page.goto('Select/index.html');
-  await expect.poll(() => page.evaluate(() => !!window.WebGameOutbox)).toBe(true);
-  await page.evaluate(() => window.WebGameOutbox.flush());
-}
+const pending = (page) => storedScores(page, 'webgame_pending_');
+const rejected = (page) => storedScores(page, 'webgame_rejected_');
+/** 依序放成待送成績（webgame_pending_1、2…）。 */
+const asPending = (scores) => Object.fromEntries(scores.map((payload, index) => [`webgame_pending_${index + 1}`, payload]));
 
 test('選遊戲頁載入時補送自己的成績，別的學生的留著不送', async ({ page }) => {
   const writes = await recordWrites(page);
   const other = score({ ...MINE, caseId: 'OTHER' }, 'other-play');
-  await openSelectWith(page, STUDENT, [other, score(MINE, 'my-play')]);
+  await openSelectWith(page, STUDENT, asPending([other, score(MINE, 'my-play')]));
   const sent = sessionsOf(writes);
   expect(sent).toHaveLength(1);
   expect(sent[0].body.data.submissionId).toBe('my-play');
@@ -49,7 +38,7 @@ test('被後端永久拒絕的成績移到 rejected，後面的照常補送', as
   await page.route('**/api/sessions', (route) => (route.request().postDataJSON().data.submissionId === 'bad-play'
     ? route.fulfill({ status: 422, contentType: 'application/json', body: '{"detail":"數值超出範圍"}' })
     : route.fallback()));
-  await openSelectWith(page, STUDENT, [score(MINE, 'bad-play'), score(MINE, 'good-play')]);
+  await openSelectWith(page, STUDENT, asPending([score(MINE, 'bad-play'), score(MINE, 'good-play')]));
   expect(sessionsOf(writes).map((request) => request.body.data.submissionId)).toEqual(['good-play']);
   expect(await pending(page)).toEqual([]);
   expect((await rejected(page)).map((payload) => payload.data.submissionId)).toEqual(['bad-play']);
@@ -58,7 +47,7 @@ test('被後端永久拒絕的成績移到 rejected，後面的照常補送', as
 test('雙人成績：單人登入不送，下次雙人登入才送並帶搭檔的 token', async ({ page }) => {
   const writes = await recordWrites(page);
   const double = score(MINE, 'double-play', { mode: 'double' });
-  await openSelectWith(page, STUDENT, [double]);
+  await openSelectWith(page, STUDENT, asPending([double]));
   expect(sessionsOf(writes)).toHaveLength(0);
   expect(await pending(page)).toEqual([double]);
 

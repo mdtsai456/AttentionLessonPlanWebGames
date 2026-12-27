@@ -2,7 +2,7 @@
 // 選遊戲頁要提醒在場的老師，並能把這些成績下載成檔案。
 import fs from 'node:fs';
 import { test, expect } from '@playwright/test';
-import { DOUBLE, STUDENT, loginAs, recordWrites } from '../support/helpers.mjs';
+import { DOUBLE, STUDENT, loginAs, recordWrites, openSelectWith } from '../support/helpers.mjs';
 import { fakeTicket } from '../support/ticket.mjs';
 
 const MINE = { grade: 'G9', caseId: 'S99', school: 'TEST' };
@@ -25,17 +25,6 @@ function nativeDialogs(page) {
   const messages = [];
   page.on('dialog', (native) => { messages.push(native.message()); native.dismiss(); });
   return messages;
-}
-
-async function openSelectWith(page, session, items) {
-  await loginAs(page, session);
-  await page.evaluate((entries) => {
-    localStorage.clear();
-    Object.entries(entries).forEach(([key, payload]) => localStorage.setItem(key, JSON.stringify(payload)));
-  }, items);
-  await page.goto('Select/index.html');
-  await expect.poll(() => page.evaluate(() => !!window.WebGameOutbox)).toBe(true);
-  await page.evaluate(() => window.WebGameOutbox.flush());
 }
 
 test('沒有被退回的成績時不顯示提醒', async ({ page }) => {

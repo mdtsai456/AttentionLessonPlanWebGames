@@ -80,40 +80,45 @@ async function assertPlayable(page, mode) {
   await page.screenshot({ path: screenshotPath(`dccs-${mode}-verified-play`) });
 }
 
+// 兩種模式同一段操作。players 是玩家人數：到中場時每位各先送一筆第 3 關。
+for (const [mode, title, players] of [['double', '雙人版', 2], ['single', '單人版', 1]]) {
+  test.describe(`${title} 中場選繼續`, () => {
+    test('點「繼續遊玩」：中場畫面關閉、第 4 關正常進行、離開保護恢復', async ({ page }) => {
+      const { posts, pageErrors } = await setup(page, mode);
+      await reachBreak(page, mode);
+
+      await expect(page.locator('#mid-break')).toBeVisible();
+      await expect(page.locator('#mid-break')).toContainText('已完成一半的遊玩進度');
+      await observeTracks(page, mode);
+
+      await continueAfterBreak(page);
+      // 先作答再檢查離開詢問：跳過詢問的那一題不記反應時間（leave-prompt.spec.mjs）。
+      await assertPlayable(page, mode);
+      expect(await unloadBlocked(page)).toBe(true);
+
+      // 第 4 關正在進行時，時間結束後會顯示「第 4 關結束」。
+      await drive(page, 'level4-clear', LEVEL_TIMEOUT);
+      // 只有到中場時先送的第 3 關。
+      expect(posts.map((p) => stat(p, 'stage'))).toEqual(Array(players).fill(3));
+      expect(pageErrors).toEqual([]);
+    });
+
+    test('空白鍵選繼續（按鈕預設聚焦在「繼續遊玩」）：結果和點擊相同', async ({ page }) => {
+      const { pageErrors } = await setup(page, mode);
+      await reachBreak(page, mode);
+
+      // 進入畫面時，若空白鍵已按住，須先放開再按。此處使用一次新的按鍵事件。
+      await page.keyboard.press('Space');
+
+      await expectNoScreen(page);
+      expect(await unloadBlocked(page)).toBe(true);
+      await drive(page, 'level4-clear', LEVEL_TIMEOUT);
+      expect(pageErrors).toEqual([]);
+    });
+  });
+}
+
 test.describe('雙人版 第 3 關後中場休息', () => {
-  test('點「繼續遊玩」：共用遮罩關閉、第 4 關正常進行、離開保護恢復', async ({ page }) => {
-    const { posts, pageErrors } = await setup(page, 'double');
-    await reachBreak(page, 'double');
-
-    await expect(page.locator('#mid-break')).toBeVisible();
-    await expect(page.locator('#mid-break')).toContainText('已完成一半的遊玩進度');
-    await observeTracks(page, 'double');
-
-    await continueAfterBreak(page);
-    // 先作答再檢查離開詢問：跳過詢問的那一題不記反應時間（leave-prompt.spec.mjs）。
-    await assertPlayable(page, 'double');
-    expect(await unloadBlocked(page)).toBe(true);
-
-    // 第 4 關正在進行時，時間結束後會顯示「第 4 關結束」。
-    await drive(page, 'level4-clear', LEVEL_TIMEOUT);
-    // 只有到中場時兩位玩家各先送的一筆第 3 關。
-    expect(posts.map((p) => stat(p, 'stage'))).toEqual([3, 3]);
-    expect(pageErrors).toEqual([]);
-  });
-
-  test('空白鍵選繼續：結果和點擊相同', async ({ page }) => {
-    const { pageErrors } = await setup(page, 'double');
-    await reachBreak(page, 'double');
-
-    // 進入畫面時，若空白鍵已按住，須先放開再按。此處使用一次新的按鍵事件。
-    await page.keyboard.press('Space');
-
-    await expectNoScreen(page);
-    expect(await unloadBlocked(page)).toBe(true);
-    await drive(page, 'level4-clear', LEVEL_TIMEOUT);
-    expect(pageErrors).toEqual([]);
-  });
-
   test('選「繼續遊玩」後打完全場：兩位玩家都送出全場成績並回到大廳', async ({ page }) => {
     const { posts, pageErrors } = await setup(page, 'double');
     await reachBreak(page, 'double');
@@ -222,33 +227,6 @@ test.describe('雙人版 第 3 關後中場休息', () => {
 });
 
 test.describe('單人版 第 3 關後中場休息（回歸）', () => {
-  test('點「繼續遊玩」：第 4 關正常進行、離開保護恢復', async ({ page }) => {
-    const { posts, pageErrors } = await setup(page, 'single');
-    await reachBreak(page, 'single');
-    await observeTracks(page, 'single');
-
-    await continueAfterBreak(page);
-    // 先作答再檢查離開詢問：跳過詢問的那一題不記反應時間（leave-prompt.spec.mjs）。
-    await assertPlayable(page, 'single');
-    expect(await unloadBlocked(page)).toBe(true);
-    await drive(page, 'level4-clear', LEVEL_TIMEOUT);
-    // 只有到中場時先送的一筆第 3 關。
-    expect(posts.map((p) => stat(p, 'stage'))).toEqual([3]);
-    expect(pageErrors).toEqual([]);
-  });
-
-  test('空白鍵選繼續（按鈕預設聚焦在「繼續遊玩」）', async ({ page }) => {
-    const { pageErrors } = await setup(page, 'single');
-    await reachBreak(page, 'single');
-
-    await page.keyboard.press('Space');
-
-    await expectNoScreen(page);
-    expect(await unloadBlocked(page)).toBe(true);
-    await drive(page, 'level4-clear', LEVEL_TIMEOUT);
-    expect(pageErrors).toEqual([]);
-  });
-
   test('選「繼續遊玩」後打完全場：送出全場成績並回到大廳', async ({ page }) => {
     const { posts, pageErrors } = await setup(page, 'single');
     await reachBreak(page, 'single');

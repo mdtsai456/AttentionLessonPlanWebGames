@@ -32,10 +32,11 @@ for (const pagePath of all) {
     ['身分資料壞掉', '{'],
     ['殘留資料無 token', { ...session, logins: session.logins.map((login) => ({ ...login, token: '' })) }],
     ['撤銷 token', session],
-    ['缺少角色', { ...session, role: '' }],
+    ['缺少角色', { ...session, role: undefined }],
     ['假 token', withLogin(session, 0, { token: 'fake' })],
     ['過期 token', withLogin(session, 0, { token: 'expired' })],
     ['冒用角色', withLogin(session, 0, { token: teacher ? 'student-token' : 'teacher-token' })],
+    ...(GUARDED_PAGES.includes(pagePath) ? [['老師登入', TEACHER], ['模式是老師', { ...session, mode: 'teacher' }]] : []),
   ];
   for (const [label, state] of scenarios) {
     test(`${pagePath} ${label} 不啟動功能腳本`, async ({ page, request }) => {
@@ -45,8 +46,11 @@ for (const pagePath of all) {
         const token = (await storedTokens(page)).at(-1);
         await request.get(`/__test/revoke?token=${encodeURIComponent(token)}`);
       }
+      const historyBefore = await page.evaluate(() => history.length);
       await page.goto(pagePath);
       await expect(page).toHaveURL(HOME_URL);
+      // 用 location.replace 導走：沒通過驗證的頁面不留在瀏覽紀錄。
+      expect(await page.evaluate(() => history.length)).toBe(historyBefore + 1);
       expect(executed.filter((item) => item.page === `/${pagePath}` && !GUARD_SCRIPT.test(item.script))).toEqual([]);
       // 登入失效時 require-student.js 向後端登出這組 token（WebGameAuth.invalidate），不是功能腳本的寫入。
       expect(writes.filter((write) => !/\/api\/auth\/logout$/.test(write.url))).toEqual([]);
@@ -63,6 +67,7 @@ for (const pagePath of all) {
     await expect.poll(() => page.evaluate(() => !!window.WebGameAuth?.active)).toBe(true);
     await expect.poll(() => page.evaluate(() => document.querySelectorAll('script[type="application/x-webgame-script"]').length)).toBe(0);
     expect(new URL(page.url()).pathname).toBe('/' + pagePath);
+    expect(await page.evaluate(() => document.documentElement.style.visibility)).not.toBe('hidden');
     expect(errors).toEqual([]);
   });
 }

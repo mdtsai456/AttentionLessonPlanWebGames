@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import { SITE_ROOT } from '../support/site.mjs';
 // Home 登入時存的身分（shared/login-share.js 的 save）。
 const login = { role: 'student', mode: 'single', logins: [{ token: 't1', account: 'S0001', currentDay: 3 }] };
-const student = { webgame_identity: JSON.stringify(login) };
+const student = { webgame_identity: JSON.stringify(login), login_share_id: 'id-1' };
 const as = (identity) => ({ webgame_identity: typeof identity === 'string' ? identity : JSON.stringify(identity) });
 const body = { role: 'student', grade: 'G1', caseId: 'S01', school: 'A', studentKey: 'G1_S01', expiresIn: 3600 };
 async function guard({ storage = { ...student }, mode = 'single', role = 'student', response = body, status = 200, offline = false, storageThrows = false, DateImpl = Date } = {}) {
@@ -31,8 +31,10 @@ async function guard({ storage = { ...student }, mode = 'single', role = 'studen
   window.dispatchEvent = (event) => { dispatched.push(event.type); return true; };
   // 頁面上 login-share.js 比 require-student.js 早載入。
   const revoked = [];
+  // forget() 刪共用副本；記下呼叫當時 sessionStorage 裡的編號（清空之後就找不到要刪哪一份）。
+  const forgotten = [];
   window.WebGameLogin = {
-    forget() {},
+    forget: () => forgotten.push(storage.login_share_id),
     revoke: (token) => revoked.push(token),
     // 同 login-share.js：讀不到或壞掉時是 null。
     identity() {
@@ -47,12 +49,12 @@ async function guard({ storage = { ...student }, mode = 'single', role = 'studen
   const fetch = async (url, options) => { urls.push(url); requests.push(options.headers.Authorization); if (net.offline) throw new Error('offline'); if (net.status) return { ok: false, status: net.status, json: async () => ({}) }; return { ok: status === 200, status, json: async () => response }; };
   vm.runInNewContext(fs.readFileSync(`${SITE_ROOT}/shared/require-student.js`, 'utf8'), { window, document, sessionStorage, URL, Date: DateImpl, AbortController, Event, fetch });
   await new Promise((resolve) => setImmediate(resolve));
-  return { net, window, document, replaced, requests, urls, storage, delays, revoked, dispatched, async restore() { listeners.pageshow.forEach((fn) => fn({ persisted: true })); await new Promise((resolve) => setImmediate(resolve)); } };
+  return { net, window, document, replaced, requests, urls, storage, delays, revoked, forgotten, dispatched, async restore() { listeners.pageshow.forEach((fn) => fn({ persisted: true })); await new Promise((resolve) => setImmediate(resolve)); } };
 }
 for (const [label, storage] of [['未登入', {}], ['身分資料壞掉', as('{')], ['缺角色', as({ ...login, role: '' })], ['缺 token', as({ ...login, logins: [{ ...login.logins[0], token: '' }] })], ['老師', as({ ...login, role: 'teacher' })], ['缺模式', as({ ...login, mode: '' })], ['單人卻有兩位', as({ ...login, logins: [...login.logins, ...login.logins] })]]) {
   test(`${label}拒絕啟動`, async () => { const result = await guard({ storage }); assert.equal(result.document.documentElement.inert, true); assert.match(result.replaced[0], /Home\/index.html/); assert.equal(result.requests.length, 0); });
 }
-test('真正學生驗證成功才解鎖', async () => { const result = await guard(); assert.equal(result.window.WebGameAuth.active, true); assert.deepEqual(result.requests, ['Bearer t1']); assert.equal(result.document.documentElement.inert, false); assert.equal(result.document.documentElement.dataset.gameMode, 'single'); });
+test('真正學生驗證成功才解鎖', async () => { const result = await guard(); assert.equal(result.window.WebGameAuth.active, true); assert.deepEqual(result.requests, ['Bearer t1']); assert.equal(result.document.documentElement.inert, false); assert.equal(result.document.documentElement.dataset.gameMode, 'single'); assert.deepEqual(result.forgotten, []); assert.deepEqual(result.replaced, []); });
 test('學生不能以 teacher 模式啟動選單', async () => { const result = await guard({ mode: 'select', storage: as({ ...login, mode: 'teacher' }) }); assert.equal(result.requests.length, 0); assert.match(result.replaced[0], /Home/); });
 test('雙人缺搭檔拒絕啟動', async () => { const result = await guard({ mode: 'double', storage: as({ ...login, mode: 'double' }) }); assert.equal(result.requests.length, 0); assert.match(result.replaced[0], /Home/); });
 test('後端角色不符清除本機登入', async () => { const result = await guard({ response: { ...body, role: 'teacher' } }); assert.equal(Object.keys(result.storage).length, 0); });
@@ -86,8 +88,8 @@ test('signedIn：sessionStorage 清空（登出中）後是 false', async () => 
   Object.keys(result.storage).forEach((key) => delete result.storage[key]);
   assert.equal(result.window.WebGameAuth.signedIn, false);
 });
-test('撤銷 token 清除本機登入，並向後端登出', async () => { const result = await guard({ status: 401 }); assert.deepEqual(result.storage, {}); assert.match(result.replaced[0], /auth=expired/); assert.deepEqual(result.revoked, ['t1']); });
-test('斷線保留登入並提示重試', async () => { const result = await guard({ offline: true }); assert.match(result.replaced[0], /auth=retry/); assert.equal(result.storage.webgame_identity, student.webgame_identity); });
+test('撤銷 token：先刪共用副本再清除本機登入，並向後端登出', async () => { const result = await guard({ status: 401 }); assert.deepEqual(result.storage, {}); assert.match(result.replaced[0], /auth=expired/); assert.deepEqual(result.revoked, ['t1']); assert.deepEqual(result.forgotten, ['id-1']); });
+test('斷線保留登入與共用副本（別的分頁不受影響），並提示重試', async () => { const result = await guard({ offline: true }); assert.match(result.replaced[0], /auth=retry/); assert.equal(result.storage.webgame_identity, student.webgame_identity); assert.deepEqual(result.forgotten, []); assert.deepEqual(result.revoked, []); });
 test('進錯模式回 Select', async () => { const result = await guard({ mode: 'double' }); assert.match(result.replaced[0], /Select\/index.html$/); });
 test('bfcache 已登出不恢復遊戲', async () => { const result = await guard(); Object.keys(result.storage).forEach((key) => delete result.storage[key]); await result.restore(); assert.match(result.replaced[0], /Home/); assert.equal(result.document.documentElement.inert, true); assert.deepEqual(result.dispatched, []); });
 test('bfcache 仍登入再次驗證，通過後才發 webgame:restored', async () => { const result = await guard(); assert.deepEqual(result.dispatched, []); await result.restore(); assert.deepEqual(result.dispatched, ['webgame:restored']); assert.equal(result.requests.length, 2); assert.equal(result.window.WebGameAuth.active, true); });
