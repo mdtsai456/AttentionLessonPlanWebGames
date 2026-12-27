@@ -2,14 +2,17 @@
 (function (global) {
   const TIMEOUT_MS = 15000;
 
-  /** 執行 request(signal)，TIMEOUT_MS 內沒做完就中斷並丟出 AbortError：連線卡住時畫面不會一直停在載入中（#279）。 */
-  async function withTimeout(request) {
+  /**
+   * 執行 request(signal)，ms 內沒做完就中斷並丟出 AbortError：連線卡住時畫面不會一直停在載入中（#279）。
+   * timers：遊戲暫停時也要照走的逾時傳 WebGameTimers，見 submitSession。
+   */
+  async function withTimeout(request, ms = TIMEOUT_MS, timers = global) {
     const controller = new AbortController();
-    const timer = global.setTimeout(() => controller.abort(), TIMEOUT_MS);
+    const timer = timers.setTimeout(() => controller.abort(), ms);
     try {
       return await request(controller.signal);
     } finally {
-      global.clearTimeout(timer);
+      timers.clearTimeout(timer);
     }
   }
 
@@ -272,23 +275,11 @@
     const players = global.WebGameAuth.players();
     const headers = payload.data.mode === 'double'
       ? { 'X-Partner-Authorization': 'Bearer ' + players[1 - index].token } : {};
-    let signal;
-    let cancelTimer = null;
-    if (timeoutMs) {
-      const timers = global.WebGameTimers;
-      const controller = new AbortController();
-      signal = controller.signal;
-      const timer = timers.setTimeout(() => controller.abort(), timeoutMs);
-      cancelTimer = () => timers.clearTimeout(timer);
-    }
-    try {
-      // sentAt：送出當下的裝置時間，每次送出（含補送）重新填，不存進暫存的成績。
-      // 後端用它和伺服器時間的差校正裝置時鐘不準造成的起訖時間偏差（#124）。
-      // WebGameRuntime 沒有改 Date.now，遊戲暫停時這個值照樣是當下的時間。
-      return await authPost('/sessions', players[index].token, { ...payload, sentAt: Date.now() }, { headers, signal });
-    } finally {
-      if (cancelTimer) cancelTimer();
-    }
+    // sentAt：送出當下的裝置時間，每次送出（含補送）重新填，不存進暫存的成績。
+    // 後端用它和伺服器時間的差校正裝置時鐘不準造成的起訖時間偏差（#124）。
+    // WebGameRuntime 沒有改 Date.now，遊戲暫停時這個值照樣是當下的時間。
+    const send = (signal) => authPost('/sessions', players[index].token, { ...payload, sentAt: Date.now() }, { headers, signal });
+    return timeoutMs ? withTimeout(send, timeoutMs, global.WebGameTimers) : send();
   }
 
   /** 送成績時等後端的上限；五款遊戲都經 score-outbox.js 用這個值。 */
