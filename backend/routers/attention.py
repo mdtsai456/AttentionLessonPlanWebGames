@@ -15,7 +15,6 @@
 
 from __future__ import annotations
 
-import http.client
 import json
 import logging
 import os
@@ -30,6 +29,7 @@ from fastapi import APIRouter, Depends
 import queries
 from models import AttentionResponse
 from deps import Identity, require_student
+from upstream import UPSTREAM_ERRORS, base_url, keyed_request
 
 logger = logging.getLogger(__name__)
 
@@ -61,20 +61,11 @@ def _mock_enabled() -> bool:
     return (os.getenv("WATCH_PREDICT_MOCK") or "").strip().lower() in ("1", "true", "yes")
 
 
-def _watch_api_base() -> str:
-    return (os.getenv("WATCH_API_BASE") or "").strip().rstrip("/")
-
-
 def _watch_request(subject: str) -> urllib.request.Request:
-    base = _watch_api_base()
+    base = base_url("WATCH_API_BASE")
     if not base:
         raise WatchPlatformNotConfigured
-    request = urllib.request.Request(f"{base}/remote/predict/{urllib.parse.quote(subject, safe='')}")
-    key = (os.getenv("WATCH_API_KEY") or "").strip()
-    if key:
-        # unredirected：和 assets.py 一樣，手錶平台回 30x 時金鑰不跟著送到別的主機。
-        request.add_unredirected_header("X-API-Key", key)
-    return request
+    return keyed_request(f"{base}/remote/predict/{urllib.parse.quote(subject, safe='')}", "WATCH_API_KEY")
 
 
 def fetch_watch_prediction(subject: str) -> dict:
@@ -108,8 +99,7 @@ def _attention(identity: Identity) -> AttentionResponse:
             return AttentionResponse(result=0, subject=subject, reason="手錶平台拒絕存取")
         logger.warning("watch predict failed for %s: HTTP %s", subject, exc.code)
         return AttentionResponse(result=0, subject=subject, reason="手錶平台連線失敗")
-    # HTTPException：手錶平台回應到一半斷線或狀態列壞掉，urlopen 不會包成 URLError。
-    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ValueError, OSError) as exc:
+    except UPSTREAM_ERRORS as exc:
         logger.warning("watch predict failed for %s: %s", subject, exc)
         return AttentionResponse(result=0, subject=subject, reason="手錶平台連線失敗")
 

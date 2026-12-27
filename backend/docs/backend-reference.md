@@ -173,6 +173,7 @@ Unity、廠商快速對照用。**精確定義以程式碼為準**——API 是 
 | `score_ticket.py` | 成績票的簽發與驗證（HMAC-SHA256，金鑰 `SCORE_TICKET_KEY`，30 天有效）；金鑰沒設或少於 32 個字元時丟例外，後端不啟動 |
 | `assets_used.py` | 檢查成績帶的 `data.assets`，轉成 `dat_result`／`eft_result` 的 `assets_used` JSON 字串；格式不對回 NULL，成績照收（#154） |
 | `service_key.py` | 伺服器對伺服器的共用金鑰：讀環境變數（少於 32 個字元視同沒設）、固定時間比對、記下呼叫者。分析匯出與素材平台核對共用 |
+| `upstream.py` | 呼叫素材服務、手錶平台的共用寫法：讀位址、帶 `X-API-Key`（轉址時不跟著送出）、連線失敗的例外種類 |
 | `games.py` | 遊戲清單 `GAMES`（§3.2 那張表在程式裡唯一的一份）與由它推出的常數，加上多個 router 共用的轉換與組裝：`game_type` 正規化、毫秒轉時間、`submissionId` 正規化、`parse_student_key`、學生成績與報表的 `build_*` |
 | `converters.py` | 純轉換工具（`mode` 篩選值的正規化、`studentKey` 拆成年級與個案編號、數值、時間格式） |
 | `models.py` | 所有 API 請求與回應的 Pydantic 模型；老師登入、學生登入與素材平台核對老師共用 `LoginRequest` |
