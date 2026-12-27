@@ -54,6 +54,12 @@ test('進度到了那一格才打勾：0% 沒有勾、50% 勾一半、100% 勾�
   await expect(marks('EFT', 'end')).toHaveText('✓');
   await expect(marks('DCCS', 'mid')).toHaveText('');
   await expect(marks('DCCS', 'end')).toHaveText('');
+  // 兩段要真的看得到：遊戲裡直的進度條同名（shared/ui.css），那邊的樣式套過來會把這裡壓成看不見。
+  for (const position of ['mid', 'end']) {
+    const box = await marks('EFT', position).boundingBox();
+    expect(box?.height, `${position} 的高度`).toBeGreaterThan(10);
+    expect(box?.width, `${position} 的寬度`).toBeGreaterThan(10);
+  }
 });
 
 test('讀取成功時不顯示錯誤', async ({ page }) => {

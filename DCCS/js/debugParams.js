@@ -13,7 +13,7 @@ const LOCAL_DEV_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
  * @param {string} [hostname] 預設使用目前網址的主機名稱
  * @returns {boolean}
  */
-export function isLocalDevHost(hostname) {
+function isLocalDevHost(hostname) {
   const host = hostname === undefined ? window.location.hostname : hostname;
   return LOCAL_DEV_HOSTS.has(String(host).toLowerCase());
 }

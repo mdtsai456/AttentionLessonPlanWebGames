@@ -225,3 +225,25 @@ test('R3 確定離開後存檔還在路上：方向鍵與按鈕都不算作答�
   await page.waitForURL('**/Select/index.html');
   expect(sessionsOf(writes).map((request) => stat(request.body, 'EFT_stage'))).toEqual([3]);
 });
+
+// 第 3 關時間到、「時間到！停止作答」還顯示著（約 1.1 秒）就離開：作答已經結束，這三關要存得到。
+test('第 3 關顯示「時間到」時離開：照樣送出第 3 關成績', async ({ page }) => {
+  const writes = await openSingle(page, { clock: true });
+  for (let stage = 1; stage <= 2; stage++) {
+    await page.clock.runFor(STAGE_RUN_MS);
+    await page.click('#stage-continue');
+  }
+  // 第 1 題馬上答，之後每題等到逾時：第 6 題作答到一半時本關時間到。
+  await page.clock.runFor(1_500);
+  await page.keyboard.press('ArrowLeft');
+  await page.clock.runFor(58_700);
+  await expect(page.locator('[data-ui="feedback"]')).toHaveText('時間到！停止作答');
+  expect(sessionsOf(writes)).toHaveLength(0);
+
+  await leaveAndConfirm(page);
+  expect(sessionsOf(writes)).toHaveLength(1);
+  const { body } = sessionsOf(writes)[0];
+  expect(stat(body, 'EFT_stage')).toBe(3);
+  expect(stat(body, 'EFT_questionCount')).toBe(15);
+  expect(stat(body, 'EFT_levelAccuracy').split(',')).toHaveLength(3);
+});

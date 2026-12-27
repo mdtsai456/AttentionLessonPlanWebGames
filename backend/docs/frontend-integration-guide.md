@@ -727,7 +727,7 @@ fetch(url, { headers: { Authorization: `Bearer ${token}` } })
 | 遊戲鎖被別的分頁拿著 | `409` | 見 §2.10 | 擋住這個分頁，請使用者關掉另一個 |
 | 自己場域內的未知學生 / 篩選後為空 | `200` | 空陣列或空 records | 顯示「查無資料」空狀態，**不是錯誤** |
 | 後端 DB 掛掉 | `500` | `{"detail":"資料庫查詢失敗"}`（`POST /api/sessions` 寫入失敗時是 `資料庫寫入失敗`；完整例外只寫進 server log） | 顯示通用錯誤 + 重試按鈕。**訊息不含細節**，別想從 body 解析原因 |
-| 少必填 query（如漏 `school`）、欄位型別不對、帳號或密碼太長 | `422` | FastAPI 驗證錯誤結構 | 開發期修好即可 |
+| 少必填 query（如漏 `school`）、欄位型別不對、帳號或密碼太長 | `422` | FastAPI 驗證錯誤結構，每項只有 `type`、`loc`、`msg`（不附送來的值） | 開發期修好即可 |
 | 成績寫入（`/api/sessions*`）的錯誤 | — | — | 見 [`unity-integration-guide.md`](unity-integration-guide.md) §4 |
 
 錯誤 body 都是 `{"detail": "..."}`。例外：`422` 是 FastAPI 的陣列結構；雙人登入的錯誤多一個 `player`。

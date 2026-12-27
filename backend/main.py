@@ -28,6 +28,7 @@ from pathlib import Path, PurePath
 import pymysql
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
@@ -98,6 +99,17 @@ async def database_error(_: Request, exc: pymysql.MySQLError) -> JSONResponse:
     """
     logger.error("資料庫查詢失敗", exc_info=exc)
     return JSONResponse({"detail": "資料庫查詢失敗"}, status_code=500)
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(_: Request, exc: RequestValidationError) -> JSONResponse:
+    """欄位驗證不過回 422，結構和 FastAPI 預設的一樣，但不附送來的值（input）。
+
+    預設會把那個值照樣放進回應。值是 NaN、Infinity 或落單的 surrogate（JSON 裡的 "\\ud800"）時寫不成 JSON，
+    回應自己就變成 500；成績端點回 500 的話，score-outbox 會一直重送這筆永遠不會過的成績。
+    """
+    detail = [{key: error[key] for key in ("type", "loc", "msg")} for error in exc.errors()]
+    return JSONResponse({"detail": detail}, status_code=422)
 
 
 # 請求本文的上限。uvicorn 和 Starlette 都不限制，很大的 POST 會整個收進記憶體後才被 Pydantic 擋下；

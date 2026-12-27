@@ -356,7 +356,7 @@
   letter-spacing: 0.15em;
 }
 
-.progress-track {
+.progress-panel .progress-track {
   position: relative;
   flex: 1;
   width: 40%;
@@ -366,7 +366,7 @@
 }
 
 /* 每一格畫面都在長高：用 transform 縮放，不必重新排版。--progress 是各款遊戲的顏色。 */
-.progress-track > * {
+.progress-panel .progress-track > * {
   position: absolute;
   inset: 0;
   background: var(--progress);
@@ -506,6 +506,7 @@
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.94);
   box-shadow: var(--lift-small);
+  font-family: var(--font); /* 有的遊戲替 button 另設字型，喇叭會變成別的樣子 */
   font-size: 1.3rem;
   line-height: 1;
   cursor: pointer;

@@ -178,8 +178,10 @@ export function createEftPlayer({ root, keys = {}, onStageEnd }) {
     }
 
     // 提示「時間到」而不是「答錯」，停留一下讓學生看到後再結束本關。
+    // 這一關的作答到此為止：先記下正確率，停留的這一下按離開也存得到這一關。
     function timeUp() {
         phase = 'time_up';
+        recordAccuracy();
         setEnabled(false);
         setFeedback('時間到！停止作答');
         timer = setTimeout(endStage, FEEDBACK_MS);
@@ -235,11 +237,15 @@ export function createEftPlayer({ root, keys = {}, onStageEnd }) {
         if (!event.repeat) answer(keys[event.code]);
     });
 
+    function recordAccuracy() {
+        const hits = stageOutcomes.filter(Boolean).length;
+        levelAccuracies[stage - 1] = stageOutcomes.length ? hits / stageOutcomes.length : 0;
+    }
+
     function endStage() {
         phase = 'stage_over';
         clearInterval(clockId);
-        const hits = stageOutcomes.filter(Boolean).length;
-        levelAccuracies[stage - 1] = stageOutcomes.length ? hits / stageOutcomes.length : 0;
+        recordAccuracy();
         stageSnapshots[stage] = takeSnapshot();
         onStageEnd(stage);
     }
@@ -328,8 +334,8 @@ export function createEftPlayer({ root, keys = {}, onStageEnd }) {
         assetsSnapshot: () => assets.snapshot(),
         beginStage,
         checkpointStats,
-        /** 已結束的最後一關。 */
-        completedStages: () => (phase === 'finished' || phase === 'stage_over' ? stage : stage - 1),
+        /** 已打完的最後一關：時間到就算，還在顯示「時間到」也是。 */
+        completedStages: () => (['time_up', 'stage_over', 'finished'].includes(phase) ? stage : stage - 1),
         finish,
         getState: () => ({
             phase, question, stage, index, score, reactionSamples, levelAccuracies, arrowStyleIndex,

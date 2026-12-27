@@ -69,6 +69,12 @@ def test_sort_order_must_be_an_integer():
     assert "sort_order 要是整數" in problem
 
 
+def test_sort_order_must_fit_the_int_column():
+    """超出 INT 範圍要在檢查時就列出來，不能 --dry-run 過了、真正寫入時才失敗。"""
+    [problem] = problems_of("schools", "school,display_name,sort_order", "KMU,高醫,2147483648")
+    assert "sort_order 要是整數" in problem
+
+
 def test_case_id_may_contain_underscores():
     [row] = read("students", "school,grade,case_id", "KMU,G1,S0_1")
     assert (row["grade"], row["case_id"]) == ("G1", "S0_1")

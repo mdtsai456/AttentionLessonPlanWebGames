@@ -190,9 +190,6 @@ body {
   grid-template-columns: 1fr 1fr;
   grid-template-rows: 1fr 1fr;
   gap: 0.18rem;
-  padding: 0;
-  background: none;
-  box-shadow: none;
 }
 
 .pack-slot {

@@ -31,7 +31,7 @@ export const TEST_CSV = ['主題,主題描述,類型,項目1',
     .flatMap(([correct, wrong], index) => [`測試主題${index + 1},測試主題${index + 1},正確,${correct}`, `測試主題${index + 1},測試主題${index + 1},錯誤,${wrong}`]),
 ].join('\n');
 
-// csv：題庫怎麼回。沒給就用 repo 裡真的那一份；給字串就回那份內容；給函式 (第幾次請求) => 字串、HTTP 狀態碼或 'abort'（斷線）。
+// csv：題庫怎麼回。沒給就用 repo 裡真的那一份；給字串就回那份內容；給函式 (第幾次請求) => 字串、HTTP 狀態碼或 'abort'（斷線）、'stall'（卡住）。
 // report：{ [studentKey]: records }。有給才模擬 /report（後半功能用）；沒給就從第 1 關開始。
 // 雙人時第 2 位玩家是 DOUBLE 的 student2；saves 只記假後端收下的成績（帶本人這一局的票）。
 async function gamePage(browser, origin, game, { stall = false, noItems = false, flakyItems = false, width = 1440, height = 810, csv = null, report = null } = {}) {
@@ -52,6 +52,7 @@ async function gamePage(browser, origin, game, { stall = false, noItems = false,
     if (url.pathname.endsWith('.csv')) {
       csvCount += 1;
       const reply = typeof csv === 'function' ? csv(csvCount) : csv;
+      if (reply === 'stall') return; // 連線卡住：不回應也不斷線
       if (reply === 'abort') return route.abort('connectionfailed');
       if (typeof reply === 'number') return route.fulfill({ status: reply, body: '' });
       if (typeof reply === 'string') return route.fulfill({ status: 200, contentType: 'text/csv; charset=utf-8', body: reply });

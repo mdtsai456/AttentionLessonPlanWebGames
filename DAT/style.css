@@ -22,11 +22,6 @@ button {
   touch-action: manipulation;
 }
 
-button:focus-visible {
-  outline: 4px solid #215cc1;
-  outline-offset: 4px;
-}
-
 /* 遊戲背景：1cqw 為遊戲區寬度的 1%。 */
 .game {
   position: fixed;
@@ -271,7 +266,7 @@ button:disabled {
   gap: 1cqw;
 }
 
-/* 結算蓋在遊戲上，離開鈕（201）下面。 */
+/* 結算蓋在遊戲與進度條（9）上，離開鈕（210）與「進入正式遊戲」（13）下面。 */
 [data-ui="results"] {
-  z-index: 8;
+  z-index: 12;
 }

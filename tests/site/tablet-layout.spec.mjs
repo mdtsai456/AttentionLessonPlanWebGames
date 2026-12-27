@@ -57,6 +57,19 @@ for (const [label, [width, height]] of Object.entries(SIZES)) {
   }
 }
 
+for (const [width, height] of [[844, 390], [800, 600], [768, 1024]]) {
+  test(`說明頁 ${width}x${height}：操作示範不超出畫面上緣，也不蓋到標題`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await loginAs(page, STUDENT);
+    await page.goto('EFT/tutorial.html');
+    const demo = await page.locator('.demo').boundingBox();
+    const title = await page.locator('h1').boundingBox();
+    expect(demo.width).toBeGreaterThan(100);
+    expect(demo.y).toBeGreaterThanOrEqual(0);
+    expect(demo.y + demo.height).toBeLessThanOrEqual(title.y);
+  });
+}
+
 // 結果畫面要打完六關才出現，這裡直接打開、填上分數，只看版面。
 const RESULTS = '[data-ui="results"], #result';
 for (const [label, [width, height]] of Object.entries(SIZES)) {

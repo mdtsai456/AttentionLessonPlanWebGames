@@ -31,7 +31,8 @@ export function createGame({ mode, sides }) {
     /** 第 index 位玩家打完第 stage 關。兩人的題目長短不同，先打完的等另一位。 */
     function onStageEnd(index, stage) {
         const player = players[index];
-        const everyoneDone = players.every((other) => other.completedStages() === stage);
+        // 不看 completedStages()：搭檔還在顯示「時間到」時它已經算打完，但那一關還沒收尾。
+        const everyoneDone = players.every((other) => ['stage_over', 'finished'].includes(other.getState().phase));
         if (stage === STAGE_COUNT) {
             // 先看結果、送自己的成績；都打完才開放「再玩一次」，免得把還在玩的搭檔一起重設。
             player.finish();
