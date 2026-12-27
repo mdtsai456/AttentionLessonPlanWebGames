@@ -215,6 +215,9 @@ def upgrade_session_stats(
 
     with get_connection(write=True) as connection:
         with connection.cursor() as cursor:
+            # 和 insert_session_with_stats 一樣先鎖學生列。少了這一步，逾時重送的同一筆還在 INSERT 時，
+            # 這裡可以插進去改那一列，INSERT 會拿到 1020（不是 1062）而回 500。
+            _lock_student(cursor, grade, case_id, school)
             # 在 SQL 裡比：和場次上限的計數一樣照欄位的定序比，大小寫不同不算另一款。
             cursor.execute(
                 # FOR UPDATE：鎖定讀取不建立讀取快照。同一筆同時重送兩次時，後到的等先到的提交後

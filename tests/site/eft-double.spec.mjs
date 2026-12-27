@@ -295,3 +295,16 @@ test('R3 確定離開後存檔還在路上：兩位玩家的按鍵與按鈕都�
   await page.waitForURL('**/Select/index.html');
   expect(sessionsOf(writes).map((request) => stat(request.body, 'EFT_stage'))).toEqual([3, 3]);
 });
+
+test('一位先結束、另一位還在顯示「時間到」：等那一位收尾才出現過關畫面', async ({ page }) => {
+  await openDouble(page);
+  // 玩家二第 1 題馬上答，60 秒時還在作答，「時間到」顯示到 61.1 秒；玩家一都不答，60.5 秒就結束。
+  await page.clock.runFor(1_500);
+  await page.keyboard.press('ArrowLeft');
+  await page.clock.runFor(59_200);
+  await expect(page.locator('.player-1 [data-ui="feedback"]')).toHaveText('第 1 關已結束，等待另一位玩家');
+  await expect(page.locator('.player-2 [data-ui="feedback"]')).toHaveText('時間到！停止作答');
+  await expect(page.locator('#stage-clear')).toBeHidden();
+  await page.clock.runFor(1_000);
+  await expect(page.locator('#stage-clear')).toBeVisible();
+});

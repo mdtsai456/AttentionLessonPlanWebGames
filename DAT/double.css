@@ -84,12 +84,12 @@ body {
   font-size: max(1.8cqw, 13px);
 }
 
-/* 練習時隨時能進正式遊戲，也蓋在玩家二的練習結果上面。 */
+/* 練習時隨時能進正式遊戲，也蓋在玩家二的練習結果（12）上面。 */
 .enter-formal {
   position: absolute;
   right: 3.4%;
   bottom: calc(3% + 3.6rem);
-  z-index: 9;
+  z-index: 13;
   width: max-content;
   padding: 0.55em 1.15em;
   font-size: max(1.15cqw, 15px);

@@ -6,9 +6,11 @@
 
 export const STAGE_COUNT = 6;
 
-// 讀題庫：連不上或回應不是 2xx 時再試幾次、隔多久（和開局的圖一樣，見 shared/image-wait.js）。
+// 讀題庫：連不上、卡住或回應不是 2xx 時再試幾次、隔多久（和開局的圖一樣，見 shared/image-wait.js）。
 const RETRIES = 2;
 const RETRY_DELAY_MS = 1000;
+// 連線卡住（沒有回應也沒有斷）超過這麼久就放掉，當成一次失敗。
+const TIMEOUT_MS = 10_000;
 
 const pick = (items) => items[Math.floor(Math.random() * items.length)];
 
@@ -45,11 +47,11 @@ export function makeQuestion(rule) {
 /** 讀題庫，回主題清單。讀不到（重試後）或格式不對就丟出錯誤，呼叫端不開局。 */
 export const loadThemes = async () => parseThemes(await fetchThemeFile());
 
-/** 網路一時不穩不該讓學生卡在錯誤畫面：連不上或回應不是 2xx 時隔一下再試，試完還是不行才丟出錯誤。 */
+/** 網路一時不穩不該讓學生卡在錯誤畫面：連不上、卡住或回應不是 2xx 時隔一下再試，試完還是不行才丟出錯誤。 */
 async function fetchThemeFile() {
   for (let attempt = 0; ; attempt += 1) {
     try {
-      const res = await fetch(encodeURI("asset/主題資料.csv"), { cache: "no-store" });
+      const res = await fetch(encodeURI("asset/主題資料.csv"), { cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) });
       if (!res.ok) throw new Error(`讀取題庫失敗（HTTP ${res.status}）`);
       return await res.text();
     } catch (error) {

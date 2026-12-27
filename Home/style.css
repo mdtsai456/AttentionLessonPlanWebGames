@@ -20,7 +20,7 @@ body {
   max-width: 1440px;
   min-height: 100vh;
   margin: 0 auto;
-  padding: clamp(1.5rem, 5vw, 5rem);
+  padding: clamp(1.5rem, 4vh, 5rem) clamp(1.5rem, 5vw, 5rem);
 }
 
 /* 字級跟著這一欄的寬度走：雙人的面板比較寬，名稱就縮小讓開。 */
@@ -200,7 +200,7 @@ body {
   }
 
   .title {
-    font-size: clamp(3rem, 17cqw, 7.5rem);
+    font-size: clamp(3rem, 13cqw, 7.5rem);
     text-align: center;
   }
 }

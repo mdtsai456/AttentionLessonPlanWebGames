@@ -406,8 +406,8 @@ export function createPlayer({ root, moveKeys, answerKeys, answerLabel, startHin
     if (moveKeys[event.code]) {
       event.preventDefault();
       heldKeys.add(event.code);
-    } else if (answerKeys.includes(event.code) && !event.target.closest('#leave-btn, [data-action]')) {
-      // 焦點在「離開」這類按鈕上時，空白鍵／Enter 是按那顆按鈕，不是作答。
+    } else if (answerKeys.includes(event.code) && !event.target.closest('#leave-btn, .webgame-audio-toggle, [data-action]')) {
+      // 焦點在「離開」、靜音鈕這類按鈕上時，空白鍵／Enter 是按那顆按鈕，不是作答。
       event.preventDefault();
       if (!event.repeat) answer();
     }

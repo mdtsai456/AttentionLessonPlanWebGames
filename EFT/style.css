@@ -22,11 +22,6 @@ button {
   touch-action: manipulation;
 }
 
-button:focus-visible {
-  outline: 4px solid #6638ad;
-  outline-offset: 5px;
-}
-
 /* 遊戲背景與整體比例（1cqw = 遊戲區寬度的 1%） */
 .game {
   position: fixed;

@@ -42,7 +42,7 @@ import pymysql
 import db
 from auth import generate_password, hash_password, student_account, teacher_account
 from cli_db import select_database
-from converters import split_student_key
+from converters import INT_MAX, INT_MIN, split_student_key
 
 COLUMNS = {
     "schools": ("school", "display_name", "sort_order"),
@@ -99,9 +99,13 @@ def _check_values(kind: str, line: int, values: dict[str, str]) -> list[str]:
         return problems
     if kind == "schools":
         try:
-            int(values["sort_order"])
+            in_range = INT_MIN <= int(values["sort_order"]) <= INT_MAX
         except ValueError:
-            problems.append(f"第 {line} 列：sort_order 要是整數，收到：{values['sort_order']}")
+            in_range = False
+        if not in_range:
+            problems.append(
+                f"第 {line} 列：sort_order 要是整數（{INT_MIN} 到 {INT_MAX}），收到：{values['sort_order']}"
+            )
     if kind == "students":
         key = f"{values['grade']}_{values['case_id']}"
         if split_student_key(key) != (values["grade"], values["case_id"]):

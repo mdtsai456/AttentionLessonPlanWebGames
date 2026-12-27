@@ -7,7 +7,7 @@ import { CONFIG } from '../config.js';
  * @param {number} z 世界深度
  * @returns {number}
  */
-export function scaleAt(z) {
+function scaleAt(z) {
   return CONFIG.CAM_DEPTH / (z + CONFIG.CAM_DEPTH);
 }
 

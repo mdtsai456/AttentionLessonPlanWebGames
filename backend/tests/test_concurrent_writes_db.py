@@ -6,6 +6,7 @@
   接手查完舊登入之後，舊分頁的心跳剛好寫入（#239）。
 - 登入核對完密碼、還沒建立登入時，管理者剛好重設密碼；以及反過來，重設到一半時有人登入。
 - 每天每款遊戲的場次上限：差一場就滿時，兩場新的同時送來。
+- 第 6 關逾時重送：兩筆同樣的成績同時要更新已存的第 3 關。
 """
 
 from __future__ import annotations
@@ -347,3 +348,50 @@ def test_two_new_plays_at_once_cannot_pass_the_daily_limit(one_play_left):
     assert len(accepted) == 1, results
     assert [exc.status_code for exc in rejected] == [409]
     assert day_one_sessions(one_play_left) == sessions.MAX_SESSIONS_PER_DAY_GAME
+
+
+# 第 6 關逾時重送
+
+
+def test_same_final_result_sent_twice_at_once_updates_the_stored_half(db, monkeypatch):
+    """第一筆撞過主鍵、正要更新已存的第 3 關時，重送的那筆剛算過場次、還沒 INSERT。
+
+    更新要等重送的那筆放開學生列；插得進去的話，重送的 INSERT 會拿到 1020 而回 500。
+    """
+    db.insert_student("G1", "S03", "測試場域")
+    final = new_play()
+    half = final.model_copy(deep=True)
+    half.data.endTime -= 180_000  # 結束時間要不同：值都沒變的 UPDATE 不算改過那一列，撞不到 1020
+    for stat in half.data.stats:
+        if stat.apiname == "DCCS_stage":
+            stat.value = 3
+    submit(half)()
+
+    counted, upgraded = threading.Event(), threading.Event()
+    retried: list = []
+    retry = threading.Thread(target=lambda: retried.extend(run_together(submit(final))))
+    upgrade = writes.upgrade_session_stats
+
+    def upgrade_while_the_retry_is_counting(**fields):
+        monkeypatch.setattr(writes, "upgrade_session_stats", upgrade)  # 只攔第一筆
+        with interleave_after_first(counting_plays, pause_the_retry):
+            retry.start()
+            assert counted.wait(timeout=5)
+            result = upgrade(**fields)
+            upgraded.set()
+            retry.join()
+        return result
+
+    def counting_plays(sql: str) -> bool:
+        return "AS already_stored" in sql
+
+    def pause_the_retry() -> None:
+        counted.set()
+        upgraded.wait(timeout=1)  # 更新被學生列擋住時等不到，自己往下走
+
+    monkeypatch.setattr(writes, "upgrade_session_stats", upgrade_while_the_retry_is_counting)
+    first = submit(final)()
+
+    assert [type(result) for result in [first, *retried]] == [SessionAcceptResponse] * 2, retried
+    assert db.query("SELECT stage FROM dccs_result") == [{"stage": 6}]
+    assert day_one_sessions(db) == 1

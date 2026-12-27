@@ -42,6 +42,15 @@ for (const game of ['single', 'double']) {
     } finally { await t.close(); }
   });
 
+  test(`themes ${game} 題庫第一次卡住（沒回應也沒斷線）：10 秒後放掉重試，照常開局`, async ({ gamePage }) => {
+    const t = await gamePage(game, { csv: (count) => (count === 1 ? 'stall' : TEST_CSV) });try {
+      // 逾時用瀏覽器自己的計時（AbortSignal.timeout），假時鐘快轉不了；放掉之後的隔 1 秒才是假時鐘。
+      await expect.poll(async () => { await t.advance(1000); return t.csvRequests(); }, { timeout: 20_000 }).toBe(2);
+      await t.ready();
+      await expect(wait(t)).toHaveCount(0);
+    } finally { await t.close(); }
+  });
+
   test(`themes ${game} 題庫內容看不懂（沒有「主題」欄）：不重試，顯示「重新載入」，不開局`, async ({ gamePage }) => {
     const t = await gamePage(game, { csv: '這不是題庫\n1,2,3' });try {
       await expect(wait(t)).toContainText('遊戲資料載入失敗');

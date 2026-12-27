@@ -194,5 +194,23 @@ test("點過聲音鈕之後，空白鍵與 Enter 照常作答，不會又切換�
   await toggle.focus();
   await page.keyboard.press("Enter");
   await expect(toggle).toHaveText("🔊");
+  await page.keyboard.press("Space");
+  await expect(toggle).toHaveText("🔇");
   await expect(toggle).toBeFocused();
 });
+
+for (const [path, session] of [["DAT/single.html", STUDENT], ["DAT/double.html", DOUBLE]]) {
+  test(`${path} 的結算蓋住旁邊的進度條`, async ({ page }) => {
+    await open(page, `${path}?mode=game`, session);
+    const covered = await page.evaluate(() => {
+      document.querySelectorAll('[data-ui="results"]').forEach((results) => { results.hidden = false; });
+      return [...document.querySelectorAll('.progress-panel')].map((panel) => {
+        panel.style.pointerEvents = 'auto'; // 平常不收點擊，elementFromPoint 會跳過它
+        const { x, y, width, height } = panel.getBoundingClientRect();
+        return Boolean(document.elementFromPoint(x + width / 2, y + height / 2)?.closest('[data-ui="results"]'));
+      });
+    });
+    expect(covered.length).toBeGreaterThan(0);
+    expect(covered).not.toContain(false);
+  });
+}
