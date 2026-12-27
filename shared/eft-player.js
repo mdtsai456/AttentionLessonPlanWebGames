@@ -14,6 +14,7 @@ import {
     DEFAULT_ARROW_STYLE,
     arrowAt,
 } from './eft-assets.js';
+import { createUi, onPress, showResults } from './player-ui.js';
 // 定義 window.WebGameAssetsUsed：記下每局看到的箭頭，隨成績送出（#154）。
 import './assets-used.js';
 
@@ -33,12 +34,7 @@ const POSITIONS = [{ x: 10, y: 36 }, { x: 40, y: 3 }, { x: 72, y: 43 }];
  *   onStageEnd：一關的時間到了；接著要呼叫 beginStage() 或 finish()。
  */
 export function createEftPlayer({ root, keys = {}, onStageEnd }) {
-    // 畫面上的元素整局不換，查過一次就留著。
-    const elements = new Map();
-    function ui(name) {
-        if (!elements.has(name)) elements.set(name, root.querySelector(`[data-ui="${name}"]`));
-        return elements.get(name);
-    }
+    const ui = createUi(root);
     const progressBar = root.querySelector('[role="progressbar"]');
     const buttons = [...root.querySelectorAll('[data-direction]')];
     const panel = root.querySelector('.answer-panel');
@@ -224,12 +220,7 @@ export function createEftPlayer({ root, keys = {}, onStageEnd }) {
         else settle(false, `${question.opposite ? '虛線要反向！' : '再加油！'}應選${expected === 'left' ? '左 ←' : '右 →'}`);
     }
 
-    // 按下就作答，和鍵盤（keydown）同一個時機：等放開（click）才算的話，觸控與滑鼠的反應時間會多出按住的那一段，
-    // 雙人同時按時第二根手指也不會有 click。不是指標按出來的 click（輔助工具，detail 是 0）照常作答。
-    buttons.forEach((button) => {
-        button.addEventListener('pointerdown', (event) => { if (event.button === 0) answer(button.dataset.direction); });
-        button.addEventListener('click', (event) => { if (event.detail === 0) answer(button.dataset.direction); });
-    });
+    buttons.forEach((button) => onPress(button, () => answer(button.dataset.direction)));
     document.addEventListener('keydown', (event) => {
         if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
         if (!keys[event.code] || !canAnswer()) return;
@@ -260,13 +251,6 @@ export function createEftPlayer({ root, keys = {}, onStageEnd }) {
         ask();
     }
 
-    // 結果畫面開著時，後面的作答按鈕不能用 Tab 選到。
-    function showResults(shown) {
-        const results = ui('results');
-        results.hidden = !shown;
-        for (const other of results.parentElement.children) other.inert = shown && other !== results;
-    }
-
     /** 開新的一局。startStage 是起始關；同一個課次已完成前半時從第 4 關開始，統計只算後半。 */
     function startGame(startStage = 1) {
         startedAt = now();
@@ -280,7 +264,7 @@ export function createEftPlayer({ root, keys = {}, onStageEnd }) {
         assets.startRound();
         setEnabled(false);
         ui('score').textContent = '0 分';
-        showResults(false);
+        showResults(ui('results'), false);
         beginStage(startStage);
     }
 
@@ -291,7 +275,7 @@ export function createEftPlayer({ root, keys = {}, onStageEnd }) {
         clearInterval(clockId);
         ui('final-score').textContent = `${score} / ${index} 分`;
         ui('accuracy').textContent = `答對 ${score} 題・正確率 ${Math.round(score / Math.max(index, 1) * 100)}%`;
-        showResults(true);
+        showResults(ui('results'), true);
         window.WebGameAudio?.playComplete();
     }
 

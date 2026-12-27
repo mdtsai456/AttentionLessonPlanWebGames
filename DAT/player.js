@@ -1,6 +1,8 @@
 // 動物追擊令的一位玩家：移動準心、出題、判定、計時、計分與動物變身。單人一個，雙人兩個；
 // 什麼時候換關、存檔與離開由 dat.js 決定。
 
+import { createUi, onPress, showResults } from '../shared/player-ui.js';
+
 export const STAGE_COUNT = 6;
 const ROUND_MS = 10_000; // 每題固定 10 秒，按了也等滿才換下一題：不該按的題目要等滿，該按的沒按算漏答。
 const STAGE_QUESTIONS = 6; // 正式遊戲每關 6 題，也就是 60 秒。關卡數題數，不另外計時：切到別的分頁再回來，每一題還是完整的 10 秒。
@@ -20,12 +22,7 @@ const ANIMAL_SPEED = 4;
  * @param {(stage: number) => void} options.onStageEnd 一關（或練習）結束；接著要呼叫 beginStage() 或 finish()。
  */
 export function createPlayer({ root, moveKeys, answerKeys, answerLabel, startHint, onStageEnd }) {
-  // 畫面上的元素整局不換，查過一次就留著：每一格都要用。
-  const elements = new Map();
-  function ui(name) {
-    if (!elements.has(name)) elements.set(name, root.querySelector(`[data-ui="${name}"]`));
-    return elements.get(name);
-  }
+  const ui = createUi(root);
   const field = ui('field');
   const animalBox = ui('animal');
   const animalImage = ui('animal-image');
@@ -188,7 +185,7 @@ export function createPlayer({ root, moveKeys, answerKeys, answerLabel, startHin
     animalImage.classList.remove('evolving');
     void window.DatAssets.setImage(animalImage, animals[0]);
     field.dataset.mode = practice ? 'practice' : 'game';
-    showResults(false);
+    showResults(ui('results'), false);
     beginStage(startStage, startHint);
   }
 
@@ -302,15 +299,8 @@ export function createPlayer({ root, moveKeys, answerKeys, answerLabel, startHin
     ui('summary').textContent = `誤按 ${wrong - missed} 題・判斷正確但未瞄準 ${offTarget} 題・漏答 ${missed} 題`;
     ui('accuracy').textContent = `得分率 ${Math.round(score / total * 100)}%`;
     if (practice) setFeedback('練習結束。這段不會寫入進度。');
-    showResults(true);
+    showResults(ui('results'), true);
     window.WebGameAudio?.playComplete();
-  }
-
-  // 結果畫面開著時，後面的方向與作答按鈕不能用 Tab 選到。
-  function showResults(shown) {
-    const results = ui('results');
-    results.hidden = !shown;
-    for (const other of results.parentElement.children) other.inert = shown && other !== results;
   }
 
   // --- 成績 ---
@@ -417,10 +407,7 @@ export function createPlayer({ root, moveKeys, answerKeys, answerLabel, startHin
     // macOS 按著 Command 時放開別的鍵不會有 keyup：Command 放開就當成都放開，準心才不會自己一直滑。
     if (event.key === 'Meta') heldKeys.clear();
   });
-  // 按下就作答，和鍵盤（keydown）同一個時機：等放開（click）才算的話，觸控與滑鼠的反應時間會多出按住的那一段，
-  // 雙人同時按時第二根手指也不會有 click。不是指標按出來的 click（輔助工具，detail 是 0）照常作答。
-  ui('answer-true').addEventListener('pointerdown', (event) => { if (event.button === 0) answer(); });
-  ui('answer-true').addEventListener('click', (event) => { if (event.detail === 0) answer(); });
+  onPress(ui('answer-true'), answer);
   root.querySelectorAll('[data-move]').forEach((button) => {
     button.addEventListener('pointerdown', (event) => {
       if (event.button !== 0 || !acceptsInput()) return;
