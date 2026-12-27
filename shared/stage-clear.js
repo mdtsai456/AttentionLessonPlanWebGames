@@ -20,7 +20,7 @@
   }
 
   /** 六關走到哪裡。畫面上的文字已經說了是第幾關，這排點不唸出來。 */
-  const DOTS = `<ol class="stage-dots" aria-hidden="true">${'<li></li>'.repeat(6)}</ol>`;
+  const DOTS = `<ol class="stage-dots" aria-hidden="true">${'<li></li>'.repeat(window.WebGameSession.STAGE_COUNT)}</ol>`;
   function showDots(root, done) {
     root.querySelectorAll('.stage-dots li').forEach((dot, index) => {
       dot.className = index < done ? 'is-done' : index === done ? 'is-next' : '';
@@ -44,7 +44,7 @@
     '<div class="scene-actions">' +
     '<button class="btn stage-prompt-continue" id="mid-continue" type="button">繼續遊玩</button>' +
     '<button class="btn btn-quiet stage-prompt-lobby" id="mid-lobby" type="button">返回遊戲大廳</button></div>');
-  showDots(midBreak, 3);
+  showDots(midBreak, window.WebGameSession.MID_STAGE);
   const midBreakText = midBreak.querySelector('p');
   const [midContinue, midLobby] = midBreak.querySelectorAll('button');
 

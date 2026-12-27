@@ -101,11 +101,6 @@ body {
   gap: 4cqw;
 }
 
-html:not([data-game-mode="single"]) .demo-keys > [data-only="single"],
-html:not([data-game-mode="double"]) .demo-keys > [data-only="double"] {
-  display: none;
-}
-
 .demo-key {
   padding: 1.4cqw 4cqw;
   border-radius: 2.4cqw;

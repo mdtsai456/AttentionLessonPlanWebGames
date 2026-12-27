@@ -254,7 +254,7 @@ function renderStudents() {
 }
 
 /** 每位玩家最多 24 個施測日，天數固定為第 1～24 天。 */
-const TRAINING_DAYS = Array.from({ length: 24 }, (_, index) => index + 1);
+const TRAINING_DAYS = Array.from({ length: WebGameOverviewStats.TOTAL_DAYS }, (_, index) => index + 1);
 
 /**
  * 繪製第 1～24 天的按鈕。
@@ -422,19 +422,14 @@ function renderMetrics(detail, gameId) {
 }
 
 function formatDuration(value) {
-  // Number(null) 是 0（有限數字），不能直接丟進 Number.isFinite 判斷，
-  // 否則沒有紀錄（null）會被當成「剛好是 0」，顯示「0.0 秒」而不是「—」。
-  if (value == null) return "—";
-  const number = Number(value);
-  if (!Number.isFinite(number)) return "—";
+  const number = finiteOrNull(value);
+  if (number == null) return "—";
   return `${(number / 1000).toFixed(1)} 秒`;
 }
 
 function formatAccuracy(value) {
-  // 同 formatDuration：Number(null) 是 0，要先排除 null 才不會誤判成「剛好是 0%」。
-  if (value == null) return "—";
-  const number = Number(value);
-  if (!Number.isFinite(number)) return "—";
+  const number = finiteOrNull(value);
+  if (number == null) return "—";
   const percent = number <= 1 ? Math.round(number * 100) : Math.round(number);
   return `${percent}%`;
 }

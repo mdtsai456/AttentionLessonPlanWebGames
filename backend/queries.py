@@ -202,25 +202,23 @@ def fetch_student_by_account(account: str) -> dict[str, Any] | None:
     grade_caseId，也就是 studentKey，可能在不同場域重複，不用於登入。
     登入使用全域唯一的 account，見 ADR 0004。
     """
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "SELECT grade, case_id, school, password_hash FROM student "
-                "WHERE account = %s",
-                [account],
-            )
-            return cursor.fetchone()
+    with _read_cursor() as cursor:
+        cursor.execute(
+            "SELECT grade, case_id, school, password_hash FROM student "
+            "WHERE account = %s",
+            [account],
+        )
+        return cursor.fetchone()
 
 
 def fetch_student_account(grade: str, case_id: str, school: str) -> str | None:
     """某場域某位學生的登入帳號。查無此學生或尚未設定帳號時，回傳 None。"""
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "SELECT account FROM student WHERE grade = %s AND case_id = %s AND school = %s",
-                [grade, case_id, school],
-            )
-            row = cursor.fetchone()
+    with _read_cursor() as cursor:
+        cursor.execute(
+            "SELECT account FROM student WHERE grade = %s AND case_id = %s AND school = %s",
+            [grade, case_id, school],
+        )
+        row = cursor.fetchone()
     return row["account"] if row else None
 
 
@@ -229,15 +227,14 @@ def fetch_student_accounts(school: str) -> list[dict[str, Any]]:
 
     只給素材平台核對老師帳號時用（routers/asset_service.py）：老師只能替自己場域的學生上傳素材。
     """
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "SELECT account, grade, case_id FROM student "
-                "WHERE school = %s AND account IS NOT NULL "
-                "ORDER BY grade, case_id",
-                [school],
-            )
-            return list(cursor.fetchall())
+    with _read_cursor() as cursor:
+        cursor.execute(
+            "SELECT account, grade, case_id FROM student "
+            "WHERE school = %s AND account IS NOT NULL "
+            "ORDER BY grade, case_id",
+            [school],
+        )
+        return list(cursor.fetchall())
 
 
 def fetch_login_session(token: str) -> dict[str, Any] | None:
@@ -247,16 +244,15 @@ def fetch_login_session(token: str) -> dict[str, Any] | None:
     老師的登入一起帶出 teacher_name、teacher_school，每次請求不必再查一次 teacher 表（#192）；
     老師列已不在（或是學生的登入）時這兩欄是 None。
     """
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "SELECT s.subject_type, s.teacher_id, s.grade, s.case_id, s.school, s.expires_at, "
-                "       t.name AS teacher_name, t.school AS teacher_school "
-                "FROM login_session AS s LEFT JOIN teacher AS t ON t.teacher_id = s.teacher_id "
-                "WHERE s.token = %s",
-                [token_digest(token)],
-            )
-            return cursor.fetchone()
+    with _read_cursor() as cursor:
+        cursor.execute(
+            "SELECT s.subject_type, s.teacher_id, s.grade, s.case_id, s.school, s.expires_at, "
+            "       t.name AS teacher_name, t.school AS teacher_school "
+            "FROM login_session AS s LEFT JOIN teacher AS t ON t.teacher_id = s.teacher_id "
+            "WHERE s.token = %s",
+            [token_digest(token)],
+        )
+        return cursor.fetchone()
 
 
 # 被退回的成績（#139，routers/rejected_scores.py）。
@@ -269,35 +265,33 @@ def fetch_rejection_report_state(
 
     已有的那一列再回報只是更新，不會多一列（uq_rejected_play）。沒有 submissionId 的回報每次都是新的一列。
     """
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "SELECT COALESCE(SUM(resolved_at IS NULL), 0) AS open_count, "
-                "       COALESCE(SUM(game_type = %s AND submission_id = %s), 0) AS same_play "
-                "FROM rejected_score WHERE grade = %s AND case_id = %s AND school = %s",
-                [game_type, submission_id, grade, case_id, school],
-            )
-            row = cursor.fetchone()
+    with _read_cursor() as cursor:
+        cursor.execute(
+            "SELECT COALESCE(SUM(resolved_at IS NULL), 0) AS open_count, "
+            "       COALESCE(SUM(game_type = %s AND submission_id = %s), 0) AS same_play "
+            "FROM rejected_score WHERE grade = %s AND case_id = %s AND school = %s",
+            [game_type, submission_id, grade, case_id, school],
+        )
+        row = cursor.fetchone()
     return int(row["open_count"]), bool(row["same_play"])
 
 
 def fetch_open_rejected_scores(school: str, limit: int) -> tuple[list[dict[str, Any]], int]:
     """某場域還沒處理的被退回回報（新到舊，最多 limit 筆）與總筆數。不帶學生的登入帳號（ADR-0004）。"""
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "SELECT r.id, r.grade, r.case_id, r.game_type, r.mode, r.current_day, "
-                "       r.stage, r.played_at, r.status, r.reason, r.reported_at "
-                "FROM rejected_score AS r "
-                "WHERE r.school = %s AND r.resolved_at IS NULL "
-                "ORDER BY r.reported_at DESC, r.id DESC "
-                "LIMIT %s",
-                [school, limit],
-            )
-            rows = list(cursor.fetchall())
-            cursor.execute(
-                "SELECT COUNT(*) AS n FROM rejected_score WHERE school = %s AND resolved_at IS NULL",
-                [school],
-            )
-            total = int(cursor.fetchone()["n"])
+    with _read_cursor() as cursor:
+        cursor.execute(
+            "SELECT r.id, r.grade, r.case_id, r.game_type, r.mode, r.current_day, "
+            "       r.stage, r.played_at, r.status, r.reason, r.reported_at "
+            "FROM rejected_score AS r "
+            "WHERE r.school = %s AND r.resolved_at IS NULL "
+            "ORDER BY r.reported_at DESC, r.id DESC "
+            "LIMIT %s",
+            [school, limit],
+        )
+        rows = list(cursor.fetchall())
+        cursor.execute(
+            "SELECT COUNT(*) AS n FROM rejected_score WHERE school = %s AND resolved_at IS NULL",
+            [school],
+        )
+        total = int(cursor.fetchone()["n"])
     return rows, total
