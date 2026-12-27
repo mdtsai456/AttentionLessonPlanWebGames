@@ -39,8 +39,8 @@ test('兩人選不同遊戲：列出兩人各選了什麼，並取消兩邊的�
   await pickAndConfirm(page, 1, '賽道攔截');
   await pickAndConfirm(page, 2, '漂浮泡泡');
   const message = '玩家一選「賽道攔截」，玩家二選「漂浮泡泡」，請選擇同一個遊戲';
-  await expect(page.locator('[data-error="1"]')).toHaveText(message);
-  await expect(page.locator('[data-error="2"]')).toHaveText(message);
+  await expect(page.locator('#dual-stage [data-error="1"]')).toHaveText(message);
+  await expect(page.locator('#dual-stage [data-error="2"]')).toHaveText(message);
   await expect(page.locator('[data-wait="1"]')).toBeHidden();
   await expect(page.locator('[data-wait="2"]')).toBeHidden();
   await expect(page).toHaveURL(/\/Select\/index\.html$/);
