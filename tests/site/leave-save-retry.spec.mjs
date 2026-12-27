@@ -1,14 +1,13 @@
 // 漂浮泡泡、指令出擊離開時的存檔：送失敗或後端 10 秒沒回應要出現「成績還沒存好」，
 // 可以再試一次（同一個 submissionId）或放棄離開；不能卡在按鈕停用的畫面，也不能默默丟掉成績。
 // 勇闖迷宮的同一組情境在 tests/tgame/leave.spec.mjs。
-/* global passStage, state -- IM/app.js 的頂層變數與函式，在 page.evaluate 裡讀 */
 import { test, expect } from '@playwright/test';
-import { DOUBLE, STUDENT, loginAs, recordWrites, saveFailedDialog as failedDialog, leaveDialog, sessionsOf, pressStart } from '../support/helpers.mjs';
-
-const STAGE_RUN_MS = 65_000;
+import {
+  DOUBLE, STUDENT, recordWrites, saveFailedDialog as failedDialog, leaveDialog, sessionsOf, stat, confirmLeave,
+  EFT_STAGE_RUN_MS, openEft, openIm, imToMidway,
+} from '../support/helpers.mjs';
 
 const retryButton = (page) => failedDialog(page).getByRole('button', { name: '再試一次', exact: true });
-const stat = (body, name) => body.data.stats.find((item) => item.apiname.endsWith(`_${name}`))?.value;
 
 /**
  * 成績送出的開關：mode 是 'fail' 時回 500、'hang' 時不回應、'ok' 時交給 recordWrites 照常回 201。
@@ -30,35 +29,26 @@ async function controlSaves(page, initial) {
   return control;
 }
 
-async function confirmLeave(page) {
-  await page.click('#leave-btn');
-  await leaveDialog(page).getByRole('button', { name: '離開', exact: true }).click();
-}
-
 // ---------------------------------------------------------------------------
 // 漂浮泡泡單人
 // ---------------------------------------------------------------------------
 
-async function openEft(page, mode) {
+async function startEft(page, session, mode) {
   const writes = await recordWrites(page);
   const control = await controlSaves(page, mode);
-  await loginAs(page, STUDENT);
-  await page.clock.install();
-  await page.goto('EFT/single.html');
-  await pressStart(page);
-  await expect(page.locator('[data-ui="bubble-field"] .bubble')).toHaveCount(3);
+  await openEft(page, session);
   return { writes, control };
 }
 
 async function eftRunStages(page, from, to) {
   for (let stage = from; stage <= to; stage++) {
-    await page.clock.runFor(STAGE_RUN_MS);
+    await page.clock.runFor(EFT_STAGE_RUN_MS);
     if (stage !== 3 && stage !== 6) await page.click('#stage-continue');
   }
 }
 
 test('EFT 單人：離開時存檔失敗會提示，再試一次成功才回選遊戲頁', async ({ page }) => {
-  const { writes, control } = await openEft(page, 'fail');
+  const { writes, control } = await startEft(page, STUDENT, 'fail');
   await eftRunStages(page, 1, 3);
   await expect(page.locator('#mid-break')).toBeVisible();
   await expect.poll(() => control.attempts.length).toBe(1);
@@ -87,7 +77,7 @@ test('EFT 單人：離開時存檔失敗會提示，再試一次成功才回選�
 
 // #125 第 1 項：後端明確拒絕（422）和網路問題要顯示不同的訊息。
 test('EFT 單人：後端回 422 時說系統沒有收下、請告訴老師，不說網路不穩；500 才說網路不穩', async ({ page }) => {
-  const { control } = await openEft(page, 'fail');
+  const { control } = await startEft(page, STUDENT, 'fail');
   await eftRunStages(page, 1, 3);
   await expect(page.locator('#mid-break')).toBeVisible();
   await expect.poll(() => control.attempts.length).toBe(1);
@@ -121,7 +111,7 @@ test('EFT 單人：後端回 422 時說系統沒有收下、請告訴老師，�
 });
 
 test('EFT 單人：中場返回時後端沒回應，10 秒後提示，可以先離開，成績留著之後補送', async ({ page }) => {
-  const { writes, control } = await openEft(page, 'hang');
+  const { writes, control } = await startEft(page, STUDENT, 'hang');
   await eftRunStages(page, 1, 3);
   await expect(page.locator('#mid-break')).toBeVisible();
   await expect.poll(() => control.attempts.length).toBe(1);
@@ -140,7 +130,7 @@ test('EFT 單人：中場返回時後端沒回應，10 秒後提示，可以先�
 test('EFT 單人：中場按「離開」並確定後，存檔期間中場的按鈕不能按；沒存好只跳一個提示', async ({ page }) => {
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
-  const { control } = await openEft(page, 'hang');
+  const { control } = await startEft(page, STUDENT, 'hang');
   await eftRunStages(page, 1, 3);
   await expect(page.locator('#mid-break')).toBeVisible();
   await expect.poll(() => control.attempts.length).toBe(1);
@@ -158,7 +148,7 @@ test('EFT 單人：中場按「離開」並確定後，存檔期間中場的按�
 });
 
 test('EFT 單人：第 6 關成績送失敗時按再玩一次，先提示、存好才開新局', async ({ page }) => {
-  const { writes, control } = await openEft(page, 'ok');
+  const { writes, control } = await startEft(page, STUDENT, 'ok');
   await eftRunStages(page, 1, 3);
   await page.click('#mid-continue');
   control.mode = 'fail';
@@ -184,18 +174,8 @@ test('EFT 單人：第 6 關成績送失敗時按再玩一次，先提示、存�
 // ---------------------------------------------------------------------------
 
 test('EFT 雙人：離開時兩人存檔失敗會提示，再試一次成功才回選遊戲頁', async ({ page }) => {
-  const writes = await recordWrites(page);
-  const control = await controlSaves(page, 'fail');
-  await loginAs(page, DOUBLE);
-  await page.clock.install();
-  await page.goto('EFT/double.html');
-  await pressStart(page);
-  await expect(page.locator('.player-1 [data-ui="bubble-field"] .bubble')).toHaveCount(3);
-  await expect(page.locator('.player-2 [data-ui="bubble-field"] .bubble')).toHaveCount(3);
-  for (let stage = 1; stage <= 3; stage++) {
-    await page.clock.runFor(STAGE_RUN_MS);
-    if (stage < 3) await page.click('#stage-continue');
-  }
+  const { writes, control } = await startEft(page, DOUBLE, 'fail');
+  await eftRunStages(page, 1, 3);
   await expect(page.locator('#mid-break')).toBeVisible();
   await expect.poll(() => control.attempts.length).toBe(2);
 
@@ -215,29 +195,15 @@ test('EFT 雙人：離開時兩人存檔失敗會提示，再試一次成功才�
 // 指令出擊
 // ---------------------------------------------------------------------------
 
-async function openIm(page, mode) {
+async function startIm(page, mode) {
   const writes = await recordWrites(page);
   const control = await controlSaves(page, mode);
-  await loginAs(page, STUDENT);
-  await page.goto('IM/single.html');
-  await page.waitForFunction(() => typeof state !== 'undefined' && state.task && state.rooms.length);
+  await openIm(page);
   return { writes, control };
 }
 
-async function imToMidway(page) {
-  for (let stage = 1; stage <= 3; stage++) {
-    await expect(page.locator('#problem-title')).toHaveText(`第 ${stage} 關`);
-    // 用鍵盤按「開始」：它和上一關過關畫面的「繼續」在同一個位置，滑鼠接連點這兩顆會被當成連點擋下（shared/tap-guard.js）。
-    await page.locator('#start-stage-btn').press('Enter');
-    await page.waitForFunction(() => state.stageLive && !state.busy);
-    await page.evaluate(() => passStage());
-    if (stage < 3) await page.locator('#stage-continue').click();
-  }
-  await expect(page.locator('#mid-break')).toBeVisible();
-}
-
 test('IM：離開時存檔失敗會提示，再試一次成功才回選遊戲頁', async ({ page }) => {
-  const { writes, control } = await openIm(page, 'fail');
+  const { writes, control } = await startIm(page, 'fail');
   await imToMidway(page);
   await expect.poll(() => control.attempts.length).toBe(1);
   await page.locator('#mid-continue').click();
@@ -258,7 +224,7 @@ test('IM：離開時存檔失敗會提示，再試一次成功才回選遊戲頁
 
 test('IM：中場返回時後端沒回應，10 秒後提示，可以先離開，成績留著之後補送', async ({ page }) => {
   test.setTimeout(60_000);
-  const { writes, control } = await openIm(page, 'hang');
+  const { writes, control } = await startIm(page, 'hang');
   await imToMidway(page);
   await expect.poll(() => control.attempts.length).toBe(1);
 

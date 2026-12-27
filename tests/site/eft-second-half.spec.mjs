@@ -1,19 +1,10 @@
 // 漂浮泡泡：同一個課次已完成前半（第 1～3 關）時，下次進遊戲直接從第 4 關開始，只玩並只送後半。
 // 後端這個課次的成績用 mockReport 模擬；用 page.clock 快轉關卡時間，不作答，每關固定 5 題逾時算錯。
 import { test, expect } from '@playwright/test';
-import { STUDENT, PLAYER1, DOUBLE, loginAs, recordWrites, mockReport, firstHalfRecord, leaveDialog, sessionsOf, UUID_V4, failFirstSave, pressStart } from '../support/helpers.mjs';
-
-// 一關 60 秒，最後一題回饋最晚 60.5 秒結束；多留幾秒確保停在過關畫面。
-const STAGE_RUN_MS = 65_000;
-
-const stat = (body, name) => body.data.stats.find((item) => item.apiname === name)?.value;
-const stages = (writes) => sessionsOf(writes).map((request) => stat(request.body, 'EFT_stage'));
-
-async function leaveAndConfirm(page) {
-  await page.click('#leave-btn');
-  await leaveDialog(page).getByRole('button', { name: '離開', exact: true }).click();
-  await page.waitForURL('**/Select/index.html');
-}
+import {
+  STUDENT, PLAYER1, DOUBLE, recordWrites, mockReport, firstHalfRecord, sessionsOf, UUID_V4, failFirstSave,
+  stat, stages, leaveAndConfirm, EFT_STAGE_RUN_MS, openEft,
+} from '../support/helpers.mjs';
 
 /** 六關都打完以後按「離開」不再詢問。 */
 async function leaveAfterFinish(page) {
@@ -29,18 +20,14 @@ async function openSingle(page, { records = [firstHalfRecord('EFT')], failFirst 
   const writes = await recordWrites(page);
   if (failFirst) await failFirstSave(page, writes);
   await mockReport(page, { [PLAYER1.key]: records });
-  await loginAs(page, STUDENT);
-  await page.clock.install();
-  await page.goto('EFT/single.html');
-  await pressStart(page);
-  await expect(page.locator('[data-ui="bubble-field"] .bubble')).toHaveCount(3);
+  await openEft(page, STUDENT);
   return writes;
 }
 
 // 從目前這關打到第 lastStage 關結束；最後一關之前的每關都按繼續。
 async function playSingle(page, fromStage, lastStage) {
   for (let stage = fromStage; stage <= lastStage; stage++) {
-    await page.clock.runFor(STAGE_RUN_MS);
+    await page.clock.runFor(EFT_STAGE_RUN_MS);
     if (stage < lastStage && stage < 6) await page.click('#stage-continue');
   }
 }
@@ -69,7 +56,7 @@ test('EFT 單人：打完第 6 關只送一筆 stage 6，新的 submissionId，�
   expect(stat(body, 'EFT_wrong')).toBe(15);
   expect(stat(body, 'EFT_correct')).toBe(0);
   // 時長只算 3 關，不含前半；endTime − startTime 等於時長。
-  expect(stat(body, 'EFT_duration')).toBeLessThan(3 * STAGE_RUN_MS);
+  expect(stat(body, 'EFT_duration')).toBeLessThan(3 * EFT_STAGE_RUN_MS);
   expect(Math.abs(body.data.endTime - body.data.startTime - stat(body, 'EFT_duration'))).toBeLessThan(1000);
   // 打完後離開不重送。
   await leaveAfterFinish(page);
@@ -179,12 +166,7 @@ const SECOND = (opts) => firstHalfRecord('EFT', { mode: 'double', day: 1, ...opt
 async function openDouble(page, { reports }) {
   const writes = await recordWrites(page);
   await mockReport(page, reports);
-  await loginAs(page, DOUBLE);
-  await page.clock.install();
-  await page.goto('EFT/double.html');
-  await pressStart(page);
-  await expect(page.locator('.player-1 [data-ui="bubble-field"] .bubble')).toHaveCount(3);
-  await expect(page.locator('.player-2 [data-ui="bubble-field"] .bubble')).toHaveCount(3);
+  await openEft(page, DOUBLE);
   return writes;
 }
 
@@ -193,7 +175,7 @@ const level = (page, n) => page.locator(`.player-${n} [data-ui="level"]`);
 
 async function playDouble(page, fromStage, lastStage) {
   for (let stage = fromStage; stage <= lastStage; stage++) {
-    await page.clock.runFor(STAGE_RUN_MS);
+    await page.clock.runFor(EFT_STAGE_RUN_MS);
     if (stage === 6) {
       await expect(page.locator('.player-1 [data-ui="results"]')).toBeVisible();
       await expect(page.locator('.player-2 [data-ui="results"]')).toBeVisible();
@@ -224,7 +206,7 @@ test('EFT 雙人：打完第 6 關兩人各送一筆 stage 6，共用新的 subm
     expect(body.data.mode).toBe('double');
     expect(stat(body, 'EFT_levelAccuracy')).toBe('0,0,0');
     expect(stat(body, 'EFT_questionCount')).toBe(15);
-    expect(stat(body, 'EFT_duration')).toBeLessThan(3 * STAGE_RUN_MS);
+    expect(stat(body, 'EFT_duration')).toBeLessThan(3 * EFT_STAGE_RUN_MS);
   }
   // 打完後離開不重送。
   await leaveAfterFinish(page);
@@ -269,11 +251,11 @@ test('EFT 雙人：後半打完按「再玩一次」→ 兩人第 1 關，換新
   await expect(page.locator('.player-1 [data-ui="results"]')).toBeHidden();
   await expect(level(page, 1)).toHaveText('1 / 6');
   await expect(level(page, 2)).toHaveText('1 / 6');
-  await page.clock.runFor(STAGE_RUN_MS);
+  await page.clock.runFor(EFT_STAGE_RUN_MS);
   await page.click('#stage-continue');
-  await page.clock.runFor(STAGE_RUN_MS);
+  await page.clock.runFor(EFT_STAGE_RUN_MS);
   await page.click('#stage-continue');
-  await page.clock.runFor(STAGE_RUN_MS);
+  await page.clock.runFor(EFT_STAGE_RUN_MS);
   await expect(page.locator('#mid-break')).toBeVisible();
   await expect.poll(() => sessionsOf(writes).length).toBe(4);
   const second = sessionsOf(writes).slice(2).map((request) => request.body);

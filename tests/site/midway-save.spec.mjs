@@ -2,40 +2,33 @@
 // 同一局的第 3 關與第 6 關共用 submissionId，後端用較高關卡更新同一列。
 // 中場那次送失敗時，第 4、5 關按離開會用同一筆重送。
 // 漂浮泡泡（EFT）單人與指令出擊（IM）；其他遊戲見各自的測試。
-/* global passStage, state -- IM/app.js 的頂層變數與函式，在 page.evaluate 裡讀 */
 import { test, expect } from '@playwright/test';
-import { STUDENT, loginAs, recordWrites, leaveDialog, sessionsOf, UUID_V4, failFirstSave, pressStart } from '../support/helpers.mjs';
-
-const STAGE_RUN_MS = 65_000;
-
-const stat = (body, name) => body.data.stats.find((item) => item.apiname.endsWith(`_${name}`))?.value;
-const stages = (writes) => sessionsOf(writes).map((request) => stat(request.body, 'stage'));
+import {
+  STUDENT, recordWrites, sessionsOf, UUID_V4, failFirstSave, stat, stages, leaveAndConfirm, EFT_STAGE_RUN_MS,
+  openEft, openIm, beginImStage, imToMidway,
+} from '../support/helpers.mjs';
 
 // ---------------------------------------------------------------------------
 // 漂浮泡泡單人
 // ---------------------------------------------------------------------------
 
-async function openEft(page, { failMidway = false } = {}) {
+async function startEft(page, { failMidway = false } = {}) {
   const writes = await recordWrites(page);
   if (failMidway) await failFirstSave(page, writes);
-  await loginAs(page, STUDENT);
-  await page.clock.install();
-  await page.goto('EFT/single.html');
-  await pressStart(page);
-  await expect(page.locator('[data-ui="bubble-field"] .bubble')).toHaveCount(3);
+  await openEft(page, STUDENT);
   return writes;
 }
 
 async function eftToMidway(page) {
   for (let stage = 1; stage <= 3; stage++) {
-    await page.clock.runFor(STAGE_RUN_MS);
+    await page.clock.runFor(EFT_STAGE_RUN_MS);
     if (stage < 3) await page.click('#stage-continue');
   }
   await expect(page.locator('#mid-break')).toBeVisible();
 }
 
 test('EFT 單人：一進中場就送出第 3 關，不用按任何按鈕；關掉頁面也不會再少', async ({ page }) => {
-  const writes = await openEft(page);
+  const writes = await startEft(page);
   await eftToMidway(page);
   await expect.poll(() => stages(writes)).toEqual([3]);
   const midway = sessionsOf(writes)[0].body;
@@ -47,11 +40,11 @@ test('EFT 單人：一進中場就送出第 3 關，不用按任何按鈕；關�
 });
 
 test('EFT 單人：繼續玩完六關，第 6 關沿用中場的 submissionId', async ({ page }) => {
-  const writes = await openEft(page);
+  const writes = await startEft(page);
   await eftToMidway(page);
   await page.click('#mid-continue');
   for (let stage = 4; stage <= 6; stage++) {
-    await page.clock.runFor(STAGE_RUN_MS);
+    await page.clock.runFor(EFT_STAGE_RUN_MS);
     if (stage < 6) await page.click('#stage-continue');
   }
   await expect(page.locator('[data-ui="results"]')).toBeVisible();
@@ -62,15 +55,13 @@ test('EFT 單人：繼續玩完六關，第 6 關沿用中場的 submissionId', 
 });
 
 test('EFT 單人：中場那次送失敗，第 4 關離開時用同一筆重送', async ({ page }) => {
-  const writes = await openEft(page, { failMidway: true });
+  const writes = await startEft(page, { failMidway: true });
   await eftToMidway(page);
   await expect.poll(() => stages(writes)).toEqual([3]);
   const failed = sessionsOf(writes)[0].body;
   await page.click('#mid-continue');
   await page.clock.runFor(20_000);
-  await page.click('#leave-btn');
-  await leaveDialog(page).getByRole('button', { name: '離開', exact: true }).click();
-  await page.waitForURL('**/Select/index.html');
+  await leaveAndConfirm(page);
   expect(stages(writes)).toEqual([3, 3]);
   const resent = sessionsOf(writes)[1].body;
   expect(resent.data.submissionId).toBe(failed.data.submissionId);
@@ -80,11 +71,11 @@ test('EFT 單人：中場那次送失敗，第 4 關離開時用同一筆重送'
 });
 
 test('EFT 單人：再玩一次是新的一局，換新的 submissionId', async ({ page }) => {
-  const writes = await openEft(page);
+  const writes = await startEft(page);
   await eftToMidway(page);
   await page.click('#mid-continue');
   for (let stage = 4; stage <= 6; stage++) {
-    await page.clock.runFor(STAGE_RUN_MS);
+    await page.clock.runFor(EFT_STAGE_RUN_MS);
     if (stage < 6) await page.click('#stage-continue');
   }
   await expect(page.locator('[data-ui="results"]')).toBeVisible();
@@ -100,33 +91,15 @@ test('EFT 單人：再玩一次是新的一局，換新的 submissionId', async 
 // 指令出擊
 // ---------------------------------------------------------------------------
 
-async function beginImStage(page) {
-  // 用鍵盤按「開始」：它和上一關過關畫面的「繼續」在同一個位置，滑鼠接連點這兩顆會被當成連點擋下（shared/tap-guard.js）。
-  await page.locator('#start-stage-btn').press('Enter');
-  await page.waitForFunction(() => state.stageLive && !state.busy);
-}
-
-async function openIm(page, { failMidway = false } = {}) {
+async function startIm(page, { failMidway = false } = {}) {
   const writes = await recordWrites(page);
   if (failMidway) await failFirstSave(page, writes);
-  await loginAs(page, STUDENT);
-  await page.goto('IM/single.html');
-  await page.waitForFunction(() => typeof state !== 'undefined' && state.task && state.rooms.length);
+  await openIm(page);
   return writes;
 }
 
-async function imToMidway(page) {
-  for (let stage = 1; stage <= 3; stage++) {
-    await expect(page.locator('#problem-title')).toHaveText(`第 ${stage} 關`);
-    await beginImStage(page);
-    await page.evaluate(() => passStage());
-    if (stage < 3) await page.locator('#stage-continue').click();
-  }
-  await expect(page.locator('#mid-break')).toBeVisible();
-}
-
 test('IM：一進中場就送出第 3 關，不用按任何按鈕', async ({ page }) => {
-  const writes = await openIm(page);
+  const writes = await startIm(page);
   await imToMidway(page);
   await expect.poll(() => stages(writes)).toEqual([3]);
   const midway = sessionsOf(writes)[0].body;
@@ -137,16 +110,14 @@ test('IM：一進中場就送出第 3 關，不用按任何按鈕', async ({ pag
 });
 
 test('IM：中場那次送失敗，第 4 關離開時用同一筆重送', async ({ page }) => {
-  const writes = await openIm(page, { failMidway: true });
+  const writes = await startIm(page, { failMidway: true });
   await imToMidway(page);
   await expect.poll(() => stages(writes)).toEqual([3]);
   const failed = sessionsOf(writes)[0].body;
   await page.locator('#mid-continue').click();
   await expect(page.locator('#problem-title')).toHaveText('第 4 關');
   await beginImStage(page);
-  await page.locator('#leave-btn').click();
-  await leaveDialog(page).getByRole('button', { name: '離開', exact: true }).click();
-  await page.waitForURL('**/Select/index.html');
+  await leaveAndConfirm(page);
   expect(stages(writes)).toEqual([3, 3]);
   const resent = sessionsOf(writes)[1].body;
   expect(resent.data.submissionId).toBe(failed.data.submissionId);
@@ -154,13 +125,11 @@ test('IM：中場那次送失敗，第 4 關離開時用同一筆重送', async 
 });
 
 test('IM：中場已送好，第 4 關離開不重送', async ({ page }) => {
-  const writes = await openIm(page);
+  const writes = await startIm(page);
   await imToMidway(page);
   await expect.poll(() => stages(writes)).toEqual([3]);
   await page.locator('#mid-continue').click();
   await beginImStage(page);
-  await page.locator('#leave-btn').click();
-  await leaveDialog(page).getByRole('button', { name: '離開', exact: true }).click();
-  await page.waitForURL('**/Select/index.html');
+  await leaveAndConfirm(page);
   expect(stages(writes)).toEqual([3]);
 });

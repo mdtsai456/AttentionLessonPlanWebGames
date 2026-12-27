@@ -1,7 +1,9 @@
+/* global passStage, state -- IM/app.js 的頂層變數與函式，在 page.evaluate 裡讀 */
 // 瀏覽器測試共用：登入資料與登入方式、等頁面腳本載完、成績攔截、離開確認框、報表與學生名單模擬、成績票檢查。
 // 身分要和假後端（server.mjs 的 FIXTURES）一致：student-token 是 G9_S99，student2-token 是 G8_S88（PLAYER1、PLAYER2）。
 /* global session, state -- IM/app.js 的頂層名稱，在 page.evaluate 裡讀 */
 import { inflateSync } from 'node:zlib';
+import { expect } from '@playwright/test';
 import { ticketMatches } from './ticket.mjs';
 
 // 兩位測試學生：假後端（server.mjs 的 FIXTURES）依 token 回的學生編號、年級、個案編號、場域，以及登入的課次。
@@ -270,6 +272,80 @@ export const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-
 
 /** recordWrites 記到的請求裡，送成績的那幾筆。 */
 export const sessionsOf = (writes) => writes.filter((request) => /\/api\/sessions$/.test(request.url));
+
+/** 成績本文裡的統計值。name 可以帶遊戲前綴（EFT_stage），也可以不帶（stage）。 */
+export const stat = (body, name) => body.data.stats
+  .find((item) => item.apiname === name || item.apiname.endsWith(`_${name}`))?.value;
+
+/** recordWrites 記到的成績各送到第幾關。 */
+export const stages = (writes) => sessionsOf(writes).map((request) => stat(request.body, 'stage'));
+
+/** 按「離開」，在確認框按「離開」。options 傳給第一次點擊。 */
+export async function confirmLeave(page, options) {
+  await page.click('#leave-btn', options);
+  await leaveDialog(page).getByRole('button', { name: '離開', exact: true }).click();
+}
+
+/** 同 confirmLeave，再等回到選遊戲頁。 */
+export async function leaveAndConfirm(page, options) {
+  await confirmLeave(page, options);
+  await page.waitForURL('**/Select/index.html');
+}
+
+/** 漂浮泡泡一關 60 秒，最後一題回饋最晚 60.5 秒結束；多留幾秒確保停在過關畫面（雙人是兩人都停）。 */
+export const EFT_STAGE_RUN_MS = 65_000;
+
+/** 登入後開漂浮泡泡，等第一題的泡泡出現（雙人是兩邊都出現）。clock：裝假時鐘，用來快轉關卡時間。 */
+export async function openEft(page, session, { clock = true } = {}) {
+  await loginAs(page, session);
+  if (clock) await page.clock.install();
+  await page.goto(`EFT/${session.mode}.html`);
+  await pressStart(page);
+  for (const field of session.mode === 'double' ? ['.player-1 ', '.player-2 '] : ['']) {
+    await expect(page.locator(`${field}[data-ui="bubble-field"] .bubble`)).toHaveCount(3);
+  }
+}
+
+/** 學生單人登入後開指令出擊，等第一關的題目卡。 */
+export async function openIm(page) {
+  await loginAs(page, STUDENT);
+  await page.goto('IM/single.html');
+  await page.waitForFunction(() => typeof state !== 'undefined' && state.task && state.rooms.length);
+}
+
+/** 指令出擊：按題目卡的「開始」進入這一關。 */
+export async function beginImStage(page) {
+  // 用鍵盤按「開始」：它和上一關過關畫面的「繼續」在同一個位置，滑鼠接連點這兩顆會被當成連點擋下（shared/tap-guard.js）。
+  await page.locator('#start-stage-btn').press('Enter');
+  await page.waitForFunction(() => state.stageLive && !state.busy);
+}
+
+/** 指令出擊：第 1–3 關都直接過關，停在中場畫面。 */
+export async function imToMidway(page) {
+  for (let stage = 1; stage <= 3; stage++) {
+    await expect(page.locator('#problem-title')).toHaveText(`第 ${stage} 關`);
+    await beginImStage(page);
+    await page.evaluate(() => passStage());
+    if (stage < 3) await page.locator('#stage-continue').click();
+  }
+  await expect(page.locator('#mid-break')).toBeVisible();
+}
+
+/** localStorage 裡 key 開頭是 prefix 的成績（依 key 排序）。 */
+export const storedScores = (page, prefix) => page.evaluate((keyPrefix) => Object.keys(localStorage)
+  .filter((key) => key.startsWith(keyPrefix)).sort().map((key) => JSON.parse(localStorage.getItem(key))), prefix);
+
+/** 登入後把 entries（key → 成績）放進 localStorage，開選遊戲頁並等載入時的補送結束。 */
+export async function openSelectWith(page, session, entries) {
+  await loginAs(page, session);
+  await page.evaluate((items) => {
+    localStorage.clear();
+    Object.entries(items).forEach(([key, payload]) => localStorage.setItem(key, JSON.stringify(payload)));
+  }, entries);
+  await page.goto('Select/index.html');
+  await waitForPageScripts(page);
+  await page.evaluate(() => window.WebGameOutbox.flush());
+}
 
 /** 現在關分頁會不會跳瀏覽器的離開詢問。 */
 export const unloadBlocked = (page) => page.evaluate(async () => {

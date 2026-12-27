@@ -1,15 +1,12 @@
 // 成績開局票（#147）：別人在這台電腦埋的待送成績送不進去；同一位學生改天在這台電腦登入，補送照常。
 // 假後端（server.mjs、recordWrites）只收本人這一局的票（tests/support/ticket.mjs）。
 import { test, expect } from '@playwright/test';
-import { STUDENT, loginAs, recordWrites, saveFailedDialog, waitForPageScripts, sessionsOf, pressStart } from '../support/helpers.mjs';
+import { STUDENT, loginAs, recordWrites, saveFailedDialog, waitForPageScripts, sessionsOf, pressStart, storedScores, openSelectWith } from '../support/helpers.mjs';
 import { fakeTicket } from '../support/ticket.mjs';
 
 const MINE = { grade: 'G9', caseId: 'S99', school: 'TEST' };
 // 另一位學生（server.mjs 的 alternate-token：G8／S77／T2）。
 const ALTERNATE = { role: 'student', mode: 'single', logins: [{ token: 'alternate-token', account: 'S0077', currentDay: 2 }] };
-
-const stored = (page, prefix) => page.evaluate((keyPrefix) => Object.keys(localStorage)
-  .filter((key) => key.startsWith(keyPrefix)).sort().map((key) => JSON.parse(localStorage.getItem(key))), prefix);
 
 function score(lessonId, submissionId, extra = {}) {
   return {
@@ -22,18 +19,6 @@ function score(lessonId, submissionId, extra = {}) {
   };
 }
 
-/** 以 session 登入，把 entries（key → 成績）放進 localStorage，開選遊戲頁並等載入時的補送結束。 */
-async function openSelectWith(page, session, entries) {
-  await loginAs(page, session);
-  await page.evaluate((items) => {
-    localStorage.clear();
-    Object.entries(items).forEach(([key, payload]) => localStorage.setItem(key, JSON.stringify(payload)));
-  }, entries);
-  await page.goto('Select/index.html');
-  await waitForPageScripts(page);
-  await page.evaluate(() => window.WebGameOutbox.flush());
-}
-
 test('替別的學生埋沒有票的待送成績：那位學生登入後補送被退回，列在被退回', async ({ page }) => {
   const writes = await recordWrites(page);
   await openSelectWith(page, STUDENT, {
@@ -41,8 +26,8 @@ test('替別的學生埋沒有票的待送成績：那位學生登入後補送�
     webgame_pending_2: score('lesson_DCCS', crypto.randomUUID()),
   });
   await expect.poll(() => sessionsOf(writes).length).toBe(2);
-  await expect.poll(() => stored(page, 'webgame_rejected_')).toHaveLength(2);
-  expect(await stored(page, 'webgame_pending_')).toEqual([]);
+  await expect.poll(() => storedScores(page, 'webgame_rejected_')).toHaveLength(2);
+  expect(await storedScores(page, 'webgame_pending_')).toEqual([]);
   await expect(page.locator('#unsent-notice')).toContainText('這台電腦有 2 筆成績沒有存進系統，請告訴老師。');
   expect(sessionsOf(writes)).toHaveLength(2);
 });
@@ -54,11 +39,11 @@ test('抄來的票換一局不能用', async ({ page }) => {
   await openSelectWith(page, STUDENT, { webgame_pending_1: forged });
   await expect.poll(() => sessionsOf(writes).length).toBe(1);
   // 被退回時多記一個 rejection（狀態碼與原因，#139），其餘是原本那筆。
-  await expect.poll(async () => (await stored(page, 'webgame_rejected_')).map(({ rejection, ...payload }) => payload))
+  await expect.poll(async () => (await storedScores(page, 'webgame_rejected_')).map(({ rejection, ...payload }) => payload))
     .toEqual([forged]);
-  const [{ rejection }] = await stored(page, 'webgame_rejected_');
+  const [{ rejection }] = await storedScores(page, 'webgame_rejected_');
   expect(rejection.status).toBe(400);
-  expect(await stored(page, 'webgame_pending_')).toEqual([]);
+  expect(await storedScores(page, 'webgame_pending_')).toEqual([]);
 });
 
 /** 漂浮泡泡單人打到中場（第 3 關存檔）。要先 loginAs。afterStart：開局（第 1 關出現泡泡）之後要做的事。 */
@@ -99,8 +84,8 @@ test('漂浮泡泡：存檔時網路斷掉，別人登入不送，本人再登�
   await page.evaluate(() => localStorage.clear());
   await playEftToMidBreak(page);
   await expect.poll(() => attempts.length).toBe(1);
-  await expect.poll(async () => (await stored(page, 'webgame_pending_')).length).toBe(1);
-  const [kept] = await stored(page, 'webgame_pending_');
+  await expect.poll(async () => (await storedScores(page, 'webgame_pending_')).length).toBe(1);
+  const [kept] = await storedScores(page, 'webgame_pending_');
   const { submissionId } = kept.data;
   expect(kept.ticket).toBe(fakeTicket(MINE, 'EFT', submissionId));
   expect(attempts[0].ticket).toBe(kept.ticket);
@@ -118,7 +103,7 @@ test('漂浮泡泡：存檔時網路斷掉，別人登入不送，本人再登�
   await waitForPageScripts(page);
   await page.evaluate(() => window.WebGameOutbox.flush());
   expect(sessionsOf(writes)).toHaveLength(0);
-  expect((await stored(page, 'webgame_pending_')).map((entry) => entry.data.submissionId)).toEqual([submissionId]);
+  expect((await storedScores(page, 'webgame_pending_')).map((entry) => entry.data.submissionId)).toEqual([submissionId]);
 
   // 本人改天再登入：補送他自己的暫存，帶的是開局拿的那張票。
   await loginAs(page, STUDENT);
@@ -129,8 +114,8 @@ test('漂浮泡泡：存檔時網路斷掉，別人登入不送，本人再登�
   expect(sent.body.data.submissionId).toBe(submissionId);
   expect(sent.body.ticket).toBe(fakeTicket(MINE, 'EFT', submissionId));
   expect(sent.headers.authorization).toMatch(/^Bearer student-token\./);
-  await expect.poll(() => stored(page, 'webgame_pending_')).toEqual([]);
-  expect(await stored(page, 'webgame_rejected_')).toEqual([]);
+  await expect.poll(() => storedScores(page, 'webgame_pending_')).toEqual([]);
+  expect(await storedScores(page, 'webgame_rejected_')).toEqual([]);
 });
 
 test('開局拿票失敗、存檔時網路恢復：存檔時補拿到票並送成功', async ({ page }) => {
@@ -153,8 +138,8 @@ test('開局拿票失敗、存檔時網路恢復：存檔時補拿到票並送�
   const forThisPlay = ticketRequests.filter((request) => request.submissionId === sent.data.submissionId);
   expect(forThisPlay.length).toBeGreaterThanOrEqual(2);
   expect(ticketRequests.at(-1).submissionId).toBe(sent.data.submissionId);
-  await expect.poll(() => stored(page, 'webgame_pending_')).toEqual([]);
-  expect(await stored(page, 'webgame_rejected_')).toEqual([]);
+  await expect.poll(() => storedScores(page, 'webgame_pending_')).toEqual([]);
+  expect(await storedScores(page, 'webgame_rejected_')).toEqual([]);
 });
 
 /**
@@ -201,8 +186,8 @@ test('斷線後才開的局（再玩一次）：用頁面載入時預拿的票�
   await expect(page.locator('[data-ui="results"]')).toBeHidden();
   await expect(page.locator('[data-ui="bubble-field"] .bubble')).toHaveCount(3);
   await runEftToMidBreak(page);
-  await expect.poll(async () => (await stored(page, 'webgame_pending_')).length).toBe(1);
-  const [kept] = await stored(page, 'webgame_pending_');
+  await expect.poll(async () => (await storedScores(page, 'webgame_pending_')).length).toBe(1);
+  const [kept] = await storedScores(page, 'webgame_pending_');
   const { submissionId } = kept.data;
   expect(submissionId).not.toBe(firstPlay);
   expect(prefetched).toContain(submissionId);
@@ -220,8 +205,8 @@ test('斷線後才開的局（再玩一次）：用頁面載入時預拿的票�
   const resent = sessionsOf(writes)[2].body;
   expect(resent.data.submissionId).toBe(submissionId);
   expect(resent.ticket).toBe(fakeTicket(MINE, 'EFT', submissionId));
-  await expect.poll(() => stored(page, 'webgame_pending_')).toEqual([]);
-  expect(await stored(page, 'webgame_rejected_')).toEqual([]);
+  await expect.poll(() => storedScores(page, 'webgame_pending_')).toEqual([]);
+  expect(await storedScores(page, 'webgame_rejected_')).toEqual([]);
 });
 
 // #175：從頁面載入起就拿不到票（預拿、開局、存檔時都斷線）：這筆之後補送一定被退回，畫面不能說會補送。
@@ -232,8 +217,8 @@ test('拿不到票時：離開詢問不說之後補送；網路回來後背景�
   await loginAs(page, STUDENT);
   await page.evaluate(() => localStorage.clear());
   await playEftToMidBreak(page);
-  await expect.poll(async () => (await stored(page, 'webgame_pending_')).length).toBe(1);
-  const [kept] = await stored(page, 'webgame_pending_');
+  await expect.poll(async () => (await storedScores(page, 'webgame_pending_')).length).toBe(1);
+  const [kept] = await storedScores(page, 'webgame_pending_');
   expect(kept.ticket).toBeUndefined();
 
   await page.click('#mid-lobby');
@@ -247,12 +232,12 @@ test('拿不到票時：離開詢問不說之後補送；網路回來後背景�
   network.offline = false;
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   const ticket = fakeTicket(MINE, 'EFT', kept.data.submissionId);
-  await expect.poll(async () => (await stored(page, 'webgame_pending_'))[0]?.ticket).toBe(ticket);
+  await expect.poll(async () => (await storedScores(page, 'webgame_pending_'))[0]?.ticket).toBe(ticket);
   expect(sessionsOf(writes)).toHaveLength(0);
 
   await dialog.getByRole('button', { name: '再試一次', exact: true }).click();
   await page.waitForURL('**/Select/index.html');
   expect(sessionsOf(writes).map((write) => write.body.ticket)).toContain(ticket);
-  await expect.poll(() => stored(page, 'webgame_pending_')).toEqual([]);
-  expect(await stored(page, 'webgame_rejected_')).toEqual([]);
+  await expect.poll(() => storedScores(page, 'webgame_pending_')).toEqual([]);
+  expect(await storedScores(page, 'webgame_rejected_')).toEqual([]);
 });
