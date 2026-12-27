@@ -67,6 +67,7 @@ const browserModules = [
   'EFT/*.js',
   'TGame/*.js',
   'shared/eft-*.js',
+  'shared/player-ui.js',
 ];
 
 const browser = { ...globals.browser, ...pageGlobals };
