@@ -187,3 +187,14 @@ test('fetchAssets：逾時是 asset-timeout', async () => {
   assert.deepEqual(plain(await result), { files: [], fallback: 'asset-timeout' });
   assert.equal(run.timers.size, 0);
 });
+
+test('前端等素材清單比後端等素材服務久：素材服務沒回應時，前端拿到後端的空清單，而不是自己逾時', () => {
+  const constant = (file, pattern) => {
+    const match = fs.readFileSync(`${SITE_ROOT}/${file}`, 'utf8').match(pattern);
+    assert.ok(match, `${file} 找不到 ${pattern}`);
+    return Number(match[1]);
+  };
+  const frontendMs = constant('shared/api.js', /const ASSET_TIMEOUT_MS = (\d+);/);
+  const backendMs = constant('backend/routers/assets.py', /^_TIMEOUT_SECONDS = ([\d.]+)$/m) * 1000;
+  assert.ok(frontendMs > backendMs, `前端 ${frontendMs} 毫秒要大於後端 ${backendMs} 毫秒`);
+});
