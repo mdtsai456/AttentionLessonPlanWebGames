@@ -58,25 +58,18 @@ export function createGame({ mode, viewport, sides }) {
   function resultUpTo(index, stage) {
     const snapshot = stageSnapshots[stage] ?? takeSnapshot();
     const { score, answers, reactionSamples } = snapshot.lanes[index];
-    const { toWallTime } = window.WebGameRuntime;
+    const { duration, ...times } = window.WebGameRuntime.span(startedAt, snapshot.endedAt);
     const stats = {
       correct: score,
       wrong: answers.length - score,
       accuracy: answers.length ? score / answers.length : 0,
-      duration: snapshot.endedAt - startedAt,
+      duration,
       stage,
       levelAccuracy: levelAccuracy(answers, stage),
-      // 沒有任何作答記錄時送 null（而不是 0），讓老師後台顯示「—」而非「0.0秒」。
-      avgReactionMs: reactionSamples.length
-        ? reactionSamples.reduce((sum, value) => sum + value, 0) / reactionSamples.length
-        : null,
+      avgReactionMs: window.WebGameRuntime.mean(reactionSamples),
       questionCount: answers.length,
     };
-    return {
-      startTime: toWallTime(startedAt),
-      endTime: toWallTime(snapshot.endedAt),
-      stats,
-    };
+    return { ...times, stats };
   }
 
   const session = window.WebGameSession.create({

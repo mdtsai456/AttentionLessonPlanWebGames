@@ -992,8 +992,8 @@ function resultUpTo(stage) {
   const passed = records.filter((item) => item.passed).length;
   // 時長一律算到第 stage 關結束當下：不含中場畫面停留、第 6 關結束後的等待，也不含之後關卡。
   // 後半局只有 3 筆，所以取最後一筆。
-  const duration = records[records.length - 1].elapsedMs;
-  const { toWallTime } = window.WebGameRuntime;
+  const endedAt = state.startedAt + records[records.length - 1].elapsedMs;
+  const { duration, ...times } = window.WebGameRuntime.span(state.startedAt, endedAt);
   const stats = {
     correct: passed,
     wrong: records.length - passed,
@@ -1004,12 +1004,7 @@ function resultUpTo(stage) {
     levelAccuracy: records.map((item) => (item.passed ? 1 : 0)),
     avgReactionMs: averageReaction(records),
   };
-  return {
-    startTime: toWallTime(state.startedAt),
-    // 第 stage 關結束當下，endTime − startTime 才會等於 IM_duration。
-    endTime: toWallTime(state.startedAt + duration),
-    stats,
-  };
+  return { ...times, stats };
 }
 
 /**
