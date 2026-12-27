@@ -200,3 +200,23 @@ test('切到別的分頁就暫停，切回來接著走；離開確認開著時�
   background.show(true);
   assert.equal(opened.paused, false);
 });
+
+test('span：startTime、endTime 換成裝置時間，duration 不含暫停；mean 沒有資料時是 null', () => {
+  let perf = 0;
+  const base = 1_765_000_000_000;
+  const window = {
+    setTimeout: () => 1, clearTimeout: () => {}, requestAnimationFrame: () => 1, cancelAnimationFrame: () => {},
+    performance: { now: () => perf }, dispatchEvent: () => {}, document: page(),
+  };
+  vm.runInNewContext(fs.readFileSync(`${SITE_ROOT}/shared/game-runtime.js`, 'utf8'), { window, Date: { now: () => base + perf }, Event: class {} });
+  const runtime = window.WebGameRuntime;
+  const start = runtime.now();
+  perf = 1000;
+  runtime.pause();
+  perf = 6000;
+  runtime.resume();
+  perf = 8000;
+  assert.deepEqual({ ...runtime.span(start, runtime.now()) }, { startTime: base, endTime: base + 8000, duration: 3000 });
+  assert.equal(runtime.mean([]), null);
+  assert.equal(runtime.mean([100, 0, 200]), 100);
+});

@@ -329,25 +329,20 @@ export function createPlayer({ root, moveKeys, answerKeys, answerLabel, startHin
   function checkpoint(stageCount) {
     const snapshot = stageSnapshots[stageCount] ?? takeSnapshot();
     const { questionCount: total, reactionSamples: samples } = snapshot;
-    const { toWallTime } = window.WebGameRuntime;
+    const { duration, ...times } = window.WebGameRuntime.span(startedAt, snapshot.endedAt);
     const stats = {
       correct: snapshot.score,
       wrong: snapshot.wrong,
       accuracy: total ? snapshot.score / total : 0,
-      duration: snapshot.endedAt - startedAt,
+      duration,
       stage: stageCount,
       levelAccuracy: snapshot.levelAccuracies,
-      // 沒有任何作答記錄時是 null（而不是 0），讓老師後台顯示「—」而非「0.0秒」。
-      avgReactionMs: samples.length ? samples.reduce((sum, value) => sum + value, 0) / samples.length : null,
+      avgReactionMs: window.WebGameRuntime.mean(samples),
       questionCount: total,
       aimRatio: snapshot.activeMs ? snapshot.focusMs / snapshot.activeMs : 0,
       focusMs: snapshot.focusMs,
     };
-    return {
-      startTime: toWallTime(startedAt),
-      endTime: toWallTime(snapshot.endedAt),
-      stats,
-    };
+    return { ...times, stats };
   }
 
   // --- 每一格畫面 ---

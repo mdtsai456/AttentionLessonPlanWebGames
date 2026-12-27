@@ -75,15 +75,13 @@ export async function startGame({ mode, root, sides }) {
     finished: () => ended,
     // 時間算到那一關結束，什麼時候組都一樣（#187）。
     result(index, level) {
-      const { toWallTime } = window.WebGameRuntime;
-      const endedAt = levelEndedAt.get(level);
+      const { duration, ...times } = window.WebGameRuntime.span(startedAt, levelEndedAt.get(level));
       const { levelAccuracy, avgReactionMs, ...counts } = stats[index].summary(level);
       return {
-        startTime: toWallTime(startedAt),
-        endTime: toWallTime(endedAt),
+        ...times,
         stats: {
           ...counts,
-          duration: endedAt - startedAt,
+          duration,
           // 一題都沒結算、整局都沒轉過閥門時，這兩項不送。
           ...(levelAccuracy.length > 0 && { levelAccuracy }),
           ...(avgReactionMs !== null && { avgReactionMs }),

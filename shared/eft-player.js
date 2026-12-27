@@ -312,20 +312,18 @@ export function createEftPlayer({ root, keys = {}, onStageEnd }) {
      */
     function checkpointStats(stageCount) {
         const snapshot = stageSnapshots[stageCount] ?? takeSnapshot();
-        const samples = snapshot.reactionSamples;
-        const { toWallTime } = window.WebGameRuntime;
+        const { duration, ...times } = window.WebGameRuntime.span(startedAt, snapshot.endedAt);
         const stats = {
             correct: snapshot.score,
             wrong: snapshot.index - snapshot.score,
             accuracy: snapshot.score / Math.max(snapshot.index, 1),
-            duration: snapshot.endedAt - startedAt,
+            duration,
             stage: stageCount,
             levelAccuracy: snapshot.levelAccuracies.slice(0, stageCount),
-            // 沒有任何作答記錄時是 null（而不是 0），讓老師後台顯示「—」而非「0.0秒」。
-            avgReactionMs: samples.length ? samples.reduce((sum, value) => sum + value, 0) / samples.length : null,
+            avgReactionMs: window.WebGameRuntime.mean(snapshot.reactionSamples),
             questionCount: snapshot.index,
         };
-        return { startTime: toWallTime(startedAt), endTime: toWallTime(snapshot.endedAt), stats };
+        return { ...times, stats };
     }
 
     return {

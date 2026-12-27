@@ -76,6 +76,12 @@
       if (Math.abs(ahead - wallAhead) > WALL_JUMP_MS) wallAhead = Math.round(ahead);
       return Math.round(value + (offset ? offset.offset : 0) + wallAhead);
     },
+    /** 成績的起訖與時長：duration 是遊戲時鐘的差（不含暫停），startTime、endTime 換成裝置時間。 */
+    span(startedAt, endedAt) {
+      return { startTime: this.toWallTime(startedAt), endTime: this.toWallTime(endedAt), duration: endedAt - startedAt };
+    },
+    /** 平均反應時間。沒有任何作答記錄時是 null（而不是 0），讓老師後台顯示「—」而非「0.0秒」。 */
+    mean: (samples) => (samples.length ? samples.reduce((sum, value) => sum + value, 0) / samples.length : null),
     get paused() { return paused; },
     pause(reason = "default") {
       holds.add(reason);
