@@ -17,7 +17,7 @@ from fastapi.responses import JSONResponse
 import writes
 from auth import SESSION_IDLE_TIMEOUT, SESSION_MAX_LIFETIME, TOKEN_TTL, generate_token
 from converters import format_datetime
-from deps import Identity, extract_bearer_token, get_current_identity
+from deps import Identity, as_utc, extract_bearer_token, get_current_identity, not_authenticated
 from login import authenticate_student, authenticate_teacher, login_failed
 from models import (
     LoginRequest,
@@ -182,11 +182,6 @@ def auth_me(identity: Identity = Depends(get_current_identity)) -> dict:
     return body
 
 
-def _session_expired() -> HTTPException:
-    # 訊息同 deps.py 的 401，前端不必分辨是哪一支 API 回的。
-    return HTTPException(status_code=401, detail="請重新登入")
-
-
 @router.post("/api/auth/heartbeat", dependencies=[Depends(get_current_identity)])
 def heartbeat(authorization: str | None = Header(default=None)) -> dict:
     """使用者還在操作時由前端定期呼叫，延長登入；閒置 30 分鐘、或登入滿 8 小時就失效。
@@ -202,11 +197,10 @@ def heartbeat(authorization: str | None = Header(default=None)) -> dict:
         token, now, SESSION_IDLE_TIMEOUT, SESSION_MAX_LIFETIME
     )
     if expires_at is None:
-        raise _session_expired()
-    if expires_at.tzinfo is None:
-        expires_at = expires_at.replace(tzinfo=timezone.utc)
+        raise not_authenticated()
+    expires_at = as_utc(expires_at)
     remaining = int((expires_at - now).total_seconds())
     # 防呆：資料異常（例如 created_at 被改過）時，8 小時上限可能早於現在，算出來已經過期。
     if remaining <= 0:
-        raise _session_expired()
+        raise not_authenticated()
     return {"expiresAt": format_datetime(expires_at), "expiresIn": remaining}

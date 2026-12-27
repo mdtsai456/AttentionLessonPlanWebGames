@@ -20,8 +20,13 @@ import queries
 
 # 每次 raise 都要建新的例外物件：重複 raise 同一個模組層級實例，Python 會把每次的
 # traceback 接在它的 __traceback__ 上，記憶體只增不減，frame 還會留住請求的區域變數。
-def _not_authenticated() -> HTTPException:
+def not_authenticated() -> HTTPException:
     return HTTPException(status_code=401, detail="請重新登入")
+
+
+def as_utc(value: datetime) -> datetime:
+    """資料庫的 DATETIME 沒有時區，補上 UTC。"""
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
 
 
 def _forbidden() -> HTTPException:
@@ -49,22 +54,20 @@ def extract_bearer_token(authorization: str | None) -> str | None:
 def get_current_identity(authorization: str | None = Header(default=None)) -> Identity:
     token = extract_bearer_token(authorization)
     if token is None:
-        raise _not_authenticated()
+        raise not_authenticated()
 
     row = queries.fetch_login_session(token)
     if row is None:
-        raise _not_authenticated()
+        raise not_authenticated()
 
-    expires_at = row["expires_at"]
-    if expires_at.tzinfo is None:
-        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    expires_at = as_utc(row["expires_at"])
     if expires_at <= datetime.now(timezone.utc):
-        raise _not_authenticated()
+        raise not_authenticated()
 
     if row["subject_type"] == "teacher":
         # 姓名與場域跟登入一起查出來（queries.fetch_login_session 的 LEFT JOIN）；老師列已不在就是 None。
         if row.get("teacher_name") is None:
-            raise _not_authenticated()
+            raise not_authenticated()
         return Identity(
             subject_type="teacher",
             teacher_id=row["teacher_id"],
@@ -74,7 +77,7 @@ def get_current_identity(authorization: str | None = Header(default=None)) -> Id
         )
 
     if row["subject_type"] != "student" or not all(row.get(key) for key in ("grade", "case_id", "school")):
-        raise _not_authenticated()
+        raise not_authenticated()
     return Identity(
         subject_type="student", grade=row["grade"], case_id=row["case_id"],
         school=row["school"], expires_at=expires_at,

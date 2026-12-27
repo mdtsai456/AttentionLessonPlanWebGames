@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -20,6 +22,15 @@ RECEIPT_COLUMNS = ("received_at", "clock_correction_seconds", "ticket_issued_at"
 # 同一局的各關卡共用開局那張票（shared/api.js 只放記憶體，拿到就不再拿）；只有兩個拿票請求同時在路上時，
 # 同一局才會拿到兩張，簽發時間差幾秒到幾分鐘。之後才為同一個 submissionId 重新拿的票不能覆寫。
 UPGRADE_TICKET_GRACE = timedelta(hours=1)
+
+
+@contextmanager
+def _write_cursor() -> Iterator[Any]:
+    """開一條寫入連線與 cursor；正常離開才 commit，丟出例外時不 commit，連線關閉就撤銷。"""
+    with get_connection(write=True) as connection:
+        with connection.cursor() as cursor:
+            yield cursor
+        connection.commit()
 
 
 class DayLimitReached(Exception):
@@ -127,13 +138,11 @@ def insert_session_with_stats(
 
     # 場次上限的計數與兩句寫入在同一個交易：任一句失敗就不 commit，連線關閉時整筆撤銷，
     # 不會只留下 assessment_result。
-    with get_connection(write=True) as connection:
-        with connection.cursor() as cursor:
-            _check_day_limit(cursor, grade, case_id, school, current_day, game_type,
-                             session_id, day_limit)
-            cursor.execute(assessment_sql, assessment_params)
-            cursor.execute(result_sql, result_params)
-        connection.commit()
+    with _write_cursor() as cursor:
+        _check_day_limit(cursor, grade, case_id, school, current_day, game_type,
+                         session_id, day_limit)
+        cursor.execute(assessment_sql, assessment_params)
+        cursor.execute(result_sql, result_params)
 
 
 def _check_day_limit(
@@ -213,31 +222,29 @@ def upgrade_session_stats(
         session_id,
     ]
 
-    with get_connection(write=True) as connection:
-        with connection.cursor() as cursor:
-            # 和 insert_session_with_stats 一樣先鎖學生列。少了這一步，逾時重送的同一筆還在 INSERT 時，
-            # 這裡可以插進去改那一列，INSERT 會拿到 1020（不是 1062）而回 500。
-            _lock_student(cursor, grade, case_id, school)
-            # 在 SQL 裡比：和場次上限的計數一樣照欄位的定序比，大小寫不同不算另一款。
-            cursor.execute(
-                # FOR UPDATE：鎖定讀取不建立讀取快照。同一筆同時重送兩次時，後到的等先到的提交後
-                # 再讀，不會因 innodb_snapshot_isolation 在下面的 UPDATE 拿到 1020 而回 500。
-                # 讀到的關卡與開局票時間就是 UPDATE 時的值：兩列都鎖到交易結束。
-                "SELECT a.game_type = %s AS same_game, a.ticket_issued_at, r.stage "
-                f"FROM assessment_result AS a LEFT JOIN {table_name} AS r "
-                "  ON r.grade = a.grade AND r.case_id = a.case_id AND r.school = a.school AND r.uuid = a.uuid "
-                "WHERE a.grade = %s AND a.case_id = %s AND a.school = %s AND a.uuid = %s FOR UPDATE",
-                [game_type, grade, case_id, school, session_id],
-            )
-            stored = cursor.fetchone()
-            if not stored["same_game"]:
-                raise SubmissionGameMismatch
-            if stored["stage"] is not None and stored["stage"] >= stats["stage"]:
-                return False
-            if not _same_play_ticket(stored["ticket_issued_at"], receipt["ticket_issued_at"]):
-                raise UpgradeTicketMismatch
-            cursor.execute(sql, params)
-        connection.commit()
+    with _write_cursor() as cursor:
+        # 和 insert_session_with_stats 一樣先鎖學生列。少了這一步，逾時重送的同一筆還在 INSERT 時，
+        # 這裡可以插進去改那一列，INSERT 會拿到 1020（不是 1062）而回 500。
+        _lock_student(cursor, grade, case_id, school)
+        # 在 SQL 裡比：和場次上限的計數一樣照欄位的定序比，大小寫不同不算另一款。
+        cursor.execute(
+            # FOR UPDATE：鎖定讀取不建立讀取快照。同一筆同時重送兩次時，後到的等先到的提交後
+            # 再讀，不會因 innodb_snapshot_isolation 在下面的 UPDATE 拿到 1020 而回 500。
+            # 讀到的關卡與開局票時間就是 UPDATE 時的值：兩列都鎖到交易結束。
+            "SELECT a.game_type = %s AS same_game, a.ticket_issued_at, r.stage "
+            f"FROM assessment_result AS a LEFT JOIN {table_name} AS r "
+            "  ON r.grade = a.grade AND r.case_id = a.case_id AND r.school = a.school AND r.uuid = a.uuid "
+            "WHERE a.grade = %s AND a.case_id = %s AND a.school = %s AND a.uuid = %s FOR UPDATE",
+            [game_type, grade, case_id, school, session_id],
+        )
+        stored = cursor.fetchone()
+        if not stored["same_game"]:
+            raise SubmissionGameMismatch
+        if stored["stage"] is not None and stored["stage"] >= stats["stage"]:
+            return False
+        if not _same_play_ticket(stored["ticket_issued_at"], receipt["ticket_issued_at"]):
+            raise UpgradeTicketMismatch
+        cursor.execute(sql, params)
 
     return True
 
@@ -415,30 +422,26 @@ def extend_login_session(
     原本的到期時間比 now + idle_timeout 晚）會回 0，有效的登入會被誤判成失效。
     """
     digest = token_digest(token)
-    with get_connection(write=True) as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "UPDATE login_session "
-                "SET expires_at = LEAST(GREATEST(expires_at, CAST(%s AS DATETIME)), "
-                "                       created_at + INTERVAL %s SECOND) "
-                "WHERE token = %s AND expires_at > %s",
-                [now + idle_timeout, int(max_lifetime.total_seconds()), digest, now],
-            )
-            cursor.execute(
-                "SELECT expires_at FROM login_session WHERE token = %s AND expires_at > %s",
-                [digest, now],
-            )
-            row = cursor.fetchone()
-        connection.commit()
+    with _write_cursor() as cursor:
+        cursor.execute(
+            "UPDATE login_session "
+            "SET expires_at = LEAST(GREATEST(expires_at, CAST(%s AS DATETIME)), "
+            "                       created_at + INTERVAL %s SECOND) "
+            "WHERE token = %s AND expires_at > %s",
+            [now + idle_timeout, int(max_lifetime.total_seconds()), digest, now],
+        )
+        cursor.execute(
+            "SELECT expires_at FROM login_session WHERE token = %s AND expires_at > %s",
+            [digest, now],
+        )
+        row = cursor.fetchone()
     return row["expires_at"] if row else None
 
 
 def delete_login_session(token: str) -> None:
     """登出時，刪除登入憑證。token 不存在時，也視為成功，符合冪等行為。"""
-    with get_connection(write=True) as connection:
-        with connection.cursor() as cursor:
-            cursor.execute("DELETE FROM login_session WHERE token = %s", [token_digest(token)])
-        connection.commit()
+    with _write_cursor() as cursor:
+        cursor.execute("DELETE FROM login_session WHERE token = %s", [token_digest(token)])
 
 
 # 同帳號雙分頁玩同一款遊戲的鎖定，見 ../docs/adr/0006-game-lock.md。
@@ -473,16 +476,14 @@ def acquire_game_lock(
         grade, case_id, school, game_id, lock_id, now, now,
         stale_before, stale_before, stale_before,
     ]
-    with get_connection(write=True) as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(sql, params)
-            cursor.execute(
-                "SELECT lock_id FROM game_lock "
-                "WHERE grade = %s AND case_id = %s AND school = %s AND game_id = %s",
-                [grade, case_id, school, game_id],
-            )
-            row = cursor.fetchone()
-        connection.commit()
+    with _write_cursor() as cursor:
+        cursor.execute(sql, params)
+        cursor.execute(
+            "SELECT lock_id FROM game_lock "
+            "WHERE grade = %s AND case_id = %s AND school = %s AND game_id = %s",
+            [grade, case_id, school, game_id],
+        )
+        row = cursor.fetchone()
     return bool(row) and row["lock_id"] == lock_id
 
 
@@ -494,18 +495,16 @@ def heartbeat_game_lock(
         UPDATE game_lock SET heartbeat_at = %s
         WHERE grade = %s AND case_id = %s AND school = %s AND game_id = %s AND lock_id = %s
     """
-    with get_connection(write=True) as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(sql, [now, grade, case_id, school, game_id, lock_id])
-            # 不看 UPDATE 的影響列數：pymysql 預設回傳「值有改變」的列數，
-            # 同一秒內的兩次心跳 heartbeat_at 不變會回 0，持有者會被誤判成已被換掉。
-            cursor.execute(
-                "SELECT 1 FROM game_lock "
-                "WHERE grade = %s AND case_id = %s AND school = %s AND game_id = %s AND lock_id = %s",
-                [grade, case_id, school, game_id, lock_id],
-            )
-            still_holder = cursor.fetchone() is not None
-        connection.commit()
+    with _write_cursor() as cursor:
+        cursor.execute(sql, [now, grade, case_id, school, game_id, lock_id])
+        # 不看 UPDATE 的影響列數：pymysql 預設回傳「值有改變」的列數，
+        # 同一秒內的兩次心跳 heartbeat_at 不變會回 0，持有者會被誤判成已被換掉。
+        cursor.execute(
+            "SELECT 1 FROM game_lock "
+            "WHERE grade = %s AND case_id = %s AND school = %s AND game_id = %s AND lock_id = %s",
+            [grade, case_id, school, game_id, lock_id],
+        )
+        still_holder = cursor.fetchone() is not None
     return still_holder
 
 
@@ -513,15 +512,13 @@ def release_game_lock(
     grade: str, case_id: str, school: str, game_id: str, lock_id: str
 ) -> None:
     """離開或結算成功時釋放鎖。lock_id 不符（鎖已被別人取走）時不動，也視為成功。"""
-    with get_connection(write=True) as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "DELETE FROM game_lock "
-                "WHERE grade = %s AND case_id = %s AND school = %s "
-                "AND game_id = %s AND lock_id = %s",
-                [grade, case_id, school, game_id, lock_id],
-            )
-        connection.commit()
+    with _write_cursor() as cursor:
+        cursor.execute(
+            "DELETE FROM game_lock "
+            "WHERE grade = %s AND case_id = %s AND school = %s "
+            "AND game_id = %s AND lock_id = %s",
+            [grade, case_id, school, game_id, lock_id],
+        )
 
 
 # 被退回的成績（#139，routers/rejected_scores.py）。
@@ -552,28 +549,26 @@ def record_rejected_score(
     沒有 submissionId 的各算一列。
     學生不在 student 表時由外鍵擋下（errno 1452）。
     """
-    with get_connection(write=True) as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "INSERT INTO rejected_score "
-                "(grade, case_id, school, game_type, mode, submission_id, current_day, stage, "
-                " played_at, status, reason, reported_at) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
-                "ON DUPLICATE KEY UPDATE "
-                # MariaDB 依序套用，後面的式子看到的是前面改過的值：reported_at 要在 resolved_at 清掉之前比，
-                # resolved_at／resolved_by 要在 stage 更新之前比。
-                "  reported_at = IF(resolved_at IS NOT NULL AND VALUES(stage) > COALESCE(stage, 0), "
-                "                   VALUES(reported_at), reported_at), "
-                "  resolved_at = IF(VALUES(stage) > COALESCE(stage, 0), NULL, resolved_at), "
-                "  resolved_by = IF(VALUES(stage) > COALESCE(stage, 0), NULL, resolved_by), "
-                # 結束時間跟著關卡走：換成較高的關卡時，才換成那一關的結束時間。
-                "  played_at = IF(VALUES(stage) > COALESCE(stage, 0), VALUES(played_at), played_at), "
-                "  status = VALUES(status), reason = VALUES(reason), "
-                "  stage = GREATEST(COALESCE(stage, VALUES(stage)), COALESCE(VALUES(stage), stage))",
-                [grade, case_id, school, game_type, mode, submission_id, current_day, stage,
-                 played_at, status, reason, reported_at],
-            )
-        connection.commit()
+    with _write_cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO rejected_score "
+            "(grade, case_id, school, game_type, mode, submission_id, current_day, stage, "
+            " played_at, status, reason, reported_at) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+            "ON DUPLICATE KEY UPDATE "
+            # MariaDB 依序套用，後面的式子看到的是前面改過的值：reported_at 要在 resolved_at 清掉之前比，
+            # resolved_at／resolved_by 要在 stage 更新之前比。
+            "  reported_at = IF(resolved_at IS NOT NULL AND VALUES(stage) > COALESCE(stage, 0), "
+            "                   VALUES(reported_at), reported_at), "
+            "  resolved_at = IF(VALUES(stage) > COALESCE(stage, 0), NULL, resolved_at), "
+            "  resolved_by = IF(VALUES(stage) > COALESCE(stage, 0), NULL, resolved_by), "
+            # 結束時間跟著關卡走：換成較高的關卡時，才換成那一關的結束時間。
+            "  played_at = IF(VALUES(stage) > COALESCE(stage, 0), VALUES(played_at), played_at), "
+            "  status = VALUES(status), reason = VALUES(reason), "
+            "  stage = GREATEST(COALESCE(stage, VALUES(stage)), COALESCE(VALUES(stage), stage))",
+            [grade, case_id, school, game_type, mode, submission_id, current_day, stage,
+             played_at, status, reason, reported_at],
+        )
 
 
 class RejectedScoreChanged(Exception):
@@ -592,22 +587,20 @@ def resolve_rejected_score(
     seen_stage 是老師在清單上看到的關卡。同一局再回報會更新同一列（record_rejected_score），
     關卡和看到的不同就丟 RejectedScoreChanged；沒給就不檢查。
     """
-    with get_connection(write=True) as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "SELECT resolved_at, stage FROM rejected_score WHERE id = %s AND school = %s FOR UPDATE",
-                [rejection_id, school],
-            )
-            row = cursor.fetchone()
-            if row is None:
-                return None
-            if row["resolved_at"] is not None:
-                return False
-            if seen_stage is not _ANY_STAGE and row["stage"] != seen_stage:
-                raise RejectedScoreChanged
-            cursor.execute(
-                "UPDATE rejected_score SET resolved_at = %s, resolved_by = %s WHERE id = %s",
-                [resolved_at, teacher_id, rejection_id],
-            )
-        connection.commit()
+    with _write_cursor() as cursor:
+        cursor.execute(
+            "SELECT resolved_at, stage FROM rejected_score WHERE id = %s AND school = %s FOR UPDATE",
+            [rejection_id, school],
+        )
+        row = cursor.fetchone()
+        if row is None:
+            return None
+        if row["resolved_at"] is not None:
+            return False
+        if seen_stage is not _ANY_STAGE and row["stage"] != seen_stage:
+            raise RejectedScoreChanged
+        cursor.execute(
+            "UPDATE rejected_score SET resolved_at = %s, resolved_by = %s WHERE id = %s",
+            [resolved_at, teacher_id, rejection_id],
+        )
     return True

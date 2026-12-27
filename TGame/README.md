@@ -45,7 +45,7 @@ CSV 是 UTF-8、逗號分隔，標題列是 `主題,主題描述,類型,項目1,
 | `lane.js` | 一位玩家的路：出題、走路、作答與計分 |
 | `questions.js` | 讀題庫（CSV）、抽六關的主題、出題 |
 | `images.js` | 圖片預載與左右兩邊的物品圖。進場與「再玩一次」（換了主題）都等場景、角色與第一關的物品圖有結果才開始，慢就一直等（五款遊戲共用的等待畫面，規則見 [`shared/README.md`](../shared/README.md) 的 `image-wait.js`）。開局那一關的物品圖載不到先重試兩次，還是載不到（例如沒有這個圖檔）才用寫著名稱的文字卡，下次預載會再試；遊戲進行中換題時圖超過 0.3 秒還沒好，那一題也用文字卡 |
-| `viewport-guard.js`、`viewport-guard.css` | 視窗太小時暫停 |
+| `viewport-guard.js` | 視窗太小時暫停 |
 | `style.css`、`single.css`、`double.css` | 共用的樣式，與兩種版面的差異 |
 | `tutorial.html`、`tutorial.css` | 說明頁，兩種模式共用；`tutorial.css` 是操作示範的動畫 |
 | `asset/主題資料.csv` | 主題與正確／錯誤項目 |

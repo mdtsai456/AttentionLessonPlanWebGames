@@ -24,26 +24,19 @@ export function createStats() {
   function summary(maxLevel = Infinity) {
     const countedRows = rows.filter((row) => row.level <= maxLevel);
     const countedTrials = trials.filter((trial) => trial.level <= maxLevel);
-    let frameCorrectCount = 0;
-    let frameWrongCount = 0;
-    let categoryCorrectCount = 0;
-    let categoryWrongCount = 0;
-    let modelCorrectCount = 0;
-    let modelWrongCount = 0;
+    const counts = {
+      frameCorrectCount: 0,
+      frameWrongCount: 0,
+      categoryCorrectCount: 0,
+      categoryWrongCount: 0,
+      modelCorrectCount: 0,
+      modelWrongCount: 0,
+    };
     const levelsSeen = new Set();
 
     for (const row of countedRows) {
       levelsSeen.add(row.level);
-      if (row.rule === 'frame') {
-        if (row.correct) frameCorrectCount++;
-        else frameWrongCount++;
-      } else if (row.rule === 'category') {
-        if (row.correct) categoryCorrectCount++;
-        else categoryWrongCount++;
-      } else if (row.rule === 'model') {
-        if (row.correct) modelCorrectCount++;
-        else modelWrongCount++;
-      }
+      counts[`${row.rule}${row.correct ? 'Correct' : 'Wrong'}Count`] += 1;
     }
 
     const questionCount = countedTrials.length;
@@ -77,12 +70,7 @@ export function createStats() {
       correct,
       wrong: questionCount - correct,
       accuracy: questionCount === 0 ? 0 : correct / questionCount,
-      frameCorrectCount,
-      frameWrongCount,
-      categoryCorrectCount,
-      categoryWrongCount,
-      modelCorrectCount,
-      modelWrongCount,
+      ...counts,
       stage,
       levelsPlayed,
       levelAccuracy,

@@ -225,7 +225,7 @@ const state = {
   playing: false, // 場次是否正在進行。結算後為 false。
   stageLive: false, // 本關是否已按開始，可開始移動與倒數。
   busy: false, // 進入房間或轉場時，停用操作。
-  startedAt: 0, // 場次開始時間，用於送出 durationSec。
+  startedAt: 0, // 場次開始時間（遊戲時鐘）。
   stageStartedAt: 0, // 本關開始時間（該關 timeUsage）
   seenUntimed: false, // 本關開始後跳過離開詢問：學生可能不計時地看過房間，不算反應時間
   timerId: null, // 每秒倒數的 interval
@@ -383,8 +383,7 @@ function startStage(stageNumber) {
   state.playerX = 50;
   state.facing = "right";
   state.walkTarget = null;
-  keys.left = false;
-  keys.right = false;
+  releaseKeys();
 
   const specs = generateLevelSpecs(state.stage - 1);
   state.rows = specs.rows;
@@ -514,10 +513,6 @@ function connect(a, b, dir) {
  */
 function assignRoomTypes(rooms, problem) {
   const cells = rooms.flat();
-  const required = [];
-  if (problem.targetRoom && problem.targetRoom !== "None") {
-    required.push(problem.targetRoom);
-  }
   const startForbidden =
     problem.problemType === "GoTo" ? problem.targetRoom : null;
   const startPool = ROOM_TYPES.filter((type) => type !== startForbidden);
@@ -525,13 +520,11 @@ function assignRoomTypes(rooms, problem) {
 
   const used = new Set([rooms[0][0].type]);
   const rest = shuffle(cells.filter((room) => !(room.row === 0 && room.col === 0)));
-  required
-    .filter((type) => type !== rooms[0][0].type)
-    .forEach((type, index) => {
-      if (!rest[index]) return;
-      rest[index].type = type;
-      used.add(type);
-    });
+  const target = problem.targetRoom;
+  if (target && target !== "None" && target !== rooms[0][0].type && rest[0]) {
+    rest[0].type = target;
+    used.add(target);
+  }
 
   rest.forEach((room) => {
     if (room.type) return;
@@ -880,19 +873,13 @@ function useZone(zoneId) {
     hideFeedback(); // 背包有空位了，收起「背包滿了」
     state.bag.shift();
     zone.item = first.id;
-    renderZones(currentRoom());
-    renderBackpack();
-    updateNearHints();
-    checkItemTask();
-    return;
-  }
-
-  if (state.bag.length >= BAG_SIZE) {
+  } else if (state.bag.length >= BAG_SIZE) {
     showFeedback("背包滿了", false, HINT_MS);
     return;
+  } else {
+    state.bag.push({ id: zone.item });
+    zone.item = null;
   }
-  state.bag.push({ id: zone.item });
-  zone.item = null;
   renderZones(currentRoom());
   renderBackpack();
   updateNearHints();

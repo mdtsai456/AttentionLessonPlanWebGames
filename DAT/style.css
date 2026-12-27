@@ -13,6 +13,7 @@ body {
 body {
   margin: 0;
   background: #594331;
+  font-family: var(--font);
   color: #65462f;
 }
 
