@@ -15,13 +15,13 @@
   <body>
     <button type="button" class="btn btn-quiet btn-logout" id="logout-btn">登出</button>
     <main class="stage" id="single-stage">
-      <section class="panel" aria-label="選擇遊戲">
+      <section class="panel" data-player="1" aria-label="選擇遊戲">
         <h1 class="title">選擇遊戲</h1>
         <p class="who" data-who="1"></p>
-        <div class="game-list" id="game-list"></div>
+        <div class="game-list" id="game-list" data-game-list="1"></div>
         <div class="panel-foot">
           <p class="error" data-progress-error="1" role="alert"></p>
-          <p class="error" id="error-msg" role="alert"></p>
+          <p class="error" id="error-msg" data-error="1" role="alert"></p>
           <button type="button" class="btn btn-enter" id="enter-btn">選好了</button>
         </div>
       </section>
